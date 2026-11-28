@@ -6,6 +6,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.audiofx.NoiseSuppressor
 import android.media.MediaRecorder
 import android.os.Process
 import android.os.SystemClock
@@ -23,7 +24,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.max
 
-enum class AudioChannel { Mic, Usb, Network }
+enum class AudioChannel { Mic, Usb, Network, Music }
 
 data class ChannelState(
     val gain: Float = 1f,
@@ -43,6 +44,15 @@ data class MixerState(
     val usbAudioEnabled: Boolean = true,
     val inputDevices: List<InputDevice> = emptyList(),
     val micError: Boolean = false,
+    /** Peredam noise bawaan HP pada mic (kalau didukung). */
+    val noiseSuppression: Boolean = false,
+    val noiseSuppressionAvailable: Boolean = NoiseSuppressor.isAvailable(),
+    /** Limiter: mencegah suara pecah saat terlalu keras. */
+    val limiter: Boolean = true,
+    /** Musik otomatis mengecil saat ada suara di mic. */
+    val ducking: Boolean = true,
+    /** Sedang ducking (untuk indikator UI). */
+    val ducked: Boolean = false,
 )
 
 /** Penerima PCM hasil mix (untuk speech-to-text). */
@@ -83,6 +93,7 @@ class AudioMixer @Inject constructor(
 
     private val usbRing = PcmRing(48_000 * 2)
     private val netRing = PcmRing(48_000 * 2)
+    private val musicRing = PcmRing(48_000 * 2)
 
     init {
         refreshDevices()
@@ -176,6 +187,26 @@ class AudioMixer @Inject constructor(
         markActive(AudioChannel.Network, true)
     }
 
+    /** PCM musik latar (dari [MusicPlayer]). */
+    fun pushMusicPcm(samples: ShortArray, length: Int, sampleRate: Int, channels: Int) {
+        if (!loopRunning) return
+        musicRing.write(PcmUtils.convert(samples, length, sampleRate, channels, workRate, workChannels))
+        markActive(AudioChannel.Music, true)
+    }
+
+    fun clearMusicAudio() {
+        musicRing.clear()
+        markActive(AudioChannel.Music, false)
+    }
+
+    fun setNoiseSuppression(on: Boolean) {
+        _state.update { it.copy(noiseSuppression = on) }
+        restartIfRunning()
+    }
+
+    fun setLimiter(on: Boolean) = _state.update { it.copy(limiter = on) }
+    fun setDucking(on: Boolean) = _state.update { it.copy(ducking = on) }
+
     fun clearNetworkAudio() {
         netRing.clear()
         markActive(AudioChannel.Network, false)
@@ -202,6 +233,7 @@ class AudioMixer @Inject constructor(
         loopRunning = true
         usbRing.clear()
         netRing.clear()
+        musicRing.clear()
         loopThread = Thread({ mixLoop() }, "YukLive-AudioMixer").apply { start() }
         startUsbReader()
     }
@@ -272,12 +304,20 @@ class AudioMixer @Inject constructor(
         val micBuf = ShortArray(samples)
         val usbBuf = ShortArray(samples)
         val netBuf = ShortArray(samples)
+        val musicBuf = ShortArray(samples)
         val out = ShortArray(samples)
+        val mixed = FloatArray(samples)
+        var limiterGain = 1f
+        var duckGain = 1f
+        var duckHold = 0
 
         val micDevice = _state.value.micDeviceId.takeIf { it != 0 }?.let { id ->
             audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS).firstOrNull { it.id == id }
         }
         val mic = createRecord(micDevice)
+        val ns = if (mic != null && _state.value.noiseSuppression && NoiseSuppressor.isAvailable()) {
+            runCatching { NoiseSuppressor.create(mic.audioSessionId)?.apply { enabled = true } }.getOrNull()
+        } else null
         if (mic != null) runCatching { mic.startRecording() }
         _state.update { it.copy(micError = mic == null) }
         markActive(AudioChannel.Mic, mic != null)
@@ -306,16 +346,39 @@ class AudioMixer @Inject constructor(
             }
             usbRing.read(usbBuf, samples)
             netRing.read(netBuf, samples)
+            musicRing.read(musicBuf, samples)
 
             // 2. Mix
             val s = _state.value
             val gMic = s.gainOf(AudioChannel.Mic)
             val gUsb = s.gainOf(AudioChannel.Usb)
             val gNet = s.gainOf(AudioChannel.Network)
+
+            // Ducking: musik turun ke ~25% saat mic bersuara, naik pelan setelah 0,6 detik diam.
+            val micPeak = PcmUtils.peak(micBuf) * gMic
+            val talking = s.ducking && micPeak > 0.06f
+            if (talking) duckHold = 30 else if (duckHold > 0) duckHold--
+            val duckTarget = if (s.ducking && duckHold > 0) 0.25f else 1f
+            duckGain += (duckTarget - duckGain) * (if (duckTarget < duckGain) 0.5f else 0.08f)
+            val gMusic = s.gainOf(AudioChannel.Music) * duckGain
+            if ((duckHold > 0) != s.ducked) _state.update { it.copy(ducked = duckHold > 0 && s.ducking) }
+
+            var framePeak = 0f
             for (i in 0 until samples) {
-                val v = micBuf[i] * gMic + usbBuf[i] * gUsb + netBuf[i] * gNet
-                out[i] = PcmUtils.clamp(v.toInt())
+                val v = micBuf[i] * gMic + usbBuf[i] * gUsb + netBuf[i] * gNet + musicBuf[i] * gMusic
+                mixed[i] = v
+                val a = kotlin.math.abs(v)
+                if (a > framePeak) framePeak = a
             }
+            // Limiter: batasi puncak di -1 dBFS (attack instan, release ~200 ms).
+            if (s.limiter) {
+                val ceiling = 29_000f
+                val needed = if (framePeak * limiterGain > ceiling) ceiling / framePeak else 1f
+                limiterGain = if (needed < limiterGain) needed else (limiterGain + (1f - limiterGain) * 0.1f).coerceAtMost(1f)
+            } else {
+                limiterGain = 1f
+            }
+            for (i in 0 until samples) out[i] = PcmUtils.clamp((mixed[i] * limiterGain).toInt())
             // Subtitle tetap mendengar walau stream di-mute.
             for (l in pcmListeners) l.onPcm(out, samples, workRate, workChannels)
             if (s.masterMuted) out.fill(0)
@@ -323,6 +386,7 @@ class AudioMixer @Inject constructor(
             peaks[0] = max(peaks[0], PcmUtils.peak(micBuf) * gMic)
             peaks[1] = max(peaks[1], PcmUtils.peak(usbBuf) * gUsb)
             peaks[2] = max(peaks[2], PcmUtils.peak(netBuf) * gNet)
+            peaks[3] = max(peaks[3], PcmUtils.peak(musicBuf) * gMusic)
 
             // 3. Kirim ke encoder & pendengar
             encoderCallback?.inputPCMData(
@@ -340,6 +404,7 @@ class AudioMixer @Inject constructor(
             }
         }
 
+        runCatching { ns?.release() }
         mic?.let {
             runCatching { it.stop() }
             it.release()

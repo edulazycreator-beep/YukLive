@@ -61,6 +61,8 @@ class StudioViewModel @Inject constructor(
     network: NetworkVideoSource,
     liveSession: LiveSessionRepository,
     private val subtitleEngine: SubtitleEngine,
+    val music: com.yuklive.app.audio.MusicPlayer,
+    private val hotkeys: com.yuklive.app.stream.HotkeyController,
     /** Renderer subtitle khusus UI (panel PREVIEW/PROGRAM Studio Mode). */
     val subtitleRenderer: com.yuklive.app.subtitle.SubtitleRenderer,
 ) : ViewModel() {
@@ -155,6 +157,14 @@ class StudioViewModel @Inject constructor(
     // ---------------------------------------------------------------- Kontrol
 
     fun switchSource(kind: SourceKind) = engine.switchSource(kind)
+
+    fun setStudioVisible(visible: Boolean) {
+        hotkeys.studioVisible = visible
+    }
+
+    fun setNoiseSuppression(on: Boolean) = mixer.setNoiseSuppression(on)
+    fun setLimiter(on: Boolean) = mixer.setLimiter(on)
+    fun setDucking(on: Boolean) = mixer.setDucking(on)
 
     fun subtitleFrame() = subtitleEngine.frame()
     fun subtitleStyle() = subtitleEngine.effectiveStyle()

@@ -94,6 +94,7 @@ fun AddSourceSheet(
     currentVideo: SourceKind,
     onPickVideo: (SourceKind) -> Unit,
     onAddLayer: (LayerType) -> Unit,
+    onAddPip: (SourceKind) -> Unit,
     onDismiss: () -> Unit,
     showVideo: Boolean = true,
 ) {
@@ -119,12 +120,27 @@ fun AddSourceSheet(
         Spacer(Modifier.height(Dimens.S1))
       }
         RowGroup {
-            LayerType.entries.forEachIndexed { i, t ->
+            LayerType.entries.filter { it != LayerType.Video }.forEachIndexed { i, t ->
                 if (i > 0) HairlineDivider()
                 ListRow(
                     title = stringResource(SceneEditorViewModel.layerTypeName(t)),
                     icon = layerIcon(t),
                     onClick = { onAddLayer(t); onDismiss() },
+                )
+            }
+        }
+        Spacer(Modifier.height(Dimens.S2))
+        YukLabel(stringResource(R.string.add_section_pip))
+        Spacer(Modifier.height(4.dp))
+        Text(stringResource(R.string.add_pip_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+        Spacer(Modifier.height(Dimens.S1))
+        RowGroup {
+            PipKinds.forEachIndexed { i, k ->
+                if (i > 0) HairlineDivider()
+                ListRow(
+                    title = stringResource(SceneEditorViewModel.sourceName(k)),
+                    icon = videoIcon(k),
+                    onClick = { onAddPip(k); onDismiss() },
                 )
             }
         }
@@ -143,6 +159,7 @@ fun VideoSourceProperties(
     viewModel: StudioViewModel,
     onOpenSources: () -> Unit,
     onPickUvcFormat: (com.yuklive.app.video.UvcFormat) -> Unit,
+    onPickMedia: () -> Unit = {},
 ) {
     YukLabel(stringResource(R.string.add_section_video))
     Spacer(Modifier.height(6.dp))
@@ -217,6 +234,12 @@ fun VideoSourceProperties(
         SourceKind.ColorBar -> {
             Text(stringResource(R.string.colorbar_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
         }
+        SourceKind.Media -> {
+            Text(stringResource(R.string.media_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+            Spacer(Modifier.height(Dimens.S1))
+            PillButton(stringResource(R.string.prop_pick_media), onClick = onPickMedia, variant = PillVariant.Secondary,
+                modifier = Modifier.fillMaxWidth())
+        }
         SourceKind.Wifi -> {
             val (label, color) = when (net.status) {
                 NetworkStatus.Idle -> stringResource(R.string.net_status_idle) to YukColors.TextSecondary
@@ -263,11 +286,51 @@ fun LayerProperties(layer: OverlayLayer, viewModel: SceneEditorViewModel) {
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let { viewModel.importImage(id, it) }
     }
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { viewModel.setLayerMedia(id, it) }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
         YukTextField(layer.name, { v -> upd { it.copy(name = v) } }, label = stringResource(R.string.prop_name))
 
         when (layer.type) {
+            LayerType.Video -> {
+                YukLabel(stringResource(R.string.prop_pip_source))
+                ScrollPills(
+                    PipKinds.map { stringResource(SceneEditorViewModel.sourceName(it)) },
+                    PipKinds.indexOf(layer.videoSource).coerceAtLeast(0),
+                    { i ->
+                        val k = PipKinds[i]
+                        if (k == SourceKind.Media) mediaPicker.launch(arrayOf("image/*", "video/*"))
+                        else upd { it.copy(videoSource = k) }
+                    },
+                )
+                if (layer.videoSource == SourceKind.Media) {
+                    PillButton(stringResource(R.string.prop_pick_media), onClick = { mediaPicker.launch(arrayOf("image/*", "video/*")) },
+                        variant = PillVariant.Secondary, height = 36.dp)
+                }
+                PillButton(stringResource(R.string.prop_rotate_90), onClick = { upd { it.copy(rotation = (it.rotation + 90f) % 360f) } },
+                    variant = PillVariant.Secondary, height = 36.dp)
+                Text(stringResource(R.string.prop_pip_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+            }
+            LayerType.Chat -> {
+                val chat by viewModel.chatState.collectAsStateWithLifecycle()
+                YukTextField(layer.chatVideo, { v -> upd { it.copy(chatVideo = v.trim()) } },
+                    label = stringResource(R.string.prop_chat_video), placeholder = "https://youtube.com/live/...")
+                Text(
+                    stringResource(chatStatusText(chat.status)), style = YukType.BodySmall,
+                    color = when (chat.status) {
+                        com.yuklive.app.overlay.chat.ChatStatus.Connected -> YukColors.Success
+                        com.yuklive.app.overlay.chat.ChatStatus.Error, com.yuklive.app.overlay.chat.ChatStatus.NoKey,
+                        com.yuklive.app.overlay.chat.ChatStatus.NotLive -> YukColors.Warning
+                        else -> YukColors.TextSecondary
+                    },
+                )
+                LabeledSlider(stringResource(R.string.prop_chat_lines), "${layer.chatLines}", layer.chatLines.toFloat(),
+                    { v -> upd { it.copy(chatLines = v.roundToInt().coerceIn(1, 10)) } }, valueRange = 1f..10f)
+                YukLabel(stringResource(R.string.prop_chat_name_color))
+                ColorSwatches(layer.strokeColor, { c -> upd { it.copy(strokeColor = c) } })
+            }
             LayerType.Text, LayerType.Ticker ->
                 YukTextField(layer.text, { v -> upd { it.copy(text = v) } }, label = stringResource(R.string.prop_text),
                     singleLine = layer.type == LayerType.Ticker, minLines = if (layer.type == LayerType.Text) 2 else 1)
@@ -304,7 +367,7 @@ fun LayerProperties(layer: OverlayLayer, viewModel: SceneEditorViewModel) {
             }
         }
 
-        if (layer.type != LayerType.Image) {
+        if (layer.type != LayerType.Image && layer.type != LayerType.Video) {
             YukLabel(stringResource(R.string.prop_font))
             ScrollPills(fonts.map { it.label }, fonts.indexOfFirst { it.key == layer.fontKey }.coerceAtLeast(0), { i ->
                 upd { it.copy(fontKey = fonts[i].key) }
@@ -319,11 +382,11 @@ fun LayerProperties(layer: OverlayLayer, viewModel: SceneEditorViewModel) {
             )
             YukLabel(stringResource(R.string.prop_text_color))
             ColorSwatches(layer.textColor, { c -> upd { it.copy(textColor = c) } })
-            LabeledSlider(
+            if (layer.type != LayerType.Chat) LabeledSlider(
                 stringResource(R.string.prop_stroke), "${(layer.strokeWidth * 100).roundToInt()}%",
                 layer.strokeWidth, { v -> upd { it.copy(strokeWidth = v) } }, valueRange = 0f..0.3f,
             )
-            if (layer.strokeWidth > 0f) {
+            if (layer.strokeWidth > 0f && layer.type != LayerType.Chat) {
                 YukLabel(stringResource(R.string.prop_stroke_color))
                 ColorSwatches(layer.strokeColor, { c -> upd { it.copy(strokeColor = c) } })
             }
@@ -347,7 +410,7 @@ fun LayerProperties(layer: OverlayLayer, viewModel: SceneEditorViewModel) {
         if (layer.type != LayerType.Ticker) {
             LabeledSlider(stringResource(R.string.prop_scale), String.format(java.util.Locale.US, "%.2fx", layer.scale),
                 layer.scale, { v -> upd { it.copy(scale = v) } }, valueRange = 0.1f..4f)
-            LabeledSlider(stringResource(R.string.prop_rotation), "${layer.rotation.roundToInt()}°",
+            if (layer.type != LayerType.Video) LabeledSlider(stringResource(R.string.prop_rotation), "${layer.rotation.roundToInt()}°",
                 layer.rotation, { v -> upd { it.copy(rotation = v) } }, valueRange = -180f..180f)
         }
 
@@ -365,4 +428,16 @@ fun LayerProperties(layer: OverlayLayer, viewModel: SceneEditorViewModel) {
                 variant = PillVariant.Secondary, modifier = Modifier.weight(1f))
         }
     }
+}
+
+/** Sumber yang bisa dipakai sebagai video kecil (picture-in-picture). */
+val PipKinds = listOf(SourceKind.Camera, SourceKind.Usb, SourceKind.Wifi, SourceKind.Media)
+
+fun chatStatusText(status: com.yuklive.app.overlay.chat.ChatStatus): Int = when (status) {
+    com.yuklive.app.overlay.chat.ChatStatus.Idle -> R.string.chat_idle
+    com.yuklive.app.overlay.chat.ChatStatus.NoKey -> R.string.chat_no_key
+    com.yuklive.app.overlay.chat.ChatStatus.Connecting -> R.string.chat_connecting
+    com.yuklive.app.overlay.chat.ChatStatus.Connected -> R.string.chat_connected
+    com.yuklive.app.overlay.chat.ChatStatus.NotLive -> R.string.chat_not_live
+    com.yuklive.app.overlay.chat.ChatStatus.Error -> R.string.chat_error
 }

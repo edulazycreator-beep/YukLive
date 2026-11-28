@@ -139,6 +139,21 @@ private fun StudioContent(
     }
 
     val programScene by scenes.programScene.collectAsStateWithLifecycle()
+    val music by vm.music.state.collectAsStateWithLifecycle()
+    var mediaForPip by remember { mutableStateOf(false) }
+    val mediaPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        if (mediaForPip) scenes.addVideoLayer(SourceKind.Media, uri) else scenes.setMediaSource(uri)
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        vm.setStudioVisible(true)
+        onDispose { vm.setStudioVisible(false) }
+    }
+    val musicPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris -> if (uris.isNotEmpty()) vm.music.addTracks(uris) }
     val stageSubtitle = remember(vm) {
         StageSubtitle(vm.subtitleRenderer, vm::subtitleFrame, vm::subtitleStyle, vm::moveSubtitle)
     }
@@ -159,6 +174,7 @@ private fun StudioContent(
         SourceKind.Usb -> stringResource(if (uvc.status == UvcStatus.Ready) R.string.status_ready else R.string.status_not_ready)
         SourceKind.Wifi -> stringResource(if (net.status == NetworkStatus.Playing) R.string.status_ready else R.string.status_not_ready)
         SourceKind.ColorBar -> stringResource(R.string.colorbar_status)
+        SourceKind.Media -> stringResource(R.string.media_status)
     }
 
     val onGoLive: () -> Unit = {
@@ -237,7 +253,15 @@ private fun StudioContent(
         SourceList(m, stringResource(R.string.dock_overlay, editingScene.name), items) { sheet = Sheet.AddOverlay }
     }
     val audioPanel: @Composable (Modifier) -> Unit = { m ->
-        AudioPanel(mixer, vm::setMasterMuted, vm::setChannelMuted, vm::setGain, onOpenSources, m)
+        AudioPanel(
+            mixer, vm::setMasterMuted, vm::setChannelMuted, vm::setGain, onOpenSources,
+            music = music,
+            onMusicToggle = vm.music::toggle, onMusicNext = vm.music::next, onMusicPrev = vm.music::previous,
+            onMusicAdd = { musicPicker.launch(arrayOf("audio/*")) },
+            onMusicRemove = vm.music::removeTrack,
+            onNoiseSuppression = vm::setNoiseSuppression, onLimiter = vm::setLimiter, onDucking = vm::setDucking,
+            modifier = m,
+        )
     }
     val controlsPanel: @Composable (Modifier) -> Unit = { m ->
         ControlsPanel(
@@ -356,8 +380,19 @@ private fun StudioContent(
     when (val sh = sheet) {
         Sheet.AddOverlay -> AddSourceSheet(
             currentVideo = editingScene.source,
-            onPickVideo = scenes::setVideoSource,
+            onPickVideo = { k ->
+                if (k == SourceKind.Media) {
+                    mediaForPip = false
+                    mediaPicker.launch(arrayOf("image/*", "video/*"))
+                } else scenes.setVideoSource(k)
+            },
             onAddLayer = scenes::addLayer,
+            onAddPip = { k ->
+                if (k == SourceKind.Media) {
+                    mediaForPip = true
+                    mediaPicker.launch(arrayOf("image/*", "video/*"))
+                } else scenes.addVideoLayer(k)
+            },
             onDismiss = { sheet = null },
         )
         is Sheet.Properties -> {
@@ -387,6 +422,10 @@ private fun StudioContent(
                                 onOpenSources()
                             },
                             onPickUvcFormat = vm::selectUvcFormat,
+                            onPickMedia = {
+                                mediaForPip = false
+                                mediaPicker.launch(arrayOf("image/*", "video/*"))
+                            },
                         )
                     }
                 }

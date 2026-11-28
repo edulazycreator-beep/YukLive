@@ -3,7 +3,7 @@ package com.yuklive.app.overlay
 import com.yuklive.app.core.settings.SourceKind
 import java.util.UUID
 
-enum class LayerType { Text, Image, LowerThird, Clock, LiveBadge, Ticker }
+enum class LayerType { Text, Image, LowerThird, Clock, LiveBadge, Ticker, Video, Chat }
 
 enum class ClockMode { Clock, Timer, Countdown }
 
@@ -46,6 +46,12 @@ data class OverlayLayer(
     // Animasi
     val animIn: LayerAnim = LayerAnim.Fade,
     val animOut: LayerAnim = LayerAnim.Fade,
+    // Video kecil (picture-in-picture)
+    val videoSource: SourceKind = SourceKind.Camera,
+    val mediaUri: String? = null,
+    // Chat YouTube
+    val chatVideo: String = "",
+    val chatLines: Int = 5,
 )
 
 data class Scene(
@@ -53,6 +59,8 @@ data class Scene(
     val name: String,
     val source: SourceKind = SourceKind.ColorBar,
     val layers: List<OverlayLayer> = emptyList(),
+    /** File gambar/video (content URI) untuk sumber [SourceKind.Media]. */
+    val mediaUri: String? = null,
     /** Subtitle live tampil di scene ini (mesin subtitle tetap global). */
     val showSubtitle: Boolean = true,
 )
@@ -82,6 +90,13 @@ object LayerDefaults {
         LayerType.Ticker -> OverlayLayer(
             type = type, name = name, text = "Selamat datang di siaran langsung kami",
             y = 0.95f, textSize = 0.04f, bgEnabled = true,
+        )
+        LayerType.Video -> OverlayLayer(
+            type = type, name = name, x = 0.78f, y = 0.74f, scale = 1f, animIn = LayerAnim.None, animOut = LayerAnim.None,
+        )
+        LayerType.Chat -> OverlayLayer(
+            type = type, name = name, x = 0.2f, y = 0.6f, textSize = 0.032f, bgEnabled = true,
+            bgColor = 0x99000000.toInt(), textColor = 0xFFFFFFFF.toInt(), strokeColor = 0xFFFFCC00.toInt(),
         )
     }
 }

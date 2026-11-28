@@ -1,0 +1,204 @@
+package com.yuklive.app.video
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.SurfaceTexture
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.view.Surface
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.TeeAudioProcessor
+import com.pedro.encoder.input.sources.OrientationConfig
+import com.pedro.encoder.input.sources.OrientationForced
+import com.pedro.encoder.input.sources.video.VideoSource
+import com.yuklive.app.audio.AudioMixer
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.max
+
+/**
+ * Sumber "Gambar / Video": file dari galeri dipakai sebagai video.
+ * - Gambar: digambar (memenuhi frame) ke surface tiap 500 ms.
+ * - Video: diputar berulang lewat ExoPlayer; suaranya masuk kanal Musik & media di mixer.
+ * Bukan singleton: sumber utama dan picture-in-picture punya instance masing-masing.
+ */
+class MediaVideoSource(
+    private val context: Context,
+    private val mixer: AudioMixer,
+) : VideoSource() {
+
+    private val main = Handler(Looper.getMainLooper())
+    private var barW = 1920
+    private var barH = 1080
+    private var surface: Surface? = null
+    private var player: ExoPlayer? = null
+    private var bitmap: Bitmap? = null
+    @Volatile private var running = false
+    @Volatile var uri: String? = null
+        private set
+    private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    /** Ganti file yang diputar (boleh saat berjalan). */
+    fun setUri(value: String?) {
+        if (value == uri) return
+        uri = value
+        if (running) main.post { restartContent() }
+    }
+
+    override fun create(width: Int, height: Int, fps: Int, rotation: Int): Boolean {
+        barW = max(width, height)
+        barH = minOf(width, height)
+        return true
+    }
+
+    override fun start(surfaceTexture: SurfaceTexture) {
+        surfaceTexture.setDefaultBufferSize(barW, barH)
+        surface = Surface(surfaceTexture)
+        running = true
+        main.post { restartContent() }
+    }
+
+    private fun isVideo(u: String): Boolean {
+        val type = runCatching { context.contentResolver.getType(Uri.parse(u)) }.getOrNull().orEmpty()
+        return type.startsWith("video/") || u.endsWith(".mp4", true) || u.endsWith(".mov", true)
+    }
+
+    private fun restartContent() {
+        if (!running) return
+        releasePlayer()
+        main.removeCallbacks(drawImage)
+        bitmap?.recycle()
+        bitmap = null
+        val u = uri
+        when {
+            u == null -> drawImage.run()
+            isVideo(u) -> playVideo(u)
+            else -> {
+                bitmap = decode(u)
+                drawImage.run()
+            }
+        }
+    }
+
+    private val drawImage: Runnable = object : Runnable {
+        override fun run() {
+            if (!running) return
+            val s = surface ?: return
+            val canvas = runCatching { s.lockCanvas(null) }.getOrNull() ?: return
+            try {
+                canvas.drawColor(Color.BLACK)
+                bitmap?.let { b ->
+                    // "Cover": isi seluruh frame, potong sisi yang berlebih.
+                    val scale = max(canvas.width / b.width.toFloat(), canvas.height / b.height.toFloat())
+                    val w = b.width * scale
+                    val h = b.height * scale
+                    val l = (canvas.width - w) / 2
+                    val t = (canvas.height - h) / 2
+                    canvas.drawBitmap(b, null, RectF(l, t, l + w, t + h), paint)
+                }
+            } finally {
+                runCatching { s.unlockCanvasAndPost(canvas) }
+            }
+            main.postDelayed(this, 500)
+        }
+    }
+
+    private fun decode(u: String): Bitmap? = runCatching {
+        val r = context.contentResolver
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        r.openInputStream(Uri.parse(u))!!.use { BitmapFactory.decodeStream(it, null, opts) }
+        var sample = 1
+        while (max(opts.outWidth, opts.outHeight) / sample > 2560) sample *= 2
+        r.openInputStream(Uri.parse(u))!!.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        }
+    }.getOrNull()
+
+    private fun playVideo(u: String) {
+        val renderers = object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioOutputPlaybackParams: Boolean,
+            ): AudioSink = DefaultAudioSink.Builder(context)
+                .setAudioProcessors(arrayOf(TeeAudioProcessor(tap)))
+                .build()
+        }
+        player = ExoPlayer.Builder(context, renderers).build().apply {
+            volume = 0f
+            repeatMode = Player.REPEAT_MODE_ONE
+            setVideoSurface(surface)
+            setMediaItem(MediaItem.fromUri(u))
+            playWhenReady = true
+            prepare()
+        }
+    }
+
+    private fun releasePlayer() {
+        player?.release()
+        player = null
+        mixer.clearMusicAudio()
+    }
+
+    override fun stop() {
+        running = false
+        main.post {
+            main.removeCallbacks(drawImage)
+            releasePlayer()
+            runCatching { surface?.release() }
+            surface = null
+            bitmap?.recycle()
+            bitmap = null
+        }
+    }
+
+    override fun release() = stop()
+
+    override fun isRunning(): Boolean = running
+
+    override fun getOrientationConfig() = OrientationConfig(forced = OrientationForced.LANDSCAPE)
+
+    private val tap = object : TeeAudioProcessor.AudioBufferSink {
+        private var rate = 48_000
+        private var channels = 2
+        private var encoding = C.ENCODING_PCM_16BIT
+        private var shorts = ShortArray(0)
+
+        override fun flush(sampleRateHz: Int, channelCount: Int, encoding: Int) {
+            rate = sampleRateHz
+            channels = channelCount
+            this.encoding = encoding
+        }
+
+        override fun handleBuffer(buffer: ByteBuffer) {
+            val b = buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+            val count: Int
+            when (encoding) {
+                C.ENCODING_PCM_16BIT -> {
+                    count = b.remaining() / 2
+                    if (shorts.size < count) shorts = ShortArray(count)
+                    b.asShortBuffer().get(shorts, 0, count)
+                }
+                C.ENCODING_PCM_FLOAT -> {
+                    count = b.remaining() / 4
+                    if (shorts.size < count) shorts = ShortArray(count)
+                    val fb = b.asFloatBuffer()
+                    for (i in 0 until count) shorts[i] = (fb.get(i).coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+                }
+                else -> return
+            }
+            if (count > 0) mixer.pushMusicPcm(shorts, count, rate, channels)
+        }
+    }
+}

@@ -136,6 +136,7 @@ class OverlayRepository @Inject constructor(
 
     private fun sceneTo(s: Scene) = JSONObject()
         .put("id", s.id).put("name", s.name).put("source", s.source.name).put("subtitle", s.showSubtitle)
+        .put("media", s.mediaUri ?: "")
         .put("layers", JSONArray().apply { s.layers.forEach { put(layerTo(it)) } })
 
     private fun sceneFrom(o: JSONObject) = Scene(
@@ -143,6 +144,7 @@ class OverlayRepository @Inject constructor(
         name = o.optString("name", "Scene"),
         source = enumOr(o.optString("source"), SourceKind.Camera),
         showSubtitle = o.optBoolean("subtitle", true),
+        mediaUri = o.optString("media").ifBlank { null },
         layers = o.optJSONArray("layers")?.let { arr -> (0 until arr.length()).map { layerFrom(arr.getJSONObject(it)) } }.orEmpty(),
     )
 
@@ -157,6 +159,8 @@ class OverlayRepository @Inject constructor(
         .put("image", l.imagePath ?: "").put("clockMode", l.clockMode.name).put("countdown", l.countdownSeconds)
         .put("timerStart", l.timerStartedAt).put("tickerSpeed", l.tickerSpeed.toDouble())
         .put("animIn", l.animIn.name).put("animOut", l.animOut.name)
+        .put("vsrc", l.videoSource.name).put("vmedia", l.mediaUri ?: "")
+        .put("chat", l.chatVideo).put("chatLines", l.chatLines)
 
     private fun layerFrom(o: JSONObject): OverlayLayer {
         val d = OverlayLayer(type = LayerType.Text, name = "")
@@ -188,6 +192,10 @@ class OverlayRepository @Inject constructor(
             tickerSpeed = o.optDouble("tickerSpeed", 0.12).toFloat(),
             animIn = enumOr(o.optString("animIn"), LayerAnim.Fade),
             animOut = enumOr(o.optString("animOut"), LayerAnim.Fade),
+            videoSource = enumOr(o.optString("vsrc"), SourceKind.Camera),
+            mediaUri = o.optString("vmedia").ifBlank { null },
+            chatVideo = o.optString("chat"),
+            chatLines = o.optInt("chatLines", 5).coerceIn(1, 10),
         )
     }
 }

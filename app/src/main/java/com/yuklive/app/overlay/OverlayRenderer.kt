@@ -23,7 +23,13 @@ import kotlin.math.sin
  */
 class OverlayRenderer @Inject constructor(
     private val fonts: FontRegistry,
+    private val chat: com.yuklive.app.overlay.chat.YouTubeChat,
 ) {
+    /**
+     * Video picture-in-picture digambar oleh pipeline GL (filter), bukan di sini.
+     * Editor UI menyalakan ini untuk menggambar kotak penanda sebagai gantinya.
+     */
+    var drawVideoPlaceholders = false
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val images = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
@@ -62,7 +68,9 @@ class OverlayRenderer @Inject constructor(
             val progress = if (layer.visible) t else 1f - t // 1 = tampil penuh
             if (progress <= 0f) continue
             if (t < 1f && anim != LayerAnim.None) animating = true
-            if (layer.type == LayerType.Ticker || layer.type == LayerType.Clock || layer.type == LayerType.LiveBadge) {
+            if (layer.type == LayerType.Ticker || layer.type == LayerType.Clock || layer.type == LayerType.LiveBadge ||
+                layer.type == LayerType.Chat
+            ) {
                 animating = true // teks berjalan / jam berdetak / badge berkedip
             }
             drawLayer(canvas, width, height, layer, if (anim == LayerAnim.None) 1f else progress, anim, liveStartedAt, now)
@@ -109,6 +117,8 @@ class OverlayRenderer @Inject constructor(
             LayerType.Clock -> drawText(canvas, layer, h, clockText(layer, liveStartedAt, now), a)
             LayerType.LiveBadge -> drawLiveBadge(canvas, layer, h, a, now)
             LayerType.Ticker -> drawTicker(canvas, layer, w, h, a, now)
+            LayerType.Video -> if (drawVideoPlaceholders) drawVideoPlaceholder(canvas, layer, w, h, a)
+            LayerType.Chat -> drawChat(canvas, layer, w, h, a)
         }
         canvas.restore()
     }
@@ -285,7 +295,86 @@ class OverlayRenderer @Inject constructor(
                 preparePaint(layer, h)
                 Pair(if (w > 0f) w else h * 16 / 9, paint.textSize * 1.6f)
             }
+            LayerType.Video -> {
+                val pw = pipBox(w, h)
+                Pair(pw.first, pw.second)
+            }
+            LayerType.Chat -> {
+                preparePaint(layer, h)
+                val lineH = paint.textSize * 1.35f
+                Pair((if (w > 0f) w else h * 16 / 9) * CHAT_WIDTH, lineH * layer.chatLines + paint.textSize * 0.8f)
+            }
         }
+    }
+
+    private fun drawVideoPlaceholder(canvas: Canvas, layer: OverlayLayer, w: Float, h: Float, alpha: Int) {
+        val (bw, bh) = pipBox(w, h)
+        bgPaint.reset()
+        bgPaint.color = 0xFF1F1F1F.toInt()
+        bgPaint.alpha = alpha
+        canvas.drawRect(-bw / 2, -bh / 2, bw / 2, bh / 2, bgPaint)
+        bgPaint.style = Paint.Style.STROKE
+        bgPaint.strokeWidth = h * 0.004f
+        bgPaint.color = 0xFF8A8A8A.toInt()
+        canvas.drawRect(-bw / 2, -bh / 2, bw / 2, bh / 2, bgPaint)
+        bgPaint.style = Paint.Style.FILL
+        preparePaint(layer, h, sizeFactor = 0.5f)
+        paint.color = 0xFFBDBDBD.toInt()
+        paint.alpha = alpha
+        paint.textAlign = Paint.Align.CENTER
+        canvas.drawText(layer.name.uppercase(), 0f, paint.textSize * 0.35f, paint)
+    }
+
+    private fun drawChat(canvas: Canvas, layer: OverlayLayer, w: Float, h: Float, alpha: Int) {
+        val (cw, ch) = contentSize(layer, w, h)
+        val msgs = chat.state.value.messages.takeLast(layer.chatLines)
+        if (msgs.isEmpty() && !drawVideoPlaceholders) return
+        val left = -cw / 2
+        val top = -ch / 2
+        if (layer.bgEnabled) {
+            bgPaint.reset()
+            bgPaint.isAntiAlias = true
+            bgPaint.color = layer.bgColor
+            bgPaint.alpha = Color.alpha(layer.bgColor) * alpha / 255
+            canvas.drawRect(left, top, left + cw, top + ch, bgPaint)
+        }
+        preparePaint(layer, h)
+        val lineH = paint.textSize * 1.35f
+        val pad = paint.textSize * 0.4f
+        val maxW = cw - pad * 2
+        // Pesan terbaru di bawah.
+        var y = top + ch - pad - (lineH - paint.textSize) / 2 - paint.descent()
+        if (msgs.isEmpty()) {
+            paint.color = 0x88FFFFFF.toInt()
+            canvas.drawText("Chat YouTube", left + pad, y, paint)
+            return
+        }
+        for (m in msgs.asReversed()) {
+            if (y < top + paint.textSize) break
+            val name = m.author + "  "
+            preparePaint(layer, h, weight = 800)
+            paint.color = layer.strokeColor
+            paint.alpha = Color.alpha(layer.strokeColor) * alpha / 255
+            val nameW = paint.measureText(name).coerceAtMost(maxW * 0.45f)
+            val nameFit = paint.breakText(name, true, maxW * 0.45f, null)
+            canvas.drawText(name, 0, nameFit, left + pad, y, paint)
+            preparePaint(layer, h, weight = 400)
+            paint.color = layer.textColor
+            paint.alpha = Color.alpha(layer.textColor) * alpha / 255
+            val room = maxW - nameW
+            var text = m.text
+            val fit = paint.breakText(text, true, room, null)
+            if (fit < text.length) text = text.take((fit - 1).coerceAtLeast(0)) + "…"
+            canvas.drawText(text, left + pad + nameW, y, paint)
+            y -= lineH
+        }
+    }
+
+    /** Ukuran kotak picture-in-picture (16:9) dalam piksel, sebelum skala layer. */
+    private fun pipBox(w: Float, h: Float): Pair<Float, Float> {
+        val fw = if (w > 0f) w else h * 16 / 9
+        val bw = fw * PIP_WIDTH
+        return bw to bw * 9f / 16f
     }
 
     private fun image(path: String): Bitmap? {
@@ -310,6 +399,8 @@ class OverlayRenderer @Inject constructor(
     companion object {
         const val ANIM_MS = 350L
         const val BASE_IMAGE_WIDTH = 0.25f
+        const val PIP_WIDTH = 0.32f
+        const val CHAT_WIDTH = 0.34f
         val LIVE_RED = Color.rgb(0xFF, 0x3B, 0x30)
     }
 }

@@ -4,4 +4,9 @@ import android.app.Application
 import dagger.hilt.android.HiltAndroidApp
 
 @HiltAndroidApp
-class YukLiveApplication : Application()
+class YukLiveApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        com.yuklive.app.core.diagnostics.CrashReporter.install(this)
+    }
+}

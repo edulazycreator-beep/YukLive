@@ -24,6 +24,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.PictureInPicture
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.PermMedia
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material.icons.outlined.ViewWeek
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Dashboard
@@ -63,6 +71,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -117,6 +126,7 @@ fun channelLabel(ch: AudioChannel): Int = when (ch) {
     AudioChannel.Mic -> R.string.mixer_mic
     AudioChannel.Usb -> R.string.mixer_usb
     AudioChannel.Network -> R.string.mixer_network
+    AudioChannel.Music -> R.string.mixer_music
 }
 
 // =============================================================== Status bar
@@ -475,6 +485,8 @@ fun layerIcon(type: LayerType): ImageVector = when (type) {
     LayerType.Clock -> Icons.Outlined.Schedule
     LayerType.LiveBadge -> Icons.Outlined.FiberManualRecord
     LayerType.Ticker -> Icons.AutoMirrored.Outlined.ShortText
+    LayerType.Video -> Icons.Outlined.PictureInPicture
+    LayerType.Chat -> Icons.Outlined.Forum
 }
 
 fun videoIcon(kind: SourceKind): ImageVector = when (kind) {
@@ -482,6 +494,7 @@ fun videoIcon(kind: SourceKind): ImageVector = when (kind) {
     SourceKind.Usb -> Icons.Outlined.Usb
     SourceKind.Wifi -> Icons.Outlined.Wifi
     SourceKind.ColorBar -> Icons.Outlined.ViewWeek
+    SourceKind.Media -> Icons.Outlined.PermMedia
 }
 
 // =============================================================== Audio
@@ -493,6 +506,15 @@ fun AudioPanel(
     onChannelMute: (AudioChannel, Boolean) -> Unit,
     onGain: (AudioChannel, Float) -> Unit,
     onOpenSources: () -> Unit,
+    music: com.yuklive.app.audio.MusicState,
+    onMusicToggle: () -> Unit,
+    onMusicNext: () -> Unit,
+    onMusicPrev: () -> Unit,
+    onMusicAdd: () -> Unit,
+    onMusicRemove: (Int) -> Unit,
+    onNoiseSuppression: (Boolean) -> Unit,
+    onLimiter: (Boolean) -> Unit,
+    onDucking: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
@@ -518,6 +540,59 @@ fun AudioPanel(
                 }
                 HairlineDivider()
             }
+
+            // ---------------- Musik latar
+            DockHeader(stringResource(R.string.music_title)) {
+                DockIcon(Icons.Outlined.Add, stringResource(R.string.music_add), onClick = onMusicAdd)
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = Dimens.S2, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        music.current?.title ?: stringResource(R.string.music_empty),
+                        style = YukType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = if (music.current != null) YukColors.TextPrimary else YukColors.TextSecondary,
+                    )
+                    if (music.playing) {
+                        Text(
+                            stringResource(if (mixer.ducked) R.string.music_ducked else R.string.music_playing),
+                            style = YukType.BodySmall, color = if (mixer.ducked) YukColors.Warning else YukColors.Success,
+                        )
+                    }
+                }
+                DockIcon(Icons.Outlined.SkipPrevious, stringResource(R.string.music_prev), enabled = music.tracks.isNotEmpty(), onClick = onMusicPrev)
+                DockIcon(
+                    if (music.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                    stringResource(R.string.music_play), enabled = music.tracks.isNotEmpty(), onClick = onMusicToggle,
+                )
+                DockIcon(Icons.Outlined.SkipNext, stringResource(R.string.music_next), enabled = music.tracks.isNotEmpty(), onClick = onMusicNext)
+            }
+            music.tracks.forEachIndexed { i, t ->
+                Row(
+                    Modifier.fillMaxWidth().padding(start = Dimens.S2, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "${i + 1}. ${t.title}", style = YukType.BodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = if (i == music.index) YukColors.TextPrimary else YukColors.TextSecondary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    DockIcon(Icons.Outlined.Close, stringResource(R.string.action_delete)) { onMusicRemove(i) }
+                }
+            }
+            ToggleRow(stringResource(R.string.music_ducking), mixer.ducking, onDucking, subtitle = stringResource(R.string.music_ducking_hint))
+            HairlineDivider()
+
+            // ---------------- Proses suara
+            DockHeader(stringResource(R.string.audio_processing)) {}
+            ToggleRow(
+                stringResource(R.string.audio_noise), mixer.noiseSuppression && mixer.noiseSuppressionAvailable, onNoiseSuppression,
+                subtitle = stringResource(if (mixer.noiseSuppressionAvailable) R.string.audio_noise_hint else R.string.audio_noise_unavailable),
+                enabled = mixer.noiseSuppressionAvailable,
+            )
+            ToggleRow(stringResource(R.string.audio_limiter), mixer.limiter, onLimiter, subtitle = stringResource(R.string.audio_limiter_hint))
         }
     }
 }

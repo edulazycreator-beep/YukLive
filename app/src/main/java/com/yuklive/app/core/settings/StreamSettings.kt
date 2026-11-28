@@ -13,7 +13,7 @@ enum class VideoCodecOption(val label: String) { H264("H.264"), H265("H.265") }
 enum class TransitionType { Cut, Fade }
 
 /** Sumber video yang bisa dipilih di Studio. */
-enum class SourceKind { Camera, Usb, Wifi, ColorBar }
+enum class SourceKind { Camera, Usb, Wifi, ColorBar, Media }
 
 data class StreamSettings(
     val resolution: Resolution = Resolution.FHD1080,
@@ -28,6 +28,10 @@ data class StreamSettings(
     val codec: VideoCodecOption = VideoCodecOption.H264,
     val recordLocally: Boolean = false,
     val transition: TransitionType = TransitionType.Fade,
+    /** Ganti scene pakai tombol volume / remote Bluetooth saat di Studio. */
+    val hotkeys: Boolean = false,
+    /** API key YouTube Data v3 untuk overlay chat. */
+    val youtubeApiKey: String = "",
 ) {
     /** Ukuran frame keluaran (sudah memperhitungkan orientasi). */
     val outputWidth: Int get() = if (orientation == StreamOrientation.Portrait) resolution.height else resolution.width

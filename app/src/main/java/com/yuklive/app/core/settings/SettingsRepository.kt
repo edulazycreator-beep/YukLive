@@ -34,6 +34,8 @@ class SettingsRepository @Inject constructor(
         val Codec = stringPreferencesKey("codec")
         val Record = booleanPreferencesKey("record")
         val Transition = stringPreferencesKey("transition")
+        val Hotkeys = booleanPreferencesKey("hotkeys")
+        val YoutubeKey = stringPreferencesKey("youtube_key")
     }
 
     val settings: Flow<StreamSettings> = context.settingsStore.data.map { it.toSettings() }
@@ -55,6 +57,8 @@ class SettingsRepository @Inject constructor(
             prefs[Keys.Codec] = next.codec.name
             prefs[Keys.Record] = next.recordLocally
             prefs[Keys.Transition] = next.transition.name
+            prefs[Keys.Hotkeys] = next.hotkeys
+            prefs[Keys.YoutubeKey] = next.youtubeApiKey
         }
     }
 
@@ -73,6 +77,8 @@ class SettingsRepository @Inject constructor(
             codec = enumOr(this[Keys.Codec], d.codec),
             recordLocally = this[Keys.Record] ?: d.recordLocally,
             transition = enumOr(this[Keys.Transition], d.transition),
+            hotkeys = this[Keys.Hotkeys] ?: d.hotkeys,
+            youtubeApiKey = this[Keys.YoutubeKey] ?: d.youtubeApiKey,
         )
     }
 }

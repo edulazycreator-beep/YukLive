@@ -16,6 +16,11 @@ import dagger.hilt.android.AndroidEntryPoint
  */
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
+    @javax.inject.Inject lateinit var hotkeys: com.yuklive.app.stream.HotkeyController
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
+        hotkeys.onKey(event) || super.dispatchKeyEvent(event)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),

@@ -63,7 +63,13 @@ class SceneEditorViewModel @Inject constructor(
     private val engine: StreamEngine,
     val renderer: OverlayRenderer,
     liveSession: LiveSessionRepository,
+    chat: com.yuklive.app.overlay.chat.YouTubeChat,
 ) : ViewModel() {
+    val chatState = chat.state
+
+    init {
+        renderer.drawVideoPlaceholders = true
+    }
 
     val document: StateFlow<OverlayDocument> = repo.document
     val fontOptions: StateFlow<List<FontOption>> = fonts.options
@@ -162,6 +168,33 @@ class SceneEditorViewModel @Inject constructor(
         repo.updateScene(scene.id) { it.copy(source = kind) }
     }
 
+    /** Pakai file gambar/video sebagai video utama scene. */
+    fun setMediaSource(uri: Uri) {
+        keepPermission(uri)
+        repo.updateScene(editingScene.value.id) { it.copy(source = SourceKind.Media, mediaUri = uri.toString()) }
+    }
+
+    /** Tambah video kecil (picture-in-picture). */
+    fun addVideoLayer(kind: SourceKind, uri: Uri? = null) {
+        uri?.let(::keepPermission)
+        val scene = editingScene.value
+        val layer = LayerDefaults.create(LayerType.Video, context.getString(sourceName(kind)))
+            .copy(videoSource = kind, mediaUri = uri?.toString())
+        repo.updateSceneLayers(scene.id) { it + layer }
+        _selected.value = layer.id
+    }
+
+    fun setLayerMedia(id: String, uri: Uri) {
+        keepPermission(uri)
+        update(id) { it.copy(videoSource = SourceKind.Media, mediaUri = uri.toString()) }
+    }
+
+    private fun keepPermission(uri: Uri) {
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
     /** Hapus video dari scene → kembali ke color bar. */
     fun removeVideo() = setVideoSource(SourceKind.ColorBar)
 
@@ -231,6 +264,8 @@ class SceneEditorViewModel @Inject constructor(
             LayerType.Clock -> R.string.layer_clock
             LayerType.LiveBadge -> R.string.layer_live_badge
             LayerType.Ticker -> R.string.layer_ticker
+            LayerType.Video -> R.string.layer_video
+            LayerType.Chat -> R.string.layer_chat
         }
 
         fun sourceName(kind: SourceKind): Int = when (kind) {
@@ -238,6 +273,7 @@ class SceneEditorViewModel @Inject constructor(
             SourceKind.Usb -> R.string.sources_usb
             SourceKind.Wifi -> R.string.sources_wifi
             SourceKind.ColorBar -> R.string.sources_colorbar
+            SourceKind.Media -> R.string.sources_media
         }
     }
 }

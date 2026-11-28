@@ -18,6 +18,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.border
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -110,6 +114,10 @@ fun HomeScreen(
     val isLive by viewModel.isLive.collectAsStateWithLifecycle()
     val dests by viewModel.destinationState.collectAsStateWithLifecycle()
     val doc by viewModel.document.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var crashed by androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf(com.yuklive.app.core.diagnostics.CrashReporter.hasUnseen(context))
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -117,6 +125,26 @@ fun HomeScreen(
             .statusBarsPadding(),
         contentPadding = PaddingValues(horizontal = Dimens.ScreenPadding, vertical = Dimens.S3),
     ) {
+        if (crashed) item {
+            // Aplikasi sempat tertutup tiba-tiba: tawarkan kirim laporan.
+            Column(
+                Modifier.fillMaxWidth().border(1.dp, YukColors.Warning).padding(Dimens.S2),
+            ) {
+                Text(stringResource(R.string.crash_banner), style = YukType.Body, color = YukColors.TextPrimary)
+                Spacer(Modifier.height(Dimens.S1))
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+                    com.yuklive.app.ui.components.PillButton(stringResource(R.string.crash_share), onClick = {
+                        com.yuklive.app.core.diagnostics.CrashReporter.share(context)
+                        crashed = false
+                    }, height = 32.dp)
+                    com.yuklive.app.ui.components.PillButton(stringResource(R.string.action_close), onClick = {
+                        com.yuklive.app.core.diagnostics.CrashReporter.markSeen(context)
+                        crashed = false
+                    }, variant = com.yuklive.app.ui.components.PillVariant.Secondary, height = 32.dp)
+                }
+            }
+            Spacer(Modifier.height(Dimens.S2))
+        }
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(

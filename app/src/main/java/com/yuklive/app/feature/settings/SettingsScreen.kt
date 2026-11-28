@@ -39,6 +39,11 @@ import com.yuklive.app.core.settings.StreamSettings
 import com.yuklive.app.core.settings.VideoCodecOption
 import com.yuklive.app.stream.StreamEngine
 import com.yuklive.app.core.device.EncoderSupport
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
 import com.yuklive.app.ui.components.PillButton
 import com.yuklive.app.ui.components.PillVariant
 import com.yuklive.app.ui.theme.SharpShape
@@ -72,7 +77,28 @@ import kotlin.math.roundToInt
 class SettingsViewModel @Inject constructor(
     private val repo: SettingsRepository,
     engine: StreamEngine,
+    private val speedTest: com.yuklive.app.core.diagnostics.SpeedTest,
 ) : ViewModel() {
+    sealed interface SpeedUi {
+        data object Idle : SpeedUi
+        data class Running(val progress: Float) : SpeedUi
+        data class Done(val result: com.yuklive.app.core.diagnostics.SpeedResult) : SpeedUi
+        data object Failed : SpeedUi
+    }
+
+    private val _speed = kotlinx.coroutines.flow.MutableStateFlow<SpeedUi>(SpeedUi.Idle)
+    val speed: StateFlow<SpeedUi> = _speed
+
+    fun runSpeedTest() {
+        if (_speed.value is SpeedUi.Running) return
+        _speed.value = SpeedUi.Running(0f)
+        viewModelScope.launch {
+            _speed.value = runCatching {
+                speedTest.run { p -> _speed.value = SpeedUi.Running(p) }
+            }.fold({ SpeedUi.Done(it) }, { SpeedUi.Failed })
+        }
+    }
+
     val settings: StateFlow<StreamSettings> = repo.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StreamSettings())
     val live: StateFlow<Boolean> = engine.state.map { it.isActive }
@@ -177,6 +203,8 @@ fun SettingsScreen(
                     if (bitrate.roundToInt() != s.videoBitrateKbps) viewModel.update { it.copy(videoBitrateKbps = bitrate.roundToInt()) }
                 }
                 FieldDivider()
+                SpeedTestField(viewModel, s) { kbps -> bitrate = kbps.toFloat() }
+                FieldDivider()
                 ToggleRow(stringResource(R.string.quick_adaptive), s.adaptiveBitrate, { on -> viewModel.update { it.copy(adaptiveBitrate = on) } },
                     subtitle = stringResource(R.string.quick_adaptive_hint))
             }
@@ -213,6 +241,36 @@ fun SettingsScreen(
                     icon = Icons.Outlined.Folder,
                 )
             }
+
+            // ---------------- Kontrol
+            SettingsSection(stringResource(R.string.settings_section_control))
+            RowGroup {
+                ToggleRow(
+                    stringResource(R.string.settings_hotkeys), s.hotkeys, { on -> viewModel.update { it.copy(hotkeys = on) } },
+                    subtitle = stringResource(R.string.settings_hotkeys_hint),
+                )
+            }
+
+            // ---------------- Integrasi
+            SettingsSection(stringResource(R.string.settings_section_integration))
+            SettingsCard {
+                Column(Modifier.padding(horizontal = Dimens.S2, vertical = 12.dp)) {
+                    var key by remember(s.youtubeApiKey) { mutableStateOf(s.youtubeApiKey) }
+                    com.yuklive.app.ui.components.YukTextField(
+                        key, { key = it.trim() }, label = stringResource(R.string.settings_youtube_key),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(stringResource(R.string.settings_youtube_key_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+                    androidx.compose.runtime.LaunchedEffect(key) {
+                        kotlinx.coroutines.delay(600)
+                        if (key != s.youtubeApiKey) viewModel.update { it.copy(youtubeApiKey = key) }
+                    }
+                }
+            }
+
+            // ---------------- Diagnostik
+            SettingsSection(stringResource(R.string.settings_section_diagnostics))
+            CrashCard()
 
             // ---------------- Bahasa
             SettingsSection(stringResource(R.string.settings_section_language))
@@ -297,3 +355,76 @@ private fun Field(label: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun FieldDivider() = HairlineDivider()
+
+@Composable
+private fun SpeedTestField(viewModel: SettingsViewModel, s: StreamSettings, onUse: (Int) -> Unit) {
+    val speed by viewModel.speed.collectAsStateWithLifecycle()
+    Column(Modifier.padding(horizontal = Dimens.S2, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.speed_title), style = YukType.Body, color = YukColors.TextPrimary)
+                val line = when (val sp = speed) {
+                    SettingsViewModel.SpeedUi.Idle -> stringResource(R.string.speed_hint)
+                    is SettingsViewModel.SpeedUi.Running -> stringResource(R.string.speed_running, (sp.progress * 100).roundToInt())
+                    is SettingsViewModel.SpeedUi.Done -> stringResource(
+                        R.string.speed_result,
+                        sp.result.uploadKbps / 1000f,
+                        sp.result.pingMs,
+                    )
+                    SettingsViewModel.SpeedUi.Failed -> stringResource(R.string.speed_failed)
+                }
+                Text(
+                    line, style = YukType.BodySmall,
+                    color = if (speed is SettingsViewModel.SpeedUi.Failed) YukColors.Live else YukColors.TextSecondary,
+                )
+            }
+            Spacer(Modifier.width(Dimens.S1))
+            PillButton(
+                stringResource(R.string.speed_run), onClick = viewModel::runSpeedTest,
+                variant = PillVariant.Secondary, height = 32.dp,
+                enabled = speed !is SettingsViewModel.SpeedUi.Running,
+            )
+        }
+        (speed as? SettingsViewModel.SpeedUi.Done)?.let { d ->
+            val suggestion = d.result.suggestedVideoKbps(s.audioBitrateKbps, StreamSettings.MinVideoBitrate, StreamSettings.MaxVideoBitrate)
+            Spacer(Modifier.height(6.dp))
+            val tooSlow = d.result.uploadKbps < 1500
+            Text(
+                stringResource(if (tooSlow) R.string.speed_too_slow else R.string.speed_suggest, suggestion),
+                style = YukType.BodySmall, color = if (tooSlow) YukColors.Warning else YukColors.Success,
+            )
+            if (!tooSlow && suggestion != s.videoBitrateKbps) {
+                Spacer(Modifier.height(6.dp))
+                PillButton(stringResource(R.string.speed_use, suggestion), onClick = { onUse(suggestion) },
+                    variant = PillVariant.Secondary, height = 32.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CrashCard() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var count by remember { mutableStateOf(com.yuklive.app.core.diagnostics.CrashReporter.reports(context).size) }
+    SettingsCard {
+        Column(Modifier.padding(horizontal = Dimens.S2, vertical = 12.dp)) {
+            Text(stringResource(R.string.crash_title), style = YukType.Body, color = YukColors.TextPrimary)
+            Text(
+                if (count == 0) stringResource(R.string.crash_none) else stringResource(R.string.crash_count, count),
+                style = YukType.BodySmall, color = YukColors.TextSecondary,
+            )
+            if (count > 0) {
+                Spacer(Modifier.height(Dimens.S1))
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+                    PillButton(stringResource(R.string.crash_share), onClick = {
+                        com.yuklive.app.core.diagnostics.CrashReporter.share(context)
+                    }, variant = PillVariant.Secondary, height = 32.dp)
+                    PillButton(stringResource(R.string.crash_clear), onClick = {
+                        com.yuklive.app.core.diagnostics.CrashReporter.clear(context)
+                        count = 0
+                    }, variant = PillVariant.Secondary, height = 32.dp)
+                }
+            }
+        }
+    }
+}
