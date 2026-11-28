@@ -670,7 +670,7 @@ class StreamEngine @Inject constructor(
             if (pipSource !== source) return@SurfaceFilterRender
             runCatching { if (source.isRunning()) source.stop() }
             runCatching {
-                if (source.create(1280, 720, 30, 0)) source.start(tex)
+                if (source.init(1280, 720, 30, 0)) source.start(tex)
             }.onFailure { message(R.string.msg_pip_failed, UiMessage.Level.Warning) }
         }
         pipSource = source
