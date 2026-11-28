@@ -43,6 +43,8 @@ class StreamCompositor @Inject constructor(
     @Volatile var programOverride: com.yuklive.app.overlay.Scene? = null
 
     // Transisi: 0 = video terlihat, 1 = layar hitam penuh.
+    /** Gaya transisi untuk efek penutup (Fade / Slide / Wipe). */
+    @Volatile var transitionStyle: com.yuklive.app.core.settings.TransitionType = com.yuklive.app.core.settings.TransitionType.Fade
     @Volatile private var fadeFrom = 0f
     @Volatile private var fadeTo = 0f
     @Volatile private var fadeStart = 0L
@@ -138,8 +140,25 @@ class StreamCompositor @Inject constructor(
                         animating = subtitleRenderer.draw(canvas, w, h, subtitle, now) || animating
                     }
                     if (fade > 0f) {
-                        blackPaint.alpha = (fade * 255).toInt()
-                        canvas.drawRect(0f, 0f, w, h, blackPaint)
+                        val covering = fadeTo >= fadeFrom
+                        when (transitionStyle) {
+                            com.yuklive.app.core.settings.TransitionType.Slide -> {
+                                // Panel hitam masuk dari kanan, lalu keluar ke kiri.
+                                blackPaint.alpha = 255
+                                if (covering) canvas.drawRect(w * (1f - fade), 0f, w, h, blackPaint)
+                                else canvas.drawRect(0f, 0f, w * fade, h, blackPaint)
+                            }
+                            com.yuklive.app.core.settings.TransitionType.Wipe -> {
+                                // Sapuan dari atas ke bawah.
+                                blackPaint.alpha = 255
+                                if (covering) canvas.drawRect(0f, 0f, w, h * fade, blackPaint)
+                                else canvas.drawRect(0f, h * (1f - fade), w, h, blackPaint)
+                            }
+                            else -> {
+                                blackPaint.alpha = (fade * 255).toInt()
+                                canvas.drawRect(0f, 0f, w, h, blackPaint)
+                            }
+                        }
                     }
                     animating = animating || (fade != fadeTo)
                     filter.submit(bmp)

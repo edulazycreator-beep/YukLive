@@ -78,7 +78,23 @@ class SettingsViewModel @Inject constructor(
     private val repo: SettingsRepository,
     engine: StreamEngine,
     private val speedTest: com.yuklive.app.core.diagnostics.SpeedTest,
+    private val history: com.yuklive.app.stream.SessionHistory,
+    private val backup: com.yuklive.app.core.backup.BackupManager,
 ) : ViewModel() {
+    val sessions = history.items
+    fun clearSessions() = history.clear()
+
+    private val _backupMsg = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
+    val backupMsg: StateFlow<Int?> = _backupMsg
+
+    fun exportBackup(uri: android.net.Uri) = viewModelScope.launch {
+        _backupMsg.value = if (backup.export(uri)) R.string.backup_exported else R.string.backup_failed
+    }
+
+    fun importBackup(uri: android.net.Uri) = viewModelScope.launch {
+        _backupMsg.value = if (backup.import(uri)) R.string.backup_imported else R.string.backup_failed
+    }
+
     sealed interface SpeedUi {
         data object Idle : SpeedUi
         data class Running(val progress: Float) : SpeedUi
@@ -271,6 +287,12 @@ fun SettingsScreen(
             // ---------------- Diagnostik
             SettingsSection(stringResource(R.string.settings_section_diagnostics))
             CrashCard()
+            Spacer(Modifier.height(Dimens.S2))
+            SessionsCard(viewModel)
+
+            // ---------------- Cadangan
+            SettingsSection(stringResource(R.string.settings_section_backup))
+            BackupCard(viewModel)
 
             // ---------------- Bahasa
             SettingsSection(stringResource(R.string.settings_section_language))
@@ -424,6 +446,63 @@ private fun CrashCard() {
                         count = 0
                     }, variant = PillVariant.Secondary, height = 32.dp)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SessionsCard(viewModel: SettingsViewModel) {
+    val items by viewModel.sessions.collectAsStateWithLifecycle()
+    val fmt = remember { java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault()) }
+    SettingsCard {
+        Column(Modifier.padding(horizontal = Dimens.S2, vertical = 12.dp)) {
+            Text(stringResource(R.string.session_history), style = YukType.Body, color = YukColors.TextPrimary)
+            if (items.isEmpty()) {
+                Text(stringResource(R.string.session_history_empty), style = YukType.BodySmall, color = YukColors.TextSecondary)
+            }
+            items.take(10).forEach { s ->
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "${fmt.format(java.util.Date(s.startedAt))} · ${com.yuklive.app.ui.util.formatDuration(s.durationMs)} · ${s.destination}",
+                    style = YukType.BodySmall, color = YukColors.TextPrimary,
+                )
+                Text(
+                    stringResource(R.string.session_history_line, s.avgKbps, s.reconnects, s.droppedFrames),
+                    style = YukType.BodySmall, color = YukColors.TextSecondary,
+                )
+            }
+            if (items.isNotEmpty()) {
+                Spacer(Modifier.height(Dimens.S1))
+                PillButton(stringResource(R.string.crash_clear), onClick = viewModel::clearSessions, variant = PillVariant.Secondary, height = 32.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackupCard(viewModel: SettingsViewModel) {
+    val msg by viewModel.backupMsg.collectAsStateWithLifecycle()
+    val exporter = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri -> uri?.let { viewModel.exportBackup(it) } }
+    val importer = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> uri?.let { viewModel.importBackup(it) } }
+    SettingsCard {
+        Column(Modifier.padding(horizontal = Dimens.S2, vertical = 12.dp)) {
+            Text(stringResource(R.string.backup_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+            Spacer(Modifier.height(Dimens.S1))
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+                PillButton(stringResource(R.string.backup_export), onClick = { exporter.launch("yuklive-backup.json") },
+                    variant = PillVariant.Secondary, height = 32.dp)
+                PillButton(stringResource(R.string.backup_import), onClick = { importer.launch(arrayOf("application/json", "*/*")) },
+                    variant = PillVariant.Secondary, height = 32.dp)
+            }
+            msg?.let {
+                Spacer(Modifier.height(6.dp))
+                Text(stringResource(it), style = YukType.BodySmall,
+                    color = if (it == R.string.backup_failed) YukColors.Live else YukColors.Success)
             }
         }
     }

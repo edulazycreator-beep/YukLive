@@ -30,6 +30,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import com.yuklive.app.ui.util.formatDuration
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -42,6 +46,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuklive.app.R
 import com.yuklive.app.core.common.UiMessage
+import com.yuklive.app.core.common.UiText
 import com.yuklive.app.core.common.asString
 import com.yuklive.app.core.settings.SourceKind
 import com.yuklive.app.overlay.Scene
@@ -141,6 +146,10 @@ private fun StudioContent(
 
     val programScene by scenes.programScene.collectAsStateWithLifecycle()
     val music by vm.music.state.collectAsStateWithLifecycle()
+    val sounds by vm.soundBoard.state.collectAsStateWithLifecycle()
+    val soundPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris -> if (uris.isNotEmpty()) vm.soundBoard.add(uris) }
     // null = tambah source baru; id = ganti file source itu.
     var mediaTarget by remember { mutableStateOf<String?>(null) }
     val mediaPicker = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -157,8 +166,14 @@ private fun StudioContent(
     val musicPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris -> if (uris.isNotEmpty()) vm.music.addTracks(uris) }
+    val guides by scenes.guides.collectAsStateWithLifecycle()
+    val currentGuides by androidx.compose.runtime.rememberUpdatedState(guides)
+    val safeArea by androidx.compose.runtime.rememberUpdatedState(engine.settings.safeArea)
     val stageEditor = remember(scenes) {
-        StageEditor(onSelect = scenes::select, onMove = scenes::moveBy, onHandle = scenes::dragHandle)
+        StageEditor(
+            onSelect = scenes::select, onMove = scenes::moveBy, onHandle = scenes::dragHandle,
+            onDragEnd = scenes::endDrag, guides = { currentGuides }, safeArea = { safeArea },
+        )
     }
     val stageSubtitle = remember(vm) {
         StageSubtitle(vm.subtitleRenderer, vm::subtitleFrame, vm::subtitleStyle, vm::moveSubtitle)
@@ -224,9 +239,29 @@ private fun StudioContent(
         }
     }
 
-    val onGoLive: () -> Unit = {
-        if (isLive) confirmEnd = true else if (!vm.goLive()) pickDestination = true
+    var countdown by remember { mutableIntStateOf(0) }
+    LaunchedEffect(countdown) {
+        if (countdown <= 0) return@LaunchedEffect
+        kotlinx.coroutines.delay(1000)
+        if (countdown == 1) {
+            countdown = 0
+            if (!vm.goLive()) pickDestination = true
+        } else if (countdown > 1) {
+            countdown--
+        }
     }
+    val onGoLive: () -> Unit = {
+        when {
+            isLive -> confirmEnd = true
+            countdown > 0 -> countdown = 0
+            destinations.selected == null -> pickDestination = true
+            engine.settings.countdown -> countdown = 3
+            !vm.goLive() -> pickDestination = true
+        }
+    }
+    val stingerPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> uri?.let(vm::setStinger) }
 
     // ------------------------------------------------------------ Panel
     val stage: @Composable (Modifier, Boolean) -> Unit = { m, landscape ->
@@ -252,11 +287,11 @@ private fun StudioContent(
                 onTransition = scenes::transition,
                 transitionLabel = stringResource(
                     R.string.studio_transition_type,
-                    stringResource(if (engine.settings.transition == com.yuklive.app.core.settings.TransitionType.Fade) R.string.transition_fade else R.string.transition_cut),
+                    stringResource(transitionName(engine.settings.transition)),
                 ),
                 modifier = Modifier.fillMaxSize(),
             )
-            Banners(engine.phase, engine.online, isLive, engine.throttled, message, { message = null },
+            Banners(stats.weak, engine.phase, engine.online, isLive, engine.throttled, message, { message = null },
                 Modifier.align(Alignment.TopCenter).padding(Dimens.S1))
         }
     }
@@ -290,6 +325,11 @@ private fun StudioContent(
         AudioPanel(
             mixer, vm::setMasterMuted, vm::setChannelMuted, vm::setGain, onOpenSources,
             onNoiseSuppression = vm::setNoiseSuppression, onLimiter = vm::setLimiter,
+            sounds = sounds,
+            onPlaySound = vm.soundBoard::play,
+            onRemoveSound = vm.soundBoard::remove,
+            onAddSound = { soundPicker.launch(arrayOf("audio/*")) },
+            onMonitor = { on -> if (!vm.setMonitor(on)) message = UiMessage(UiText.res(R.string.audio_monitor_no_headset), UiMessage.Level.Warning) },
             modifier = m,
         )
     }
@@ -303,6 +343,7 @@ private fun StudioContent(
             onBitrate = vm::setLiveBitrate,
             onRecordWithLive = vm::setRecordWithLive,
             onOpenSubtitle = onOpenSubtitle, onOpenSources = onOpenSources, onOpenSettings = onOpenSettings,
+            onPickStinger = { stingerPicker.launch(arrayOf("video/*")) },
             modifier = m,
         )
     }
@@ -404,6 +445,21 @@ private fun StudioContent(
                 StudioFooter(engine, recordElapsed, vm::toggleRecording, onGoLive)
             }
         }
+        if (countdown > 0) {
+            // Hitung mundur sebelum tayang; tap untuk batal.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(YukColors.Overlay)
+                    .clickable { countdown = 0 },
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("$countdown", style = YukType.Display.copy(fontSize = 120.sp, lineHeight = 130.sp), color = YukColors.TextPrimary)
+                    Text(stringResource(R.string.countdown_cancel), style = YukType.Body, color = YukColors.TextSecondary)
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------ Sheet & dialog
@@ -473,6 +529,27 @@ private fun StudioContent(
             }
         }
         null -> Unit
+    }
+
+    val session by vm.lastSession.collectAsStateWithLifecycle()
+    val srtSaver = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/x-subrip"),
+    ) { uri -> uri?.let(vm::saveSrt) }
+    session?.let { sum ->
+        AlertDialog(
+            onDismissRequest = vm::dismissSession,
+            shape = SharpShape, containerColor = YukColors.Surface, tonalElevation = 0.dp,
+            title = { Text(stringResource(R.string.session_title), style = YukType.Title) },
+            text = { SessionSummaryView(sum) },
+            confirmButton = {
+                PillButton(stringResource(R.string.action_close), onClick = vm::dismissSession, height = 40.dp)
+            },
+            dismissButton = {
+                if (sum.hasTranscript) PillButton(stringResource(R.string.session_save_srt), onClick = {
+                    srtSaver.launch("yuklive-subtitle.srt")
+                }, variant = PillVariant.Secondary, height = 40.dp)
+            },
+        )
     }
 
     renamingLayer?.let { layer ->
@@ -565,6 +642,7 @@ private fun StudioContent(
 
 @Composable
 private fun Banners(
+    weak: Boolean,
     phase: StreamPhase,
     online: Boolean,
     isLive: Boolean,
@@ -578,6 +656,7 @@ private fun Banners(
             StatusBanner(stringResource(R.string.studio_reconnecting, phase.secondsLeft, phase.attempt), YukColors.Warning)
         }
         if (!online && isLive) StatusBanner(stringResource(R.string.msg_network_lost), YukColors.Warning)
+        if (weak && isLive && phase is StreamPhase.Live && online) StatusBanner(stringResource(R.string.studio_weak_connection), YukColors.Warning)
         if (throttled) StatusBanner(stringResource(R.string.studio_throttled), YukColors.Warning)
         AnimatedVisibility(message != null, enter = fadeIn(tween(150)), exit = fadeOut(tween(150))) {
             message?.let { m ->
@@ -593,5 +672,26 @@ private fun Banners(
                 )
             }
         }
+    }
+}
+
+@Composable
+fun SessionSummaryView(sum: com.yuklive.app.stream.SessionSummary) {
+    val rows = listOf(
+        stringResource(R.string.session_duration) to formatDuration(sum.durationMs),
+        stringResource(R.string.session_destination) to sum.destination,
+        stringResource(R.string.session_avg) to stringResource(R.string.studio_bitrate_value, sum.avgKbps),
+        stringResource(R.string.session_min) to stringResource(R.string.studio_bitrate_value, sum.minKbps),
+        stringResource(R.string.session_reconnects) to "${sum.reconnects}",
+        stringResource(R.string.session_dropped) to "${sum.droppedFrames}",
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        rows.forEach { (k, v) ->
+            Row(Modifier.fillMaxWidth()) {
+                Text(k, style = YukType.Body, color = YukColors.TextSecondary, modifier = Modifier.weight(1f))
+                Text(v, style = YukType.Body, color = YukColors.TextPrimary)
+            }
+        }
+        if (sum.recorded) Text(stringResource(R.string.session_recording), style = YukType.BodySmall, color = YukColors.TextSecondary)
     }
 }

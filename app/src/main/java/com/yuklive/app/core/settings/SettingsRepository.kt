@@ -36,6 +36,10 @@ class SettingsRepository @Inject constructor(
         val Transition = stringPreferencesKey("transition")
         val Hotkeys = booleanPreferencesKey("hotkeys")
         val YoutubeKey = stringPreferencesKey("youtube_key")
+        val Countdown = booleanPreferencesKey("countdown")
+        val SafeArea = booleanPreferencesKey("safe_area")
+        val Stinger = stringPreferencesKey("stinger")
+        val StingerPoint = intPreferencesKey("stinger_point")
     }
 
     val settings: Flow<StreamSettings> = context.settingsStore.data.map { it.toSettings() }
@@ -59,6 +63,30 @@ class SettingsRepository @Inject constructor(
             prefs[Keys.Transition] = next.transition.name
             prefs[Keys.Hotkeys] = next.hotkeys
             prefs[Keys.YoutubeKey] = next.youtubeApiKey
+            prefs[Keys.Countdown] = next.countdown
+            prefs[Keys.SafeArea] = next.safeArea
+            prefs[Keys.Stinger] = next.stingerUri
+            prefs[Keys.StingerPoint] = next.stingerPointMs
+        }
+    }
+
+    /** Cadangan: semua pengaturan stream sebagai JSON (nama kunci = nama preferensi). */
+    suspend fun exportJson(): org.json.JSONObject {
+        val o = org.json.JSONObject()
+        context.settingsStore.data.first().asMap().forEach { (k, v) -> o.put(k.name, v) }
+        return o
+    }
+
+    suspend fun importJson(o: org.json.JSONObject) {
+        context.settingsStore.edit { prefs ->
+            o.keys().forEach { name ->
+                when (val v = o.get(name)) {
+                    is Boolean -> prefs[booleanPreferencesKey(name)] = v
+                    is Int -> prefs[intPreferencesKey(name)] = v
+                    is String -> prefs[stringPreferencesKey(name)] = v
+                    is Number -> prefs[intPreferencesKey(name)] = v.toInt()
+                }
+            }
         }
     }
 
@@ -79,6 +107,10 @@ class SettingsRepository @Inject constructor(
             transition = enumOr(this[Keys.Transition], d.transition),
             hotkeys = this[Keys.Hotkeys] ?: d.hotkeys,
             youtubeApiKey = this[Keys.YoutubeKey] ?: d.youtubeApiKey,
+            countdown = this[Keys.Countdown] ?: d.countdown,
+            safeArea = this[Keys.SafeArea] ?: d.safeArea,
+            stingerUri = this[Keys.Stinger] ?: d.stingerUri,
+            stingerPointMs = this[Keys.StingerPoint] ?: d.stingerPointMs,
         )
     }
 }

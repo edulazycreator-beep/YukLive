@@ -57,6 +57,15 @@ data class OverlayLayer(
     val cropT: Float = 0f,
     val cropR: Float = 0f,
     val cropB: Float = 0f,
+    // Filter video
+    val brightness: Float = 0f,
+    val contrast: Float = 1f,
+    val saturation: Float = 1f,
+    val mirror: Boolean = false,
+    val chromaKey: Boolean = false,
+    val keyColor: Int = 0xFF00FF00.toInt(),
+    val keySimilarity: Float = 0.35f,
+    val keySmooth: Float = 0.08f,
     // Chat YouTube
     val chatVideo: String = "",
     val chatLines: Int = 5,

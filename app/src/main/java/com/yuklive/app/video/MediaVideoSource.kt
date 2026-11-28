@@ -36,6 +36,8 @@ import kotlin.math.max
 class MediaVideoSource(
     private val context: Context,
     private val mixer: AudioMixer,
+    /** false = diputar sekali (stinger). */
+    private val loop: Boolean = true,
 ) : VideoSource() {
 
     private val main = Handler(Looper.getMainLooper())
@@ -137,7 +139,7 @@ class MediaVideoSource(
         }
         player = ExoPlayer.Builder(context, renderers).build().apply {
             volume = 0f
-            repeatMode = Player.REPEAT_MODE_ONE
+            repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             setVideoSurface(surface)
             setMediaItem(MediaItem.fromUri(u))
             playWhenReady = true

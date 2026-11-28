@@ -28,6 +28,17 @@ data class VideoPlacement(
     val cropB: Float = 0f,
     val rotation: Int = 0,
     val alpha: Float = 1f,
+    val brightness: Float = 0f,
+    val contrast: Float = 1f,
+    val saturation: Float = 1f,
+    val mirror: Boolean = false,
+    val chromaKey: Boolean = false,
+    /** Warna kunci (RGB 0..1). */
+    val keyR: Float = 0f,
+    val keyG: Float = 1f,
+    val keyB: Float = 0f,
+    val keySimilarity: Float = 0.35f,
+    val keySmooth: Float = 0.08f,
     /** Area yang tidak boleh ditimpa (source di atasnya yang sudah tergambar lebih dulu). */
     val masks: List<FloatArray> = emptyList(),
 )
@@ -42,11 +53,11 @@ void main() {
 }
 """
 
-private fun fragment(external: Boolean, backgroundBlack: Boolean) = """
+private fun fragment(external: Boolean) = """
 ${if (external) "#extension GL_OES_EGL_image_external : require" else ""}
 precision mediump float;
 uniform sampler2D uSampler;
-${if (external) "uniform samplerExternalOES uObject;" else ""}
+${if (external) "uniform samplerExternalOES uObject;" else "uniform sampler2D uObject;"}
 uniform vec4 uRect;
 uniform vec4 uCrop;
 uniform vec4 uMask0;
@@ -57,13 +68,25 @@ uniform mat4 uTexMatrix;
 uniform float uAlpha;
 uniform float uRot;
 uniform float uReady;
+uniform float uBright;
+uniform float uContrast;
+uniform float uSat;
+uniform float uMirror;
+uniform float uKeyOn;
+uniform vec3 uKeyColor;
+uniform float uKeySim;
+uniform float uKeySmooth;
 varying vec2 vTextureCoord;
+
+vec2 chromaUV(vec3 c) {
+  return vec2(c.r * -0.169 + c.g * -0.331 + c.b * 0.5 + 0.5, c.r * 0.5 + c.g * -0.419 + c.b * -0.081 + 0.5);
+}
 
 bool inside(vec4 r, vec2 p) { return p.x >= r.x && p.x <= r.z && p.y >= r.y && p.y <= r.w; }
 
 void main() {
   vec2 p = vTextureCoord;
-  vec4 base = ${if (backgroundBlack) "vec4(0.0, 0.0, 0.0, 1.0)" else "texture2D(uSampler, p)"};
+  vec4 base = texture2D(uSampler, p);
   if (uReady < 0.5 || !inside(uRect, p)) { gl_FragColor = base; return; }
   if ((uMaskCount > 0.5 && inside(uMask0, p)) || (uMaskCount > 1.5 && inside(uMask1, p)) ||
       (uMaskCount > 2.5 && inside(uMask2, p))) { gl_FragColor = texture2D(uSampler, p); return; }
@@ -71,24 +94,73 @@ void main() {
   if (uRot > 0.5 && uRot < 1.5) uv = vec2(uv.y, 1.0 - uv.x);
   else if (uRot > 1.5 && uRot < 2.5) uv = vec2(1.0 - uv.x, 1.0 - uv.y);
   else if (uRot > 2.5) uv = vec2(1.0 - uv.y, uv.x);
+  if (uMirror > 0.5) uv.x = 1.0 - uv.x;
   uv = vec2(mix(uCrop.x, 1.0 - uCrop.z, uv.x), mix(uCrop.w, 1.0 - uCrop.y, uv.y));
   vec2 tc = (uTexMatrix * vec4(uv, 0.0, 1.0)).xy;
-  vec4 c = ${if (external) "texture2D(uObject, tc)" else "texture2D(uSampler, tc)"};
-  gl_FragColor = mix(base, c, uAlpha);
+  vec4 c = texture2D(uObject, tc);
+  float a = uAlpha;
+  if (uKeyOn > 0.5) {
+    float d = distance(chromaUV(c.rgb), chromaUV(uKeyColor));
+    a *= smoothstep(uKeySim * 0.5, uKeySim * 0.5 + uKeySmooth, d);
+  }
+  vec3 rgb = (c.rgb - 0.5) * uContrast + 0.5 + uBright;
+  float gray = dot(rgb, vec3(0.299, 0.587, 0.114));
+  rgb = clamp(mix(vec3(gray), rgb, uSat), 0.0, 1.0);
+  gl_FragColor = vec4(mix(base.rgb, rgb, a), 1.0);
 }
 """
 
+/** Menyimpan tekstur kamera (keluaran sumber utama pipeline) untuk dipakai filter kamera di urutan mana pun. */
+class CameraTexture {
+    @Volatile var id: Int = -1
+}
+
 /**
- * Filter dasar: menggambar source video ke kotak bebas (posisi, ukuran, crop, putar).
- * - [external] = true: punya SurfaceTexture sendiri (capture card, Wi-Fi, file, color bar).
- * - [external] = false: mengambil gambar dari tahap sebelumnya (kamera HP = sumber utama pipeline),
- *   lalu sisanya diisi hitam.
+ * Filter pertama: menyimpan tekstur kamera lalu mengosongkan frame jadi hitam,
+ * supaya semua source (termasuk kamera) bisa ditumpuk bebas sesuai urutan.
+ */
+class CameraTapFilter(private val holder: CameraTexture) : BaseFilterRender() {
+    private val quad: FloatBuffer = ByteBuffer.allocateDirect(64).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        .apply { put(floatArrayOf(-1f, -1f, 0f, 1f, -1f, 0f, -1f, 1f, 0f, 1f, 1f, 0f)).position(0) }
+    private var program = -1
+    private var aPosition = -1
+
+    override fun initGlFilter(context: Context) {
+        program = GlUtil.createProgram(
+            "attribute vec4 aPosition; void main() { gl_Position = aPosition; }",
+            "precision mediump float; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }",
+        )
+        aPosition = GLES20.glGetAttribLocation(program, "aPosition")
+    }
+
+    override fun drawFilter() {
+        holder.id = previousTexId
+        GLES20.glUseProgram(program)
+        quad.position(0)
+        GLES20.glVertexAttribPointer(aPosition, 3, GLES20.GL_FLOAT, false, 12, quad)
+        GLES20.glEnableVertexAttribArray(aPosition)
+    }
+
+    override fun disableResources() {
+        GlUtil.disableResources(aPosition)
+    }
+
+    override fun release() {
+        GLES20.glDeleteProgram(program)
+    }
+}
+
+/**
+ * Filter satu source video di kotak bebas (posisi, ukuran, crop, putar, filter warna, chroma key).
+ * - [camera] == null: punya SurfaceTexture sendiri (capture card, Wi-Fi, file, color bar).
+ * - [camera] != null: mengambil tekstur kamera HP yang disimpan [CameraTapFilter].
  */
 open class VideoLayoutFilter(
-    private val external: Boolean,
+    private val camera: CameraTexture? = null,
     /** Dipanggil di main thread tiap SurfaceTexture baru dibuat (pipeline GL dibuat ulang). */
     private val onSurfaceReady: ((SurfaceTexture) -> Unit)? = null,
 ) : BaseFilterRender() {
+    private val external = camera == null
 
     @Volatile var placement = VideoPlacement()
 
@@ -104,11 +176,12 @@ open class VideoLayoutFilter(
     private val texMatrix = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
 
     override fun initGlFilter(context: Context) {
-        program = GlUtil.createProgram(VERTEX, fragment(external, backgroundBlack = !external))
+        program = GlUtil.createProgram(VERTEX, fragment(external))
         aPosition = GLES20.glGetAttribLocation(program, "aPosition")
         aTexCoord = GLES20.glGetAttribLocation(program, "aTextureCoord")
         listOf("uSampler", "uObject", "uRect", "uCrop", "uMask0", "uMask1", "uMask2", "uMaskCount",
-            "uTexMatrix", "uAlpha", "uRot", "uReady").forEach { uniforms[it] = GLES20.glGetUniformLocation(program, it) }
+            "uTexMatrix", "uAlpha", "uRot", "uReady", "uBright", "uContrast", "uSat", "uMirror",
+            "uKeyOn", "uKeyColor", "uKeySim", "uKeySmooth").forEach { uniforms[it] = GLES20.glGetUniformLocation(program, it) }
         if (external) {
             GlUtil.createExternalTextures(1, texId, 0)
             val st = SurfaceTexture(texId[0])
@@ -148,15 +221,25 @@ open class VideoLayoutFilter(
         GLES20.glUniformMatrix4fv(u("uTexMatrix"), 1, false, if (external) texMatrix else IDENTITY, 0)
         GLES20.glUniform1f(u("uAlpha"), p.alpha)
         GLES20.glUniform1f(u("uRot"), ((p.rotation / 90) % 4).toFloat())
-        GLES20.glUniform1f(u("uReady"), if (hasFrame) 1f else 0f)
+        GLES20.glUniform1f(u("uReady"), if (hasFrame && (external || camera!!.id != -1)) 1f else 0f)
+        GLES20.glUniform1f(u("uBright"), p.brightness)
+        GLES20.glUniform1f(u("uContrast"), p.contrast)
+        GLES20.glUniform1f(u("uSat"), p.saturation)
+        GLES20.glUniform1f(u("uMirror"), if (p.mirror) 1f else 0f)
+        GLES20.glUniform1f(u("uKeyOn"), if (p.chromaKey) 1f else 0f)
+        GLES20.glUniform3f(u("uKeyColor"), p.keyR, p.keyG, p.keyB)
+        GLES20.glUniform1f(u("uKeySim"), p.keySimilarity)
+        GLES20.glUniform1f(u("uKeySmooth"), p.keySmooth)
 
         GLES20.glUniform1i(u("uSampler"), 0)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, previousTexId)
+        GLES20.glUniform1i(u("uObject"), 1)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
         if (external) {
-            GLES20.glUniform1i(u("uObject"), 1)
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
             GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texId[0])
+        } else {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, camera!!.id)
         }
     }
 

@@ -506,4 +506,38 @@ fun VideoTransformProperties(layer: OverlayLayer, viewModel: SceneEditorViewMode
     }
     LabeledSlider(stringResource(R.string.prop_opacity), "${(layer.opacity * 100).roundToInt()}%",
         layer.opacity, { v -> viewModel.update(id) { it.copy(opacity = v) } })
+
+    // ---------------- Filter
+    Spacer(Modifier.height(Dimens.S2))
+    YukLabel(stringResource(R.string.filter_title))
+    RowGroup {
+        ToggleRow(stringResource(R.string.filter_mirror), layer.mirror, { on -> viewModel.update(id) { it.copy(mirror = on) } })
+        HairlineDivider()
+        ToggleRow(stringResource(R.string.filter_chroma), layer.chromaKey, { on -> viewModel.update(id) { it.copy(chromaKey = on) } },
+            subtitle = stringResource(R.string.filter_chroma_hint))
+    }
+    if (layer.chromaKey) {
+        Spacer(Modifier.height(6.dp))
+        ScrollPills(
+            listOf(stringResource(R.string.filter_key_green), stringResource(R.string.filter_key_blue)),
+            if (layer.keyColor == KEY_BLUE) 1 else 0,
+            { i -> viewModel.update(id) { it.copy(keyColor = if (i == 1) KEY_BLUE else KEY_GREEN) } },
+        )
+        LabeledSlider(stringResource(R.string.filter_similarity), "${(layer.keySimilarity * 100).roundToInt()}",
+            layer.keySimilarity, { v -> viewModel.update(id) { it.copy(keySimilarity = v) } }, valueRange = 0.05f..0.8f)
+        LabeledSlider(stringResource(R.string.filter_smooth), "${(layer.keySmooth * 100).roundToInt()}",
+            layer.keySmooth, { v -> viewModel.update(id) { it.copy(keySmooth = v) } }, valueRange = 0.01f..0.3f)
+    }
+    LabeledSlider(stringResource(R.string.filter_brightness), "${(layer.brightness * 100).roundToInt()}",
+        layer.brightness, { v -> viewModel.update(id) { it.copy(brightness = v) } }, valueRange = -0.5f..0.5f)
+    LabeledSlider(stringResource(R.string.filter_contrast), String.format(java.util.Locale.US, "%.2f", layer.contrast),
+        layer.contrast, { v -> viewModel.update(id) { it.copy(contrast = v) } }, valueRange = 0.5f..1.8f)
+    LabeledSlider(stringResource(R.string.filter_saturation), String.format(java.util.Locale.US, "%.2f", layer.saturation),
+        layer.saturation, { v -> viewModel.update(id) { it.copy(saturation = v) } }, valueRange = 0f..2f)
+    PillButton(stringResource(R.string.filter_reset), onClick = {
+        viewModel.update(id) { it.copy(brightness = 0f, contrast = 1f, saturation = 1f, mirror = false, chromaKey = false) }
+    }, variant = PillVariant.Secondary, height = 32.dp)
 }
+
+private const val KEY_GREEN = 0xFF00FF00.toInt()
+private const val KEY_BLUE = 0xFF0000FF.toInt()

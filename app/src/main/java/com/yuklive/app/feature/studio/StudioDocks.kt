@@ -131,6 +131,7 @@ fun channelLabel(ch: AudioChannel): Int = when (ch) {
     AudioChannel.Usb -> R.string.mixer_usb
     AudioChannel.Network -> R.string.mixer_network
     AudioChannel.Music -> R.string.mixer_music
+    AudioChannel.Sfx -> R.string.mixer_sfx
 }
 
 // =============================================================== Status bar
@@ -168,6 +169,7 @@ fun StudioStatusBar(
             if (engine.isActive) {
                 Text(formatDuration(elapsedMs), style = YukType.Mono, color = YukColors.TextPrimary)
                 Stat(stringResource(R.string.studio_bitrate_value, stats.bitrateKbps))
+                BitrateSparkline(stats)
                 Stat(stringResource(R.string.studio_fps_value, stats.fps))
                 Stat(stringResource(R.string.studio_dropped_value, stats.droppedFrames), if (stats.droppedFrames > 0) YukColors.Warning else YukColors.TextSecondary)
                 val (q, qc) = when (stats.quality) {
@@ -604,6 +606,11 @@ fun AudioPanel(
     onOpenSources: () -> Unit,
     onNoiseSuppression: (Boolean) -> Unit,
     onLimiter: (Boolean) -> Unit,
+    sounds: com.yuklive.app.audio.SoundBoardState,
+    onPlaySound: (Int) -> Unit,
+    onRemoveSound: (Int) -> Unit,
+    onAddSound: () -> Unit,
+    onMonitor: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
@@ -630,6 +637,30 @@ fun AudioPanel(
                 HairlineDivider()
             }
 
+            // ---------------- Efek suara (soundboard)
+            DockHeader(stringResource(R.string.sfx_title)) {
+                DockIcon(Icons.Outlined.Add, stringResource(R.string.sfx_add), onClick = onAddSound)
+            }
+            if (sounds.pads.isEmpty()) {
+                Text(stringResource(R.string.sfx_empty), style = YukType.BodySmall, color = YukColors.TextSecondary,
+                    modifier = Modifier.padding(horizontal = Dimens.S2, vertical = 6.dp))
+            }
+            sounds.pads.chunked(2).forEachIndexed { row, pair ->
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = Dimens.S2, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.S1),
+                ) {
+                    pair.forEachIndexed { col, pad ->
+                        val index = row * 2 + col
+                        SoundPadButton(pad.title, sounds.playing == index, { onPlaySound(index) }, { onRemoveSound(index) },
+                            Modifier.weight(1f))
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            HairlineDivider()
+
             // ---------------- Proses suara
             DockHeader(stringResource(R.string.audio_processing)) {}
             ToggleRow(
@@ -638,6 +669,7 @@ fun AudioPanel(
                 enabled = mixer.noiseSuppressionAvailable,
             )
             ToggleRow(stringResource(R.string.audio_limiter), mixer.limiter, onLimiter, subtitle = stringResource(R.string.audio_limiter_hint))
+            ToggleRow(stringResource(R.string.audio_monitor), mixer.monitor, onMonitor, subtitle = stringResource(R.string.audio_monitor_hint))
         }
     }
 }
@@ -658,6 +690,7 @@ fun ControlsPanel(
     onOpenSubtitle: () -> Unit,
     onOpenSources: () -> Unit,
     onOpenSettings: () -> Unit,
+    onPickStinger: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val s = engine.settings
@@ -671,9 +704,30 @@ fun ControlsPanel(
             }
             SectionHeader(stringResource(R.string.quick_section_transition))
             ScrollPills(
-                listOf(stringResource(R.string.transition_cut), stringResource(R.string.transition_fade)),
+                TransitionType.entries.map { stringResource(transitionName(it)) },
                 s.transition.ordinal, { i -> onUpdateSettings { it.copy(transition = TransitionType.entries[i]) } },
             )
+            if (s.transition == TransitionType.Stinger) {
+                Spacer(Modifier.height(Dimens.S1))
+                Text(
+                    stringResource(if (s.stingerUri.isBlank()) R.string.stinger_none else R.string.stinger_set),
+                    style = YukType.BodySmall, color = if (s.stingerUri.isBlank()) YukColors.Warning else YukColors.TextSecondary,
+                )
+                Spacer(Modifier.height(6.dp))
+                PillButton(stringResource(R.string.stinger_pick), onClick = onPickStinger, variant = PillVariant.Secondary, height = 32.dp)
+                LabeledSlider(
+                    stringResource(R.string.stinger_point), "${s.stingerPointMs} ms", s.stingerPointMs.toFloat(),
+                    { v -> onUpdateSettings { it.copy(stingerPointMs = (v / 50f).roundToInt() * 50) } }, valueRange = 0f..3000f,
+                )
+            }
+            Spacer(Modifier.height(Dimens.S1))
+            Group {
+                ToggleRow(stringResource(R.string.studio_countdown), s.countdown, { on -> onUpdateSettings { it.copy(countdown = on) } },
+                    subtitle = stringResource(R.string.studio_countdown_hint))
+                HairlineDivider()
+                ToggleRow(stringResource(R.string.studio_safe_area), s.safeArea, { on -> onUpdateSettings { it.copy(safeArea = on) } },
+                    subtitle = stringResource(R.string.studio_safe_area_hint))
+            }
 
             SectionHeader(stringResource(R.string.home_section_destinations))
             Group {
@@ -833,5 +887,60 @@ fun SceneChips(
                 )
             }
         }
+    }
+}
+
+fun transitionName(t: TransitionType): Int = when (t) {
+    TransitionType.Cut -> R.string.transition_cut
+    TransitionType.Fade -> R.string.transition_fade
+    TransitionType.Slide -> R.string.transition_slide
+    TransitionType.Wipe -> R.string.transition_wipe
+    TransitionType.Stinger -> R.string.transition_stinger
+}
+
+/** Grafik kecil bitrate 60 detik terakhir; garis putus = target. */
+@Composable
+fun BitrateSparkline(stats: StreamStats, modifier: Modifier = Modifier) {
+    val color = when (stats.quality) {
+        NetworkQuality.Good -> YukColors.Success
+        NetworkQuality.Fair -> YukColors.Warning
+        NetworkQuality.Poor -> YukColors.Live
+        NetworkQuality.Unknown -> YukColors.TextSecondary
+    }
+    androidx.compose.foundation.Canvas(modifier.width(64.dp).height(20.dp)) {
+        val pts = stats.history
+        val top = maxOf(stats.targetBitrateKbps, pts.maxOrNull() ?: 0, 1).toFloat() * 1.1f
+        val ty = size.height * (1f - stats.targetBitrateKbps / top)
+        drawLine(YukColors.BorderStrong, androidx.compose.ui.geometry.Offset(0f, ty), androidx.compose.ui.geometry.Offset(size.width, ty),
+            strokeWidth = 1f, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4f, 4f)))
+        if (pts.size < 2) return@Canvas
+        val step = size.width / 59f
+        val start = size.width - step * (pts.size - 1)
+        val path = androidx.compose.ui.graphics.Path()
+        pts.forEachIndexed { i, v ->
+            val x = start + i * step
+            val y = size.height * (1f - v / top)
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
+    }
+}
+
+/** Tombol efek suara: tap = putar/berhenti, tekan lama = hapus. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun SoundPadButton(title: String, playing: Boolean, onPlay: () -> Unit, onRemove: () -> Unit, modifier: Modifier) {
+    Box(
+        modifier
+            .height(44.dp)
+            .background(if (playing) YukColors.TextPrimary else YukColors.Black, PillShape)
+            .border(1.dp, if (playing) YukColors.TextPrimary else YukColors.BorderStrong, PillShape)
+            .clip(PillShape)
+            .combinedClickable(onClick = onPlay, onLongClick = onRemove)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(title, style = YukType.LabelSmall, color = if (playing) YukColors.Black else YukColors.TextPrimary,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

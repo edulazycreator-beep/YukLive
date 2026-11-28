@@ -83,6 +83,10 @@ class StageEditor(
     val onMove: (String, Float, Float) -> Unit,
     /** Tarik handle: id, sisi x (-1/0/1), sisi y (-1/0/1), dx, dy (pecahan frame), rasio frame. */
     val onHandle: (String, Int, Int, Float, Float, Float) -> Unit,
+    val onDragEnd: () -> Unit,
+    /** Garis bantu snap saat ini & tampilkan safe area. */
+    val guides: () -> SceneEditorViewModel.Guides,
+    val safeArea: () -> Boolean,
 )
 
 /**
@@ -333,6 +337,7 @@ private fun Modifier.stageGestures(
                 ch.consume()
             }
         }
+        if (moved) editor.onDragEnd()
         if (!moved && !multi) {
             val hit = if (editable && w > 0f) hitTest(sc, down.position.x, down.position.y, w, h, renderer, subtitle) else null
             onTap(down.position, hit)
@@ -419,7 +424,10 @@ private fun ProgramPanel(
             ) {
                 @Suppress("UNUSED_VARIABLE") val tick = now
                 if (drawOverlay) drawSceneOverlay(scene, renderer, subtitle, liveStartedAt, now, videoPlaceholders = false)
-                if (editable) drawSelection(scene, selectedKey, croppingId, renderer, subtitle)
+                if (editable) {
+                    drawSelection(scene, selectedKey, croppingId, renderer, subtitle)
+                    drawGuides(editor)
+                }
             }
             if (label != null) PanelLabel(label, live = isLive, modifier = Modifier.align(Alignment.TopStart))
         }
@@ -490,6 +498,7 @@ private fun PreviewPanel(
             ) {
                 drawSceneOverlay(scene, renderer, subtitle, liveStartedAt, now, videoPlaceholders = !sameVideo)
                 drawSelection(scene, selectedKey, croppingId, renderer, subtitle)
+                drawGuides(editor)
             }
             PanelLabel(stringResource(R.string.studio_preview_label, scene.name), live = false, modifier = Modifier.align(Alignment.TopStart))
         }
@@ -511,5 +520,24 @@ private fun PanelLabel(text: String, live: Boolean, modifier: Modifier = Modifie
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/** Garis snap (biru muda) dan safe area 90% / 80% (putus-putus). */
+private fun DrawScope.drawGuides(editor: StageEditor) {
+    val g = editor.guides()
+    val c = Color(0xFF4FC3F7)
+    g.xs.forEach { x -> drawLine(c, Offset(x * size.width, 0f), Offset(x * size.width, size.height), strokeWidth = 1.dp.toPx()) }
+    g.ys.forEach { y -> drawLine(c, Offset(0f, y * size.height), Offset(size.width, y * size.height), strokeWidth = 1.dp.toPx()) }
+    if (editor.safeArea()) {
+        val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+        listOf(0.05f, 0.1f).forEach { m ->
+            drawRect(
+                Color.White.copy(alpha = 0.45f),
+                Offset(size.width * m, size.height * m),
+                Size(size.width * (1 - 2 * m), size.height * (1 - 2 * m)),
+                style = Stroke(width = 1.dp.toPx(), pathEffect = dash),
+            )
+        }
     }
 }

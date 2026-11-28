@@ -47,6 +47,42 @@ class OverlayRepository @Inject constructor(
 
     fun update(transform: (OverlayDocument) -> OverlayDocument) = _doc.update(transform)
 
+    /** Cadangan: semua scene + gambar overlay (base64). */
+    fun exportJson(): JSONObject {
+        val doc = _doc.value
+        val images = JSONObject()
+        doc.scenes.flatMap { it.layers }.mapNotNull { it.imagePath }.distinct().forEach { path ->
+            runCatching {
+                val f = File(path)
+                if (f.exists()) images.put(f.name, android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP))
+            }
+        }
+        return JSONObject()
+            .put("active", doc.activeSceneId ?: "")
+            .put("scenes", JSONArray().apply { doc.scenes.forEach { put(sceneTo(it)) } })
+            .put("images", images)
+    }
+
+    fun importJson(o: JSONObject) {
+        val images = o.optJSONObject("images")
+        val restored = HashMap<String, String>()
+        images?.keys()?.forEach { name ->
+            runCatching {
+                val f = File(imageDir, name)
+                f.writeBytes(android.util.Base64.decode(images.getString(name), android.util.Base64.NO_WRAP))
+                restored[name] = f.absolutePath
+            }
+        }
+        val scenes = o.getJSONArray("scenes").let { arr -> (0 until arr.length()).map { sceneFrom(arr.getJSONObject(it)) } }
+            .map { s ->
+                s.copy(layers = s.layers.map { l ->
+                    l.imagePath?.let { p -> l.copy(imagePath = restored[File(p).name] ?: p) } ?: l
+                })
+            }
+        if (scenes.isEmpty()) return
+        _doc.value = OverlayDocument(scenes = scenes.take(OverlayDocument.MAX_SCENES), activeSceneId = o.optString("active").ifBlank { null })
+    }
+
     fun updateActiveLayers(transform: (List<OverlayLayer>) -> List<OverlayLayer>) =
         updateSceneLayers(_doc.value.activeScene.id, transform)
 
@@ -185,6 +221,9 @@ class OverlayRepository @Inject constructor(
         .put("animIn", l.animIn.name).put("animOut", l.animOut.name)
         .put("vsrc", l.videoSource.name).put("vmedia", l.mediaUri ?: "")
         .put("w", l.w.toDouble()).put("h", l.h.toDouble())
+        .put("fb", l.brightness.toDouble()).put("fc", l.contrast.toDouble()).put("fs", l.saturation.toDouble())
+        .put("mirror", l.mirror).put("key", l.chromaKey).put("keyColor", l.keyColor)
+        .put("keySim", l.keySimilarity.toDouble()).put("keySmooth", l.keySmooth.toDouble())
         .put("cl", l.cropL.toDouble()).put("ct", l.cropT.toDouble()).put("cr", l.cropR.toDouble()).put("cb", l.cropB.toDouble())
         .put("chat", l.chatVideo).put("chatLines", l.chatLines)
 
@@ -222,6 +261,14 @@ class OverlayRepository @Inject constructor(
             mediaUri = o.optString("vmedia").ifBlank { null },
             w = o.optDouble("w", 1.0).toFloat(),
             h = o.optDouble("h", 1.0).toFloat(),
+            brightness = o.optDouble("fb", 0.0).toFloat(),
+            contrast = o.optDouble("fc", 1.0).toFloat(),
+            saturation = o.optDouble("fs", 1.0).toFloat(),
+            mirror = o.optBoolean("mirror", false),
+            chromaKey = o.optBoolean("key", false),
+            keyColor = o.optInt("keyColor", 0xFF00FF00.toInt()),
+            keySimilarity = o.optDouble("keySim", 0.35).toFloat(),
+            keySmooth = o.optDouble("keySmooth", 0.08).toFloat(),
             cropL = o.optDouble("cl", 0.0).toFloat(),
             cropT = o.optDouble("ct", 0.0).toFloat(),
             cropR = o.optDouble("cr", 0.0).toFloat(),

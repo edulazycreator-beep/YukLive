@@ -74,6 +74,28 @@ class DestinationRepository @Inject constructor(
         context.destinationStore.edit { it[selectedKey] = id }
     }
 
+    /** Cadangan tanpa stream key (kunci rahasia tidak ikut diekspor). */
+    suspend fun exportJson(): JSONArray = JSONArray().apply {
+        current().destinations.forEach { d ->
+            put(JSONObject().put("id", d.id).put("platform", d.platform.name).put("name", d.name).put("server", d.server))
+        }
+    }
+
+    suspend fun importJson(arr: JSONArray) {
+        val existing = current().destinations.map { it.id }.toSet()
+        (0 until arr.length()).map { arr.getJSONObject(it) }.filter { it.optString("id") !in existing }.forEach { o ->
+            save(
+                Destination(
+                    id = o.getString("id"),
+                    platform = enumOr(o.optString("platform"), Platform.CustomRtmp),
+                    name = o.optString("name"),
+                    server = o.optString("server"),
+                    streamKey = "",
+                ),
+            )
+        }
+    }
+
     private fun encode(list: List<Destination>): String = JSONArray().apply {
         list.forEach { d ->
             put(

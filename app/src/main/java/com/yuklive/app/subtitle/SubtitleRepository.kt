@@ -32,6 +32,14 @@ class SubtitleRepository @Inject constructor(
         context.subtitleStore.edit { prefs -> prefs[key] = encode(transform(decode(prefs[key]))) }
     }
 
+    /** Cadangan: konfigurasi subtitle sebagai JSON. */
+    suspend fun exportJson(): String = encode(current())
+
+    suspend fun importJson(json: String) {
+        val c = decode(json)
+        context.subtitleStore.edit { it[key] = encode(c) }
+    }
+
     // ---------------------------------------------------------------- JSON
 
     private fun encode(c: SubtitleConfig): String = JSONObject()

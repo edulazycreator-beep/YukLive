@@ -50,6 +50,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class StudioViewModel @Inject constructor(
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val engine: StreamEngine,
     private val camera: CameraController,
     private val mixer: AudioMixer,
@@ -62,6 +63,7 @@ class StudioViewModel @Inject constructor(
     liveSession: LiveSessionRepository,
     private val subtitleEngine: SubtitleEngine,
     val music: com.yuklive.app.audio.MusicPlayer,
+    val soundBoard: com.yuklive.app.audio.SoundBoard,
     private val hotkeys: com.yuklive.app.stream.HotkeyController,
     /** Renderer subtitle khusus UI (panel PREVIEW/PROGRAM Studio Mode). */
     val subtitleRenderer: com.yuklive.app.subtitle.SubtitleRenderer,
@@ -143,6 +145,24 @@ class StudioViewModel @Inject constructor(
 
     fun endLive() = engine.endLive()
 
+    val lastSession = engine.lastSession
+    fun dismissSession() = engine.dismissSession()
+
+    fun saveSrt(uri: android.net.Uri) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(subtitleEngine.exportSrt().toByteArray()) }
+            }
+        }
+    }
+
+    fun setStinger(uri: android.net.Uri) {
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        updateSettings { it.copy(stingerUri = uri.toString()) }
+    }
+
     fun selectDestination(id: String) {
         viewModelScope.launch { destinations.select(id) }
     }
@@ -164,6 +184,7 @@ class StudioViewModel @Inject constructor(
 
     fun setNoiseSuppression(on: Boolean) = mixer.setNoiseSuppression(on)
     fun setLimiter(on: Boolean) = mixer.setLimiter(on)
+    fun setMonitor(on: Boolean): Boolean = mixer.setMonitor(on)
     fun setDucking(on: Boolean) = mixer.setDucking(on)
 
     fun subtitleFrame() = subtitleEngine.frame()

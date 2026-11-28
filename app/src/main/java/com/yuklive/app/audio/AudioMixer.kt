@@ -24,7 +24,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.max
 
-enum class AudioChannel { Mic, Usb, Network, Music }
+enum class AudioChannel { Mic, Usb, Network, Music, Sfx }
 
 data class ChannelState(
     val gain: Float = 1f,
@@ -53,6 +53,8 @@ data class MixerState(
     val ducking: Boolean = true,
     /** Sedang ducking (untuk indikator UI). */
     val ducked: Boolean = false,
+    /** Dengar hasil mix lewat headset. */
+    val monitor: Boolean = false,
 )
 
 /** Penerima PCM hasil mix (untuk speech-to-text). */
@@ -94,6 +96,7 @@ class AudioMixer @Inject constructor(
     private val usbRing = PcmRing(48_000 * 2)
     private val netRing = PcmRing(48_000 * 2)
     private val musicRing = PcmRing(48_000 * 2)
+    private val sfxRing = PcmRing(48_000 * 2)
 
     init {
         refreshDevices()
@@ -194,6 +197,33 @@ class AudioMixer @Inject constructor(
         markActive(AudioChannel.Music, true)
     }
 
+    /** PCM efek suara (soundboard). */
+    fun pushSfxPcm(samples: ShortArray, length: Int, sampleRate: Int, channels: Int) {
+        if (!loopRunning) return
+        sfxRing.write(PcmUtils.convert(samples, length, sampleRate, channels, workRate, workChannels))
+        markActive(AudioChannel.Sfx, true)
+    }
+
+    fun clearSfxAudio() {
+        sfxRing.clear()
+        markActive(AudioChannel.Sfx, false)
+    }
+
+    /** Ada headset / earphone (kabel, USB, Bluetooth) — monitor lewat speaker HP akan feedback. */
+    fun hasHeadset(): Boolean = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+        it.type in setOf(
+            AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET,
+        )
+    }
+
+    /** @return false kalau tidak ada headset (monitor tidak dinyalakan). */
+    fun setMonitor(on: Boolean): Boolean {
+        if (on && !hasHeadset()) return false
+        _state.update { it.copy(monitor = on) }
+        return true
+    }
+
     fun clearMusicAudio() {
         musicRing.clear()
         markActive(AudioChannel.Music, false)
@@ -234,6 +264,7 @@ class AudioMixer @Inject constructor(
         usbRing.clear()
         netRing.clear()
         musicRing.clear()
+        sfxRing.clear()
         loopThread = Thread({ mixLoop() }, "YukLive-AudioMixer").apply { start() }
         startUsbReader()
     }
@@ -278,6 +309,23 @@ class AudioMixer @Inject constructor(
         }.getOrNull()
     }
 
+    private fun createMonitorTrack(): android.media.AudioTrack? = runCatching {
+        val mask = if (workChannels == 2) AudioFormat.CHANNEL_OUT_STEREO else AudioFormat.CHANNEL_OUT_MONO
+        val min = android.media.AudioTrack.getMinBufferSize(workRate, mask, AudioFormat.ENCODING_PCM_16BIT)
+        android.media.AudioTrack.Builder()
+            .setAudioAttributes(
+                android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build(),
+            )
+            .setAudioFormat(AudioFormat.Builder().setSampleRate(workRate).setChannelMask(mask).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+            .setBufferSizeInBytes(max(min, frameSamples() * 2 * 6))
+            .setTransferMode(android.media.AudioTrack.MODE_STREAM)
+            .build()
+            .also { it.play() }
+    }.getOrNull()
+
     private fun frameSamples(): Int = workRate / 50 * workChannels // 20 ms
 
     private fun startUsbReader() {
@@ -305,6 +353,8 @@ class AudioMixer @Inject constructor(
         val usbBuf = ShortArray(samples)
         val netBuf = ShortArray(samples)
         val musicBuf = ShortArray(samples)
+        val sfxBuf = ShortArray(samples)
+        var monitorTrack: android.media.AudioTrack? = null
         val out = ShortArray(samples)
         val mixed = FloatArray(samples)
         var limiterGain = 1f
@@ -347,6 +397,7 @@ class AudioMixer @Inject constructor(
             usbRing.read(usbBuf, samples)
             netRing.read(netBuf, samples)
             musicRing.read(musicBuf, samples)
+            sfxRing.read(sfxBuf, samples)
 
             // 2. Mix
             val s = _state.value
@@ -361,11 +412,12 @@ class AudioMixer @Inject constructor(
             val duckTarget = if (s.ducking && duckHold > 0) 0.25f else 1f
             duckGain += (duckTarget - duckGain) * (if (duckTarget < duckGain) 0.5f else 0.08f)
             val gMusic = s.gainOf(AudioChannel.Music) * duckGain
+            val gSfx = s.gainOf(AudioChannel.Sfx)
             if ((duckHold > 0) != s.ducked) _state.update { it.copy(ducked = duckHold > 0 && s.ducking) }
 
             var framePeak = 0f
             for (i in 0 until samples) {
-                val v = micBuf[i] * gMic + usbBuf[i] * gUsb + netBuf[i] * gNet + musicBuf[i] * gMusic
+                val v = micBuf[i] * gMic + usbBuf[i] * gUsb + netBuf[i] * gNet + musicBuf[i] * gMusic + sfxBuf[i] * gSfx
                 mixed[i] = v
                 val a = kotlin.math.abs(v)
                 if (a > framePeak) framePeak = a
@@ -387,6 +439,17 @@ class AudioMixer @Inject constructor(
             peaks[1] = max(peaks[1], PcmUtils.peak(usbBuf) * gUsb)
             peaks[2] = max(peaks[2], PcmUtils.peak(netBuf) * gNet)
             peaks[3] = max(peaks[3], PcmUtils.peak(musicBuf) * gMusic)
+            peaks[4] = max(peaks[4], PcmUtils.peak(sfxBuf) * gSfx)
+
+            // Monitor headset (non-blocking supaya tidak mengganggu tempo mixer).
+            if (s.monitor) {
+                if (monitorTrack == null) monitorTrack = createMonitorTrack()
+                monitorTrack?.write(out, 0, samples, android.media.AudioTrack.WRITE_NON_BLOCKING)
+            } else if (monitorTrack != null) {
+                runCatching { monitorTrack?.stop() }
+                monitorTrack?.release()
+                monitorTrack = null
+            }
 
             // 3. Kirim ke encoder & pendengar
             encoderCallback?.inputPCMData(
@@ -405,6 +468,7 @@ class AudioMixer @Inject constructor(
         }
 
         runCatching { ns?.release() }
+        monitorTrack?.let { runCatching { it.stop() }; it.release() }
         mic?.let {
             runCatching { it.stop() }
             it.release()

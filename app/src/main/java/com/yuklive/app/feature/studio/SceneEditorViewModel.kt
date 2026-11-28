@@ -231,9 +231,46 @@ class SceneEditorViewModel @Inject constructor(
         if (top) rest + l else listOf(l) + rest
     }
 
-    /** Geser layer (pecahan frame). */
-    fun moveBy(id: String, dx: Float, dy: Float) = update(id) { l ->
-        if (l.locked) l else l.copy(x = (l.x + dx).coerceIn(-0.5f, 1.5f), y = (l.y + dy).coerceIn(-0.5f, 1.5f))
+    /** Garis bantu yang sedang aktif saat menggeser (snap). x = garis vertikal, y = garis horizontal. */
+    data class Guides(val xs: List<Float> = emptyList(), val ys: List<Float> = emptyList())
+
+    private val _guides = MutableStateFlow(Guides())
+    val guides: StateFlow<Guides> = _guides.asStateFlow()
+
+    /** Posisi "mentah" selama drag, supaya snap tidak lengket. */
+    private var raw: Pair<Float, Float>? = null
+
+    /** Geser layer (pecahan frame), menempel ke tengah & tepi layar. */
+    fun moveBy(id: String, dx: Float, dy: Float) {
+        val l = editingScene.value.layers.firstOrNull { it.id == id } ?: return
+        if (l.locked) return
+        val (rx, ry) = (raw ?: (l.x to l.y)).let { (it.first + dx) to (it.second + dy) }
+        raw = rx to ry
+        val halfW = if (l.type == LayerType.Video) l.w / 2 else 0f
+        val halfH = if (l.type == LayerType.Video) l.h / 2 else 0f
+        val xs = mutableListOf<Float>()
+        val ys = mutableListOf<Float>()
+        fun snap(v: Float, half: Float, out: MutableList<Float>): Float {
+            val t = SNAP
+            for ((target, offset) in listOf(0.5f to 0f, 0f to half, 1f to -half, 0f to -half, 1f to half)) {
+                if (half == 0f && target != 0.5f) continue
+                val pos = v - offset
+                if (kotlin.math.abs(pos - target) < t) {
+                    out += target
+                    return target + offset
+                }
+            }
+            return v
+        }
+        val nx = snap(rx, halfW, xs).coerceIn(-0.5f, 1.5f)
+        val ny = snap(ry, halfH, ys).coerceIn(-0.5f, 1.5f)
+        _guides.value = Guides(xs, ys)
+        update(id) { it.copy(x = nx, y = ny) }
+    }
+
+    fun endDrag() {
+        raw = null
+        _guides.value = Guides()
     }
 
     /**
@@ -358,6 +395,8 @@ class SceneEditorViewModel @Inject constructor(
     }
 
     companion object {
+        private const val SNAP = 0.015f
+
         fun layerTypeName(type: LayerType): Int = when (type) {
             LayerType.Text -> R.string.layer_text
             LayerType.Image -> R.string.layer_image

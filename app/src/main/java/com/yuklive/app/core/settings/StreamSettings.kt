@@ -10,7 +10,7 @@ enum class StreamOrientation { Landscape, Portrait }
 
 enum class VideoCodecOption(val label: String) { H264("H.264"), H265("H.265") }
 
-enum class TransitionType { Cut, Fade }
+enum class TransitionType { Cut, Fade, Slide, Wipe, Stinger }
 
 /** Sumber video yang bisa dipilih di Studio. */
 enum class SourceKind { Camera, Usb, Wifi, ColorBar, Media }
@@ -32,6 +32,13 @@ data class StreamSettings(
     val hotkeys: Boolean = false,
     /** API key YouTube Data v3 untuk overlay chat. */
     val youtubeApiKey: String = "",
+    /** Hitung mundur 3-2-1 sebelum benar-benar tayang. */
+    val countdown: Boolean = true,
+    /** Tampilkan garis safe area di Studio. */
+    val safeArea: Boolean = false,
+    /** Video stinger (content URI) & titik ganti scene (ms). */
+    val stingerUri: String = "",
+    val stingerPointMs: Int = 600,
 ) {
     /** Ukuran frame keluaran (sudah memperhitungkan orientasi). */
     val outputWidth: Int get() = if (orientation == StreamOrientation.Portrait) resolution.height else resolution.width

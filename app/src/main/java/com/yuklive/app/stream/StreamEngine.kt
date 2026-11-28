@@ -87,6 +87,23 @@ data class StreamStats(
     val fps: Int = 0,
     val droppedFrames: Long = 0,
     val quality: NetworkQuality = NetworkQuality.Unknown,
+    /** Bitrate kirim per detik (maks 60 titik) untuk grafik kecil. */
+    val history: List<Int> = emptyList(),
+    /** Koneksi lemah beberapa detik berturut-turut. */
+    val weak: Boolean = false,
+)
+
+/** Ringkasan satu sesi live. */
+data class SessionSummary(
+    val startedAt: Long,
+    val durationMs: Long,
+    val destination: String,
+    val avgKbps: Int,
+    val minKbps: Int,
+    val reconnects: Int,
+    val droppedFrames: Long,
+    val recorded: Boolean,
+    val hasTranscript: Boolean,
 )
 
 data class EngineState(
@@ -128,6 +145,7 @@ class StreamEngine @Inject constructor(
     private val subtitles: SubtitleEngine,
     private val liveSession: LiveSessionRepository,
     private val music: com.yuklive.app.audio.MusicPlayer,
+    private val sessionHistory: SessionHistory,
     deviceMonitor: DeviceStatusMonitor,
 ) : ConnectChecker {
 
@@ -378,6 +396,14 @@ class StreamEngine @Inject constructor(
         subtitles.resetTranscript()
         _state.update { it.copy(phase = StreamPhase.Connecting, destinationName = destination.name) }
         _stats.value = StreamStats(targetBitrateKbps = settings.videoBitrateKbps)
+        weakCount = 0
+        session.apply {
+            startedAt = System.currentTimeMillis()
+            startedElapsed = SystemClock.elapsedRealtime()
+            samples = 0; sumKbps = 0; minKbps = Int.MAX_VALUE; reconnects = 0; dropped = 0
+            this.destination = destination.name
+            active = true
+        }
         bitrateAdapter.setMaxBitrate(settings.videoBitrateKbps * 1000)
         bitrateAdapter.reset()
 
@@ -405,6 +431,7 @@ class StreamEngine @Inject constructor(
     }
 
     private fun cleanupAfterEnd() {
+        finishSession()
         statsJob?.cancel()
         countdownJob?.cancel()
         liveSession.stop()
@@ -507,7 +534,9 @@ class StreamEngine @Inject constructor(
             stream?.let { st -> runCatching { st.changeVideoSource(sourceFor(kind)); applyOrientation(st, kind) } }
             return
         }
-        val fade = allowFade && _state.value.settings.transition == TransitionType.Fade && (s.isOnPreview || s.isStreaming)
+        val fade = allowFade && _state.value.settings.transition.let { it != TransitionType.Cut && it != TransitionType.Stinger } &&
+            (s.isOnPreview || s.isStreaming)
+        compositor.transitionStyle = _state.value.settings.transition
         _state.update { it.copy(switching = true) }
         scope.launch {
             if (fade) {
@@ -547,7 +576,13 @@ class StreamEngine @Inject constructor(
         val studio = _studioMode.value
         // Studio Mode: scene yang sama tetap boleh ditransisi (menayangkan hasil edit Preview).
         if ((!studio && doc.activeScene.id == sceneId) || _state.value.switching) return
-        val fade = _state.value.settings.transition == TransitionType.Fade && _state.value.previewing
+        val style = _state.value.settings.transition
+        if (style == TransitionType.Stinger && _state.value.previewing && _state.value.settings.stingerUri.isNotBlank()) {
+            playStinger(sceneId, target, studio)
+            return
+        }
+        val fade = style != TransitionType.Cut && _state.value.previewing
+        compositor.transitionStyle = if (style == TransitionType.Stinger) TransitionType.Fade else style
         if (!fade) {
             sceneSwitchInProgress = true
             if (studio) programSnapshot.value = target
@@ -570,6 +605,47 @@ class StreamEngine @Inject constructor(
     }
 
     private var sceneSwitchInProgress = false
+
+    /**
+     * Stinger: video transisi diputar layar penuh di atas semua source; scene berganti
+     * di titik stinger (ms), lalu video dilepas setelah selesai.
+     */
+    private fun playStinger(sceneId: String, target: Scene, studio: Boolean) {
+        val s = stream ?: return
+        val st = _state.value.settings
+        val uri = st.stingerUri
+        val duration = runCatching {
+            val r = android.media.MediaMetadataRetriever()
+            try {
+                r.setDataSource(context, android.net.Uri.parse(uri))
+                r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong()
+            } finally {
+                r.release()
+            }
+        }.getOrNull() ?: 1500L
+        val media = com.yuklive.app.video.MediaVideoSource(context, mixer, loop = false).also { it.setUri(uri) }
+        lateinit var f: com.yuklive.app.stream.gl.VideoLayoutFilter
+        f = com.yuklive.app.stream.gl.VideoLayoutFilter(camera = null) { tex ->
+            if (stingerFilter !== f) return@VideoLayoutFilter
+            runCatching { if (media.init(1280, 720, 30, 0)) media.start(tex) }
+        }
+        stingerFilter = f
+        _state.update { it.copy(switching = true) }
+        runCatching { installFilters(s) }
+        scope.launch {
+            delay(st.stingerPointMs.toLong().coerceIn(0L, duration) + 150L)
+            sceneSwitchInProgress = true
+            if (studio) programSnapshot.value = overlayRepo.document.value.scenes.firstOrNull { it.id == sceneId } ?: target
+            overlayRepo.setActiveScene(sceneId)
+            sceneSwitchInProgress = false
+            _state.update { it.copy(switching = false) }
+            applyVideoLayout()
+            delay((duration - st.stingerPointMs).coerceAtLeast(200L))
+            stingerFilter = null
+            runCatching { media.stop() }
+            stream?.let { runCatching { installFilters(it) } }
+        }
+    }
 
     fun setOverlayEnabled(enabled: Boolean) {
         compositor.overlayEnabled = enabled
@@ -613,8 +689,10 @@ class StreamEngine @Inject constructor(
     private fun installFilters(s: GenericStream) {
         val gl = s.getGlInterface()
         gl.clearFilters()
-        cameraFilter?.let { gl.addFilter(it) }
+        // Tap kamera dulu (simpan tekstur kamera, frame jadi hitam), lalu semua source sesuai urutan.
+        gl.addFilter(cameraTap)
         videoItems.values.sortedBy { it.order }.forEach { gl.addFilter(it.filter) }
+        stingerFilter?.let { gl.addFilter(it) }
         gl.addFilter(compositor.filter)
         compositor.invalidate()
     }
@@ -630,7 +708,9 @@ class StreamEngine @Inject constructor(
     )
 
     private val videoItems = LinkedHashMap<String, VideoItem>()
-    private var cameraFilter: com.yuklive.app.stream.gl.VideoLayoutFilter? = null
+    private val cameraTexture = com.yuklive.app.stream.gl.CameraTexture()
+    private val cameraTap = com.yuklive.app.stream.gl.CameraTapFilter(cameraTexture)
+    private var stingerFilter: com.yuklive.app.stream.gl.VideoLayoutFilter? = null
 
     /**
      * Terapkan susunan source video scene Program ke pipeline:
@@ -642,8 +722,8 @@ class StreamEngine @Inject constructor(
     private fun applyVideoLayout() {
         val scene = programScene.value
         val videos = scene.layers.filter { it.type == LayerType.Video && it.visible }.distinctBy { it.videoKey }
-        val cam = videos.firstOrNull { it.videoSource == SourceKind.Camera }
-        val wantMain = if (cam != null) SourceKind.Camera else SourceKind.ColorBar
+        val hasCam = videos.any { it.videoSource == SourceKind.Camera }
+        val wantMain = if (hasCam) SourceKind.Camera else SourceKind.ColorBar
         val s = stream
         if (s == null || preparedWith == null) {
             if (stream == null) _state.update { it.copy(source = wantMain) }
@@ -652,37 +732,19 @@ class StreamEngine @Inject constructor(
         if (wantMain != _state.value.source && !_state.value.switching) {
             switchSource(wantMain, announce = false, allowFade = false)
         }
-        val others = videos.filter {
-            it.videoSource != SourceKind.Camera &&
-                (it.videoSource != SourceKind.Usb || uvc.isReady) &&
+        val active = videos.filter {
+            (it.videoSource != SourceKind.Usb || uvc.isReady) &&
                 (it.videoSource != SourceKind.Media || it.mediaUri != null)
         }
-        val camIndex = cam?.let { videos.indexOf(it) } ?: -1
-        val camRect = cam?.let { floatArrayOf(it.x - it.w / 2, it.y - it.h / 2, it.x + it.w / 2, it.y + it.h / 2) }
-        val mode = if (_studioMode.value) com.pedro.encoder.input.gl.render.RenderMode.ALL
-        else com.pedro.encoder.input.gl.render.RenderMode.ALL
-
         var structural = false
-        // Kamera
-        if (cam != null && cameraFilter == null) {
-            cameraFilter = com.yuklive.app.stream.gl.VideoLayoutFilter(external = false)
-            structural = true
-        } else if (cam == null && cameraFilter != null) {
-            cameraFilter = null
-            structural = true
-        }
-        cameraFilter?.let { f ->
-            f.placement = placementOf(cam!!, emptyList())
-            f.renderMode = mode
-        }
-        // Source lain
-        val wanted = others.map { it.videoKey }.toSet()
-        val gone = videoItems.keys.filter { it !in wanted }
-        gone.forEach { key ->
-            videoItems.remove(key)?.let { item -> runCatching { if (item.source.isRunning()) item.source.stop() } }
+        val wanted = active.map { it.videoKey }.toSet()
+        videoItems.keys.filter { it !in wanted }.forEach { key ->
+            videoItems.remove(key)?.let { item ->
+                if (item.source !== camera.source) runCatching { if (item.source.isRunning()) item.source.stop() }
+            }
             structural = true
         }
-        others.forEachIndexed { i, layer ->
+        active.forEachIndexed { i, layer ->
             val key = layer.videoKey
             val item = videoItems[key] ?: createVideoItem(layer).also {
                 videoItems[key] = it
@@ -692,9 +754,7 @@ class StreamEngine @Inject constructor(
                 item.order = i
                 structural = true
             }
-            val masks = if (camRect != null && camIndex > videos.indexOf(layer)) listOf(camRect) else emptyList()
-            item.filter.placement = placementOf(layer, masks)
-            item.filter.renderMode = mode
+            item.filter.placement = placementOf(layer, emptyList())
         }
         if (structural && s.getGlInterface().isRunning()) runCatching { installFilters(s) }
     }
@@ -716,9 +776,19 @@ class StreamEngine @Inject constructor(
         cropL = l.cropL, cropT = l.cropT, cropR = l.cropR, cropB = l.cropB,
         rotation = ((Math.round(l.rotation / 90f) * 90) % 360 + 360) % 360,
         alpha = l.opacity, masks = masks,
+        brightness = l.brightness, contrast = l.contrast, saturation = l.saturation, mirror = l.mirror,
+        chromaKey = l.chromaKey,
+        keyR = android.graphics.Color.red(l.keyColor) / 255f,
+        keyG = android.graphics.Color.green(l.keyColor) / 255f,
+        keyB = android.graphics.Color.blue(l.keyColor) / 255f,
+        keySimilarity = l.keySimilarity, keySmooth = l.keySmooth,
     )
 
     private fun createVideoItem(layer: OverlayLayer): VideoItem {
+        if (layer.videoSource == SourceKind.Camera) {
+            // Kamera HP = sumber utama pipeline; filternya mengambil tekstur dari tap kamera.
+            return VideoItem(layer.videoKey, camera.source, com.yuklive.app.stream.gl.VideoLayoutFilter(camera = cameraTexture), 0)
+        }
         val source: VideoSource = when (layer.videoSource) {
             SourceKind.Usb -> uvc
             SourceKind.Wifi -> network
@@ -727,7 +797,7 @@ class StreamEngine @Inject constructor(
         }
         val key = layer.videoKey
         lateinit var filter: com.yuklive.app.stream.gl.VideoLayoutFilter
-        filter = com.yuklive.app.stream.gl.VideoLayoutFilter(external = true) { tex ->
+        filter = com.yuklive.app.stream.gl.VideoLayoutFilter(camera = null) { tex ->
             // Pipeline GL membuat SurfaceTexture baru → (ulang) mulai sumbernya ke sana.
             if (videoItems[key]?.filter !== filter) return@VideoLayoutFilter
             runCatching { if (source.isRunning()) source.stop() }
@@ -923,6 +993,7 @@ class StreamEngine @Inject constructor(
             if (userEnding || !_state.value.isActive) return@launch
             val s = stream ?: return@launch
             reconnectAttempt++
+            session.reconnects++
             val canRetry = runCatching { s.getStreamClient().reTry(RETRY_DELAY_MS, reason) }.getOrDefault(false)
             if (canRetry) {
                 startCountdown(reconnectAttempt)
@@ -970,6 +1041,47 @@ class StreamEngine @Inject constructor(
         }
     }
 
+    private var weakCount = 0
+
+    private class SessionAcc {
+        var startedAt = 0L
+        var startedElapsed = 0L
+        var samples = 0
+        var sumKbps = 0L
+        var minKbps = Int.MAX_VALUE
+        var reconnects = 0
+        var dropped = 0L
+        var destination = ""
+        var active = false
+    }
+
+    private val session = SessionAcc()
+    private val _lastSession = MutableStateFlow<SessionSummary?>(null)
+    /** Ringkasan live terakhir (untuk dialog setelah live). */
+    val lastSession: StateFlow<SessionSummary?> = _lastSession.asStateFlow()
+
+    fun dismissSession() {
+        _lastSession.value = null
+    }
+
+    private fun finishSession() {
+        if (!session.active) return
+        session.active = false
+        val summary = SessionSummary(
+            startedAt = session.startedAt,
+            durationMs = SystemClock.elapsedRealtime() - session.startedElapsed,
+            destination = session.destination,
+            avgKbps = if (session.samples > 0) (session.sumKbps / session.samples).toInt() else 0,
+            minKbps = if (session.minKbps == Int.MAX_VALUE) 0 else session.minKbps,
+            reconnects = session.reconnects,
+            droppedFrames = session.dropped,
+            recorded = _state.value.settings.recordLocally || _state.value.recording,
+            hasTranscript = subtitles.transcriptSnapshot().isNotEmpty(),
+        )
+        _lastSession.value = summary
+        sessionHistory.add(summary)
+    }
+
     private fun startStatsLoop() {
         statsJob?.cancel()
         statsJob = scope.launch {
@@ -979,13 +1091,25 @@ class StreamEngine @Inject constructor(
                 val congested = runCatching { s.getStreamClient().hasCongestion() }.getOrDefault(false)
                 _stats.update { st ->
                     val target = max(1, st.targetBitrateKbps)
+                    val live = _state.value.phase is StreamPhase.Live
                     val quality = when {
-                        _state.value.phase !is StreamPhase.Live -> NetworkQuality.Unknown
+                        !live -> NetworkQuality.Unknown
                         congested -> NetworkQuality.Poor
                         st.bitrateKbps < target * 0.6f -> NetworkQuality.Fair
                         else -> NetworkQuality.Good
                     }
-                    st.copy(droppedFrames = dropped, quality = quality)
+                    weakCount = if (quality == NetworkQuality.Poor || quality == NetworkQuality.Fair) weakCount + 1 else 0
+                    if (live) {
+                        session.samples++
+                        session.sumKbps += st.bitrateKbps
+                        if (session.samples > 3) session.minKbps = minOf(session.minKbps, st.bitrateKbps)
+                        session.dropped = dropped
+                    }
+                    st.copy(
+                        droppedFrames = dropped, quality = quality,
+                        history = if (live) (st.history + st.bitrateKbps).takeLast(60) else st.history,
+                        weak = weakCount >= 4,
+                    )
                 }
                 delay(1000)
             }
