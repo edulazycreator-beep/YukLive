@@ -81,6 +81,11 @@ class OverlayRenderer @Inject constructor(
 
     /** Kotak batas layer (koordinat piksel) untuk seleksi di editor. */
     fun bounds(layer: OverlayLayer, width: Float, height: Float): RectF {
+        if (layer.type == LayerType.Video) {
+            return RectF((layer.x - layer.w / 2) * width, (layer.y - layer.h / 2) * height,
+                (layer.x + layer.w / 2) * width, (layer.y + layer.h / 2) * height)
+        }
+        if (layer.type == LayerType.Music) return RectF()
         val size = contentSize(layer, width, height)
         val cx = if (layer.type == LayerType.Ticker) width / 2 else layer.x * width
         val cy = layer.y * height
@@ -105,7 +110,7 @@ class OverlayRenderer @Inject constructor(
 
         canvas.save()
         canvas.translate(cx + slide, cy)
-        if (layer.type != LayerType.Ticker) {
+        if (layer.type != LayerType.Ticker && layer.type != LayerType.Video) {
             canvas.rotate(layer.rotation)
             canvas.scale(layer.scale * pop, layer.scale * pop)
         }
@@ -118,6 +123,7 @@ class OverlayRenderer @Inject constructor(
             LayerType.LiveBadge -> drawLiveBadge(canvas, layer, h, a, now)
             LayerType.Ticker -> drawTicker(canvas, layer, w, h, a, now)
             LayerType.Video -> if (drawVideoPlaceholders) drawVideoPlaceholder(canvas, layer, w, h, a)
+            LayerType.Music -> Unit
             LayerType.Chat -> drawChat(canvas, layer, w, h, a)
         }
         canvas.restore()
@@ -295,10 +301,8 @@ class OverlayRenderer @Inject constructor(
                 preparePaint(layer, h)
                 Pair(if (w > 0f) w else h * 16 / 9, paint.textSize * 1.6f)
             }
-            LayerType.Video -> {
-                val pw = pipBox(w, h)
-                Pair(pw.first, pw.second)
-            }
+            LayerType.Video -> Pair(layer.w * (if (w > 0f) w else h * 16 / 9), layer.h * h)
+            LayerType.Music -> Pair(0f, 0f)
             LayerType.Chat -> {
                 preparePaint(layer, h)
                 val lineH = paint.textSize * 1.35f
@@ -308,11 +312,23 @@ class OverlayRenderer @Inject constructor(
     }
 
     private fun drawVideoPlaceholder(canvas: Canvas, layer: OverlayLayer, w: Float, h: Float, alpha: Int) {
-        val (bw, bh) = pipBox(w, h)
+        val bw = layer.w * w
+        val bh = layer.h * h
         bgPaint.reset()
         bgPaint.color = 0xFF1F1F1F.toInt()
         bgPaint.alpha = alpha
         canvas.drawRect(-bw / 2, -bh / 2, bw / 2, bh / 2, bgPaint)
+        if (layer.videoSource == com.yuklive.app.core.settings.SourceKind.ColorBar) {
+            val bars = intArrayOf(0xFFBFBFBF.toInt(), 0xFFBFBF00.toInt(), 0xFF00BFBF.toInt(), 0xFF00BF00.toInt(),
+                0xFFBF00BF.toInt(), 0xFFBF0000.toInt(), 0xFF0000BF.toInt())
+            val step = bw / bars.size
+            bars.forEachIndexed { i, c ->
+                bgPaint.color = c
+                bgPaint.alpha = alpha
+                canvas.drawRect(-bw / 2 + i * step, -bh / 2, -bw / 2 + (i + 1) * step + 1f, bh / 2, bgPaint)
+            }
+            return
+        }
         bgPaint.style = Paint.Style.STROKE
         bgPaint.strokeWidth = h * 0.004f
         bgPaint.color = 0xFF8A8A8A.toInt()

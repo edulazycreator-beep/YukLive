@@ -17,7 +17,10 @@ import javax.inject.Singleton
  * Jadi sumber default scene baru, dan tidak butuh izin kamera.
  */
 @Singleton
-class ColorBarSource @Inject constructor() : VideoSource() {
+class ColorBarSource(private val blank: Boolean) : VideoSource() {
+
+    /** Instance color bar biasa (Hilt). Pakai `ColorBarSource(blank = true)` untuk latar hitam polos. */
+    @Inject constructor() : this(false)
 
     private var barW = 1920
     private var barH = 1080
@@ -60,6 +63,7 @@ class ColorBarSource @Inject constructor() : VideoSource() {
             val w = canvas.width.toFloat()
             val h = canvas.height.toFloat()
             canvas.drawColor(Color.BLACK)
+            if (blank) return
             // Baris atas: 7 bar 75%
             val top = intArrayOf(0xFFBFBFBF.toInt(), 0xFFBFBF00.toInt(), 0xFF00BFBF.toInt(), 0xFF00BF00.toInt(),
                 0xFFBF00BF.toInt(), 0xFFBF0000.toInt(), 0xFF0000BF.toInt())

@@ -24,6 +24,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
+import com.yuklive.app.overlay.OverlayLayer
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.PictureInPicture
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.PermMedia
@@ -380,6 +384,13 @@ private fun SceneTag(text: String, color: androidx.compose.ui.graphics.Color) {
 
 // =============================================================== Sources
 
+/** Aksi menu tekan-lama source (seperti klik kanan di OBS). */
+enum class SourceAction {
+    Properties, Rename, Duplicate, Fit, Stretch, Center, ResetTransform, Crop, ResetCrop, Rotate,
+    ToTop, Up, Down, ToBottom, ToggleVisible, Delete,
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun SourcesPanel(
     title: String,
@@ -387,94 +398,178 @@ fun SourcesPanel(
     selectedKey: String?,
     subtitleOn: Boolean,
     subtitleInScene: Boolean,
-    videoStatus: String?,
+    status: @Composable (OverlayLayer) -> String?,
+    croppingId: String?,
     onSelect: (String?) -> Unit,
     onAdd: (() -> Unit)?,
-    onDelete: (String) -> Unit,
-    onProperties: (SourceItem) -> Unit,
-    onMove: (String, Boolean) -> Unit,
+    onAction: (SourceItem, SourceAction) -> Unit,
     onToggleVisible: (SourceItem) -> Unit,
     onToggleLock: (String) -> Unit,
-    onRemoveVideo: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val selected = items.firstOrNull { it.key == selectedKey }
-    val videoSelected = (selected as? SourceItem.Video)?.takeIf { it.kind != SourceKind.ColorBar }
-    val layerSelected = selected as? SourceItem.Layer
+    val selected = items.firstOrNull { it.key == selectedKey } as? SourceItem.Layer
+    var menuFor by remember { mutableStateOf<String?>(null) }
     Column(modifier) {
         DockHeader(title) {
-            // Aksi hapus & urutan hanya muncul setelah layer dipilih.
-            if (layerSelected != null) {
-                DockIcon(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.action_move_up)) { onMove(layerSelected.layer.id, true) }
-                DockIcon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.action_move_down)) { onMove(layerSelected.layer.id, false) }
-                DockIcon(Icons.Outlined.Remove, stringResource(R.string.action_delete)) { onDelete(layerSelected.layer.id) }
+            // Aksi cepat untuk source terpilih; aksi lengkap lewat tekan lama.
+            if (selected != null) {
+                DockIcon(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.action_move_up)) { onAction(selected, SourceAction.Up) }
+                DockIcon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.action_move_down)) { onAction(selected, SourceAction.Down) }
+                DockIcon(Icons.Outlined.Remove, stringResource(R.string.action_delete)) { onAction(selected, SourceAction.Delete) }
             }
-            // Video bisa dihapus seperti source biasa → scene kembali ke color bar.
-            if (videoSelected != null) {
-                DockIcon(Icons.Outlined.Remove, stringResource(R.string.action_delete)) { onRemoveVideo() }
-            }
-            if (onAdd != null) DockIcon(Icons.Outlined.Add, stringResource(R.string.dock_add_overlay), onClick = onAdd)
+            if (onAdd != null) DockIcon(Icons.Outlined.Add, stringResource(R.string.dock_add_source), onClick = onAdd)
         }
-        if (items.isEmpty()) {
-            Text(
-                stringResource(R.string.dock_overlay_empty),
-                style = YukType.BodySmall, color = YukColors.TextSecondary,
-                modifier = Modifier.padding(Dimens.S2),
-            )
+        if (croppingId != null) {
+            Row(
+                Modifier.fillMaxWidth().background(YukColors.Warning).padding(horizontal = Dimens.S2, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.crop_mode_banner), style = YukType.BodySmall, color = YukColors.Black, modifier = Modifier.weight(1f))
+                Text(
+                    stringResource(R.string.action_done).uppercase(), style = YukType.LabelSmall, color = YukColors.Black,
+                    modifier = Modifier.clickable {
+                        items.firstOrNull { it.key == croppingId }?.let { onAction(it, SourceAction.Crop) }
+                    }.padding(6.dp),
+                )
+            }
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
             items(items, key = { it.key }) { item ->
                 val sel = item.key == selectedKey
-                val (icon, title, subtitle) = when (item) {
-                    SourceItem.Subtitle -> Triple(Icons.Outlined.Subtitles, stringResource(R.string.subtitle_enable),
-                        stringResource(
-                            when {
-                                !subtitleOn -> R.string.dock_subtitle_off
-                                !subtitleInScene -> R.string.dock_subtitle_hidden_scene
-                                else -> R.string.dock_subtitle_on
-                            },
-                        ))
-                    is SourceItem.Layer -> Triple(layerIcon(item.layer.type), item.layer.name,
-                        stringResource(SceneEditorViewModel.layerTypeName(item.layer.type)))
-                    is SourceItem.Video -> Triple(videoIcon(item.kind), stringResource(SceneEditorViewModel.sourceName(item.kind)), videoStatus)
+                val layer = (item as? SourceItem.Layer)?.layer
+                val icon = when (item) {
+                    SourceItem.Subtitle -> Icons.Outlined.Subtitles
+                    is SourceItem.Layer -> if (item.layer.type == LayerType.Video) videoIcon(item.layer.videoSource) else layerIcon(item.layer.type)
+                }
+                val title = when (item) {
+                    SourceItem.Subtitle -> stringResource(R.string.subtitle_enable)
+                    is SourceItem.Layer -> item.layer.name
+                }
+                val subtitle = when (item) {
+                    SourceItem.Subtitle -> stringResource(
+                        when {
+                            !subtitleOn -> R.string.dock_subtitle_off
+                            !subtitleInScene -> R.string.dock_subtitle_hidden_scene
+                            else -> R.string.dock_subtitle_on
+                        },
+                    )
+                    is SourceItem.Layer -> status(item.layer) ?: stringResource(SceneEditorViewModel.layerTypeName(item.layer.type))
                 }
                 val visible = when (item) {
                     SourceItem.Subtitle -> subtitleOn && subtitleInScene
                     is SourceItem.Layer -> item.layer.visible
-                    is SourceItem.Video -> true
                 }
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(if (sel) YukColors.Border else YukColors.Black)
-                        .clickable { onSelect(if (sel) null else item.key) }
-                        .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (item is SourceItem.Video) {
-                        Box(Modifier.size(36.dp))
-                    } else {
+                Box {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(if (sel) YukColors.Border else YukColors.Black)
+                            .combinedClickable(
+                                onClick = { onSelect(if (sel) null else item.key) },
+                                onLongClick = {
+                                    onSelect(item.key)
+                                    menuFor = item.key
+                                },
+                            )
+                            .padding(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         DockIcon(
                             if (visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
                             stringResource(R.string.dock_toggle_visible),
                         ) { onToggleVisible(item) }
+                        Icon(icon, null, tint = if (visible) YukColors.TextPrimary else YukColors.TextDisabled, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(title, style = YukType.Body, color = if (visible) YukColors.TextPrimary else YukColors.TextDisabled,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(subtitle, style = YukType.BodySmall, color = YukColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (layer != null && layer.type != LayerType.Music) {
+                            DockIcon(
+                                if (layer.locked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                                stringResource(R.string.dock_toggle_lock),
+                            ) { onToggleLock(layer.id) }
+                        }
+                        DockIcon(Icons.Outlined.Settings, stringResource(R.string.dock_properties)) { onAction(item, SourceAction.Properties) }
                     }
-                    Icon(icon, null, tint = if (visible) YukColors.TextPrimary else YukColors.TextDisabled, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(title, style = YukType.Body, color = if (visible) YukColors.TextPrimary else YukColors.TextDisabled, maxLines = 1)
-                        if (subtitle != null) Text(subtitle, style = YukType.BodySmall, color = YukColors.TextSecondary, maxLines = 1)
-                    }
-                    if (item is SourceItem.Layer) {
-                        DockIcon(
-                            if (item.layer.locked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
-                            stringResource(R.string.dock_toggle_lock),
-                        ) { onToggleLock(item.layer.id) }
-                    }
-                    DockIcon(Icons.Outlined.Settings, stringResource(R.string.dock_properties)) { onProperties(item) }
+                    SourceMenu(
+                        expanded = menuFor == item.key,
+                        item = item,
+                        cropping = croppingId == item.key,
+                        onDismiss = { menuFor = null },
+                        onAction = { a ->
+                            menuFor = null
+                            onAction(item, a)
+                        },
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SourceMenu(
+    expanded: Boolean,
+    item: SourceItem,
+    cropping: Boolean,
+    onDismiss: () -> Unit,
+    onAction: (SourceAction) -> Unit,
+) {
+    val layer = (item as? SourceItem.Layer)?.layer
+    val isVideo = layer?.type == LayerType.Video
+    val visual = layer != null && layer.type != LayerType.Music
+    androidx.compose.material3.DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        containerColor = YukColors.Surface,
+        shape = com.yuklive.app.ui.theme.SharpShape,
+        border = androidx.compose.foundation.BorderStroke(1.dp, YukColors.BorderStrong),
+    ) {
+        @Composable
+        fun entry(label: Int, action: SourceAction, danger: Boolean = false) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(stringResource(label), style = YukType.Body, color = if (danger) YukColors.Live else YukColors.TextPrimary) },
+                onClick = { onAction(action) },
+            )
+        }
+        @Composable
+        fun header(label: Int) {
+            Text(
+                stringResource(label).uppercase(), style = YukType.LabelSmall, color = YukColors.TextSecondary,
+                modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 2.dp),
+            )
+        }
+        entry(R.string.dock_properties, SourceAction.Properties)
+        if (layer != null) {
+            entry(R.string.action_rename, SourceAction.Rename)
+            entry(R.string.action_duplicate, SourceAction.Duplicate)
+        }
+        if (visual) {
+            header(R.string.menu_transform)
+            if (isVideo) {
+                entry(R.string.menu_fit, SourceAction.Fit)
+                entry(R.string.menu_stretch, SourceAction.Stretch)
+            }
+            entry(R.string.menu_center, SourceAction.Center)
+            entry(R.string.menu_rotate, SourceAction.Rotate)
+            entry(R.string.menu_reset_transform, SourceAction.ResetTransform)
+            if (isVideo) {
+                entry(if (cropping) R.string.menu_crop_done else R.string.menu_crop, SourceAction.Crop)
+                entry(R.string.menu_reset_crop, SourceAction.ResetCrop)
+            }
+        }
+        if (layer != null) {
+            header(R.string.menu_order)
+            entry(R.string.menu_to_top, SourceAction.ToTop)
+            entry(R.string.action_move_up, SourceAction.Up)
+            entry(R.string.action_move_down, SourceAction.Down)
+            entry(R.string.menu_to_bottom, SourceAction.ToBottom)
+        }
+        androidx.compose.material3.HorizontalDivider(color = YukColors.Border)
+        entry(R.string.dock_toggle_visible, SourceAction.ToggleVisible)
+        if (layer != null) entry(R.string.action_delete, SourceAction.Delete, danger = true)
     }
 }
 
@@ -487,6 +582,7 @@ fun layerIcon(type: LayerType): ImageVector = when (type) {
     LayerType.Ticker -> Icons.AutoMirrored.Outlined.ShortText
     LayerType.Video -> Icons.Outlined.PictureInPicture
     LayerType.Chat -> Icons.Outlined.Forum
+    LayerType.Music -> Icons.Outlined.MusicNote
 }
 
 fun videoIcon(kind: SourceKind): ImageVector = when (kind) {
@@ -506,15 +602,8 @@ fun AudioPanel(
     onChannelMute: (AudioChannel, Boolean) -> Unit,
     onGain: (AudioChannel, Float) -> Unit,
     onOpenSources: () -> Unit,
-    music: com.yuklive.app.audio.MusicState,
-    onMusicToggle: () -> Unit,
-    onMusicNext: () -> Unit,
-    onMusicPrev: () -> Unit,
-    onMusicAdd: () -> Unit,
-    onMusicRemove: (Int) -> Unit,
     onNoiseSuppression: (Boolean) -> Unit,
     onLimiter: (Boolean) -> Unit,
-    onDucking: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
@@ -540,50 +629,6 @@ fun AudioPanel(
                 }
                 HairlineDivider()
             }
-
-            // ---------------- Musik latar
-            DockHeader(stringResource(R.string.music_title)) {
-                DockIcon(Icons.Outlined.Add, stringResource(R.string.music_add), onClick = onMusicAdd)
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = Dimens.S2, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        music.current?.title ?: stringResource(R.string.music_empty),
-                        style = YukType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        color = if (music.current != null) YukColors.TextPrimary else YukColors.TextSecondary,
-                    )
-                    if (music.playing) {
-                        Text(
-                            stringResource(if (mixer.ducked) R.string.music_ducked else R.string.music_playing),
-                            style = YukType.BodySmall, color = if (mixer.ducked) YukColors.Warning else YukColors.Success,
-                        )
-                    }
-                }
-                DockIcon(Icons.Outlined.SkipPrevious, stringResource(R.string.music_prev), enabled = music.tracks.isNotEmpty(), onClick = onMusicPrev)
-                DockIcon(
-                    if (music.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                    stringResource(R.string.music_play), enabled = music.tracks.isNotEmpty(), onClick = onMusicToggle,
-                )
-                DockIcon(Icons.Outlined.SkipNext, stringResource(R.string.music_next), enabled = music.tracks.isNotEmpty(), onClick = onMusicNext)
-            }
-            music.tracks.forEachIndexed { i, t ->
-                Row(
-                    Modifier.fillMaxWidth().padding(start = Dimens.S2, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "${i + 1}. ${t.title}", style = YukType.BodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        color = if (i == music.index) YukColors.TextPrimary else YukColors.TextSecondary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    DockIcon(Icons.Outlined.Close, stringResource(R.string.action_delete)) { onMusicRemove(i) }
-                }
-            }
-            ToggleRow(stringResource(R.string.music_ducking), mixer.ducking, onDucking, subtitle = stringResource(R.string.music_ducking_hint))
-            HairlineDivider()
 
             // ---------------- Proses suara
             DockHeader(stringResource(R.string.audio_processing)) {}

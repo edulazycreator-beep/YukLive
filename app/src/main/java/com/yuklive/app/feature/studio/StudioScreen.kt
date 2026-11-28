@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -140,12 +141,14 @@ private fun StudioContent(
 
     val programScene by scenes.programScene.collectAsStateWithLifecycle()
     val music by vm.music.state.collectAsStateWithLifecycle()
-    var mediaForPip by remember { mutableStateOf(false) }
+    // null = tambah source baru; id = ganti file source itu.
+    var mediaTarget by remember { mutableStateOf<String?>(null) }
     val mediaPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri ->
         uri ?: return@rememberLauncherForActivityResult
-        if (mediaForPip) scenes.addVideoLayer(SourceKind.Media, uri) else scenes.setMediaSource(uri)
+        val target = mediaTarget
+        if (target == null) scenes.addVideoLayer(SourceKind.Media, uri) else scenes.setLayerMedia(target, uri)
     }
     androidx.compose.runtime.DisposableEffect(Unit) {
         vm.setStudioVisible(true)
@@ -154,6 +157,9 @@ private fun StudioContent(
     val musicPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris -> if (uris.isNotEmpty()) vm.music.addTracks(uris) }
+    val stageEditor = remember(scenes) {
+        StageEditor(onSelect = scenes::select, onMove = scenes::moveBy, onHandle = scenes::dragHandle)
+    }
     val stageSubtitle = remember(vm) {
         StageSubtitle(vm.subtitleRenderer, vm::subtitleFrame, vm::subtitleStyle, vm::moveSubtitle)
     }
@@ -169,12 +175,53 @@ private fun StudioContent(
             },
         )
     }
-    val videoStatus = when (editingScene.source) {
-        SourceKind.Camera -> listOfNotNull(lensName, engine.settings.resolution.label, "${engine.settings.fps} fps").joinToString(" · ")
-        SourceKind.Usb -> stringResource(if (uvc.status == UvcStatus.Ready) R.string.status_ready else R.string.status_not_ready)
-        SourceKind.Wifi -> stringResource(if (net.status == NetworkStatus.Playing) R.string.status_ready else R.string.status_not_ready)
-        SourceKind.ColorBar -> stringResource(R.string.colorbar_status)
-        SourceKind.Media -> stringResource(R.string.media_status)
+    val cropping by scenes.cropping.collectAsStateWithLifecycle()
+    // Status singkat tiap source di daftar.
+    val sourceStatus: @Composable (com.yuklive.app.overlay.OverlayLayer) -> String? = { l ->
+        when (l.type) {
+            com.yuklive.app.overlay.LayerType.Video -> when (l.videoSource) {
+                SourceKind.Camera -> listOfNotNull(lensName, engine.settings.resolution.label, "${engine.settings.fps} fps").joinToString(" · ")
+                SourceKind.Usb -> stringResource(if (uvc.status == UvcStatus.Ready) R.string.status_ready else R.string.status_not_ready)
+                SourceKind.Wifi -> stringResource(if (net.status == NetworkStatus.Playing) R.string.status_ready else R.string.status_not_ready)
+                SourceKind.ColorBar -> stringResource(R.string.colorbar_status)
+                SourceKind.Media -> stringResource(R.string.sources_media)
+            }
+            com.yuklive.app.overlay.LayerType.Music -> music.current?.title?.let {
+                if (music.playing) stringResource(R.string.music_now, it) else it
+            } ?: stringResource(R.string.music_empty_short)
+            else -> null
+        }
+    }
+    var renamingLayer by remember { mutableStateOf<com.yuklive.app.overlay.OverlayLayer?>(null) }
+    val onSourceAction: (SourceItem, SourceAction) -> Unit = { item, action ->
+        val id = (item as? SourceItem.Layer)?.layer?.id
+        when (action) {
+            SourceAction.Properties -> sheet = Sheet.Properties(item.key)
+            SourceAction.ToggleVisible -> when (item) {
+                SourceItem.Subtitle -> if (subtitleOn) scenes.toggleSceneSubtitle() else vm.toggleSubtitle()
+                is SourceItem.Layer -> scenes.toggleVisible(item.layer.id)
+            }
+            else -> if (id != null) when (action) {
+                SourceAction.Rename -> renamingLayer = (item as SourceItem.Layer).layer
+                SourceAction.Duplicate -> scenes.duplicate(id)
+                SourceAction.Fit -> scenes.fitToScreen(id)
+                SourceAction.Stretch -> scenes.stretchToScreen(id)
+                SourceAction.Center -> scenes.centerLayer(id)
+                SourceAction.Rotate -> scenes.rotate90(id)
+                SourceAction.ResetTransform -> scenes.resetTransform(id)
+                SourceAction.Crop -> scenes.setCropping(if (cropping == id) null else id)
+                SourceAction.ResetCrop -> scenes.resetCrop(id)
+                SourceAction.ToTop -> scenes.moveToEdge(id, top = true)
+                SourceAction.ToBottom -> scenes.moveToEdge(id, top = false)
+                SourceAction.Up -> scenes.moveLayer(id, true)
+                SourceAction.Down -> scenes.moveLayer(id, false)
+                SourceAction.Delete -> {
+                    if (cropping == id) scenes.setCropping(null)
+                    scenes.deleteLayer(id)
+                }
+                else -> Unit
+            }
+        }
     }
 
     val onGoLive: () -> Unit = {
@@ -186,21 +233,20 @@ private fun StudioContent(
         Box(m) {
             StudioStage(
                 studioMode = studioMode,
-                landscape = landscape,
                 outputRatio = outputRatio,
                 programScene = programScene,
                 previewScene = editingScene,
-                selectedLayerId = selectedKey,
+                selectedKey = selectedKey,
+                croppingId = cropping,
                 renderer = scenes.renderer,
                 subtitle = stageSubtitle,
+                editor = stageEditor,
                 liveStartedAt = liveStartedAt,
                 isLive = isLive,
                 onAttach = vm::attachPreview,
                 onDetach = vm::detachPreview,
                 onAttachPvw = vm::attachPvw,
                 onDetachPvw = vm::detachPvw,
-                onSelectLayer = scenes::select,
-                onTransformLayer = scenes::transformSelected,
                 onFocus = { v, x, y -> vm.focusAt(v, x, y) },
                 onZoom = vm::zoomBy,
                 onTransition = scenes::transition,
@@ -224,25 +270,13 @@ private fun StudioContent(
     @Composable
     fun SourceList(m: Modifier, title: String, list: List<SourceItem>, onAdd: (() -> Unit)?) {
             SourcesPanel(
-                title = title, items = list, selectedKey = selectedKey, subtitleOn = subtitleOn, subtitleInScene = editingScene.showSubtitle, videoStatus = videoStatus,
+                title = title, items = list, selectedKey = selectedKey, subtitleOn = subtitleOn,
+                subtitleInScene = editingScene.showSubtitle, status = sourceStatus, croppingId = cropping,
                 onSelect = scenes::select,
                 onAdd = onAdd,
-                onDelete = scenes::deleteLayer,
-                onProperties = { sheet = Sheet.Properties(it.key) },
-                onMove = { id, up -> scenes.moveLayer(id, up) },
-                onToggleVisible = { item ->
-                    when (item) {
-                        // Mata = tampil di scene ini saja. Mesin subtitle dinyalakan lewat gear.
-                        SourceItem.Subtitle -> if (subtitleOn) scenes.toggleSceneSubtitle() else vm.toggleSubtitle()
-                        is SourceItem.Layer -> scenes.update(item.layer.id) { it.copy(visible = !it.visible) }
-                        is SourceItem.Video -> Unit
-                    }
-                },
+                onAction = onSourceAction,
+                onToggleVisible = { item -> onSourceAction(item, SourceAction.ToggleVisible) },
                 onToggleLock = { id -> scenes.update(id) { it.copy(locked = !it.locked) } },
-                onRemoveVideo = {
-                    scenes.removeVideo()
-                    scenes.select(null)
-                },
                 modifier = m,
             )
     }
@@ -255,11 +289,7 @@ private fun StudioContent(
     val audioPanel: @Composable (Modifier) -> Unit = { m ->
         AudioPanel(
             mixer, vm::setMasterMuted, vm::setChannelMuted, vm::setGain, onOpenSources,
-            music = music,
-            onMusicToggle = vm.music::toggle, onMusicNext = vm.music::next, onMusicPrev = vm.music::previous,
-            onMusicAdd = { musicPicker.launch(arrayOf("audio/*")) },
-            onMusicRemove = vm.music::removeTrack,
-            onNoiseSuppression = vm::setNoiseSuppression, onLimiter = vm::setLimiter, onDucking = vm::setDucking,
+            onNoiseSuppression = vm::setNoiseSuppression, onLimiter = vm::setLimiter,
             modifier = m,
         )
     }
@@ -379,20 +409,14 @@ private fun StudioContent(
     // ------------------------------------------------------------ Sheet & dialog
     when (val sh = sheet) {
         Sheet.AddOverlay -> AddSourceSheet(
-            currentVideo = editingScene.source,
-            onPickVideo = { k ->
+            usedVideo = scenes::hasVideo,
+            onAddVideo = { k ->
                 if (k == SourceKind.Media) {
-                    mediaForPip = false
-                    mediaPicker.launch(arrayOf("image/*", "video/*"))
-                } else scenes.setVideoSource(k)
-            },
-            onAddLayer = scenes::addLayer,
-            onAddPip = { k ->
-                if (k == SourceKind.Media) {
-                    mediaForPip = true
+                    mediaTarget = null
                     mediaPicker.launch(arrayOf("image/*", "video/*"))
                 } else scenes.addVideoLayer(k)
             },
+            onAddLayer = scenes::addLayer,
             onDismiss = { sheet = null },
         )
         is Sheet.Properties -> {
@@ -403,7 +427,6 @@ private fun StudioContent(
                 val title = when (item) {
                     SourceItem.Subtitle -> stringResource(R.string.subtitle_enable)
                     is SourceItem.Layer -> stringResource(R.string.overlay_section_properties, item.layer.name)
-                    is SourceItem.Video -> stringResource(SceneEditorViewModel.sourceName(item.kind))
                 }
                 StudioSheet(title, onDismiss = { sheet = null }) {
                     when (item) {
@@ -411,27 +434,64 @@ private fun StudioContent(
                             sheet = null
                             onOpenSubtitle()
                         }
-                        is SourceItem.Layer -> LayerProperties(item.layer, scenes)
-                        is SourceItem.Video -> VideoSourceProperties(
-                            kind = item.kind, cam = cam, uvc = uvc, net = net,
-                            isProgram = editingScene.id == programScene.id,
-                            onChangeSource = scenes::setVideoSource,
-                            viewModel = vm,
-                            onOpenSources = {
-                                sheet = null
-                                onOpenSources()
-                            },
-                            onPickUvcFormat = vm::selectUvcFormat,
-                            onPickMedia = {
-                                mediaForPip = false
-                                mediaPicker.launch(arrayOf("image/*", "video/*"))
-                            },
-                        )
+                        is SourceItem.Layer -> when (item.layer.type) {
+                            com.yuklive.app.overlay.LayerType.Video -> {
+                                VideoSourceProperties(
+                                    kind = item.layer.videoSource, cam = cam, uvc = uvc, net = net,
+                                    isProgram = true,
+                                    onChangeSource = { k ->
+                                        if (k == SourceKind.Media) {
+                                            mediaTarget = item.layer.id
+                                            mediaPicker.launch(arrayOf("image/*", "video/*"))
+                                        } else scenes.setLayerSource(item.layer.id, k)
+                                    },
+                                    viewModel = vm,
+                                    onOpenSources = {
+                                        sheet = null
+                                        onOpenSources()
+                                    },
+                                    onPickUvcFormat = vm::selectUvcFormat,
+                                    onPickMedia = {
+                                        mediaTarget = item.layer.id
+                                        mediaPicker.launch(arrayOf("image/*", "video/*"))
+                                    },
+                                )
+                                Spacer(Modifier.height(Dimens.S2))
+                                VideoTransformProperties(item.layer, scenes)
+                            }
+                            com.yuklive.app.overlay.LayerType.Music -> MusicProperties(
+                                music = music, mixer = mixer,
+                                onToggle = vm.music::toggle, onNext = vm.music::next, onPrev = vm.music::previous,
+                                onAdd = { musicPicker.launch(arrayOf("audio/*")) },
+                                onRemove = vm.music::removeTrack,
+                                onDucking = vm::setDucking,
+                            )
+                            else -> LayerProperties(item.layer, scenes)
+                        }
                     }
                 }
             }
         }
         null -> Unit
+    }
+
+    renamingLayer?.let { layer ->
+        var name by remember(layer.id) { mutableStateOf(layer.name) }
+        AlertDialog(
+            onDismissRequest = { renamingLayer = null },
+            shape = SharpShape, containerColor = YukColors.Surface, tonalElevation = 0.dp,
+            title = { Text(stringResource(R.string.action_rename), style = YukType.Title) },
+            text = { YukTextField(name, { name = it.take(32) }) },
+            confirmButton = {
+                PillButton(stringResource(R.string.action_save), onClick = {
+                    scenes.update(layer.id) { it.copy(name = name.ifBlank { it.name }) }
+                    renamingLayer = null
+                }, height = 40.dp)
+            },
+            dismissButton = {
+                PillButton(stringResource(R.string.action_cancel), onClick = { renamingLayer = null }, variant = PillVariant.Secondary, height = 40.dp)
+            },
+        )
     }
 
     renaming?.let { scene ->

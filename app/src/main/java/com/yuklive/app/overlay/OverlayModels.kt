@@ -3,7 +3,7 @@ package com.yuklive.app.overlay
 import com.yuklive.app.core.settings.SourceKind
 import java.util.UUID
 
-enum class LayerType { Text, Image, LowerThird, Clock, LiveBadge, Ticker, Video, Chat }
+enum class LayerType { Text, Image, LowerThird, Clock, LiveBadge, Ticker, Video, Chat, Music }
 
 enum class ClockMode { Clock, Timer, Countdown }
 
@@ -46,9 +46,17 @@ data class OverlayLayer(
     // Animasi
     val animIn: LayerAnim = LayerAnim.Fade,
     val animOut: LayerAnim = LayerAnim.Fade,
-    // Video kecil (picture-in-picture)
+    // Video (kamera, capture card, Wi-Fi, file, color bar): kotak bebas seperti OBS.
     val videoSource: SourceKind = SourceKind.Camera,
     val mediaUri: String? = null,
+    /** Lebar & tinggi kotak video sebagai pecahan frame (1 = selebar/setinggi layar). */
+    val w: Float = 1f,
+    val h: Float = 1f,
+    /** Potongan tepi sumber video (pecahan 0..0,45). */
+    val cropL: Float = 0f,
+    val cropT: Float = 0f,
+    val cropR: Float = 0f,
+    val cropB: Float = 0f,
     // Chat YouTube
     val chatVideo: String = "",
     val chatLines: Int = 5,
@@ -66,7 +74,9 @@ data class Scene(
 )
 
 data class OverlayDocument(
-    val scenes: List<Scene> = listOf(Scene(name = "Scene 1")),
+    val scenes: List<Scene> = listOf(
+        Scene(name = "Scene 1", layers = listOf(LayerDefaults.video(SourceKind.ColorBar, null, "Color bar"))),
+    ),
     val activeSceneId: String? = null,
 ) {
     val activeScene: Scene get() = scenes.firstOrNull { it.id == activeSceneId } ?: scenes.first()
@@ -92,11 +102,25 @@ object LayerDefaults {
             y = 0.95f, textSize = 0.04f, bgEnabled = true,
         )
         LayerType.Video -> OverlayLayer(
-            type = type, name = name, x = 0.78f, y = 0.74f, scale = 1f, animIn = LayerAnim.None, animOut = LayerAnim.None,
+            type = type, name = name, animIn = LayerAnim.None, animOut = LayerAnim.None,
         )
+        LayerType.Music -> OverlayLayer(type = type, name = name, animIn = LayerAnim.None, animOut = LayerAnim.None)
         LayerType.Chat -> OverlayLayer(
             type = type, name = name, x = 0.2f, y = 0.6f, textSize = 0.032f, bgEnabled = true,
             bgColor = 0x99000000.toInt(), textColor = 0xFFFFFFFF.toInt(), strokeColor = 0xFFFFCC00.toInt(),
         )
     }
+
+    /** Source video layar penuh. */
+    fun video(kind: SourceKind, mediaUri: String?, name: String): OverlayLayer =
+        create(LayerType.Video, name).copy(videoSource = kind, mediaUri = mediaUri)
 }
+
+/** Video selalu di lapisan bawah, overlay (teks, gambar, chat, …) di atasnya. Urutan di dalam grup dipertahankan. */
+fun List<OverlayLayer>.normalized(): List<OverlayLayer> {
+    val videos = filter { it.type == LayerType.Video }
+    return if (videos.isEmpty() || take(videos.size) == videos) this else videos + filter { it.type != LayerType.Video }
+}
+
+/** Kunci sumber video (satu sumber fisik hanya bisa dipakai sekali dalam satu waktu). */
+val OverlayLayer.videoKey: String get() = if (videoSource == SourceKind.Media) "Media|$mediaUri" else videoSource.name

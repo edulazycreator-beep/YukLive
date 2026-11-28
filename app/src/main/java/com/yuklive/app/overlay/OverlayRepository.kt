@@ -1,5 +1,6 @@
 package com.yuklive.app.overlay
 
+import com.yuklive.app.R
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -50,7 +51,7 @@ class OverlayRepository @Inject constructor(
         updateSceneLayers(_doc.value.activeScene.id, transform)
 
     fun updateSceneLayers(sceneId: String, transform: (List<OverlayLayer>) -> List<OverlayLayer>) = update { doc ->
-        doc.copy(scenes = doc.scenes.map { if (it.id == sceneId) it.copy(layers = transform(it.layers)) else it })
+        doc.copy(scenes = doc.scenes.map { if (it.id == sceneId) it.copy(layers = transform(it.layers).normalized()) else it })
     }
 
     fun updateLayerIn(sceneId: String, id: String, transform: (OverlayLayer) -> OverlayLayer) =
@@ -74,7 +75,7 @@ class OverlayRepository @Inject constructor(
         val scene = Scene(
             name = name,
             source = source,
-            layers = copyFrom?.layers?.map { it.copy(id = UUID.randomUUID().toString()) }.orEmpty(),
+            layers = copyFrom?.layers?.map { it.copy(id = UUID.randomUUID().toString()) } ?: defaultLayers(),
             showSubtitle = copyFrom?.showSubtitle ?: true,
         )
         update { doc ->
@@ -135,18 +136,41 @@ class OverlayRepository @Inject constructor(
     }
 
     private fun sceneTo(s: Scene) = JSONObject()
-        .put("id", s.id).put("name", s.name).put("source", s.source.name).put("subtitle", s.showSubtitle)
+        .put("id", s.id).put("name", s.name).put("source", s.source.name).put("subtitle", s.showSubtitle).put("v2", true)
         .put("media", s.mediaUri ?: "")
         .put("layers", JSONArray().apply { s.layers.forEach { put(layerTo(it)) } })
 
-    private fun sceneFrom(o: JSONObject) = Scene(
-        id = o.getString("id"),
-        name = o.optString("name", "Scene"),
-        source = enumOr(o.optString("source"), SourceKind.Camera),
-        showSubtitle = o.optBoolean("subtitle", true),
-        mediaUri = o.optString("media").ifBlank { null },
-        layers = o.optJSONArray("layers")?.let { arr -> (0 until arr.length()).map { layerFrom(arr.getJSONObject(it)) } }.orEmpty(),
+    private fun sceneFrom(o: JSONObject): Scene {
+        val source = enumOr(o.optString("source"), SourceKind.Camera)
+        val media = o.optString("media").ifBlank { null }
+        var layers = o.optJSONArray("layers")?.let { arr -> (0 until arr.length()).map { layerFrom(arr.getJSONObject(it)) } }.orEmpty()
+        // Format lama: video utama disimpan di scene → jadikan source video layar penuh di lapisan paling bawah.
+        if (o.has("source") && !o.optBoolean("v2", false) && layers.none { it.type == LayerType.Video }) {
+            layers = listOf(LayerDefaults.video(source, media, nameFor(source))) + layers
+        }
+        return Scene(
+            id = o.getString("id"),
+            name = o.optString("name", "Scene"),
+            source = source,
+            showSubtitle = o.optBoolean("subtitle", true),
+            mediaUri = media,
+            layers = layers.normalized(),
+        )
+    }
+
+    private fun nameFor(kind: SourceKind): String = context.getString(
+        when (kind) {
+            SourceKind.Camera -> R.string.sources_camera
+            SourceKind.Usb -> R.string.sources_usb
+            SourceKind.Wifi -> R.string.sources_wifi
+            SourceKind.ColorBar -> R.string.sources_colorbar
+            SourceKind.Media -> R.string.sources_media
+        },
     )
+
+    /** Isi awal scene baru: color bar layar penuh. */
+    fun defaultLayers(): List<OverlayLayer> =
+        listOf(LayerDefaults.video(SourceKind.ColorBar, null, nameFor(SourceKind.ColorBar)))
 
     private fun layerTo(l: OverlayLayer) = JSONObject()
         .put("id", l.id).put("type", l.type.name).put("name", l.name)
@@ -160,6 +184,8 @@ class OverlayRepository @Inject constructor(
         .put("timerStart", l.timerStartedAt).put("tickerSpeed", l.tickerSpeed.toDouble())
         .put("animIn", l.animIn.name).put("animOut", l.animOut.name)
         .put("vsrc", l.videoSource.name).put("vmedia", l.mediaUri ?: "")
+        .put("w", l.w.toDouble()).put("h", l.h.toDouble())
+        .put("cl", l.cropL.toDouble()).put("ct", l.cropT.toDouble()).put("cr", l.cropR.toDouble()).put("cb", l.cropB.toDouble())
         .put("chat", l.chatVideo).put("chatLines", l.chatLines)
 
     private fun layerFrom(o: JSONObject): OverlayLayer {
@@ -194,6 +220,12 @@ class OverlayRepository @Inject constructor(
             animOut = enumOr(o.optString("animOut"), LayerAnim.Fade),
             videoSource = enumOr(o.optString("vsrc"), SourceKind.Camera),
             mediaUri = o.optString("vmedia").ifBlank { null },
+            w = o.optDouble("w", 1.0).toFloat(),
+            h = o.optDouble("h", 1.0).toFloat(),
+            cropL = o.optDouble("cl", 0.0).toFloat(),
+            cropT = o.optDouble("ct", 0.0).toFloat(),
+            cropR = o.optDouble("cr", 0.0).toFloat(),
+            cropB = o.optDouble("cb", 0.0).toFloat(),
             chatVideo = o.optString("chat"),
             chatLines = o.optInt("chatLines", 5).coerceIn(1, 10),
         )

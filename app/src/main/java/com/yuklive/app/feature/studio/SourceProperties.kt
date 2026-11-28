@@ -4,6 +4,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.SkipPrevious
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -91,15 +98,12 @@ fun StudioSheet(title: String, onDismiss: () -> Unit, content: @Composable () ->
 /** Menu "+" di dock Sources: ganti sumber video scene atau tambah layer overlay. */
 @Composable
 fun AddSourceSheet(
-    currentVideo: SourceKind,
-    onPickVideo: (SourceKind) -> Unit,
+    usedVideo: (SourceKind) -> Boolean,
+    onAddVideo: (SourceKind) -> Unit,
     onAddLayer: (LayerType) -> Unit,
-    onAddPip: (SourceKind) -> Unit,
     onDismiss: () -> Unit,
-    showVideo: Boolean = true,
 ) {
     StudioSheet(stringResource(R.string.dock_add_source), onDismiss) {
-      if (showVideo) {
         YukLabel(stringResource(R.string.add_section_video))
         Spacer(Modifier.height(4.dp))
         Text(stringResource(R.string.add_video_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
@@ -107,20 +111,20 @@ fun AddSourceSheet(
         RowGroup {
             SourceKind.entries.forEachIndexed { i, k ->
                 if (i > 0) HairlineDivider()
+                val used = usedVideo(k)
                 ListRow(
                     title = stringResource(SceneEditorViewModel.sourceName(k)),
                     icon = videoIcon(k),
-                    value = if (k == currentVideo) stringResource(R.string.add_current) else null,
-                    onClick = { onPickVideo(k); onDismiss() },
+                    value = if (used) stringResource(R.string.add_in_use) else null,
+                    onClick = if (used) null else ({ onAddVideo(k); onDismiss() }),
                 )
             }
         }
         Spacer(Modifier.height(Dimens.S2))
         YukLabel(stringResource(R.string.add_section_overlay))
         Spacer(Modifier.height(Dimens.S1))
-      }
         RowGroup {
-            LayerType.entries.filter { it != LayerType.Video }.forEachIndexed { i, t ->
+            LayerType.entries.filter { it != LayerType.Video && it != LayerType.Music }.forEachIndexed { i, t ->
                 if (i > 0) HairlineDivider()
                 ListRow(
                     title = stringResource(SceneEditorViewModel.layerTypeName(t)),
@@ -130,19 +134,14 @@ fun AddSourceSheet(
             }
         }
         Spacer(Modifier.height(Dimens.S2))
-        YukLabel(stringResource(R.string.add_section_pip))
-        Spacer(Modifier.height(4.dp))
-        Text(stringResource(R.string.add_pip_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+        YukLabel(stringResource(R.string.add_section_audio))
         Spacer(Modifier.height(Dimens.S1))
         RowGroup {
-            PipKinds.forEachIndexed { i, k ->
-                if (i > 0) HairlineDivider()
-                ListRow(
-                    title = stringResource(SceneEditorViewModel.sourceName(k)),
-                    icon = videoIcon(k),
-                    onClick = { onAddPip(k); onDismiss() },
-                )
-            }
+            ListRow(
+                title = stringResource(R.string.layer_music),
+                icon = layerIcon(LayerType.Music),
+                onClick = { onAddLayer(LayerType.Music); onDismiss() },
+            )
         }
     }
 }
@@ -286,33 +285,13 @@ fun LayerProperties(layer: OverlayLayer, viewModel: SceneEditorViewModel) {
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let { viewModel.importImage(id, it) }
     }
-    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { viewModel.setLayerMedia(id, it) }
-    }
+
 
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
         YukTextField(layer.name, { v -> upd { it.copy(name = v) } }, label = stringResource(R.string.prop_name))
 
         when (layer.type) {
-            LayerType.Video -> {
-                YukLabel(stringResource(R.string.prop_pip_source))
-                ScrollPills(
-                    PipKinds.map { stringResource(SceneEditorViewModel.sourceName(it)) },
-                    PipKinds.indexOf(layer.videoSource).coerceAtLeast(0),
-                    { i ->
-                        val k = PipKinds[i]
-                        if (k == SourceKind.Media) mediaPicker.launch(arrayOf("image/*", "video/*"))
-                        else upd { it.copy(videoSource = k) }
-                    },
-                )
-                if (layer.videoSource == SourceKind.Media) {
-                    PillButton(stringResource(R.string.prop_pick_media), onClick = { mediaPicker.launch(arrayOf("image/*", "video/*")) },
-                        variant = PillVariant.Secondary, height = 36.dp)
-                }
-                PillButton(stringResource(R.string.prop_rotate_90), onClick = { upd { it.copy(rotation = (it.rotation + 90f) % 360f) } },
-                    variant = PillVariant.Secondary, height = 36.dp)
-                Text(stringResource(R.string.prop_pip_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
-            }
+            LayerType.Video, LayerType.Music -> Unit
             LayerType.Chat -> {
                 val chat by viewModel.chatState.collectAsStateWithLifecycle()
                 YukTextField(layer.chatVideo, { v -> upd { it.copy(chatVideo = v.trim()) } },
@@ -367,7 +346,7 @@ fun LayerProperties(layer: OverlayLayer, viewModel: SceneEditorViewModel) {
             }
         }
 
-        if (layer.type != LayerType.Image && layer.type != LayerType.Video) {
+        if (layer.type != LayerType.Image && layer.type != LayerType.Video && layer.type != LayerType.Music) {
             YukLabel(stringResource(R.string.prop_font))
             ScrollPills(fonts.map { it.label }, fonts.indexOfFirst { it.key == layer.fontKey }.coerceAtLeast(0), { i ->
                 upd { it.copy(fontKey = fonts[i].key) }
@@ -430,8 +409,6 @@ fun LayerProperties(layer: OverlayLayer, viewModel: SceneEditorViewModel) {
     }
 }
 
-/** Sumber yang bisa dipakai sebagai video kecil (picture-in-picture). */
-val PipKinds = listOf(SourceKind.Camera, SourceKind.Usb, SourceKind.Wifi, SourceKind.Media)
 
 fun chatStatusText(status: com.yuklive.app.overlay.chat.ChatStatus): Int = when (status) {
     com.yuklive.app.overlay.chat.ChatStatus.Idle -> R.string.chat_idle
@@ -440,4 +417,93 @@ fun chatStatusText(status: com.yuklive.app.overlay.chat.ChatStatus): Int = when 
     com.yuklive.app.overlay.chat.ChatStatus.Connected -> R.string.chat_connected
     com.yuklive.app.overlay.chat.ChatStatus.NotLive -> R.string.chat_not_live
     com.yuklive.app.overlay.chat.ChatStatus.Error -> R.string.chat_error
+}
+
+/** Properti source Musik: playlist & kontrol. Musik berbunyi selama scene-nya tayang. */
+@Composable
+fun MusicProperties(
+    music: com.yuklive.app.audio.MusicState,
+    mixer: com.yuklive.app.audio.MixerState,
+    onToggle: () -> Unit,
+    onNext: () -> Unit,
+    onPrev: () -> Unit,
+    onAdd: () -> Unit,
+    onRemove: (Int) -> Unit,
+    onDucking: (Boolean) -> Unit,
+) {
+    Text(stringResource(R.string.music_source_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+    Spacer(Modifier.height(Dimens.S1))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                music.current?.title ?: stringResource(R.string.music_empty), style = YukType.Body, maxLines = 1,
+                color = if (music.current != null) YukColors.TextPrimary else YukColors.TextSecondary,
+            )
+            if (music.playing) Text(
+                stringResource(if (mixer.ducked) R.string.music_ducked else R.string.music_playing),
+                style = YukType.BodySmall, color = if (mixer.ducked) YukColors.Warning else YukColors.Success,
+            )
+        }
+        DockIcon(androidx.compose.material.icons.Icons.Outlined.SkipPrevious, stringResource(R.string.music_prev), enabled = music.tracks.isNotEmpty(), onClick = onPrev)
+        DockIcon(
+            if (music.playing) androidx.compose.material.icons.Icons.Outlined.Pause else androidx.compose.material.icons.Icons.Outlined.PlayArrow,
+            stringResource(R.string.music_play), enabled = music.tracks.isNotEmpty(), onClick = onToggle,
+        )
+        DockIcon(androidx.compose.material.icons.Icons.Outlined.SkipNext, stringResource(R.string.music_next), enabled = music.tracks.isNotEmpty(), onClick = onNext)
+    }
+    Spacer(Modifier.height(Dimens.S1))
+    RowGroup {
+        music.tracks.forEachIndexed { i, t ->
+            if (i > 0) HairlineDivider()
+            Row(Modifier.fillMaxWidth().padding(start = Dimens.S2, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${i + 1}. ${t.title}", style = YukType.BodySmall, maxLines = 1,
+                    color = if (i == music.index) YukColors.TextPrimary else YukColors.TextSecondary,
+                    modifier = Modifier.weight(1f),
+                )
+                DockIcon(androidx.compose.material.icons.Icons.Outlined.Close, stringResource(R.string.action_delete)) { onRemove(i) }
+            }
+        }
+        if (music.tracks.isNotEmpty()) HairlineDivider()
+        ListRow(title = stringResource(R.string.music_add), icon = androidx.compose.material.icons.Icons.Outlined.Add, onClick = onAdd)
+    }
+    Spacer(Modifier.height(Dimens.S1))
+    RowGroup {
+        ToggleRow(stringResource(R.string.music_ducking), mixer.ducking, onDucking, subtitle = stringResource(R.string.music_ducking_hint))
+    }
+}
+
+/** Crop & ukuran source video. */
+@Composable
+fun VideoTransformProperties(layer: OverlayLayer, viewModel: SceneEditorViewModel) {
+    val id = layer.id
+    YukLabel(stringResource(R.string.menu_transform))
+    Spacer(Modifier.height(6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+        PillButton(stringResource(R.string.menu_fit), onClick = { viewModel.fitToScreen(id) }, variant = PillVariant.Secondary, height = 32.dp)
+        PillButton(stringResource(R.string.menu_stretch), onClick = { viewModel.stretchToScreen(id) }, variant = PillVariant.Secondary, height = 32.dp)
+        PillButton(stringResource(R.string.menu_rotate), onClick = { viewModel.rotate90(id) }, variant = PillVariant.Secondary, height = 32.dp)
+    }
+    Spacer(Modifier.height(Dimens.S1))
+    YukLabel(stringResource(R.string.menu_crop))
+    val labels = listOf(R.string.crop_left, R.string.crop_top, R.string.crop_right, R.string.crop_bottom)
+    val values = listOf(layer.cropL, layer.cropT, layer.cropR, layer.cropB)
+    labels.forEachIndexed { i, label ->
+        LabeledSlider(
+            stringResource(label), "${(values[i] * 100).roundToInt()}%", values[i],
+            { v ->
+                viewModel.update(id) { l ->
+                    when (i) {
+                        0 -> l.copy(cropL = v.coerceAtMost(0.9f - l.cropR))
+                        1 -> l.copy(cropT = v.coerceAtMost(0.9f - l.cropB))
+                        2 -> l.copy(cropR = v.coerceAtMost(0.9f - l.cropL))
+                        else -> l.copy(cropB = v.coerceAtMost(0.9f - l.cropT))
+                    }
+                }
+            },
+            valueRange = 0f..0.45f,
+        )
+    }
+    LabeledSlider(stringResource(R.string.prop_opacity), "${(layer.opacity * 100).roundToInt()}%",
+        layer.opacity, { v -> viewModel.update(id) { it.copy(opacity = v) } })
 }

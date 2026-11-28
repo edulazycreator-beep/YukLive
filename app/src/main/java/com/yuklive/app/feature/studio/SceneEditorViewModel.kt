@@ -44,9 +44,6 @@ sealed interface SourceItem {
         override val key = layer.id
     }
 
-    data class Video(val kind: SourceKind) : SourceItem {
-        override val key = "video"
-    }
 }
 
 /**
@@ -144,13 +141,8 @@ class SceneEditorViewModel @Inject constructor(
     fun renameScene(id: String, name: String) = repo.updateScene(id) { it.copy(name = name.ifBlank { it.name }) }
 
     fun deleteScene(id: String) {
-        val wasProgram = repo.document.value.activeScene.id == id
         repo.deleteScene(id)
         if (_previewSceneId.value == id) _previewSceneId.value = repo.document.value.activeScene.id
-        if (wasProgram) {
-            val now = repo.document.value.activeScene
-            engine.switchSource(now.source, announce = false)
-        }
     }
 
     fun moveScene(id: String, up: Boolean) = repo.moveScene(id, up)
@@ -158,36 +150,35 @@ class SceneEditorViewModel @Inject constructor(
     // ---------------------------------------------------------------- Sources
 
     fun sourceItems(scene: Scene): List<SourceItem> =
-        listOf<SourceItem>(SourceItem.Subtitle) +
-            scene.layers.reversed().map { SourceItem.Layer(it) } +
-            SourceItem.Video(scene.source)
+        listOf<SourceItem>(SourceItem.Subtitle) + scene.layers.reversed().map { SourceItem.Layer(it) }
 
-    fun setVideoSource(kind: SourceKind) {
-        val scene = editingScene.value
-        // Engine mengikuti sumber scene Program secara otomatis.
-        repo.updateScene(scene.id) { it.copy(source = kind) }
-    }
-
-    /** Pakai file gambar/video sebagai video utama scene. */
-    fun setMediaSource(uri: Uri) {
-        keepPermission(uri)
-        repo.updateScene(editingScene.value.id) { it.copy(source = SourceKind.Media, mediaUri = uri.toString()) }
-    }
-
-    /** Tambah video kecil (picture-in-picture). */
+    /** Tambah source video (kamera, capture card, Wi-Fi, file, color bar) layar penuh di atas video lain. */
     fun addVideoLayer(kind: SourceKind, uri: Uri? = null) {
         uri?.let(::keepPermission)
         val scene = editingScene.value
-        val layer = LayerDefaults.create(LayerType.Video, context.getString(sourceName(kind)))
-            .copy(videoSource = kind, mediaUri = uri?.toString())
+        val name = if (kind == SourceKind.Media && uri != null) displayName(uri) else context.getString(sourceName(kind))
+        val layer = LayerDefaults.video(kind, uri?.toString(), name)
         repo.updateSceneLayers(scene.id) { it + layer }
         _selected.value = layer.id
     }
 
+    /** Source video yang sama sudah ada di scene (satu sumber fisik hanya bisa tampil sekali). */
+    fun hasVideo(kind: SourceKind): Boolean =
+        kind != SourceKind.Media && kind != SourceKind.ColorBar &&
+            editingScene.value.layers.any { it.type == LayerType.Video && it.videoSource == kind }
+
     fun setLayerMedia(id: String, uri: Uri) {
         keepPermission(uri)
-        update(id) { it.copy(videoSource = SourceKind.Media, mediaUri = uri.toString()) }
+        update(id) { it.copy(videoSource = SourceKind.Media, mediaUri = uri.toString(), name = displayName(uri)) }
     }
+
+    fun setLayerSource(id: String, kind: SourceKind) = update(id) { it.copy(videoSource = kind) }
+
+    private fun displayName(uri: Uri): String = runCatching {
+        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull()?.substringBeforeLast('.')?.take(24) ?: context.getString(R.string.sources_media)
 
     private fun keepPermission(uri: Uri) {
         runCatching {
@@ -195,8 +186,118 @@ class SceneEditorViewModel @Inject constructor(
         }
     }
 
-    /** Hapus video dari scene → kembali ke color bar. */
-    fun removeVideo() = setVideoSource(SourceKind.ColorBar)
+    // ---------------------------------------------------------------- Transform (ala OBS)
+
+    private val _cropping = MutableStateFlow<String?>(null)
+    /** Layer video yang sedang di-crop (handle memotong tepi, bukan mengubah ukuran). */
+    val cropping: StateFlow<String?> = _cropping.asStateFlow()
+
+    fun setCropping(id: String?) {
+        _cropping.value = id
+        if (id != null) _selected.value = id
+    }
+
+    /** Pas layar: ukuran 16:9 terbesar yang muat, di tengah. */
+    fun fitToScreen(id: String) = update(id) { l ->
+        if (l.type != LayerType.Video) return@update l.copy(x = 0.5f, y = 0.5f, scale = 1f, rotation = 0f)
+        val frameRatio = engine.state.value.settings.let { it.outputWidth.toFloat() / it.outputHeight }
+        val src = (16f / 9f) * (1 - l.cropL - l.cropR) / (1 - l.cropT - l.cropB).coerceAtLeast(0.05f)
+        val (w, h) = if (src >= frameRatio) 1f to (frameRatio / src) else (src / frameRatio) to 1f
+        l.copy(x = 0.5f, y = 0.5f, w = w, h = h)
+    }
+
+    /** Regangkan memenuhi layar. */
+    fun stretchToScreen(id: String) = update(id) { l ->
+        if (l.type == LayerType.Video) l.copy(x = 0.5f, y = 0.5f, w = 1f, h = 1f) else l
+    }
+
+    fun centerLayer(id: String) = update(id) { it.copy(x = 0.5f, y = 0.5f) }
+
+    fun resetTransform(id: String) = update(id) { l ->
+        if (l.type == LayerType.Video) l.copy(x = 0.5f, y = 0.5f, w = 1f, h = 1f, rotation = 0f, cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f)
+        else l.copy(scale = 1f, rotation = 0f)
+    }
+
+    fun resetCrop(id: String) = update(id) { it.copy(cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f) }
+
+    fun rotate90(id: String) = update(id) { it.copy(rotation = (it.rotation + 90f) % 360f) }
+
+    fun toggleVisible(id: String) = update(id) { it.copy(visible = !it.visible) }
+
+    /** Pindah ke paling atas / paling bawah (di dalam grupnya: video atau overlay). */
+    fun moveToEdge(id: String, top: Boolean) = repo.updateSceneLayers(editingScene.value.id) { list ->
+        val l = list.firstOrNull { it.id == id } ?: return@updateSceneLayers list
+        val rest = list.filterNot { it.id == id }
+        if (top) rest + l else listOf(l) + rest
+    }
+
+    /** Geser layer (pecahan frame). */
+    fun moveBy(id: String, dx: Float, dy: Float) = update(id) { l ->
+        if (l.locked) l else l.copy(x = (l.x + dx).coerceIn(-0.5f, 1.5f), y = (l.y + dy).coerceIn(-0.5f, 1.5f))
+    }
+
+    /**
+     * Tarik handle. [hx], [hy] = sisi handle (-1 kiri/atas, 0 tengah, 1 kanan/bawah). dx, dy dalam pecahan frame.
+     * Video: sudut = ubah ukuran proporsional, sisi = regangkan. Overlay lain: skala seragam.
+     * Mode crop: tepi dipotong tanpa mengubah skala isi.
+     */
+    fun dragHandle(id: String, hx: Int, hy: Int, dx: Float, dy: Float, frameRatio: Float) = update(id) { l ->
+        if (l.locked) return@update l
+        if (l.type != LayerType.Video) {
+            // Overlay: skala seragam mengikuti tarikan menjauh/mendekat dari tengah.
+            val grow = (hx * dx * frameRatio + hy * dy) / 0.25f
+            return@update l.copy(scale = (l.scale * (1f + grow)).coerceIn(0.1f, 8f))
+        }
+        if (_cropping.value == id) return@update crop(l, hx, hy, dx, dy)
+        var left = l.x - l.w / 2
+        var right = l.x + l.w / 2
+        var top = l.y - l.h / 2
+        var bottom = l.y + l.h / 2
+        if (hx != 0 && hy != 0) {
+            // Sudut: proporsional, titik seberang tetap.
+            val ratio = l.w / l.h.coerceAtLeast(0.01f)
+            val dw = if (kotlin.math.abs(dx) >= kotlin.math.abs(dy * ratio)) hx * dx else hy * dy * ratio
+            val newW = (l.w + dw).coerceAtLeast(0.05f)
+            val newH = newW / ratio
+            if (hx < 0) left = right - newW else right = left + newW
+            if (hy < 0) top = bottom - newH else bottom = top + newH
+        } else {
+            if (hx < 0) left = minOf(left + dx, right - 0.05f)
+            if (hx > 0) right = maxOf(right + dx, left + 0.05f)
+            if (hy < 0) top = minOf(top + dy, bottom - 0.05f)
+            if (hy > 0) bottom = maxOf(bottom + dy, top + 0.05f)
+        }
+        l.copy(x = (left + right) / 2, y = (top + bottom) / 2, w = right - left, h = bottom - top)
+    }
+
+    private fun crop(l: OverlayLayer, hx: Int, hy: Int, dx: Float, dy: Float): OverlayLayer {
+        var c = l
+        if (hx != 0) {
+            val perUnit = (1f - c.cropL - c.cropR) / c.w.coerceAtLeast(0.01f)
+            if (hx < 0) {
+                val nl = (c.cropL + dx * perUnit).coerceIn(0f, 0.9f - c.cropR)
+                val moved = (nl - c.cropL) / perUnit
+                c = c.copy(cropL = nl, w = c.w - moved, x = c.x + moved / 2)
+            } else {
+                val nr = (c.cropR - dx * perUnit).coerceIn(0f, 0.9f - c.cropL)
+                val moved = (c.cropR - nr) / perUnit
+                c = c.copy(cropR = nr, w = c.w + moved, x = c.x + moved / 2)
+            }
+        }
+        if (hy != 0) {
+            val perUnit = (1f - c.cropT - c.cropB) / c.h.coerceAtLeast(0.01f)
+            if (hy < 0) {
+                val nt = (c.cropT + dy * perUnit).coerceIn(0f, 0.9f - c.cropB)
+                val moved = (nt - c.cropT) / perUnit
+                c = c.copy(cropT = nt, h = c.h - moved, y = c.y + moved / 2)
+            } else {
+                val nb = (c.cropB - dy * perUnit).coerceIn(0f, 0.9f - c.cropT)
+                val moved = (c.cropB - nb) / perUnit
+                c = c.copy(cropB = nb, h = c.h + moved, y = c.y + moved / 2)
+            }
+        }
+        return c
+    }
 
     fun addLayer(type: LayerType) {
         val scene = editingScene.value

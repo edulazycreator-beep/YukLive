@@ -1,17 +1,20 @@
 package com.yuklive.app.feature.studio
 
 import android.os.SystemClock
+import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -29,36 +32,33 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.yuklive.app.R
+import com.yuklive.app.core.settings.SourceKind
+import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.OverlayRenderer
 import com.yuklive.app.overlay.Scene
-import com.yuklive.app.ui.components.PillButton
-import com.yuklive.app.ui.components.YukLabel
-import com.yuklive.app.ui.theme.Dimens
-import com.yuklive.app.ui.theme.YukColors
-import com.yuklive.app.ui.theme.YukType
-
-import android.view.SurfaceHolder
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.PathEffect
-import com.yuklive.app.core.settings.SourceKind
 import com.yuklive.app.subtitle.SubtitleFrame
 import com.yuklive.app.subtitle.SubtitleRenderer
 import com.yuklive.app.subtitle.SubtitleStyle
+import com.yuklive.app.ui.components.PillButton
+import com.yuklive.app.ui.theme.YukColors
+import com.yuklive.app.ui.theme.YukType
+import kotlin.math.abs
 
 /** Ukuran terbesar dengan rasio [ratio] yang muat di (maxW, maxH). */
 private fun fit(maxW: Dp, maxH: Dp, ratio: Float): Pair<Dp, Dp> {
@@ -76,29 +76,37 @@ class StageSubtitle(
     val onMove: (Float, Float) -> Unit,
 )
 
+/** Aksi edit di panggung (kotak merah ala OBS). */
+class StageEditor(
+    val onSelect: (String?) -> Unit,
+    /** Geser source (pecahan frame). */
+    val onMove: (String, Float, Float) -> Unit,
+    /** Tarik handle: id, sisi x (-1/0/1), sisi y (-1/0/1), dx, dy (pecahan frame), rasio frame. */
+    val onHandle: (String, Int, Int, Float, Float, Float) -> Unit,
+)
+
 /**
- * Panggung Studio. Mode biasa: hanya PROGRAM (video asli dari pipeline, overlay dibakar GL).
- * Studio Mode: PREVIEW + PROGRAM sama-sama video langsung; overlay masing-masing
- * digambar di UI, sehingga isi Preview bisa disiapkan tanpa mengubah Program.
+ * Panggung Studio. Mode biasa: hanya PROGRAM (hasil pipeline asli).
+ * Studio Mode: PREVIEW (digambar di UI; video langsung kalau susunannya sama dengan Program)
+ * + PROGRAM (video asli, overlay digambar di UI).
  */
 @Composable
 fun StudioStage(
     studioMode: Boolean,
-    landscape: Boolean,
     outputRatio: Float,
     programScene: Scene,
     previewScene: Scene,
-    selectedLayerId: String?,
+    selectedKey: String?,
+    croppingId: String?,
     renderer: OverlayRenderer,
     subtitle: StageSubtitle,
+    editor: StageEditor,
     liveStartedAt: Long?,
     isLive: Boolean,
     onAttach: (SurfaceView) -> Unit,
     onDetach: (SurfaceView) -> Unit,
     onAttachPvw: (android.view.Surface, Int, Int) -> Unit,
     onDetachPvw: (android.view.Surface) -> Unit,
-    onSelectLayer: (String?) -> Unit,
-    onTransformLayer: (Float, Float, Float, Float) -> Unit,
     onFocus: (SurfaceView, Float, Float) -> Unit,
     onZoom: (Float) -> Unit,
     onTransition: () -> Unit,
@@ -107,28 +115,27 @@ fun StudioStage(
 ) {
     if (!studioMode) {
         ProgramPanel(
-            outputRatio, programScene, selectedLayerId, renderer, subtitle, liveStartedAt,
+            outputRatio, programScene, selectedKey, croppingId, renderer, subtitle, editor, liveStartedAt,
             editable = true, drawOverlay = false, label = null, isLive = isLive,
-            onAttach, onDetach, onSelectLayer, onTransformLayer, onFocus, onZoom, modifier,
+            onAttach, onDetach, onFocus, onZoom, modifier,
         )
         return
     }
-    @Suppress("UNUSED_VARIABLE") val unused = landscape
     Column(modifier) {
         Row(
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             PreviewPanel(
-                outputRatio, previewScene, sameVideo = previewScene.source == programScene.source,
-                selectedLayerId, renderer, subtitle, liveStartedAt,
-                onAttachPvw, onDetachPvw, onSelectLayer, onTransformLayer, Modifier.weight(1f).fillMaxHeight(),
+                outputRatio, previewScene, sameVideo = sameVideoLayout(previewScene, programScene),
+                selectedKey, croppingId, renderer, subtitle, editor, liveStartedAt,
+                onAttachPvw, onDetachPvw, Modifier.weight(1f).fillMaxHeight(),
             )
             ProgramPanel(
-                outputRatio, programScene, null, renderer, subtitle, liveStartedAt,
+                outputRatio, programScene, null, null, renderer, subtitle, editor, liveStartedAt,
                 editable = false, drawOverlay = true,
                 label = stringResource(R.string.studio_program_short), isLive = isLive,
-                onAttach, onDetach, {}, { _, _, _, _ -> }, onFocus, onZoom,
+                onAttach, onDetach, onFocus, onZoom,
                 Modifier.weight(1f).fillMaxHeight(),
             )
         }
@@ -137,6 +144,16 @@ fun StudioStage(
         }
     }
 }
+
+/** Susunan video Preview sama dengan Program → Preview boleh memakai video langsung. */
+private fun sameVideoLayout(a: Scene, b: Scene): Boolean {
+    fun key(s: Scene) = s.layers.filter { it.type == LayerType.Video && it.visible }.map {
+        listOf(it.videoKey(), it.x, it.y, it.w, it.h, it.cropL, it.cropT, it.cropR, it.cropB, it.rotation, it.opacity)
+    }
+    return key(a) == key(b)
+}
+
+private fun OverlayLayer.videoKey() = if (videoSource == SourceKind.Media) "M|$mediaUri" else videoSource.name
 
 @Composable
 private fun rememberNow(): Long {
@@ -152,9 +169,12 @@ private fun DrawScope.drawSceneOverlay(
     subtitle: StageSubtitle,
     liveStartedAt: Long?,
     now: Long,
+    videoPlaceholders: Boolean,
 ) {
     drawIntoCanvas { c ->
+        renderer.drawVideoPlaceholders = videoPlaceholders
         renderer.draw(c.nativeCanvas, size.width, size.height, scene.layers, liveStartedAt, now)
+        renderer.drawVideoPlaceholders = true
         if (scene.showSubtitle) {
             val f = subtitle.frame()
             if (f.visible) subtitle.renderer.draw(c.nativeCanvas, size.width, size.height, f, now)
@@ -162,10 +182,18 @@ private fun DrawScope.drawSceneOverlay(
     }
 }
 
-/** Kotak seleksi layer / area subtitle. */
+private val HANDLES = listOf(-1 to -1, 0 to -1, 1 to -1, 1 to 0, 1 to 1, 0 to 1, -1 to 1, -1 to 0)
+
+private fun handlePoint(r: android.graphics.RectF, hx: Int, hy: Int) = Offset(
+    when (hx) { -1 -> r.left; 1 -> r.right; else -> r.centerX() },
+    when (hy) { -1 -> r.top; 1 -> r.bottom; else -> r.centerY() },
+)
+
+/** Kotak seleksi merah dengan titik sudut & sisi (kuning saat mode crop). */
 private fun DrawScope.drawSelection(
     scene: Scene,
     selected: String?,
+    croppingId: String?,
     renderer: OverlayRenderer,
     subtitle: StageSubtitle,
 ) {
@@ -179,37 +207,157 @@ private fun DrawScope.drawSelection(
         )
         return
     }
-    scene.layers.firstOrNull { it.id == selected }?.let { l ->
-        val r = renderer.bounds(l, size.width, size.height)
-        drawRect(
-            color = if (l.locked) YukColors.TextSecondary else YukColors.Live,
-            topLeft = Offset(r.left, r.top),
-            size = Size(r.width(), r.height()),
-            style = Stroke(width = 2.dp.toPx()),
-        )
+    val l = scene.layers.firstOrNull { it.id == selected } ?: return
+    if (l.type == LayerType.Music) return
+    val r = renderer.bounds(l, size.width, size.height)
+    val crop = croppingId == l.id
+    val color = when {
+        l.locked -> YukColors.TextSecondary
+        crop -> YukColors.Warning
+        else -> YukColors.Live
+    }
+    drawRect(color, Offset(r.left, r.top), Size(r.width(), r.height()), style = Stroke(width = 2.dp.toPx()))
+    if (l.locked) return
+    val hs = 9.dp.toPx()
+    HANDLES.forEach { (hx, hy) ->
+        val p = handlePoint(r, hx, hy)
+        if (crop) {
+            // Mode crop: garis tebal di tepi.
+            val horizontal = hy != 0 && hx == 0
+            val sz = if (horizontal) Size(hs * 2.4f, hs * 0.6f) else if (hx != 0 && hy == 0) Size(hs * 0.6f, hs * 2.4f) else Size(hs, hs)
+            drawRect(color, Offset(p.x - sz.width / 2, p.y - sz.height / 2), sz)
+        } else {
+            drawRect(Color.White, Offset(p.x - hs / 2, p.y - hs / 2), Size(hs, hs))
+            drawRect(color, Offset(p.x - hs / 2, p.y - hs / 2), Size(hs, hs), style = Stroke(width = 1.5.dp.toPx()))
+        }
     }
 }
 
-/** Layer yang tersentuh di titik (x, y); subtitle ikut kalau sedang tampil. */
+/** Source teratas di titik (x, y): subtitle (kalau tampil), overlay, lalu video. */
 private fun hitTest(
     scene: Scene, x: Float, y: Float, w: Float, h: Float,
     renderer: OverlayRenderer, subtitle: StageSubtitle,
 ): String? {
-    scene.layers.lastOrNull { l -> l.visible && renderer.bounds(l, w, h).contains(x, y) }?.let { return it.id }
     if (scene.showSubtitle && subtitle.frame().visible && subtitle.renderer.area(w, h, subtitle.style()).contains(x, y)) {
         return SUBTITLE_KEY
     }
-    return null
+    return scene.layers.asReversed().firstOrNull { l ->
+        l.visible && l.type != LayerType.Music && renderer.bounds(l, w, h).contains(x, y)
+    }?.id
 }
 
-/** Video asli (SurfaceView) dengan lapisan edit: pilih / geser / cubit / putar layer & subtitle, atau fokus & zoom kamera. */
+private sealed interface DragMode {
+    data class Move(val id: String) : DragMode
+    data class Handle(val id: String, val hx: Int, val hy: Int) : DragMode
+    data object Subtitle : DragMode
+}
+
+/**
+ * Gestur panggung ala OBS:
+ * - tap = pilih source (tap lagi source kamera yang terpilih = fokus), tap kosong = batal pilih
+ * - tarik titik merah = ubah ukuran / crop, tarik di dalam kotak = geser
+ * - cubit dua jari tanpa pilihan = zoom kamera
+ */
+private fun Modifier.stageGestures(
+    editable: Boolean,
+    scene: () -> Scene,
+    selected: () -> String?,
+    renderer: OverlayRenderer,
+    subtitle: StageSubtitle,
+    editor: StageEditor,
+    onTap: (Offset, String?) -> Unit,
+    onZoom: (Float) -> Unit,
+): Modifier = pointerInput(editable) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val w = size.width.toFloat()
+        val h = size.height.toFloat()
+        val sc = scene()
+        val sel = selected()
+        val touch = 28.dp.toPx()
+        var mode: DragMode? = null
+        if (editable && w > 0f) {
+            if (sel == SUBTITLE_KEY && subtitle.renderer.area(w, h, subtitle.style()).contains(down.position.x, down.position.y)) {
+                mode = DragMode.Subtitle
+            } else {
+                sc.layers.firstOrNull { it.id == sel && !it.locked && it.type != LayerType.Music }?.let { l ->
+                    val r = renderer.bounds(l, w, h)
+                    val handle = HANDLES.minByOrNull { (hx, hy) -> (handlePoint(r, hx, hy) - down.position).getDistance() }
+                    if (handle != null && (handlePoint(r, handle.first, handle.second) - down.position).getDistance() < touch) {
+                        mode = DragMode.Handle(l.id, handle.first, handle.second)
+                    } else if (r.contains(down.position.x, down.position.y)) {
+                        mode = DragMode.Move(l.id)
+                    }
+                }
+            }
+        }
+        var moved = false
+        var multi = false
+        var total = Offset.Zero
+        while (true) {
+            val ev = awaitPointerEvent()
+            val pressed = ev.changes.filter { it.pressed }
+            if (pressed.isEmpty()) break
+            if (pressed.size >= 2) {
+                multi = true
+                val z = ev.calculateZoom()
+                if (z != 1f && selected() == null) onZoom(z)
+                ev.changes.forEach { it.consume() }
+                continue
+            }
+            val ch = pressed.first()
+            val d = ch.position - ch.previousPosition
+            total += d
+            if (!moved && total.getDistance() > viewConfiguration.touchSlop) {
+                moved = true
+                if (mode == null && editable && w > 0f) {
+                    // Mulai geser source lain langsung tanpa tap dulu.
+                    val hit = hitTest(sc, down.position.x, down.position.y, w, h, renderer, subtitle)
+                    if (hit != null) {
+                        editor.onSelect(hit)
+                        val layer = sc.layers.firstOrNull { it.id == hit }
+                        mode = when {
+                            hit == SUBTITLE_KEY -> DragMode.Subtitle
+                            layer != null && !layer.locked -> DragMode.Move(hit)
+                            else -> null
+                        }
+                    }
+                }
+                // Yang sudah tergeser sebelum melewati batas sentuh ikut dihitung.
+                if (mode != null) applyDrag(mode!!, total, w, h, subtitle, editor)
+                ch.consume()
+                continue
+            }
+            if (moved && mode != null && (abs(d.x) > 0f || abs(d.y) > 0f)) {
+                applyDrag(mode!!, d, w, h, subtitle, editor)
+                ch.consume()
+            }
+        }
+        if (!moved && !multi) {
+            val hit = if (editable && w > 0f) hitTest(sc, down.position.x, down.position.y, w, h, renderer, subtitle) else null
+            onTap(down.position, hit)
+        }
+    }
+}
+
+private fun applyDrag(mode: DragMode, d: Offset, w: Float, h: Float, subtitle: StageSubtitle, editor: StageEditor) {
+    when (mode) {
+        is DragMode.Move -> editor.onMove(mode.id, d.x / w, d.y / h)
+        is DragMode.Handle -> editor.onHandle(mode.id, mode.hx, mode.hy, d.x / w, d.y / h, w / h)
+        DragMode.Subtitle -> subtitle.onMove(d.x / w, d.y / h)
+    }
+}
+
+/** Video asli (SurfaceView) + lapisan edit. */
 @Composable
 private fun ProgramPanel(
     ratio: Float,
     scene: Scene,
-    selectedLayerId: String?,
+    selectedKey: String?,
+    croppingId: String?,
     renderer: OverlayRenderer,
     subtitle: StageSubtitle,
+    editor: StageEditor,
     liveStartedAt: Long?,
     editable: Boolean,
     drawOverlay: Boolean,
@@ -217,22 +365,17 @@ private fun ProgramPanel(
     isLive: Boolean,
     onAttach: (SurfaceView) -> Unit,
     onDetach: (SurfaceView) -> Unit,
-    onSelectLayer: (String?) -> Unit,
-    onTransformLayer: (Float, Float, Float, Float) -> Unit,
     onFocus: (SurfaceView, Float, Float) -> Unit,
     onZoom: (Float) -> Unit,
     modifier: Modifier,
 ) {
     val currentScene by rememberUpdatedState(scene)
-    val selected by rememberUpdatedState(selectedLayerId)
-    val select by rememberUpdatedState(onSelectLayer)
-    val transform by rememberUpdatedState(onTransformLayer)
+    val selected by rememberUpdatedState(selectedKey)
     val focus by rememberUpdatedState(onFocus)
     val zoom by rememberUpdatedState(onZoom)
     val detach by rememberUpdatedState(onDetach)
     var surface by remember { mutableStateOf<SurfaceView?>(null) }
-    // Animasi selalu jalan untuk overlay UI; untuk mode biasa cukup saat subtitle dipilih.
-    val now = if (drawOverlay || selectedLayerId == SUBTITLE_KEY) rememberNow() else 0L
+    val now = if (drawOverlay || selectedKey == SUBTITLE_KEY) rememberNow() else 0L
 
     BoxWithConstraints(modifier.background(YukColors.Black), contentAlignment = Alignment.Center) {
         val (w, h) = fit(maxWidth, maxHeight, ratio)
@@ -250,69 +393,60 @@ private fun ProgramPanel(
                 factory = { ctx -> SurfaceView(ctx).also { surface = it; onAttach(it) } },
                 onRelease = { detach(it) },
             )
-            val sizePx = remember { floatArrayOf(0f, 0f) }
             Canvas(
                 Modifier
                     .fillMaxSize()
-                    .pointerInput(editable) {
-                        detectTapGestures { pos ->
-                            val hit = if (editable) hitTest(currentScene, pos.x, pos.y, sizePx[0], sizePx[1], renderer, subtitle) else null
+                    .stageGestures(
+                        editable = editable,
+                        scene = { currentScene },
+                        selected = { selected },
+                        renderer = renderer,
+                        subtitle = subtitle,
+                        editor = editor,
+                        onTap = { pos, hit ->
+                            val layer = currentScene.layers.firstOrNull { it.id == hit }
                             when {
-                                hit != null -> select(hit)
-                                selected != null -> select(null)
+                                // Tap lagi kamera yang sudah dipilih = fokus di titik itu.
+                                hit != null && hit == selected && layer?.type == LayerType.Video &&
+                                    layer.videoSource == SourceKind.Camera -> surface?.let { focus(it, pos.x, pos.y) }
+                                hit != null -> editor.onSelect(hit)
+                                selected != null -> editor.onSelect(null)
                                 else -> surface?.let { focus(it, pos.x, pos.y) }
                             }
-                        }
-                    }
-                    .pointerInput(editable) {
-                        detectTransformGestures { _, pan, z, rot ->
-                            val sel = selected
-                            when {
-                                editable && sel == SUBTITLE_KEY && sizePx[0] > 0f ->
-                                    subtitle.onMove(pan.x / sizePx[0], pan.y / sizePx[1])
-                                editable && sel != null && sizePx[0] > 0f &&
-                                    currentScene.layers.any { it.id == sel && !it.locked } ->
-                                    transform(pan.x / sizePx[0], pan.y / sizePx[1], z, rot)
-                                z != 1f -> zoom(z)
-                            }
-                        }
-                    },
+                        },
+                        onZoom = { zoom(it) },
+                    ),
             ) {
-                sizePx[0] = size.width
-                sizePx[1] = size.height
                 @Suppress("UNUSED_VARIABLE") val tick = now
-                if (drawOverlay) drawSceneOverlay(scene, renderer, subtitle, liveStartedAt, now)
-                if (editable) drawSelection(scene, selectedLayerId, renderer, subtitle)
+                if (drawOverlay) drawSceneOverlay(scene, renderer, subtitle, liveStartedAt, now, videoPlaceholders = false)
+                if (editable) drawSelection(scene, selectedKey, croppingId, renderer, subtitle)
             }
             if (label != null) PanelLabel(label, live = isLive, modifier = Modifier.align(Alignment.TopStart))
         }
     }
 }
 
-/** PREVIEW Studio Mode: video langsung (kalau sumbernya sama dengan Program) + overlay scene yang disiapkan. */
+/** PREVIEW Studio Mode: video langsung kalau susunannya sama dengan Program, selain itu kotak penanda. */
 @Composable
 private fun PreviewPanel(
     ratio: Float,
     scene: Scene,
     sameVideo: Boolean,
-    selectedLayerId: String?,
+    selectedKey: String?,
+    croppingId: String?,
     renderer: OverlayRenderer,
     subtitle: StageSubtitle,
+    editor: StageEditor,
     liveStartedAt: Long?,
     onAttachPvw: (android.view.Surface, Int, Int) -> Unit,
     onDetachPvw: (android.view.Surface) -> Unit,
-    onSelectLayer: (String?) -> Unit,
-    onTransformLayer: (Float, Float, Float, Float) -> Unit,
     modifier: Modifier,
 ) {
     val now = rememberNow()
     val currentScene by rememberUpdatedState(scene)
-    val selected by rememberUpdatedState(selectedLayerId)
-    val select by rememberUpdatedState(onSelectLayer)
-    val transform by rememberUpdatedState(onTransformLayer)
+    val selected by rememberUpdatedState(selectedKey)
     val attach by rememberUpdatedState(onAttachPvw)
     val detach by rememberUpdatedState(onDetachPvw)
-    val sourceLabel = stringResource(SceneEditorViewModel.sourceName(scene.source))
 
     BoxWithConstraints(modifier.background(YukColors.Black), contentAlignment = Alignment.Center) {
         val (w, h) = fit(maxWidth, maxHeight, ratio)
@@ -320,11 +454,11 @@ private fun PreviewPanel(
             Modifier
                 .size(w, h)
                 .clipToBounds()
-                .background(YukColors.Surface)
+                .background(YukColors.Black)
                 .border(2.dp, YukColors.Success),
         ) {
-            when {
-                sameVideo -> AndroidView(
+            if (sameVideo) {
+                AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
                         SurfaceView(ctx).also { v ->
@@ -339,56 +473,27 @@ private fun PreviewPanel(
                     },
                     onRelease = { v -> detach(v.holder.surface) },
                 )
-                scene.source == SourceKind.ColorBar -> Canvas(Modifier.fillMaxSize()) { drawColorBars() }
-                else -> Text(
-                    sourceLabel.uppercase(),
-                    style = YukType.Label,
-                    color = YukColors.TextDisabled,
-                    modifier = Modifier.align(Alignment.Center),
-                )
             }
-            val sizePx = remember { floatArrayOf(0f, 0f) }
             Canvas(
                 Modifier
                     .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures { pos ->
-                            select(hitTest(currentScene, pos.x, pos.y, sizePx[0], sizePx[1], renderer, subtitle))
-                        }
-                    }
-                    .pointerInput(Unit) {
-                        detectTransformGestures { _, pan, z, rot ->
-                            if (sizePx[0] <= 0f) return@detectTransformGestures
-                            if (selected == SUBTITLE_KEY) subtitle.onMove(pan.x / sizePx[0], pan.y / sizePx[1])
-                            else transform(pan.x / sizePx[0], pan.y / sizePx[1], z, rot)
-                        }
-                    },
+                    .stageGestures(
+                        editable = true,
+                        scene = { currentScene },
+                        selected = { selected },
+                        renderer = renderer,
+                        subtitle = subtitle,
+                        editor = editor,
+                        onTap = { _, hit -> editor.onSelect(if (hit == null && selected != null) null else hit) },
+                        onZoom = {},
+                    ),
             ) {
-                sizePx[0] = size.width
-                sizePx[1] = size.height
-                drawSceneOverlay(scene, renderer, subtitle, liveStartedAt, now)
-                drawSelection(scene, selectedLayerId, renderer, subtitle)
+                drawSceneOverlay(scene, renderer, subtitle, liveStartedAt, now, videoPlaceholders = !sameVideo)
+                drawSelection(scene, selectedKey, croppingId, renderer, subtitle)
             }
             PanelLabel(stringResource(R.string.studio_preview_label, scene.name), live = false, modifier = Modifier.align(Alignment.TopStart))
         }
     }
-}
-
-/** Color bar versi UI (sama dengan input Color bar). */
-private fun DrawScope.drawColorBars() {
-    val top = longArrayOf(0xFFBFBFBF, 0xFFBFBF00, 0xFF00BFBF, 0xFF00BF00, 0xFFBF00BF, 0xFFBF0000, 0xFF0000BF)
-    val mid = longArrayOf(0xFF0000BF, 0xFF131313, 0xFFBF00BF, 0xFF131313, 0xFF00BFBF, 0xFF131313, 0xFFBFBFBF)
-    val bw = size.width / 7f
-    val topH = size.height * 0.67f
-    val midH = size.height * 0.08f
-    top.forEachIndexed { i, c -> drawRect(Color(c), Offset(i * bw, 0f), Size(bw + 1f, topH)) }
-    mid.forEachIndexed { i, c -> drawRect(Color(c), Offset(i * bw, topH), Size(bw + 1f, midH)) }
-    val y0 = topH + midH
-    val q = bw * 5f / 4f
-    longArrayOf(0xFF00214C, 0xFFFFFFFF, 0xFF32006A, 0xFF131313).forEachIndexed { i, c ->
-        drawRect(Color(c), Offset(i * q, y0), Size(q + 1f, size.height - y0))
-    }
-    drawRect(Color(0xFF131313), Offset(bw * 5f, y0), Size(bw * 2f, size.height - y0))
 }
 
 @Composable

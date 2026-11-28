@@ -126,13 +126,14 @@ class StreamEngine @Inject constructor(
     private val overlayRepo: OverlayRepository,
     private val subtitles: SubtitleEngine,
     private val liveSession: LiveSessionRepository,
+    private val music: com.yuklive.app.audio.MusicPlayer,
     deviceMonitor: DeviceStatusMonitor,
 ) : ConnectChecker {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    /** Sumber "Gambar / Video" utama (file dari galeri). */
-    private val mainMedia = com.yuklive.app.video.MediaVideoSource(context, mixer)
+    /** Latar hitam polos: sumber utama pipeline kalau scene tidak memakai kamera HP. */
+    private val blank = com.yuklive.app.video.ColorBarSource(blank = true)
 
     private val _state = MutableStateFlow(EngineState())
     val state: StateFlow<EngineState> = _state.asStateFlow()
@@ -201,34 +202,35 @@ class StreamEngine @Inject constructor(
         scope.launch {
             uvc.events.collect { e ->
                 when (e) {
-                    UvcEvent.Detached -> if (_state.value.source == SourceKind.Usb) {
-                        switchSource(SourceKind.Camera, announce = false)
-                        message(R.string.msg_usb_unplugged_fallback, UiMessage.Level.Warning)
+                    UvcEvent.Detached -> {
+                        applyVideoLayout()
+                        message(R.string.msg_usb_unplugged, UiMessage.Level.Warning)
                     }
-                    UvcEvent.Attached -> message(R.string.msg_usb_attached, UiMessage.Level.Info)
+                    UvcEvent.Attached -> {
+                        message(R.string.msg_usb_attached, UiMessage.Level.Info)
+                        applyVideoLayout()
+                    }
                     is UvcEvent.Error -> message(R.string.msg_usb_permission, UiMessage.Level.Error)
+                }
+            }
+        }
+        // Capture card siap / dilepas → susun ulang source video.
+        scope.launch {
+            var ready = uvc.isReady
+            uvc.state.collect {
+                if (uvc.isReady != ready) {
+                    ready = uvc.isReady
+                    applyVideoLayout()
                 }
             }
         }
         // Scene Program menentukan sumber video & overlay yang tayang.
         scope.launch {
-            var lastKey: Pair<String, SourceKind>? = null
             programScene.collect { scene ->
                 compositor.programOverride = if (studioMode.value) scene else null
                 compositor.invalidate()
-                if (scene.source == SourceKind.Media) mainMedia.setUri(scene.mediaUri)
-                updatePip()
-                val key = scene.id to scene.source
-                if (key != lastKey) {
-                    val first = lastKey == null
-                    lastKey = key
-                    if (first && stream == null) {
-                        // Belum ada pipeline: cukup pakai sumber scene aktif sejak awal.
-                        _state.update { it.copy(source = scene.source) }
-                    } else if (!sceneSwitchInProgress && scene.source != _state.value.source) {
-                        switchSource(scene.source, announce = false)
-                    }
-                }
+                applyVideoLayout()
+                applyMusic()
             }
         }
     }
@@ -244,7 +246,7 @@ class StreamEngine @Inject constructor(
         // video bersih dan overlay digambar di UI, supaya Preview & Program bisa beda.
         compositor.filter.renderMode =
             if (on) com.pedro.encoder.input.gl.render.RenderMode.OUTPUT else com.pedro.encoder.input.gl.render.RenderMode.ALL
-        updatePip()
+        applyVideoLayout()
         compositor.programOverride = programSnapshot.value
         compositor.invalidate()
         if (!on) pvwSurface?.let { surf -> runCatching { stream?.getGlInterface()?.removeMultiPreviewSurface(surf) } }
@@ -297,7 +299,7 @@ class StreamEngine @Inject constructor(
                 if (!isBusy()) camera.onClosed()
             }
             if (!s.isOnPreview) {
-                updatePip()
+                applyVideoLayout()
                 ensureOverlayFilter(s)
                 s.startPreview(view, true)
             }
@@ -305,6 +307,7 @@ class StreamEngine @Inject constructor(
             addPvw()
             compositor.start()
             _state.update { it.copy(previewing = true) }
+            applyMusic()
             if (_state.value.source == SourceKind.Camera) scope.launch {
                 delay(600)
                 camera.applySelectedLens()
@@ -356,6 +359,7 @@ class StreamEngine @Inject constructor(
             camera.onClosed()
         }
         _state.update { it.copy(previewing = false) }
+        applyMusic()
     }
 
     // ---------------------------------------------------------------- Live
@@ -492,11 +496,6 @@ class StreamEngine @Inject constructor(
     fun switchSource(kind: SourceKind, announce: Boolean = true, allowFade: Boolean = true) {
         val current = _state.value.source
         if (kind == current || _state.value.switching) return
-        // Sumber yang sedang dipakai video kecil harus dilepas dulu sebelum jadi video utama.
-        if (pipKey?.startsWith(kind.name + "|") == true) stream?.let {
-            teardownPip(it)
-            pipKey = null
-        }
         if (kind == SourceKind.Usb && !uvc.isReady) {
             if (announce) message(if (uvc.hasOtg()) R.string.msg_usb_not_ready else R.string.msg_no_otg, UiMessage.Level.Warning)
             return
@@ -522,7 +521,7 @@ class StreamEngine @Inject constructor(
             if (ok) {
                 _state.update { it.copy(source = kind) }
                 addPvw()
-                updatePip()
+                applyVideoLayout()
                 if (kind == SourceKind.Camera) {
                     delay(500)
                     camera.applySelectedLens()
@@ -552,8 +551,8 @@ class StreamEngine @Inject constructor(
             sceneSwitchInProgress = true
             if (studio) programSnapshot.value = target
             overlayRepo.setActiveScene(sceneId)
-            if (target.source != _state.value.source) switchSource(target.source, allowFade = false)
             sceneSwitchInProgress = false
+            applyVideoLayout()
             return
         }
         scope.launch {
@@ -562,11 +561,9 @@ class StreamEngine @Inject constructor(
             sceneSwitchInProgress = true
             if (studio) programSnapshot.value = overlayRepo.document.value.scenes.firstOrNull { it.id == sceneId } ?: target
             overlayRepo.setActiveScene(sceneId)
-            if (target.source != _state.value.source) {
-                switchSource(target.source, allowFade = false)
-                delay(150)
-            }
             sceneSwitchInProgress = false
+            applyVideoLayout()
+            delay(150)
             compositor.fade(0f, FADE_MS)
         }
     }
@@ -584,8 +581,8 @@ class StreamEngine @Inject constructor(
         SourceKind.Camera -> camera.source
         SourceKind.Usb -> uvc
         SourceKind.Wifi -> network
-        SourceKind.ColorBar -> colorBar
-        SourceKind.Media -> mainMedia
+        SourceKind.ColorBar -> blank
+        SourceKind.Media -> blank
     }
 
     // ---------------------------------------------------------------- Persiapan encoder
@@ -608,84 +605,135 @@ class StreamEngine @Inject constructor(
     private fun ensureOverlayFilter(s: GenericStream) {
         val gl = s.getGlInterface()
         if (gl.isRunning()) return
+        installFilters(s)
+    }
+
+    /** Pasang ulang semua filter: kamera (posisi), source video lain, lalu overlay & subtitle paling atas. */
+    private fun installFilters(s: GenericStream) {
+        val gl = s.getGlInterface()
         gl.clearFilters()
-        // Urutan: video kecil (PiP) dulu, overlay & subtitle di atasnya.
-        pipFilter?.let { gl.addFilter(it) }
+        cameraFilter?.let { gl.addFilter(it) }
+        videoItems.values.sortedBy { it.order }.forEach { gl.addFilter(it.filter) }
         gl.addFilter(compositor.filter)
         compositor.invalidate()
     }
 
-    // ---------------------------------------------------------------- Picture-in-picture
+    // ---------------------------------------------------------------- Source video (OBS-style)
 
-    private var pipFilter: com.pedro.encoder.input.gl.render.filters.`object`.SurfaceFilterRender? = null
-    private var pipSource: VideoSource? = null
-    private var pipKey: String? = null
+    /** Satu source video non-kamera: sumber + filter GL dengan SurfaceTexture sendiri. */
+    private class VideoItem(
+        val key: String,
+        val source: VideoSource,
+        val filter: com.yuklive.app.stream.gl.VideoLayoutFilter,
+        var order: Int,
+    )
 
-    /** Layer video kecil yang harus tayang: satu per scene, sumbernya harus beda dari video utama. */
-    private fun desiredPip(): OverlayLayer? {
-        val main = _state.value.source
-        return programScene.value.layers.firstOrNull {
-            it.type == LayerType.Video && it.visible && it.videoSource != main && it.videoSource != SourceKind.ColorBar &&
+    private val videoItems = LinkedHashMap<String, VideoItem>()
+    private var cameraFilter: com.yuklive.app.stream.gl.VideoLayoutFilter? = null
+
+    /**
+     * Terapkan susunan source video scene Program ke pipeline:
+     * - Kamera HP = sumber utama RootEncoder, lalu diposisikan oleh filter (sisanya hitam).
+     *   Tanpa kamera, sumber utama = latar hitam.
+     * - Capture card, Wi-Fi, file, color bar = filter masing-masing, ditumpuk sesuai urutan.
+     * - Source yang tertutup kamera (kamera di atasnya) tidak menimpa area kamera.
+     */
+    private fun applyVideoLayout() {
+        val scene = programScene.value
+        val videos = scene.layers.filter { it.type == LayerType.Video && it.visible }.distinctBy { it.videoKey }
+        val cam = videos.firstOrNull { it.videoSource == SourceKind.Camera }
+        val wantMain = if (cam != null) SourceKind.Camera else SourceKind.ColorBar
+        val s = stream
+        if (s == null || preparedWith == null) {
+            if (stream == null) _state.update { it.copy(source = wantMain) }
+            return
+        }
+        if (wantMain != _state.value.source && !_state.value.switching) {
+            switchSource(wantMain, announce = false, allowFade = false)
+        }
+        val others = videos.filter {
+            it.videoSource != SourceKind.Camera &&
                 (it.videoSource != SourceKind.Usb || uvc.isReady) &&
                 (it.videoSource != SourceKind.Media || it.mediaUri != null)
         }
+        val camIndex = cam?.let { videos.indexOf(it) } ?: -1
+        val camRect = cam?.let { floatArrayOf(it.x - it.w / 2, it.y - it.h / 2, it.x + it.w / 2, it.y + it.h / 2) }
+        val mode = if (_studioMode.value) com.pedro.encoder.input.gl.render.RenderMode.ALL
+        else com.pedro.encoder.input.gl.render.RenderMode.ALL
+
+        var structural = false
+        // Kamera
+        if (cam != null && cameraFilter == null) {
+            cameraFilter = com.yuklive.app.stream.gl.VideoLayoutFilter(external = false)
+            structural = true
+        } else if (cam == null && cameraFilter != null) {
+            cameraFilter = null
+            structural = true
+        }
+        cameraFilter?.let { f ->
+            f.placement = placementOf(cam!!, emptyList())
+            f.renderMode = mode
+        }
+        // Source lain
+        val wanted = others.map { it.videoKey }.toSet()
+        val gone = videoItems.keys.filter { it !in wanted }
+        gone.forEach { key ->
+            videoItems.remove(key)?.let { item -> runCatching { if (item.source.isRunning()) item.source.stop() } }
+            structural = true
+        }
+        others.forEachIndexed { i, layer ->
+            val key = layer.videoKey
+            val item = videoItems[key] ?: createVideoItem(layer).also {
+                videoItems[key] = it
+                structural = true
+            }
+            if (item.order != i) {
+                item.order = i
+                structural = true
+            }
+            val masks = if (camRect != null && camIndex > videos.indexOf(layer)) listOf(camRect) else emptyList()
+            item.filter.placement = placementOf(layer, masks)
+            item.filter.renderMode = mode
+        }
+        if (structural && s.getGlInterface().isRunning()) runCatching { installFilters(s) }
     }
 
-    private fun updatePip() {
-        val s = stream ?: return
-        if (preparedWith == null) return
-        val layer = desiredPip()
-        val key = layer?.let { "${it.videoSource}|${it.mediaUri}" }
-        if (key != pipKey) {
-            teardownPip(s)
-            pipKey = key
-            if (layer != null) setupPip(s, layer)
-        }
-        val f = pipFilter ?: return
-        layer ?: return
-        val st = preparedSettings ?: _state.value.settings
-        val ratio = st.outputWidth.toFloat() / st.outputHeight
-        val wPct = (OverlayRenderer.PIP_WIDTH * 100f * layer.scale).coerceIn(5f, 100f)
-        val hPct = (wPct * ratio * 9f / 16f).coerceIn(5f, 100f)
-        runCatching {
-            f.setScale(wPct, hPct)
-            f.setPosition(layer.x * 100f - wPct / 2f, layer.y * 100f - hPct / 2f)
-            f.rotation = ((Math.round(layer.rotation / 90f) * 90) % 360 + 360) % 360
-            f.alpha = layer.opacity
-            f.renderMode = if (_studioMode.value) com.pedro.encoder.input.gl.render.RenderMode.OUTPUT
-            else com.pedro.encoder.input.gl.render.RenderMode.ALL
-        }
+    private var musicOn = false
+
+    /** Source Musik: berbunyi selama scene-nya tayang (dan Studio/live aktif). */
+    private fun applyMusic() {
+        val st = _state.value
+        val want = (st.previewing || st.isActive) &&
+            programScene.value.layers.any { it.type == LayerType.Music && it.visible }
+        if (want == musicOn) return
+        musicOn = want
+        if (want) music.play() else music.pause()
     }
 
-    private fun setupPip(s: GenericStream, layer: OverlayLayer) {
+    private fun placementOf(l: OverlayLayer, masks: List<FloatArray>) = com.yuklive.app.stream.gl.VideoPlacement(
+        left = l.x - l.w / 2, top = l.y - l.h / 2, right = l.x + l.w / 2, bottom = l.y + l.h / 2,
+        cropL = l.cropL, cropT = l.cropT, cropR = l.cropR, cropB = l.cropB,
+        rotation = ((Math.round(l.rotation / 90f) * 90) % 360 + 360) % 360,
+        alpha = l.opacity, masks = masks,
+    )
+
+    private fun createVideoItem(layer: OverlayLayer): VideoItem {
         val source: VideoSource = when (layer.videoSource) {
-            SourceKind.Camera -> com.pedro.encoder.input.sources.video.Camera2Source(context)
             SourceKind.Usb -> uvc
             SourceKind.Wifi -> network
             SourceKind.Media -> com.yuklive.app.video.MediaVideoSource(context, mixer).also { it.setUri(layer.mediaUri) }
-            SourceKind.ColorBar -> colorBar
+            else -> com.yuklive.app.video.ColorBarSource()
         }
-        val filter = com.pedro.encoder.input.gl.render.filters.`object`.SurfaceFilterRender { tex ->
-            // Dipanggil di main thread setiap filter (ulang) dibuat oleh pipeline GL.
-            if (pipSource !== source) return@SurfaceFilterRender
+        val key = layer.videoKey
+        lateinit var filter: com.yuklive.app.stream.gl.VideoLayoutFilter
+        filter = com.yuklive.app.stream.gl.VideoLayoutFilter(external = true) { tex ->
+            // Pipeline GL membuat SurfaceTexture baru → (ulang) mulai sumbernya ke sana.
+            if (videoItems[key]?.filter !== filter) return@VideoLayoutFilter
             runCatching { if (source.isRunning()) source.stop() }
-            runCatching {
-                if (source.init(1280, 720, 30, 0)) source.start(tex)
-            }.onFailure { message(R.string.msg_pip_failed, UiMessage.Level.Warning) }
+            runCatching { if (source.init(1280, 720, 30, 0)) source.start(tex) }
+                .onFailure { message(R.string.msg_pip_failed, UiMessage.Level.Warning) }
         }
-        pipSource = source
-        pipFilter = filter
-        val gl = s.getGlInterface()
-        if (gl.isRunning()) runCatching { gl.addFilter(0, filter) }
-    }
-
-    private fun teardownPip(s: GenericStream) {
-        val f = pipFilter
-        val src = pipSource
-        pipFilter = null
-        pipSource = null
-        f?.let { runCatching { s.getGlInterface().removeFilter(it) } }
-        src?.let { runCatching { if (it.isRunning()) it.stop() } }
+        return VideoItem(key, source, filter, 0)
     }
 
     private fun reprepareIfNeeded(settings: StreamSettings) {
