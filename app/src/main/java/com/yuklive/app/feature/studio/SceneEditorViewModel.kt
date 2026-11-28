@@ -367,6 +367,7 @@ class SceneEditorViewModel @Inject constructor(
             LayerType.Ticker -> R.string.layer_ticker
             LayerType.Video -> R.string.layer_video
             LayerType.Chat -> R.string.layer_chat
+            LayerType.Music -> R.string.layer_music
         }
 
         fun sourceName(kind: SourceKind): Int = when (kind) {
