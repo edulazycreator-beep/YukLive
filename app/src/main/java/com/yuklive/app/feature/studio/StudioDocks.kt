@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.BookmarkAdd
 import com.yuklive.app.overlay.OverlayLayer
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.combinedClickable
@@ -142,6 +143,8 @@ fun StudioStatusBar(
     stats: StreamStats,
     elapsedMs: Long,
     onExit: () -> Unit,
+    markerCount: Int = 0,
+    onMarker: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -166,6 +169,20 @@ fun StudioStatusBar(
                 StreamPhase.Idle -> Triple(stringResource(R.string.status_offline), YukColors.Live, false)
             }
             StatusBadge(badge, active = active, activeColor = color)
+            if (onMarker != null && (engine.isActive || engine.recording)) {
+                // Marker: tandai momen penting untuk dipotong jadi klip / chapter.
+                Row(
+                    Modifier.border(1.dp, YukColors.BorderStrong, PillShape).clip(PillShape).clickable(onClick = onMarker)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.BookmarkAdd, stringResource(R.string.marker_add), tint = YukColors.TextPrimary, modifier = Modifier.size(16.dp))
+                    if (markerCount > 0) {
+                        Spacer(Modifier.width(4.dp))
+                        Text("$markerCount", style = YukType.Mono, color = YukColors.TextPrimary)
+                    }
+                }
+            }
             if (engine.isActive) {
                 Text(formatDuration(elapsedMs), style = YukType.Mono, color = YukColors.TextPrimary)
                 Stat(stringResource(R.string.studio_bitrate_value, stats.bitrateKbps))
@@ -611,6 +628,10 @@ fun AudioPanel(
     onRemoveSound: (Int) -> Unit,
     onAddSound: () -> Unit,
     onMonitor: (Boolean) -> Unit,
+    onPan: (AudioChannel, Float) -> Unit,
+    onCompressor: (Boolean) -> Unit,
+    onCompThreshold: (Float) -> Unit,
+    onCompRatio: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
@@ -626,13 +647,26 @@ fun AudioPanel(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(channelLabel(ch)), style = YukType.Body, modifier = Modifier.weight(1f),
                             color = if (cs.active) YukColors.TextPrimary else YukColors.TextSecondary)
-                        Text("${(cs.gain * 100).roundToInt()}%", style = YukType.Mono, color = YukColors.TextSecondary)
+                        // dB seperti OBS; tekan lama untuk kembali ke 0 dB.
+                        Text(
+                            gainDb(cs.gain), style = YukType.Mono, color = YukColors.TextSecondary,
+                            modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { onGain(ch, 1f) }),
+                        )
                         Spacer(Modifier.width(Dimens.S1))
                         PillToggle(!cs.muted, { on -> onChannelMute(ch, !on) })
                     }
                     Spacer(Modifier.height(6.dp))
-                    VuMeter(if (cs.muted || mixer.masterMuted) 0f else cs.level)
+                    PeakMeter(if (cs.muted || mixer.masterMuted) 0f else cs.level)
                     com.yuklive.app.ui.components.YukSlider(value = cs.gain, onValueChange = { onGain(ch, it) }, valueRange = 0f..2f)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.mixer_pan), style = YukType.LabelSmall, color = YukColors.TextSecondary)
+                        com.yuklive.app.ui.components.YukSlider(
+                            value = cs.pan, onValueChange = { v -> onPan(ch, if (kotlin.math.abs(v) < 0.06f) 0f else v) },
+                            valueRange = -1f..1f, modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                        )
+                        Text(panLabel(cs.pan), style = YukType.Mono, color = YukColors.TextSecondary,
+                            modifier = Modifier.width(36.dp).combinedClickable(onClick = {}, onLongClick = { onPan(ch, 0f) }))
+                    }
                 }
                 HairlineDivider()
             }
@@ -670,6 +704,20 @@ fun AudioPanel(
             )
             ToggleRow(stringResource(R.string.audio_limiter), mixer.limiter, onLimiter, subtitle = stringResource(R.string.audio_limiter_hint))
             ToggleRow(stringResource(R.string.audio_monitor), mixer.monitor, onMonitor, subtitle = stringResource(R.string.audio_monitor_hint))
+            ToggleRow(
+                stringResource(R.string.audio_compressor), mixer.compressor, onCompressor,
+                subtitle = if (mixer.compressor && mixer.compReductionDb < -0.5f)
+                    stringResource(R.string.audio_compressor_active, -mixer.compReductionDb)
+                else stringResource(R.string.audio_compressor_hint),
+            )
+            if (mixer.compressor) {
+                Column(Modifier.padding(horizontal = Dimens.S2)) {
+                    LabeledSlider(stringResource(R.string.audio_comp_threshold), "${mixer.compThresholdDb.roundToInt()} dB",
+                        mixer.compThresholdDb, onCompThreshold, valueRange = -40f..0f)
+                    LabeledSlider(stringResource(R.string.audio_comp_ratio), String.format(java.util.Locale.US, "%.1f:1", mixer.compRatio),
+                        mixer.compRatio, onCompRatio, valueRange = 1f..10f)
+                }
+            }
         }
     }
 }
@@ -691,6 +739,9 @@ fun ControlsPanel(
     onOpenSources: () -> Unit,
     onOpenSettings: () -> Unit,
     onPickStinger: () -> Unit = {},
+    prompterOn: Boolean = false,
+    onPrompter: (Boolean) -> Unit = {},
+    onEditPrompter: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val s = engine.settings
@@ -727,6 +778,13 @@ fun ControlsPanel(
                 HairlineDivider()
                 ToggleRow(stringResource(R.string.studio_safe_area), s.safeArea, { on -> onUpdateSettings { it.copy(safeArea = on) } },
                     subtitle = stringResource(R.string.studio_safe_area_hint))
+                HairlineDivider()
+                ToggleRow(stringResource(R.string.prompter_title), prompterOn, onPrompter,
+                    subtitle = stringResource(R.string.prompter_hint))
+                if (prompterOn) {
+                    HairlineDivider()
+                    ListRow(title = stringResource(R.string.prompter_edit), icon = Icons.Outlined.Edit, onClick = onEditPrompter)
+                }
             }
 
             SectionHeader(stringResource(R.string.home_section_destinations))
@@ -942,5 +1000,40 @@ private fun SoundPadButton(title: String, playing: Boolean, onPlay: () -> Unit, 
     ) {
         Text(title, style = YukType.LabelSmall, color = if (playing) YukColors.Black else YukColors.TextPrimary,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private fun gainDb(g: Float): String =
+    if (g <= 0.001f) "-∞ dB" else String.format(java.util.Locale.US, "%+.1f dB", 20f * kotlin.math.log10(g))
+
+private fun panLabel(p: Float): String = when {
+    kotlin.math.abs(p) < 0.05f -> "C"
+    p < 0 -> "L${(-p * 100).roundToInt()}"
+    else -> "R${(p * 100).roundToInt()}"
+}
+
+/** Meter level ala OBS: hijau / kuning / merah + penanda puncak yang turun perlahan. */
+@Composable
+fun PeakMeter(level: Float, modifier: Modifier = Modifier) {
+    var peak by remember { mutableStateOf(0f) }
+    var peakAt by remember { mutableStateOf(0L) }
+    val now = System.currentTimeMillis()
+    if (level >= peak || now - peakAt > 1500) {
+        peak = level
+        peakAt = now
+    }
+    androidx.compose.foundation.Canvas(modifier.fillMaxWidth().height(6.dp)) {
+        drawRect(YukColors.Border)
+        val w = size.width * level.coerceIn(0f, 1f)
+        val yellow = size.width * 0.7f
+        val red = size.width * 0.9f
+        drawRect(YukColors.Success, size = androidx.compose.ui.geometry.Size(minOf(w, yellow), size.height))
+        if (w > yellow) drawRect(YukColors.Warning, androidx.compose.ui.geometry.Offset(yellow, 0f),
+            androidx.compose.ui.geometry.Size(minOf(w, red) - yellow, size.height))
+        if (w > red) drawRect(YukColors.Live, androidx.compose.ui.geometry.Offset(red, 0f),
+            androidx.compose.ui.geometry.Size(w - red, size.height))
+        val px = size.width * peak.coerceIn(0f, 1f)
+        drawRect(YukColors.TextPrimary, androidx.compose.ui.geometry.Offset((px - 2f).coerceAtLeast(0f), 0f),
+            androidx.compose.ui.geometry.Size(2f, size.height))
     }
 }

@@ -5,7 +5,7 @@ import java.util.UUID
 
 enum class LayerType { Text, Image, LowerThird, Clock, LiveBadge, Ticker, Video, Chat, Music }
 
-enum class ClockMode { Clock, Timer, Countdown }
+enum class ClockMode { Clock, Timer, Countdown, Stopwatch }
 
 enum class LayerAnim { None, Fade, Slide, Pop }
 
@@ -41,6 +41,12 @@ data class OverlayLayer(
     val clockMode: ClockMode = ClockMode.Clock,
     val countdownSeconds: Int = 300,
     val timerStartedAt: Long = System.currentTimeMillis(),
+    /** Timer dijeda: waktu berhenti di [timerAccumMs]. */
+    val timerPaused: Boolean = false,
+    /** Waktu yang sudah berjalan sebelum jeda terakhir (ms). */
+    val timerAccumMs: Long = 0L,
+    /** Teks saat hitung mundur habis (mis. "Mulai!"). */
+    val timerEndText: String = "",
     // Running text
     val tickerSpeed: Float = 0.12f,
     // Animasi
@@ -133,3 +139,46 @@ fun List<OverlayLayer>.normalized(): List<OverlayLayer> {
 
 /** Kunci sumber video (satu sumber fisik hanya bisa dipakai sekali dalam satu waktu). */
 val OverlayLayer.videoKey: String get() = if (videoSource == SourceKind.Media) "Media|$mediaUri" else videoSource.name
+
+/** Template overlay siap pakai (sekali tap → beberapa layer tersusun). */
+enum class OverlayTemplate { Title, NameTitle, Promo, LiveClock, StartingSoon, BeRightBack, ThankYou }
+
+object Templates {
+    fun build(t: OverlayTemplate, names: (LayerType) -> String): List<OverlayLayer> = when (t) {
+        OverlayTemplate.Title -> listOf(
+            LayerDefaults.create(LayerType.Text, "Judul").copy(
+                text = "Judul Acara", y = 0.12f, textSize = 0.08f, fontWeight = 900, bgEnabled = true,
+            ),
+        )
+        OverlayTemplate.NameTitle -> listOf(LayerDefaults.create(LayerType.LowerThird, names(LayerType.LowerThird)))
+        OverlayTemplate.Promo -> listOf(
+            LayerDefaults.create(LayerType.Ticker, names(LayerType.Ticker)).copy(
+                text = "PROMO HARI INI • Diskon spesial selama live • Klik link di deskripsi",
+                bgColor = 0xE6FF3B30.toInt(),
+            ),
+        )
+        OverlayTemplate.LiveClock -> listOf(
+            LayerDefaults.create(LayerType.LiveBadge, names(LayerType.LiveBadge)),
+            LayerDefaults.create(LayerType.Clock, names(LayerType.Clock)),
+        )
+        OverlayTemplate.StartingSoon -> listOf(
+            LayerDefaults.create(LayerType.Text, "Mulai sebentar lagi").copy(
+                text = "Mulai sebentar lagi", y = 0.42f, textSize = 0.09f, fontWeight = 900,
+            ),
+            LayerDefaults.create(LayerType.Clock, "Hitung mundur").copy(
+                clockMode = ClockMode.Countdown, countdownSeconds = 300, x = 0.5f, y = 0.6f,
+                textSize = 0.07f, bgEnabled = false, timerEndText = "Segera dimulai!",
+            ),
+        )
+        OverlayTemplate.BeRightBack -> listOf(
+            LayerDefaults.create(LayerType.Text, "Segera kembali").copy(
+                text = "Segera kembali", y = 0.5f, textSize = 0.1f, fontWeight = 900, bgEnabled = true,
+            ),
+        )
+        OverlayTemplate.ThankYou -> listOf(
+            LayerDefaults.create(LayerType.Text, "Terima kasih").copy(
+                text = "Terima kasih sudah menonton!", subText = "", y = 0.5f, textSize = 0.08f, fontWeight = 900,
+            ),
+        )
+    }
+}

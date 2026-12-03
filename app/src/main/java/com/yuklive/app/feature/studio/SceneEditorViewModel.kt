@@ -162,6 +162,13 @@ class SceneEditorViewModel @Inject constructor(
         _selected.value = layer.id
     }
 
+    /** Tambah template overlay (beberapa layer sekaligus). */
+    fun addTemplate(t: com.yuklive.app.overlay.OverlayTemplate) {
+        val layers = com.yuklive.app.overlay.Templates.build(t) { type -> context.getString(layerTypeName(type)) }
+        repo.updateSceneLayers(editingScene.value.id) { it + layers }
+        _selected.value = layers.lastOrNull()?.id
+    }
+
     /** Source video yang sama sudah ada di scene (satu sumber fisik hanya bisa tampil sekali). */
     fun hasVideo(kind: SourceKind): Boolean =
         kind != SourceKind.Media && kind != SourceKind.ColorBar &&

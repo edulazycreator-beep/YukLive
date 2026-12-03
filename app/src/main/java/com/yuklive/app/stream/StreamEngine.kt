@@ -104,6 +104,8 @@ data class SessionSummary(
     val droppedFrames: Long,
     val recorded: Boolean,
     val hasTranscript: Boolean,
+    /** Marker: "HH:MM:SS Marker n" (format chapter YouTube). */
+    val markers: List<String> = emptyList(),
 )
 
 data class EngineState(
@@ -397,6 +399,7 @@ class StreamEngine @Inject constructor(
         _state.update { it.copy(phase = StreamPhase.Connecting, destinationName = destination.name) }
         _stats.value = StreamStats(targetBitrateKbps = settings.videoBitrateKbps)
         weakCount = 0
+        _markers.value = emptyList()
         session.apply {
             startedAt = System.currentTimeMillis()
             startedElapsed = SystemClock.elapsedRealtime()
@@ -1060,6 +1063,23 @@ class StreamEngine @Inject constructor(
     /** Ringkasan live terakhir (untuk dialog setelah live). */
     val lastSession: StateFlow<SessionSummary?> = _lastSession.asStateFlow()
 
+    private val _markers = MutableStateFlow<List<String>>(emptyList())
+    val markers: StateFlow<List<String>> = _markers.asStateFlow()
+
+    /** Tandai momen sekarang (waktu live, atau waktu rekaman kalau hanya merekam). */
+    fun addMarker() {
+        val st = _state.value
+        val start = when {
+            st.isActive -> session.startedElapsed
+            st.recordStartedAt != null -> st.recordStartedAt
+            else -> return
+        }
+        val t = (SystemClock.elapsedRealtime() - start) / 1000
+        val stamp = String.format(java.util.Locale.US, "%02d:%02d:%02d", t / 3600, (t % 3600) / 60, t % 60)
+        _markers.update { it + "$stamp Marker ${it.size + 1}" }
+        message(UiText.res(R.string.marker_added, stamp), UiMessage.Level.Info)
+    }
+
     fun dismissSession() {
         _lastSession.value = null
     }
@@ -1077,6 +1097,7 @@ class StreamEngine @Inject constructor(
             droppedFrames = session.dropped,
             recorded = _state.value.settings.recordLocally || _state.value.recording,
             hasTranscript = subtitles.transcriptSnapshot().isNotEmpty(),
+            markers = _markers.value,
         )
         _lastSession.value = summary
         sessionHistory.add(summary)

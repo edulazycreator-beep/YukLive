@@ -256,13 +256,20 @@ class OverlayRenderer @Inject constructor(
         canvas.restore()
     }
 
-    private fun clockText(layer: OverlayLayer, liveStartedAt: Long?, now: Long): String = when (layer.clockMode) {
-        ClockMode.Clock -> clockFormat.format(Date())
-        ClockMode.Timer -> hms(if (liveStartedAt != null) now - liveStartedAt else 0L)
-        ClockMode.Countdown -> {
-            val elapsed = System.currentTimeMillis() - layer.timerStartedAt
-            hms(max(0L, layer.countdownSeconds * 1000L - elapsed))
+    private fun clockText(layer: OverlayLayer, liveStartedAt: Long?, now: Long): String {
+        val elapsed = layer.timerAccumMs + if (layer.timerPaused) 0L else System.currentTimeMillis() - layer.timerStartedAt
+        val time = when (layer.clockMode) {
+            ClockMode.Clock -> clockFormat.format(Date())
+            ClockMode.Timer -> hms(if (liveStartedAt != null) now - liveStartedAt else 0L)
+            ClockMode.Stopwatch -> hms(max(0L, elapsed))
+            ClockMode.Countdown -> {
+                val left = layer.countdownSeconds * 1000L - elapsed
+                if (left <= 0L && layer.timerEndText.isNotBlank()) return layer.timerEndText
+                hms(max(0L, left))
+            }
         }
+        // Teks layer bisa jadi template, mis. "Mulai dalam {t}".
+        return if (layer.text.contains("{t}")) layer.text.replace("{t}", time) else time
     }
 
     // ---------------------------------------------------------------- Ukuran
@@ -271,7 +278,9 @@ class OverlayRenderer @Inject constructor(
         return when (layer.type) {
             LayerType.Text, LayerType.Clock -> {
                 preparePaint(layer, h)
-                val text = if (layer.type == LayerType.Clock) "00:00:00" else layer.text.ifEmpty { " " }
+                val text = if (layer.type == LayerType.Clock) {
+                    if (layer.text.contains("{t}")) layer.text.replace("{t}", "00:00:00") else "00:00:00"
+                } else layer.text.ifEmpty { " " }
                 val lines = text.split('\n')
                 val pad = paint.textSize * 0.35f
                 val maxW = lines.maxOf { paint.measureText(it) }
@@ -408,8 +417,9 @@ class OverlayRenderer @Inject constructor(
     }
 
     private fun hms(ms: Long): String {
-        val s = ms / 1000
-        return String.format(Locale.US, "%02d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
+        val s = (ms + 999) / 1000
+        return if (s >= 3600) String.format(Locale.US, "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
+        else String.format(Locale.US, "%02d:%02d", s / 60, s % 60)
     }
 
     companion object {

@@ -147,6 +147,9 @@ private fun StudioContent(
     val programScene by scenes.programScene.collectAsStateWithLifecycle()
     val music by vm.music.state.collectAsStateWithLifecycle()
     val sounds by vm.soundBoard.state.collectAsStateWithLifecycle()
+    val markers by vm.markers.collectAsStateWithLifecycle()
+    val prompter by vm.prompter.collectAsStateWithLifecycle()
+    var editingScript by remember { mutableStateOf(false) }
     val soundPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris -> if (uris.isNotEmpty()) vm.soundBoard.add(uris) }
@@ -293,6 +296,12 @@ private fun StudioContent(
             )
             Banners(stats.weak, engine.phase, engine.online, isLive, engine.throttled, message, { message = null },
                 Modifier.align(Alignment.TopCenter).padding(Dimens.S1))
+            if (prompter.visible) {
+                TeleprompterPanel(
+                    prompter, vm::updatePrompter, onEdit = { editingScript = true },
+                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(0.5f),
+                )
+            }
         }
     }
     val scenesPanel: @Composable (Modifier) -> Unit = { m ->
@@ -329,6 +338,10 @@ private fun StudioContent(
             onPlaySound = vm.soundBoard::play,
             onRemoveSound = vm.soundBoard::remove,
             onAddSound = { soundPicker.launch(arrayOf("audio/*")) },
+            onPan = vm::setPan,
+            onCompressor = vm::setCompressor,
+            onCompThreshold = vm::setCompThreshold,
+            onCompRatio = vm::setCompRatio,
             onMonitor = { on -> if (!vm.setMonitor(on)) message = UiMessage(UiText.res(R.string.audio_monitor_no_headset), UiMessage.Level.Warning) },
             modifier = m,
         )
@@ -344,6 +357,9 @@ private fun StudioContent(
             onRecordWithLive = vm::setRecordWithLive,
             onOpenSubtitle = onOpenSubtitle, onOpenSources = onOpenSources, onOpenSettings = onOpenSettings,
             onPickStinger = { stingerPicker.launch(arrayOf("video/*")) },
+            prompterOn = prompter.visible,
+            onPrompter = { on -> if (on && prompter.script.isBlank()) editingScript = true else vm.updatePrompter { it.copy(visible = on) } },
+            onEditPrompter = { editingScript = true },
             modifier = m,
         )
     }
@@ -378,7 +394,7 @@ private fun StudioContent(
         if (landscape) {
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    StudioStatusBar(engine, stats, elapsed, onExit)
+                    StudioStatusBar(engine, stats, elapsed, onExit, markers.size, vm::addMarker)
                     stage(Modifier.weight(1f).fillMaxWidth(), true)
                     if (collapsed) {
                         SceneChips(
@@ -413,7 +429,7 @@ private fun StudioContent(
             }
         } else {
             Column(Modifier.fillMaxSize()) {
-                StudioStatusBar(engine, stats, elapsed, onExit)
+                StudioStatusBar(engine, stats, elapsed, onExit, markers.size, vm::addMarker)
                 val stageModifier = if (collapsed) {
                     Modifier.fillMaxWidth().weight(1f)
                 } else {
@@ -473,6 +489,7 @@ private fun StudioContent(
                 } else scenes.addVideoLayer(k)
             },
             onAddLayer = scenes::addLayer,
+            onAddTemplate = scenes::addTemplate,
             onDismiss = { sheet = null },
         )
         is Sheet.Properties -> {
@@ -545,11 +562,34 @@ private fun StudioContent(
                 PillButton(stringResource(R.string.action_close), onClick = vm::dismissSession, height = 40.dp)
             },
             dismissButton = {
-                if (sum.hasTranscript) PillButton(stringResource(R.string.session_save_srt), onClick = {
-                    srtSaver.launch("yuklive-subtitle.srt")
-                }, variant = PillVariant.Secondary, height = 40.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (sum.markers.isNotEmpty()) {
+                        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                        PillButton(stringResource(R.string.marker_copy), onClick = {
+                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(sum.markers.joinToString("\n")))
+                        }, variant = PillVariant.Secondary, height = 40.dp)
+                    }
+                    if (sum.hasTranscript) PillButton(stringResource(R.string.session_save_srt), onClick = {
+                        srtSaver.launch("yuklive-subtitle.srt")
+                    }, variant = PillVariant.Secondary, height = 40.dp)
+                }
             },
         )
+    }
+
+    if (editingScript) {
+        var script by remember { mutableStateOf(prompter.script) }
+        StudioSheet(stringResource(R.string.prompter_edit), { editingScript = false }) {
+            YukTextField(script, { script = it }, label = stringResource(R.string.prompter_script), singleLine = false, minLines = 8)
+            Spacer(Modifier.height(Dimens.S1))
+            LabeledSlider(stringResource(R.string.prompter_font), "${prompter.fontSp.toInt()} sp", prompter.fontSp,
+                { v -> vm.updatePrompter { it.copy(fontSp = v) } }, valueRange = 16f..48f)
+            Spacer(Modifier.height(Dimens.S1))
+            PillButton(stringResource(R.string.action_save), onClick = {
+                vm.updatePrompter { it.copy(script = script, visible = true) }
+                editingScript = false
+            }, modifier = Modifier.fillMaxWidth())
+        }
     }
 
     renamingLayer?.let { layer ->
@@ -693,5 +733,9 @@ fun SessionSummaryView(sum: com.yuklive.app.stream.SessionSummary) {
             }
         }
         if (sum.recorded) Text(stringResource(R.string.session_recording), style = YukType.BodySmall, color = YukColors.TextSecondary)
+        if (sum.markers.isNotEmpty()) {
+            Text(stringResource(R.string.marker_list), style = YukType.LabelSmall, color = YukColors.TextSecondary)
+            sum.markers.take(12).forEach { Text(it, style = YukType.Mono, color = YukColors.TextPrimary) }
+        }
     }
 }

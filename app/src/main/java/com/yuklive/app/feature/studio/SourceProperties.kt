@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Pause
@@ -101,9 +102,23 @@ fun AddSourceSheet(
     usedVideo: (SourceKind) -> Boolean,
     onAddVideo: (SourceKind) -> Unit,
     onAddLayer: (LayerType) -> Unit,
+    onAddTemplate: (com.yuklive.app.overlay.OverlayTemplate) -> Unit,
     onDismiss: () -> Unit,
 ) {
     StudioSheet(stringResource(R.string.dock_add_source), onDismiss) {
+        YukLabel(stringResource(R.string.add_section_template))
+        Spacer(Modifier.height(Dimens.S1))
+        RowGroup {
+            com.yuklive.app.overlay.OverlayTemplate.entries.forEachIndexed { i, t ->
+                if (i > 0) HairlineDivider()
+                ListRow(
+                    title = stringResource(templateName(t)),
+                    icon = androidx.compose.material.icons.Icons.Outlined.AutoAwesome,
+                    onClick = { onAddTemplate(t); onDismiss() },
+                )
+            }
+        }
+        Spacer(Modifier.height(Dimens.S2))
         YukLabel(stringResource(R.string.add_section_video))
         Spacer(Modifier.height(4.dp))
         Text(stringResource(R.string.add_video_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
@@ -325,20 +340,50 @@ fun LayerProperties(layer: OverlayLayer, viewModel: SceneEditorViewModel) {
             )
             LayerType.Clock -> {
                 ScrollPills(
-                    listOf(stringResource(R.string.clock_clock), stringResource(R.string.clock_timer), stringResource(R.string.clock_countdown)),
+                    listOf(
+                        stringResource(R.string.clock_clock), stringResource(R.string.clock_timer),
+                        stringResource(R.string.clock_countdown), stringResource(R.string.clock_stopwatch),
+                    ),
                     layer.clockMode.ordinal,
-                    { i -> upd { it.copy(clockMode = ClockMode.entries[i], timerStartedAt = System.currentTimeMillis()) } },
+                    { i ->
+                        upd {
+                            it.copy(clockMode = ClockMode.entries[i], timerStartedAt = System.currentTimeMillis(),
+                                timerAccumMs = 0L, timerPaused = ClockMode.entries[i] == ClockMode.Stopwatch)
+                        }
+                    },
                 )
                 if (layer.clockMode == ClockMode.Countdown) {
                     LabeledSlider(
                         label = stringResource(R.string.prop_countdown),
-                        valueText = stringResource(R.string.minutes_value, layer.countdownSeconds / 60),
-                        value = (layer.countdownSeconds / 60).toFloat(),
-                        onValueChange = { v -> upd { it.copy(countdownSeconds = v.roundToInt().coerceAtLeast(1) * 60) } },
-                        valueRange = 1f..120f,
+                        valueText = String.format(java.util.Locale.US, "%d:%02d", layer.countdownSeconds / 60, layer.countdownSeconds % 60),
+                        value = layer.countdownSeconds / 60f,
+                        onValueChange = { v -> upd { it.copy(countdownSeconds = ((v * 2).roundToInt().coerceAtLeast(1)) * 30) } },
+                        valueRange = 0.5f..120f,
                     )
-                    PillButton(stringResource(R.string.prop_countdown_restart), onClick = { upd { it.copy(timerStartedAt = System.currentTimeMillis()) } },
-                        variant = PillVariant.Secondary, height = 36.dp)
+                    YukTextField(layer.timerEndText, { v -> upd { it.copy(timerEndText = v.take(40)) } },
+                        label = stringResource(R.string.prop_timer_end_text), placeholder = stringResource(R.string.prop_timer_end_placeholder))
+                }
+                if (layer.clockMode == ClockMode.Countdown || layer.clockMode == ClockMode.Stopwatch) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+                        PillButton(
+                            stringResource(if (layer.timerPaused) R.string.timer_start else R.string.timer_pause),
+                            onClick = {
+                                upd {
+                                    val nowMs = System.currentTimeMillis()
+                                    if (it.timerPaused) it.copy(timerPaused = false, timerStartedAt = nowMs)
+                                    else it.copy(timerPaused = true, timerAccumMs = it.timerAccumMs + (nowMs - it.timerStartedAt))
+                                }
+                            },
+                            height = 36.dp,
+                        )
+                        PillButton(stringResource(R.string.timer_reset), onClick = {
+                            upd { it.copy(timerAccumMs = 0L, timerStartedAt = System.currentTimeMillis(), timerPaused = true) }
+                        }, variant = PillVariant.Secondary, height = 36.dp)
+                    }
+                }
+                if (layer.clockMode != ClockMode.Clock) {
+                    YukTextField(layer.text, { v -> upd { it.copy(text = v.take(60)) } },
+                        label = stringResource(R.string.prop_timer_label), placeholder = stringResource(R.string.prop_timer_label_placeholder))
                 }
                 if (layer.clockMode == ClockMode.Timer) {
                     Text(stringResource(R.string.prop_timer_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
@@ -541,3 +586,13 @@ fun VideoTransformProperties(layer: OverlayLayer, viewModel: SceneEditorViewMode
 
 private const val KEY_GREEN = 0xFF00FF00.toInt()
 private const val KEY_BLUE = 0xFF0000FF.toInt()
+
+fun templateName(t: com.yuklive.app.overlay.OverlayTemplate): Int = when (t) {
+    com.yuklive.app.overlay.OverlayTemplate.Title -> R.string.tpl_title
+    com.yuklive.app.overlay.OverlayTemplate.NameTitle -> R.string.tpl_name
+    com.yuklive.app.overlay.OverlayTemplate.Promo -> R.string.tpl_promo
+    com.yuklive.app.overlay.OverlayTemplate.LiveClock -> R.string.tpl_live_clock
+    com.yuklive.app.overlay.OverlayTemplate.StartingSoon -> R.string.tpl_starting
+    com.yuklive.app.overlay.OverlayTemplate.BeRightBack -> R.string.tpl_brb
+    com.yuklive.app.overlay.OverlayTemplate.ThankYou -> R.string.tpl_thanks
+}

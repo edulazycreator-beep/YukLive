@@ -145,7 +145,14 @@ class StudioViewModel @Inject constructor(
 
     fun endLive() = engine.endLive()
 
+    /** Teleprompter: hanya di layar HP. */
+    private val prompterStore = PrompterStore(context)
+    val prompter = prompterStore.state
+    fun updatePrompter(f: (PrompterState) -> PrompterState) = prompterStore.update(f)
+
     val lastSession = engine.lastSession
+    val markers = engine.markers
+    fun addMarker() = engine.addMarker()
     fun dismissSession() = engine.dismissSession()
 
     fun saveSrt(uri: android.net.Uri) {
@@ -185,6 +192,10 @@ class StudioViewModel @Inject constructor(
     fun setNoiseSuppression(on: Boolean) = mixer.setNoiseSuppression(on)
     fun setLimiter(on: Boolean) = mixer.setLimiter(on)
     fun setMonitor(on: Boolean): Boolean = mixer.setMonitor(on)
+    fun setPan(ch: com.yuklive.app.audio.AudioChannel, pan: Float) = mixer.setPan(ch, pan)
+    fun setCompressor(on: Boolean) = mixer.setCompressor(on)
+    fun setCompThreshold(db: Float) = mixer.setCompThreshold(db)
+    fun setCompRatio(r: Float) = mixer.setCompRatio(r)
     fun setDucking(on: Boolean) = mixer.setDucking(on)
 
     fun subtitleFrame() = subtitleEngine.frame()

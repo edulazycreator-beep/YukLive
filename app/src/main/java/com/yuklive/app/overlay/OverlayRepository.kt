@@ -219,6 +219,7 @@ class OverlayRepository @Inject constructor(
         .put("image", l.imagePath ?: "").put("clockMode", l.clockMode.name).put("countdown", l.countdownSeconds)
         .put("timerStart", l.timerStartedAt).put("tickerSpeed", l.tickerSpeed.toDouble())
         .put("animIn", l.animIn.name).put("animOut", l.animOut.name)
+        .put("tPaused", l.timerPaused).put("tAccum", l.timerAccumMs).put("tEnd", l.timerEndText)
         .put("vsrc", l.videoSource.name).put("vmedia", l.mediaUri ?: "")
         .put("w", l.w.toDouble()).put("h", l.h.toDouble())
         .put("fb", l.brightness.toDouble()).put("fc", l.contrast.toDouble()).put("fs", l.saturation.toDouble())
@@ -257,6 +258,9 @@ class OverlayRepository @Inject constructor(
             tickerSpeed = o.optDouble("tickerSpeed", 0.12).toFloat(),
             animIn = enumOr(o.optString("animIn"), LayerAnim.Fade),
             animOut = enumOr(o.optString("animOut"), LayerAnim.Fade),
+            timerPaused = o.optBoolean("tPaused", false),
+            timerAccumMs = o.optLong("tAccum", 0L),
+            timerEndText = o.optString("tEnd"),
             videoSource = enumOr(o.optString("vsrc"), SourceKind.Camera),
             mediaUri = o.optString("vmedia").ifBlank { null },
             w = o.optDouble("w", 1.0).toFloat(),

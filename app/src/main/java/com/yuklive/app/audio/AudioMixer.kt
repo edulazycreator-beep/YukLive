@@ -31,6 +31,8 @@ data class ChannelState(
     val muted: Boolean = false,
     val level: Float = 0f,
     val active: Boolean = false,
+    /** Pan stereo: -1 kiri, 0 tengah, 1 kanan. */
+    val pan: Float = 0f,
 )
 
 data class InputDevice(val id: Int, val name: String, val type: Int) {
@@ -55,6 +57,12 @@ data class MixerState(
     val ducked: Boolean = false,
     /** Dengar hasil mix lewat headset. */
     val monitor: Boolean = false,
+    /** Kompresor mic: meratakan suara pelan & keras. */
+    val compressor: Boolean = false,
+    val compThresholdDb: Float = -20f,
+    val compRatio: Float = 3f,
+    /** Pengurangan gain kompresor saat ini (dB, untuk indikator). */
+    val compReductionDb: Float = 0f,
 )
 
 /** Penerima PCM hasil mix (untuk speech-to-text). */
@@ -150,6 +158,10 @@ class AudioMixer @Inject constructor(
     fun removePcmListener(listener: PcmListener) = pcmListeners.remove(listener)
 
     fun setGain(channel: AudioChannel, gain: Float) = updateChannel(channel) { it.copy(gain = gain.coerceIn(0f, 2f)) }
+    fun setPan(channel: AudioChannel, pan: Float) = updateChannel(channel) { it.copy(pan = pan.coerceIn(-1f, 1f)) }
+    fun setCompressor(on: Boolean) = _state.update { it.copy(compressor = on, compReductionDb = 0f) }
+    fun setCompThreshold(db: Float) = _state.update { it.copy(compThresholdDb = db.coerceIn(-40f, 0f)) }
+    fun setCompRatio(r: Float) = _state.update { it.copy(compRatio = r.coerceIn(1f, 10f)) }
     fun setMuted(channel: AudioChannel, muted: Boolean) = updateChannel(channel) { it.copy(muted = muted) }
     fun setMasterMuted(muted: Boolean) = _state.update { it.copy(masterMuted = muted) }
 
@@ -358,6 +370,8 @@ class AudioMixer @Inject constructor(
         val out = ShortArray(samples)
         val mixed = FloatArray(samples)
         var limiterGain = 1f
+        var compGainDb = 0f
+        var lastReduction = 0f
         var duckGain = 1f
         var duckHold = 0
 
@@ -415,9 +429,40 @@ class AudioMixer @Inject constructor(
             val gSfx = s.gainOf(AudioChannel.Sfx)
             if ((duckHold > 0) != s.ducked) _state.update { it.copy(ducked = duckHold > 0 && s.ducking) }
 
+            // Kompresor mic (RMS per 20 ms; attack cepat, release pelan; makeup otomatis).
+            var micComp = 1f
+            if (s.compressor) {
+                var sum = 0.0
+                for (i in 0 until samples) { val v = micBuf[i] * gMic; sum += v * v }
+                val rms = kotlin.math.sqrt(sum / samples).toFloat()
+                val levelDb = if (rms > 1f) 20f * kotlin.math.log10(rms / 32768f) else -96f
+                val over = levelDb - s.compThresholdDb
+                val targetDb = if (over > 0f) -over * (1f - 1f / s.compRatio) else 0f
+                compGainDb += (targetDb - compGainDb) * (if (targetDb < compGainDb) 0.6f else 0.08f)
+                val makeup = (-s.compThresholdDb) * (1f - 1f / s.compRatio) * 0.5f
+                micComp = Math.pow(10.0, ((compGainDb + makeup) / 20f).toDouble()).toFloat()
+                if (kotlin.math.abs(compGainDb - lastReduction) > 0.5f) {
+                    lastReduction = compGainDb
+                    _state.update { it.copy(compReductionDb = compGainDb) }
+                }
+            }
+
+            // Gain kiri/kanan per kanal (pan).
+            val stereo = workChannels == 2
+            fun lr(ch: AudioChannel, g: Float): FloatArray {
+                val p = s.channels[ch]?.pan ?: 0f
+                return floatArrayOf(g * minOf(1f, 1f - p), g * minOf(1f, 1f + p))
+            }
+            val pm = lr(AudioChannel.Mic, gMic * micComp)
+            val pu = lr(AudioChannel.Usb, gUsb)
+            val pn = lr(AudioChannel.Network, gNet)
+            val pmu = lr(AudioChannel.Music, gMusic)
+            val ps = lr(AudioChannel.Sfx, gSfx)
             var framePeak = 0f
             for (i in 0 until samples) {
-                val v = micBuf[i] * gMic + usbBuf[i] * gUsb + netBuf[i] * gNet + musicBuf[i] * gMusic + sfxBuf[i] * gSfx
+                val side = if (stereo) i and 1 else 0
+                val v = micBuf[i] * pm[side] + usbBuf[i] * pu[side] + netBuf[i] * pn[side] +
+                    musicBuf[i] * pmu[side] + sfxBuf[i] * ps[side]
                 mixed[i] = v
                 val a = kotlin.math.abs(v)
                 if (a > framePeak) framePeak = a
