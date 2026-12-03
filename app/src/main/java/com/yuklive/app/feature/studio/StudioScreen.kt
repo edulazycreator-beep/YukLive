@@ -149,6 +149,7 @@ private fun StudioContent(
     val music by vm.music.state.collectAsStateWithLifecycle()
     val sounds by vm.soundBoard.state.collectAsStateWithLifecycle()
     val markers by vm.markers.collectAsStateWithLifecycle()
+    val remoteState by vm.remoteState.collectAsStateWithLifecycle()
     val projection by vm.screenProjection.collectAsStateWithLifecycle()
     val screenOn = projection != null
     val screenLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -369,6 +370,8 @@ private fun StudioContent(
             prompterOn = prompter.visible,
             onPrompter = { on -> if (on && prompter.script.isBlank()) editingScript = true else vm.updatePrompter { it.copy(visible = on) } },
             onEditPrompter = { editingScript = true },
+            remote = remoteState,
+            onRemote = vm::setRemote,
             modifier = m,
         )
     }

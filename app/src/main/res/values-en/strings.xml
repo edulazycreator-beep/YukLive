@@ -610,4 +610,8 @@
     <string name="second_camera_unsupported">This phone cannot run two cameras at once</string>
     <string name="notif_screen">Sharing screen for YukLive</string>
     <string name="mixer_screen">Phone screen audio</string>
+    <string name="remote_title">Remote control (Wi-Fi)</string>
+    <string name="remote_hint">Control from a browser on another phone/laptop on the same Wi-Fi: scenes, live, record, mute, markers.</string>
+    <string name="remote_no_wifi">Connect the phone to Wi-Fi or turn on a hotspot first.</string>
+    <string name="remote_pin">PIN %1$s</string>
 </resources>

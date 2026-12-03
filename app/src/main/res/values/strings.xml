@@ -615,4 +615,8 @@
     <string name="second_camera_unsupported">HP ini tidak mendukung dua kamera sekaligus</string>
     <string name="notif_screen">Berbagi layar untuk YukLive</string>
     <string name="mixer_screen">Suara layar HP</string>
+    <string name="remote_title">Remote control (Wi-Fi)</string>
+    <string name="remote_hint">Kendalikan dari browser HP/laptop lain di Wi-Fi yang sama: scene, live, rekam, mute, marker.</string>
+    <string name="remote_no_wifi">Sambungkan HP ke Wi-Fi atau nyalakan hotspot dulu.</string>
+    <string name="remote_pin">PIN %1$s</string>
 </resources>

@@ -78,6 +78,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -747,6 +748,8 @@ fun ControlsPanel(
     prompterOn: Boolean = false,
     onPrompter: (Boolean) -> Unit = {},
     onEditPrompter: () -> Unit = {},
+    remote: com.yuklive.app.stream.RemoteState = com.yuklive.app.stream.RemoteState(),
+    onRemote: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val s = engine.settings
@@ -789,6 +792,25 @@ fun ControlsPanel(
                 if (prompterOn) {
                     HairlineDivider()
                     ListRow(title = stringResource(R.string.prompter_edit), icon = Icons.Outlined.Edit, onClick = onEditPrompter)
+                }
+                HairlineDivider()
+                ToggleRow(stringResource(R.string.remote_title), remote.running, onRemote,
+                    subtitle = stringResource(R.string.remote_hint))
+                if (remote.running) {
+                    HairlineDivider()
+                    Column(Modifier.fillMaxWidth().padding(Dimens.S2), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (remote.url == null) {
+                            Text(stringResource(R.string.remote_no_wifi), style = YukType.BodySmall, color = YukColors.Warning)
+                        } else {
+                            val qr = remember(remote.url) { com.yuklive.app.core.device.NetworkUtils.qrBitmap(remote.url, 360) }
+                            qr?.let {
+                                androidx.compose.foundation.Image(it.asImageBitmap(), null, Modifier.size(150.dp))
+                                Spacer(Modifier.height(Dimens.S1))
+                            }
+                            Text(remote.url, style = YukType.Mono, color = YukColors.TextPrimary)
+                            Text(stringResource(R.string.remote_pin, remote.pin), style = YukType.Title, color = YukColors.TextPrimary)
+                        }
+                    }
                 }
             }
 

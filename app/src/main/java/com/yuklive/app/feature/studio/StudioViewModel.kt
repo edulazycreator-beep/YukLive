@@ -65,6 +65,7 @@ class StudioViewModel @Inject constructor(
     val music: com.yuklive.app.audio.MusicPlayer,
     val soundBoard: com.yuklive.app.audio.SoundBoard,
     private val screen: com.yuklive.app.video.ScreenCapture,
+    private val remote: com.yuklive.app.stream.RemoteControl,
     private val hotkeys: com.yuklive.app.stream.HotkeyController,
     /** Renderer subtitle khusus UI (panel PREVIEW/PROGRAM Studio Mode). */
     val subtitleRenderer: com.yuklive.app.subtitle.SubtitleRenderer,
@@ -193,6 +194,10 @@ class StudioViewModel @Inject constructor(
     fun setNoiseSuppression(on: Boolean) = mixer.setNoiseSuppression(on)
     fun setLimiter(on: Boolean) = mixer.setLimiter(on)
     fun setMonitor(on: Boolean): Boolean = mixer.setMonitor(on)
+
+    // Remote control lewat Wi-Fi
+    val remoteState = remote.state
+    fun setRemote(on: Boolean) = if (on) remote.start() else remote.stop()
 
     // Layar HP
     val screenProjection = screen.projection
