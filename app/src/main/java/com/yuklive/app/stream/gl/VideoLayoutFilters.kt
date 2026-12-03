@@ -76,7 +76,22 @@ uniform float uKeyOn;
 uniform vec3 uKeyColor;
 uniform float uKeySim;
 uniform float uKeySmooth;
+uniform sampler2D uLut;
+uniform float uLutSize;
+uniform float uLutMix;
 varying vec2 vTextureCoord;
+
+vec3 applyLut(vec3 c) {
+  float n = uLutSize;
+  float bz = c.b * (n - 1.0);
+  float b0 = floor(bz);
+  float b1 = min(b0 + 1.0, n - 1.0);
+  float x = c.r * (n - 1.0) + 0.5;
+  float y = (c.g * (n - 1.0) + 0.5) / n;
+  vec3 a = texture2D(uLut, vec2((b0 * n + x) / (n * n), y)).rgb;
+  vec3 b = texture2D(uLut, vec2((b1 * n + x) / (n * n), y)).rgb;
+  return mix(a, b, bz - b0);
+}
 
 vec2 chromaUV(vec3 c) {
   return vec2(c.r * -0.169 + c.g * -0.331 + c.b * 0.5 + 0.5, c.r * 0.5 + c.g * -0.419 + c.b * -0.081 + 0.5);
@@ -106,6 +121,7 @@ void main() {
   vec3 rgb = (c.rgb - 0.5) * uContrast + 0.5 + uBright;
   float gray = dot(rgb, vec3(0.299, 0.587, 0.114));
   rgb = clamp(mix(vec3(gray), rgb, uSat), 0.0, 1.0);
+  if (uLutMix > 0.0) rgb = mix(rgb, applyLut(rgb), uLutMix);
   gl_FragColor = vec4(mix(base.rgb, rgb, a), 1.0);
 }
 """
@@ -164,6 +180,12 @@ open class VideoLayoutFilter(
 
     @Volatile var placement = VideoPlacement()
 
+    /** LUT warna (null = tanpa LUT) & kekuatannya 0..1. */
+    @Volatile var lut: LutData? = null
+    @Volatile var lutMix: Float = 1f
+    private var lutTex = intArrayOf(-1)
+    private var lutKey: String? = null
+
     private val quad: FloatBuffer = ByteBuffer.allocateDirect(QUAD.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         .apply { put(QUAD).position(0) }
     private var program = -1
@@ -181,7 +203,7 @@ open class VideoLayoutFilter(
         aTexCoord = GLES20.glGetAttribLocation(program, "aTextureCoord")
         listOf("uSampler", "uObject", "uRect", "uCrop", "uMask0", "uMask1", "uMask2", "uMaskCount",
             "uTexMatrix", "uAlpha", "uRot", "uReady", "uBright", "uContrast", "uSat", "uMirror",
-            "uKeyOn", "uKeyColor", "uKeySim", "uKeySmooth").forEach { uniforms[it] = GLES20.glGetUniformLocation(program, it) }
+            "uKeyOn", "uKeyColor", "uKeySim", "uKeySmooth", "uLut", "uLutSize", "uLutMix").forEach { uniforms[it] = GLES20.glGetUniformLocation(program, it) }
         if (external) {
             GlUtil.createExternalTextures(1, texId, 0)
             val st = SurfaceTexture(texId[0])
@@ -230,6 +252,13 @@ open class VideoLayoutFilter(
         GLES20.glUniform3f(u("uKeyColor"), p.keyR, p.keyG, p.keyB)
         GLES20.glUniform1f(u("uKeySim"), p.keySimilarity)
         GLES20.glUniform1f(u("uKeySmooth"), p.keySmooth)
+        val l = lut
+        if (l != null && l.key != lutKey) uploadLut(l)
+        GLES20.glUniform1f(u("uLutMix"), if (l != null && lutTex[0] != -1) lutMix else 0f)
+        GLES20.glUniform1f(u("uLutSize"), (l?.size ?: 2).toFloat())
+        GLES20.glUniform1i(u("uLut"), 2)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (lutTex[0] != -1) lutTex[0] else previousTexId)
 
         GLES20.glUniform1i(u("uSampler"), 0)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
@@ -245,6 +274,19 @@ open class VideoLayoutFilter(
 
     private fun u(name: String) = uniforms[name] ?: -1
 
+    private fun uploadLut(l: LutData) {
+        if (lutTex[0] == -1) GLES20.glGenTextures(1, lutTex, 0)
+        val bmp = android.graphics.Bitmap.createBitmap(l.pixels, l.size * l.size, l.size, android.graphics.Bitmap.Config.ARGB_8888)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTex[0])
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0)
+        bmp.recycle()
+        lutKey = l.key
+    }
+
     override fun disableResources() {
         GlUtil.disableResources(aTexCoord, aPosition)
     }
@@ -255,6 +297,9 @@ open class VideoLayoutFilter(
         surfaceTexture = null
         if (texId[0] != -1) GLES20.glDeleteTextures(1, texId, 0)
         texId[0] = -1
+        if (lutTex[0] != -1) GLES20.glDeleteTextures(1, lutTex, 0)
+        lutTex[0] = -1
+        lutKey = null
         hasFrame = false
     }
 

@@ -72,6 +72,9 @@ data class OverlayLayer(
     val keyColor: Int = 0xFF00FF00.toInt(),
     val keySimilarity: Float = 0.35f,
     val keySmooth: Float = 0.08f,
+    /** LUT warna: "preset:<id>" / "file:<nama>" / kosong. */
+    val lut: String = "",
+    val lutMix: Float = 1f,
     // Chat YouTube
     val chatVideo: String = "",
     val chatLines: Int = 5,

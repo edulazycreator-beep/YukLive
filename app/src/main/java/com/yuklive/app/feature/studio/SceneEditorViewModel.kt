@@ -61,7 +61,22 @@ class SceneEditorViewModel @Inject constructor(
     val renderer: OverlayRenderer,
     liveSession: LiveSessionRepository,
     chat: com.yuklive.app.overlay.chat.YouTubeChat,
+    private val luts: com.yuklive.app.stream.gl.LutLibrary,
 ) : ViewModel() {
+    val lutFiles = luts.files
+
+    /** Impor .cube lalu langsung pakai di layer [id]. */
+    fun importLut(id: String, uri: Uri) {
+        val key = luts.import(uri) ?: return
+        update(id) { it.copy(lut = key, lutMix = 1f) }
+    }
+
+    fun deleteLut(name: String) {
+        luts.delete(name)
+        repo.document.value.scenes.forEach { s ->
+            s.layers.filter { it.lut == "file:$name" }.forEach { l -> repo.updateLayerIn(s.id, l.id) { it.copy(lut = "") } }
+        }
+    }
     val chatState = chat.state
 
     init {

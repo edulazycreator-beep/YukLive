@@ -224,6 +224,7 @@ class OverlayRepository @Inject constructor(
         .put("w", l.w.toDouble()).put("h", l.h.toDouble())
         .put("fb", l.brightness.toDouble()).put("fc", l.contrast.toDouble()).put("fs", l.saturation.toDouble())
         .put("mirror", l.mirror).put("key", l.chromaKey).put("keyColor", l.keyColor)
+        .put("lut", l.lut).put("lutMix", l.lutMix.toDouble())
         .put("keySim", l.keySimilarity.toDouble()).put("keySmooth", l.keySmooth.toDouble())
         .put("cl", l.cropL.toDouble()).put("ct", l.cropT.toDouble()).put("cr", l.cropR.toDouble()).put("cb", l.cropB.toDouble())
         .put("chat", l.chatVideo).put("chatLines", l.chatLines)
@@ -273,6 +274,8 @@ class OverlayRepository @Inject constructor(
             keyColor = o.optInt("keyColor", 0xFF00FF00.toInt()),
             keySimilarity = o.optDouble("keySim", 0.35).toFloat(),
             keySmooth = o.optDouble("keySmooth", 0.08).toFloat(),
+            lut = o.optString("lut"),
+            lutMix = o.optDouble("lutMix", 1.0).toFloat(),
             cropL = o.optDouble("cl", 0.0).toFloat(),
             cropT = o.optDouble("ct", 0.0).toFloat(),
             cropR = o.optDouble("cr", 0.0).toFloat(),

@@ -56,6 +56,36 @@ data class CameraUiState(
     val whiteBalance: WhiteBalance = WhiteBalance.Auto,
     val stabilization: Boolean = false,
     val isOpen: Boolean = false,
+    // ---- Manual (Camera2 MANUAL_SENSOR)
+    val manualSupported: Boolean = false,
+    val isoRange: IntRange = 100..1600,
+    /** Rentang shutter (ns), dibatasi agar tidak menurunkan fps. */
+    val shutterRange: LongRange = 125_000L..33_333_333L,
+    val minFocusDiopter: Float = 0f,
+    val manual: ManualCamera = ManualCamera(),
+)
+
+/** Pengaturan manual; null = otomatis. */
+data class ManualCamera(
+    val iso: Int? = null,
+    val shutterNs: Long? = null,
+    /** Fokus manual (diopter: 0 = jauh/tak hingga). */
+    val focus: Float? = null,
+    /** White balance manual (Kelvin). */
+    val kelvin: Int? = null,
+) {
+    val exposureManual: Boolean get() = iso != null || shutterNs != null
+}
+
+/** Preset kamera yang disimpan pengguna (mis. "Siang outdoor", "Lampu ring"). */
+data class CameraPreset(
+    val name: String,
+    val lensKind: LensKind?,
+    val zoom: Float,
+    val exposure: Int,
+    val whiteBalance: WhiteBalance,
+    val stabilization: Boolean,
+    val manual: ManualCamera,
 )
 
 sealed interface CameraEvent {
@@ -91,6 +121,8 @@ class CameraController @Inject constructor(
                 main.post {
                     _state.update { it.copy(isOpen = true) }
                     refreshCapabilities()
+                    // Kamera dibuka ulang → terapkan lagi pengaturan manual.
+                    main.postDelayed({ applyManual() }, 400)
                 }
             }
             override fun onCameraDisconnected() {
@@ -202,6 +234,121 @@ class CameraController @Inject constructor(
         _state.update { it.copy(stabilization = on && ok) }
     }
 
+    // ---------------------------------------------------------------- Manual
+
+    fun setManual(update: (ManualCamera) -> ManualCamera) {
+        _state.update { it.copy(manual = update(it.manual)) }
+        applyManual()
+    }
+
+    fun resetManual() = setManual { ManualCamera() }
+
+    private fun applyManual() = runIfOpen {
+        val st = _state.value
+        val m = st.manual
+        source.setCustomRequest { b ->
+            if (m.exposureManual && st.manualSupported) {
+                b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+                b.set(CaptureRequest.SENSOR_SENSITIVITY, (m.iso ?: 400).coerceIn(st.isoRange.first, st.isoRange.last))
+                val exp = (m.shutterNs ?: 16_666_666L).coerceIn(st.shutterRange.first, st.shutterRange.last)
+                b.set(CaptureRequest.SENSOR_EXPOSURE_TIME, exp)
+                b.set(CaptureRequest.SENSOR_FRAME_DURATION, 33_333_333L)
+            } else {
+                b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+            }
+            if (m.focus != null && st.minFocusDiopter > 0f) {
+                b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+                b.set(CaptureRequest.LENS_FOCUS_DISTANCE, m.focus.coerceIn(0f, st.minFocusDiopter))
+            } else if (!st.focusLocked) {
+                b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+            }
+            if (m.kelvin != null) {
+                val g = kelvinGains(m.kelvin)
+                b.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_OFF)
+                b.set(CaptureRequest.COLOR_CORRECTION_MODE, CaptureRequest.COLOR_CORRECTION_MODE_FAST)
+                b.set(CaptureRequest.COLOR_CORRECTION_GAINS, android.hardware.camera2.params.RggbChannelVector(g[0], g[1], g[1], g[2]))
+            } else if (st.whiteBalance != WhiteBalance.Locked) {
+                b.set(CaptureRequest.CONTROL_AWB_MODE, st.whiteBalance.awbMode ?: CaptureRequest.CONTROL_AWB_MODE_AUTO)
+            }
+        }
+    }
+
+    /** Perkiraan gain RGB untuk suhu warna (Kelvin): makin rendah = kompensasi lampu kuning. */
+    private fun kelvinGains(k: Int): FloatArray {
+        val t = k.coerceIn(2000, 10000) / 100.0
+        val r = if (t <= 66) 255.0 else (329.698727446 * Math.pow(t - 60, -0.1332047592)).coerceIn(0.0, 255.0)
+        val g = if (t <= 66) (99.4708025861 * Math.log(t) - 161.1195681661).coerceIn(0.0, 255.0)
+        else (288.1221695283 * Math.pow(t - 60, -0.0755148492)).coerceIn(0.0, 255.0)
+        val b = if (t >= 66) 255.0 else if (t <= 19) 0.0 else (138.5177312231 * Math.log(t - 10) - 305.0447927307).coerceIn(1.0, 255.0)
+        // Gain = kebalikan warna sumber cahaya, dinormalisasi ke hijau.
+        return floatArrayOf((g / r).toFloat().coerceIn(0.5f, 4f), 1f, (g / b).toFloat().coerceIn(0.5f, 4f))
+    }
+
+    // ---------------------------------------------------------------- Preset
+
+    private val prefs = context.getSharedPreferences("camera_presets", Context.MODE_PRIVATE)
+    private val _presets = MutableStateFlow(loadPresets())
+    val presets: StateFlow<List<CameraPreset>> = _presets.asStateFlow()
+
+    fun savePreset(name: String) {
+        val st = _state.value
+        val p = CameraPreset(name, st.selected?.kind, st.zoom, st.exposure, st.whiteBalance, st.stabilization, st.manual)
+        _presets.update { (it.filterNot { x -> x.name == name } + p).take(12) }
+        storePresets()
+    }
+
+    fun deletePreset(name: String) {
+        _presets.update { it.filterNot { x -> x.name == name } }
+        storePresets()
+    }
+
+    fun applyPreset(p: CameraPreset) {
+        val lens = p.lensKind?.let { k -> _state.value.lenses.firstOrNull { it.kind == k } }
+        if (lens != null && lens != _state.value.selected) selectLens(lens)
+        _state.update { it.copy(whiteBalance = p.whiteBalance, manual = p.manual) }
+        main.postDelayed({
+            setZoom(p.zoom)
+            setExposure(p.exposure)
+            setStabilization(p.stabilization)
+            if (p.whiteBalance != WhiteBalance.Auto) setWhiteBalance(p.whiteBalance)
+            applyManual()
+        }, if (lens != null) 700 else 0)
+    }
+
+    private fun storePresets() {
+        val arr = org.json.JSONArray()
+        _presets.value.forEach { p ->
+            arr.put(
+                org.json.JSONObject().put("name", p.name).put("lens", p.lensKind?.name ?: "").put("zoom", p.zoom.toDouble())
+                    .put("ev", p.exposure).put("wb", p.whiteBalance.name).put("stab", p.stabilization)
+                    .put("iso", p.manual.iso ?: -1).put("shutter", p.manual.shutterNs ?: -1L)
+                    .put("focus", p.manual.focus?.toDouble() ?: -1.0).put("kelvin", p.manual.kelvin ?: -1),
+            )
+        }
+        prefs.edit().putString("list", arr.toString()).apply()
+    }
+
+    private fun loadPresets(): List<CameraPreset> = runCatching {
+        val arr = org.json.JSONArray(prefs.getString("list", "[]"))
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            CameraPreset(
+                name = o.getString("name"),
+                lensKind = LensKind.entries.firstOrNull { it.name == o.optString("lens") },
+                zoom = o.optDouble("zoom", 1.0).toFloat(),
+                exposure = o.optInt("ev", 0),
+                whiteBalance = WhiteBalance.entries.firstOrNull { it.name == o.optString("wb") } ?: WhiteBalance.Auto,
+                stabilization = o.optBoolean("stab", false),
+                manual = ManualCamera(
+                    iso = o.optInt("iso", -1).takeIf { it > 0 },
+                    shutterNs = o.optLong("shutter", -1L).takeIf { it > 0 },
+                    focus = o.optDouble("focus", -1.0).takeIf { it >= 0 }?.toFloat(),
+                    kelvin = o.optInt("kelvin", -1).takeIf { it > 0 },
+                ),
+            )
+        }
+    }.getOrDefault(emptyList())
+
     private fun refreshCapabilities() {
         runCatching {
             val range: Range<Float> = source.getZoomRange()
@@ -209,8 +356,17 @@ class CameraController @Inject constructor(
             val chars = manager.getCameraCharacteristics(id)
             val ae = chars.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
             val flash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            val caps = chars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: IntArray(0)
+            val manualOk = caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR)
+            val iso = chars.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
+            val exp = chars.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
+            val minFocus = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
             _state.update {
                 it.copy(
+                    manualSupported = manualOk,
+                    isoRange = if (iso != null) iso.lower..iso.upper else 100..1600,
+                    shutterRange = if (exp != null) exp.lower..minOf(exp.upper, 33_333_333L) else 125_000L..33_333_333L,
+                    minFocusDiopter = minFocus,
                     zoom = source.getZoom(),
                     zoomRange = range.lower..range.upper,
                     exposure = source.getExposure(),

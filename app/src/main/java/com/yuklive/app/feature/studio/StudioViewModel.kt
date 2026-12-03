@@ -192,6 +192,14 @@ class StudioViewModel @Inject constructor(
     fun setNoiseSuppression(on: Boolean) = mixer.setNoiseSuppression(on)
     fun setLimiter(on: Boolean) = mixer.setLimiter(on)
     fun setMonitor(on: Boolean): Boolean = mixer.setMonitor(on)
+
+    // Kamera manual & preset
+    fun setManual(f: (com.yuklive.app.video.ManualCamera) -> com.yuklive.app.video.ManualCamera) = camera.setManual(f)
+    fun resetManual() = camera.resetManual()
+    val cameraPresets = camera.presets
+    fun saveCameraPreset(name: String) = camera.savePreset(name)
+    fun deleteCameraPreset(name: String) = camera.deletePreset(name)
+    fun applyCameraPreset(p: com.yuklive.app.video.CameraPreset) = camera.applyPreset(p)
     fun setPan(ch: com.yuklive.app.audio.AudioChannel, pan: Float) = mixer.setPan(ch, pan)
     fun setCompressor(on: Boolean) = mixer.setCompressor(on)
     fun setCompThreshold(db: Float) = mixer.setCompThreshold(db)

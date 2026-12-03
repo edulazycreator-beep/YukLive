@@ -12,6 +12,9 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.ui.Alignment
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -224,6 +227,10 @@ fun VideoSourceProperties(
                 HairlineDivider()
                 ToggleRow(stringResource(R.string.quick_stabilization), cam.stabilization, viewModel::setStabilization)
             }
+            Spacer(Modifier.height(Dimens.S2))
+            CameraManualSection(cam, viewModel)
+            Spacer(Modifier.height(Dimens.S2))
+            CameraPresetSection(viewModel)
         }
         SourceKind.Usb -> {
             when (uvc.status) {
@@ -552,6 +559,32 @@ fun VideoTransformProperties(layer: OverlayLayer, viewModel: SceneEditorViewMode
     LabeledSlider(stringResource(R.string.prop_opacity), "${(layer.opacity * 100).roundToInt()}%",
         layer.opacity, { v -> viewModel.update(id) { it.copy(opacity = v) } })
 
+    // ---------------- LUT / warna
+    Spacer(Modifier.height(Dimens.S2))
+    YukLabel(stringResource(R.string.lut_title))
+    Spacer(Modifier.height(6.dp))
+    val files by viewModel.lutFiles.collectAsStateWithLifecycle()
+    val lutPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> uri?.let { viewModel.importLut(id, it) } }
+    val keys = listOf("") + com.yuklive.app.stream.gl.LutPreset.entries.map { "preset:${it.id}" } + files.map { "file:$it" }
+    val labels = listOf(stringResource(R.string.lut_none)) +
+        com.yuklive.app.stream.gl.LutPreset.entries.map { stringResource(lutName(it)) } +
+        files.map { it.removeSuffix(".cube").removeSuffix(".CUBE") }
+    ScrollPills(labels, keys.indexOf(layer.lut).coerceAtLeast(0), { i -> viewModel.update(id) { it.copy(lut = keys[i]) } })
+    if (layer.lut.isNotBlank()) {
+        LabeledSlider(stringResource(R.string.lut_strength), "${(layer.lutMix * 100).roundToInt()}%", layer.lutMix,
+            { v -> viewModel.update(id) { it.copy(lutMix = v) } })
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+        PillButton(stringResource(R.string.lut_import), onClick = { lutPicker.launch(arrayOf("*/*")) },
+            variant = PillVariant.Secondary, height = 32.dp)
+        if (layer.lut.startsWith("file:")) {
+            PillButton(stringResource(R.string.lut_delete), onClick = { viewModel.deleteLut(layer.lut.removePrefix("file:")) },
+                variant = PillVariant.Secondary, height = 32.dp)
+        }
+    }
+
     // ---------------- Filter
     Spacer(Modifier.height(Dimens.S2))
     YukLabel(stringResource(R.string.filter_title))
@@ -595,4 +628,104 @@ fun templateName(t: com.yuklive.app.overlay.OverlayTemplate): Int = when (t) {
     com.yuklive.app.overlay.OverlayTemplate.StartingSoon -> R.string.tpl_starting
     com.yuklive.app.overlay.OverlayTemplate.BeRightBack -> R.string.tpl_brb
     com.yuklive.app.overlay.OverlayTemplate.ThankYou -> R.string.tpl_thanks
+}
+
+/** Kontrol manual: ISO, shutter, white balance (Kelvin), fokus. */
+@Composable
+private fun CameraManualSection(cam: com.yuklive.app.video.CameraUiState, viewModel: StudioViewModel) {
+    val m = cam.manual
+    YukLabel(stringResource(R.string.cam_manual))
+    if (!cam.manualSupported) {
+        Text(stringResource(R.string.cam_manual_unsupported), style = YukType.BodySmall, color = YukColors.TextSecondary)
+    }
+    RowGroup {
+        ToggleRow(stringResource(R.string.cam_manual_exposure), m.exposureManual, { on ->
+            viewModel.setManual { if (on) it.copy(iso = 400, shutterNs = 16_666_666L) else it.copy(iso = null, shutterNs = null) }
+        }, enabled = cam.manualSupported, subtitle = stringResource(R.string.cam_manual_exposure_hint))
+        HairlineDivider()
+        ToggleRow(stringResource(R.string.cam_manual_wb), m.kelvin != null, { on ->
+            viewModel.setManual { it.copy(kelvin = if (on) 5200 else null) }
+        })
+        HairlineDivider()
+        ToggleRow(stringResource(R.string.cam_manual_focus), m.focus != null, { on ->
+            viewModel.setManual { it.copy(focus = if (on) 0f else null) }
+        }, enabled = cam.minFocusDiopter > 0f)
+    }
+    if (m.exposureManual) {
+        val isoSteps = listOf(50, 100, 200, 400, 800, 1600, 3200, 6400).filter { it in cam.isoRange }
+        if (isoSteps.isNotEmpty()) {
+            val idx = isoSteps.indexOfFirst { it >= (m.iso ?: 400) }.let { if (it < 0) isoSteps.lastIndex else it }
+            LabeledSlider("ISO", "${isoSteps[idx]}", idx.toFloat(),
+                { v -> viewModel.setManual { it.copy(iso = isoSteps[v.roundToInt().coerceIn(0, isoSteps.lastIndex)]) } },
+                valueRange = 0f..isoSteps.lastIndex.coerceAtLeast(1).toFloat())
+        }
+        val shutters = listOf(30, 50, 60, 100, 125, 250, 500, 1000, 2000, 4000)
+            .filter { 1_000_000_000L / it in cam.shutterRange }
+        if (shutters.isNotEmpty()) {
+            val cur = 1_000_000_000L / (m.shutterNs ?: 16_666_666L)
+            val idx = shutters.indexOfFirst { it >= cur }.let { if (it < 0) shutters.lastIndex else it }
+            LabeledSlider(stringResource(R.string.cam_shutter), "1/${shutters[idx]}", idx.toFloat(),
+                { v -> viewModel.setManual { it.copy(shutterNs = 1_000_000_000L / shutters[v.roundToInt().coerceIn(0, shutters.lastIndex)]) } },
+                valueRange = 0f..shutters.lastIndex.coerceAtLeast(1).toFloat())
+        }
+    }
+    m.kelvin?.let { k ->
+        LabeledSlider(stringResource(R.string.cam_kelvin), "${k} K", k.toFloat(),
+            { v -> viewModel.setManual { it.copy(kelvin = (v / 100f).roundToInt() * 100) } }, valueRange = 2500f..8000f)
+    }
+    m.focus?.let { f ->
+        LabeledSlider(stringResource(R.string.cam_focus_distance), if (f < 0.05f) "∞" else String.format(java.util.Locale.US, "%.1f", f), f,
+            { v -> viewModel.setManual { it.copy(focus = v) } }, valueRange = 0f..cam.minFocusDiopter.coerceAtLeast(0.1f))
+    }
+    if (m != com.yuklive.app.video.ManualCamera()) {
+        PillButton(stringResource(R.string.cam_manual_reset), onClick = viewModel::resetManual, variant = PillVariant.Secondary, height = 32.dp)
+    }
+}
+
+/** Simpan & panggil preset kamera. */
+@Composable
+private fun CameraPresetSection(viewModel: StudioViewModel) {
+    val presets by viewModel.cameraPresets.collectAsStateWithLifecycle()
+    var naming by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    YukLabel(stringResource(R.string.cam_presets))
+    Spacer(Modifier.height(6.dp))
+    RowGroup {
+        presets.forEachIndexed { i, p ->
+            if (i > 0) HairlineDivider()
+            ListRow(
+                title = p.name,
+                onClick = { viewModel.applyCameraPreset(p) },
+                trailing = {
+                    DockIcon(androidx.compose.material.icons.Icons.Outlined.Close, stringResource(R.string.action_delete)) {
+                        viewModel.deleteCameraPreset(p.name)
+                    }
+                },
+            )
+        }
+        if (presets.isNotEmpty()) HairlineDivider()
+        if (naming) {
+            Column(Modifier.padding(Dimens.S2)) {
+                YukTextField(name, { name = it.take(24) }, placeholder = stringResource(R.string.cam_preset_name_hint))
+                Spacer(Modifier.height(6.dp))
+                PillButton(stringResource(R.string.action_save), onClick = {
+                    if (name.isNotBlank()) viewModel.saveCameraPreset(name.trim())
+                    naming = false
+                    name = ""
+                }, height = 32.dp)
+            }
+        } else {
+            ListRow(title = stringResource(R.string.cam_preset_save), icon = androidx.compose.material.icons.Icons.Outlined.Add,
+                onClick = { naming = true })
+        }
+    }
+}
+
+fun lutName(p: com.yuklive.app.stream.gl.LutPreset): Int = when (p) {
+    com.yuklive.app.stream.gl.LutPreset.Warm -> R.string.lut_warm
+    com.yuklive.app.stream.gl.LutPreset.Cool -> R.string.lut_cool
+    com.yuklive.app.stream.gl.LutPreset.Mono -> R.string.lut_bw
+    com.yuklive.app.stream.gl.LutPreset.Vintage -> R.string.lut_vintage
+    com.yuklive.app.stream.gl.LutPreset.Cinematic -> R.string.lut_cinematic
+    com.yuklive.app.stream.gl.LutPreset.Vivid -> R.string.lut_vivid
 }

@@ -148,6 +148,7 @@ class StreamEngine @Inject constructor(
     private val liveSession: LiveSessionRepository,
     private val music: com.yuklive.app.audio.MusicPlayer,
     private val sessionHistory: SessionHistory,
+    private val luts: com.yuklive.app.stream.gl.LutLibrary,
     deviceMonitor: DeviceStatusMonitor,
 ) : ConnectChecker {
 
@@ -758,6 +759,8 @@ class StreamEngine @Inject constructor(
                 structural = true
             }
             item.filter.placement = placementOf(layer, emptyList())
+            item.filter.lut = luts.get(layer.lut)
+            item.filter.lutMix = layer.lutMix
         }
         if (structural && s.getGlInterface().isRunning()) runCatching { installFilters(s) }
     }
