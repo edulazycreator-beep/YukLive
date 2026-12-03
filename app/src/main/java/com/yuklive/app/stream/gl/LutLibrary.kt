@@ -110,11 +110,10 @@ class LutLibrary @Inject constructor(
         return LutData(key, out, pixels)
     }
 
-    private inline fun trilinear(n: Int, r: Float, g: Float, b: Float, f: (Int, Int, Int) -> Float): Float {
+    private fun trilinear(n: Int, r: Float, g: Float, b: Float, f: (Int, Int, Int) -> Float): Float {
         val r0 = floor(r).toInt().coerceIn(0, n - 1); val r1 = min(r0 + 1, n - 1); val fr = r - r0
         val g0 = floor(g).toInt().coerceIn(0, n - 1); val g1 = min(g0 + 1, n - 1); val fg = g - g0
         val b0 = floor(b).toInt().coerceIn(0, n - 1); val b1 = min(b0 + 1, n - 1); val fb = b - b0
-        fun lerp(a: Float, c: Float, t: Float) = a + (c - a) * t
         val c00 = lerp(f(r0, g0, b0), f(r1, g0, b0), fr)
         val c10 = lerp(f(r0, g1, b0), f(r1, g1, b0), fr)
         val c01 = lerp(f(r0, g0, b1), f(r1, g0, b1), fr)
@@ -123,6 +122,8 @@ class LutLibrary @Inject constructor(
     }
 
     // ---------------------------------------------------------------- Preset
+
+    private fun lerp(a: Float, c: Float, t: Float) = a + (c - a) * t
 
     private fun buildPreset(key: String, p: LutPreset): LutData {
         val n = 17

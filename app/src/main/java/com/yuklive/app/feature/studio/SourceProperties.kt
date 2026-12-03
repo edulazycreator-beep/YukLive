@@ -568,10 +568,10 @@ fun VideoTransformProperties(layer: OverlayLayer, viewModel: SceneEditorViewMode
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri -> uri?.let { viewModel.importLut(id, it) } }
     val keys = listOf("") + com.yuklive.app.stream.gl.LutPreset.entries.map { "preset:${it.id}" } + files.map { "file:$it" }
-    val labels = listOf(stringResource(R.string.lut_none)) +
+    val lutLabels = listOf(stringResource(R.string.lut_none)) +
         com.yuklive.app.stream.gl.LutPreset.entries.map { stringResource(lutName(it)) } +
         files.map { it.removeSuffix(".cube").removeSuffix(".CUBE") }
-    ScrollPills(labels, keys.indexOf(layer.lut).coerceAtLeast(0), { i -> viewModel.update(id) { it.copy(lut = keys[i]) } })
+    ScrollPills(lutLabels, keys.indexOf(layer.lut).coerceAtLeast(0), { i -> viewModel.update(id) { it.copy(lut = keys[i]) } })
     if (layer.lut.isNotBlank()) {
         LabeledSlider(stringResource(R.string.lut_strength), "${(layer.lutMix * 100).roundToInt()}%", layer.lutMix,
             { v -> viewModel.update(id) { it.copy(lutMix = v) } })
