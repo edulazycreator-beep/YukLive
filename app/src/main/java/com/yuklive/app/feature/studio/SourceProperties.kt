@@ -255,6 +255,18 @@ fun VideoSourceProperties(
         SourceKind.ColorBar -> {
             Text(stringResource(R.string.colorbar_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
         }
+        SourceKind.Screen -> {
+            Text(stringResource(R.string.screen_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+            Spacer(Modifier.height(Dimens.S1))
+            PillButton(stringResource(R.string.screen_grant), onClick = viewModel::requestScreen, variant = PillVariant.Secondary,
+                modifier = Modifier.fillMaxWidth())
+        }
+        SourceKind.SecondCamera -> {
+            Text(
+                stringResource(if (cam.dualSupported) R.string.second_camera_hint else R.string.second_camera_unsupported),
+                style = YukType.BodySmall, color = if (cam.dualSupported) YukColors.TextSecondary else YukColors.Warning,
+            )
+        }
         SourceKind.Media -> {
             Text(stringResource(R.string.media_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
             Spacer(Modifier.height(Dimens.S1))

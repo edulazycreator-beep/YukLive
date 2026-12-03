@@ -33,6 +33,7 @@ import javax.inject.Inject
 class StreamService : Service() {
 
     @Inject lateinit var engine: StreamEngine
+    @Inject lateinit var screen: com.yuklive.app.video.ScreenCapture
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var wakeLock: PowerManager.WakeLock? = null
@@ -65,6 +66,20 @@ class StreamService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_END) {
             engine.stopAll()
+        }
+        if (intent?.action == ACTION_PROJECTION) {
+            // Android 14+: izin rekam layar hanya boleh dipakai di dalam FGS tipe mediaProjection.
+            val types = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            } else 0
+            runCatching {
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(getString(R.string.notif_screen)), types)
+            }
+            val code = intent.getIntExtra(EXTRA_CODE, 0)
+            @Suppress("DEPRECATION")
+            val data = intent.getParcelableExtra<Intent>(EXTRA_DATA)
+            if (data != null) screen.create(code, data)
         }
         return START_NOT_STICKY
     }
@@ -130,9 +145,12 @@ class StreamService : Service() {
             .build()
     }
 
-    private companion object {
+    companion object {
         const val CHANNEL_ID = "live"
         const val NOTIFICATION_ID = 42
         const val ACTION_END = "com.yuklive.app.END_LIVE"
+        const val ACTION_PROJECTION = "com.yuklive.app.PROJECTION"
+        const val EXTRA_CODE = "code"
+        const val EXTRA_DATA = "data"
     }
 }

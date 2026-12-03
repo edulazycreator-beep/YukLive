@@ -201,6 +201,8 @@ class OverlayRepository @Inject constructor(
             SourceKind.Wifi -> R.string.sources_wifi
             SourceKind.ColorBar -> R.string.sources_colorbar
             SourceKind.Media -> R.string.sources_media
+            SourceKind.Screen -> R.string.sources_screen
+            SourceKind.SecondCamera -> R.string.sources_second_camera
         },
     )
 

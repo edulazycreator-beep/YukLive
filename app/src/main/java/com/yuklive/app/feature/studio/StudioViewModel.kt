@@ -64,6 +64,7 @@ class StudioViewModel @Inject constructor(
     private val subtitleEngine: SubtitleEngine,
     val music: com.yuklive.app.audio.MusicPlayer,
     val soundBoard: com.yuklive.app.audio.SoundBoard,
+    private val screen: com.yuklive.app.video.ScreenCapture,
     private val hotkeys: com.yuklive.app.stream.HotkeyController,
     /** Renderer subtitle khusus UI (panel PREVIEW/PROGRAM Studio Mode). */
     val subtitleRenderer: com.yuklive.app.subtitle.SubtitleRenderer,
@@ -192,6 +193,18 @@ class StudioViewModel @Inject constructor(
     fun setNoiseSuppression(on: Boolean) = mixer.setNoiseSuppression(on)
     fun setLimiter(on: Boolean) = mixer.setLimiter(on)
     fun setMonitor(on: Boolean): Boolean = mixer.setMonitor(on)
+
+    // Layar HP
+    val screenProjection = screen.projection
+    private val _screenRequests = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val screenRequests: kotlinx.coroutines.flow.SharedFlow<Unit> = _screenRequests
+    fun requestScreen() {
+        _screenRequests.tryEmit(Unit)
+    }
+    fun onScreenPermission(resultCode: Int, data: android.content.Intent?) {
+        if (resultCode == android.app.Activity.RESULT_OK && data != null) engine.startScreenCapture(resultCode, data)
+    }
+    fun screenIntent() = screen.permissionIntent()
 
     // Kamera manual & preset
     fun setManual(f: (com.yuklive.app.video.ManualCamera) -> com.yuklive.app.video.ManualCamera) = camera.setManual(f)

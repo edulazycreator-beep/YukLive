@@ -149,6 +149,7 @@ class StreamEngine @Inject constructor(
     private val music: com.yuklive.app.audio.MusicPlayer,
     private val sessionHistory: SessionHistory,
     private val luts: com.yuklive.app.stream.gl.LutLibrary,
+    private val screen: com.yuklive.app.video.ScreenCapture,
     deviceMonitor: DeviceStatusMonitor,
 ) : ConnectChecker {
 
@@ -236,6 +237,20 @@ class StreamEngine @Inject constructor(
                 }
             }
         }
+        // Izin layar HP berubah → susun ulang source & audio internal.
+        scope.launch {
+            screen.projection.collect { p ->
+                if (p != null) mixer.startPlaybackCapture(p) else mixer.stopPlaybackCapture()
+                if (p == null) {
+                    // Source layar dilepas; sumbernya sudah mati.
+                    videoItems.remove(SourceKind.Screen.name)
+                    stream?.let { s -> if (s.getGlInterface().isRunning()) runCatching { installFilters(s) } }
+                }
+                applyVideoLayout()
+                updateService()
+            }
+        }
+
         // Capture card siap / dilepas → susun ulang source video.
         scope.launch {
             var ready = uvc.isReady
@@ -472,8 +487,18 @@ class StreamEngine @Inject constructor(
 
     private var serviceRunning = false
 
+    /** Hasil dialog izin rekam layar → service membuat MediaProjection. */
+    fun startScreenCapture(resultCode: Int, data: Intent) {
+        val i = Intent(context, StreamService::class.java)
+            .setAction(StreamService.ACTION_PROJECTION)
+            .putExtra(StreamService.EXTRA_CODE, resultCode)
+            .putExtra(StreamService.EXTRA_DATA, data)
+        ContextCompat.startForegroundService(context, i)
+        serviceRunning = true
+    }
+
     private fun updateService() {
-        val needed = _state.value.isActive || stream?.isRecording == true
+        val needed = _state.value.isActive || stream?.isRecording == true || screen.projection.value != null
         if (needed && !serviceRunning) {
             ContextCompat.startForegroundService(context, Intent(context, StreamService::class.java))
             serviceRunning = true
@@ -663,7 +688,7 @@ class StreamEngine @Inject constructor(
         SourceKind.Usb -> uvc
         SourceKind.Wifi -> network
         SourceKind.ColorBar -> blank
-        SourceKind.Media -> blank
+        SourceKind.Media, SourceKind.Screen, SourceKind.SecondCamera -> blank
     }
 
     // ---------------------------------------------------------------- Persiapan encoder
@@ -738,6 +763,8 @@ class StreamEngine @Inject constructor(
         }
         val active = videos.filter {
             (it.videoSource != SourceKind.Usb || uvc.isReady) &&
+                (it.videoSource != SourceKind.Screen || screen.projection.value != null) &&
+                (it.videoSource != SourceKind.SecondCamera || camera.state.value.dualSupported) &&
                 (it.videoSource != SourceKind.Media || it.mediaUri != null)
         }
         var structural = false
@@ -799,6 +826,12 @@ class StreamEngine @Inject constructor(
             SourceKind.Usb -> uvc
             SourceKind.Wifi -> network
             SourceKind.Media -> com.yuklive.app.video.MediaVideoSource(context, mixer).also { it.setUri(layer.mediaUri) }
+            SourceKind.Screen -> com.pedro.encoder.input.sources.video.ScreenSource(context, screen.projection.value!!)
+            SourceKind.SecondCamera -> com.pedro.encoder.input.sources.video.Camera2Source(context).also {
+                // Kamera kedua = arah berlawanan dari kamera utama.
+                if (camera.source.getCameraFacing() == com.pedro.encoder.input.video.CameraHelper.Facing.FRONT) Unit
+                else it.switchCamera()
+            }
             else -> com.yuklive.app.video.ColorBarSource()
         }
         val key = layer.videoKey

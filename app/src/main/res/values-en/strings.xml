@@ -600,4 +600,14 @@
     <string name="lut_vintage">Vintage</string>
     <string name="lut_cinematic">Cinematic</string>
     <string name="lut_vivid">Vivid</string>
+    <string name="sources_screen">Phone screen</string>
+    <string name="sources_second_camera">Second camera</string>
+    <string name="screen_need_permission">Needs screen capture permission</string>
+    <string name="screen_hint">Show the phone screen (games, apps) with its internal audio (Android 10+). Notifications may also be visible — turn on Do Not Disturb.</string>
+    <string name="screen_grant">Grant screen capture</string>
+    <string name="second_camera_status">Opposite-facing camera</string>
+    <string name="second_camera_hint">The opposite camera from the main one (front ↔ back) shows at the same time. Use Rotate 90° or Mirror if its orientation is off. The phone will run warmer.</string>
+    <string name="second_camera_unsupported">This phone cannot run two cameras at once</string>
+    <string name="notif_screen">Sharing screen for YukLive</string>
+    <string name="mixer_screen">Phone screen audio</string>
 </resources>

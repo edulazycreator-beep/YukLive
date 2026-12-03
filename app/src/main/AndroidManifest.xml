@@ -16,6 +16,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
@@ -57,12 +58,12 @@
         </activity>
 
         <!-- Menjaga siaran saat layar mati / aplikasi di background.
-             Tipe mediaProjection tidak dipakai karena YukLive tidak merekam layar;
-             mendeklarasikannya tanpa izin proyeksi membuat service crash di Android 14+. -->
+             Tipe mediaProjection hanya dipakai saat source "Layar HP" diberi izin
+             (startForeground dengan tipe itu baru dipanggil setelah izin didapat). -->
         <service
             android:name=".stream.StreamService"
             android:exported="false"
-            android:foregroundServiceType="camera|microphone" />
+            android:foregroundServiceType="camera|microphone|mediaProjection" />
 
         <!-- Menyimpan pilihan bahasa aplikasi di Android 12 ke bawah -->
         <service

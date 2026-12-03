@@ -149,6 +149,12 @@ private fun StudioContent(
     val music by vm.music.state.collectAsStateWithLifecycle()
     val sounds by vm.soundBoard.state.collectAsStateWithLifecycle()
     val markers by vm.markers.collectAsStateWithLifecycle()
+    val projection by vm.screenProjection.collectAsStateWithLifecycle()
+    val screenOn = projection != null
+    val screenLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { r -> vm.onScreenPermission(r.resultCode, r.data) }
+    LaunchedEffect(Unit) { vm.screenRequests.collect { screenLauncher.launch(vm.screenIntent()) } }
     val prompter by vm.prompter.collectAsStateWithLifecycle()
     var editingScript by remember { mutableStateOf(false) }
     val soundPicker = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -204,6 +210,8 @@ private fun StudioContent(
                 SourceKind.Wifi -> stringResource(if (net.status == NetworkStatus.Playing) R.string.status_ready else R.string.status_not_ready)
                 SourceKind.ColorBar -> stringResource(R.string.colorbar_status)
                 SourceKind.Media -> stringResource(R.string.sources_media)
+                SourceKind.Screen -> stringResource(if (screenOn) R.string.status_ready else R.string.screen_need_permission)
+                SourceKind.SecondCamera -> stringResource(if (cam.dualSupported) R.string.second_camera_status else R.string.second_camera_unsupported)
             }
             com.yuklive.app.overlay.LayerType.Music -> music.current?.title?.let {
                 if (music.playing) stringResource(R.string.music_now, it) else it
@@ -487,7 +495,10 @@ private fun StudioContent(
                 if (k == SourceKind.Media) {
                     mediaTarget = null
                     mediaPicker.launch(arrayOf("image/*", "video/*"))
-                } else scenes.addVideoLayer(k)
+                } else {
+                    scenes.addVideoLayer(k)
+                    if (k == SourceKind.Screen && !screenOn) vm.requestScreen()
+                }
             },
             onAddLayer = scenes::addLayer,
             onAddTemplate = scenes::addTemplate,

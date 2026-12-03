@@ -24,6 +24,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ScreenShare
+import androidx.compose.material.icons.outlined.Cameraswitch
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import com.yuklive.app.overlay.OverlayLayer
 import androidx.compose.runtime.mutableStateOf
@@ -133,6 +135,7 @@ fun channelLabel(ch: AudioChannel): Int = when (ch) {
     AudioChannel.Network -> R.string.mixer_network
     AudioChannel.Music -> R.string.mixer_music
     AudioChannel.Sfx -> R.string.mixer_sfx
+    AudioChannel.Screen -> R.string.mixer_screen
 }
 
 // =============================================================== Status bar
@@ -610,6 +613,8 @@ fun videoIcon(kind: SourceKind): ImageVector = when (kind) {
     SourceKind.Wifi -> Icons.Outlined.Wifi
     SourceKind.ColorBar -> Icons.Outlined.ViewWeek
     SourceKind.Media -> Icons.Outlined.PermMedia
+    SourceKind.Screen -> Icons.Outlined.ScreenShare
+    SourceKind.SecondCamera -> Icons.Outlined.Cameraswitch
 }
 
 // =============================================================== Audio

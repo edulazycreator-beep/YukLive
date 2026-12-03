@@ -6,6 +6,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
+import android.os.Build
 import android.media.audiofx.NoiseSuppressor
 import android.media.MediaRecorder
 import android.os.Process
@@ -24,7 +25,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.max
 
-enum class AudioChannel { Mic, Usb, Network, Music, Sfx }
+enum class AudioChannel { Mic, Usb, Network, Music, Sfx, Screen }
 
 data class ChannelState(
     val gain: Float = 1f,
@@ -105,6 +106,8 @@ class AudioMixer @Inject constructor(
     private val netRing = PcmRing(48_000 * 2)
     private val musicRing = PcmRing(48_000 * 2)
     private val sfxRing = PcmRing(48_000 * 2)
+    private val screenRing = PcmRing(48_000 * 2)
+    @Volatile private var captureThread: Thread? = null
 
     init {
         refreshDevices()
@@ -214,6 +217,53 @@ class AudioMixer @Inject constructor(
         if (!loopRunning) return
         sfxRing.write(PcmUtils.convert(samples, length, sampleRate, channels, workRate, workChannels))
         markActive(AudioChannel.Sfx, true)
+    }
+
+    /** Suara internal HP (game, video) lewat izin rekam layar — Android 10+. */
+    @android.annotation.SuppressLint("MissingPermission")
+    fun startPlaybackCapture(projection: android.media.projection.MediaProjection) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || captureThread != null) return
+        val t = Thread({
+            val config = android.media.AudioPlaybackCaptureConfiguration.Builder(projection)
+                .addMatchingUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                .addMatchingUsage(android.media.AudioAttributes.USAGE_GAME)
+                .addMatchingUsage(android.media.AudioAttributes.USAGE_UNKNOWN)
+                .build()
+            val rate = 48_000
+            val mask = AudioFormat.CHANNEL_IN_STEREO
+            val min = AudioRecord.getMinBufferSize(rate, mask, AudioFormat.ENCODING_PCM_16BIT)
+            val rec = runCatching {
+                AudioRecord.Builder()
+                    .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setChannelMask(mask).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+                    .setBufferSizeInBytes(max(min, 9600) * 2)
+                    .setAudioPlaybackCaptureConfig(config)
+                    .build()
+            }.getOrNull() ?: return@Thread
+            val buf = ShortArray(1920)
+            runCatching { rec.startRecording() }
+            try {
+                while (!Thread.currentThread().isInterrupted) {
+                    val n = rec.read(buf, 0, buf.size)
+                    if (n > 0 && loopRunning) {
+                        screenRing.write(PcmUtils.convert(buf, n, rate, 2, workRate, workChannels))
+                        markActive(AudioChannel.Screen, true)
+                    } else if (n <= 0) Thread.sleep(10)
+                }
+            } catch (_: InterruptedException) {
+            } finally {
+                runCatching { rec.stop() }
+                rec.release()
+                screenRing.clear()
+                markActive(AudioChannel.Screen, false)
+            }
+        }, "ScreenAudio")
+        captureThread = t
+        t.start()
+    }
+
+    fun stopPlaybackCapture() {
+        captureThread?.interrupt()
+        captureThread = null
     }
 
     fun clearSfxAudio() {
@@ -366,6 +416,7 @@ class AudioMixer @Inject constructor(
         val netBuf = ShortArray(samples)
         val musicBuf = ShortArray(samples)
         val sfxBuf = ShortArray(samples)
+        val screenBuf = ShortArray(samples)
         var monitorTrack: android.media.AudioTrack? = null
         val out = ShortArray(samples)
         val mixed = FloatArray(samples)
@@ -412,6 +463,7 @@ class AudioMixer @Inject constructor(
             netRing.read(netBuf, samples)
             musicRing.read(musicBuf, samples)
             sfxRing.read(sfxBuf, samples)
+            screenRing.read(screenBuf, samples)
 
             // 2. Mix
             val s = _state.value
@@ -458,11 +510,13 @@ class AudioMixer @Inject constructor(
             val pn = lr(AudioChannel.Network, gNet)
             val pmu = lr(AudioChannel.Music, gMusic)
             val ps = lr(AudioChannel.Sfx, gSfx)
+            val gScr = s.gainOf(AudioChannel.Screen)
+            val pscr = lr(AudioChannel.Screen, gScr)
             var framePeak = 0f
             for (i in 0 until samples) {
                 val side = if (stereo) i and 1 else 0
                 val v = micBuf[i] * pm[side] + usbBuf[i] * pu[side] + netBuf[i] * pn[side] +
-                    musicBuf[i] * pmu[side] + sfxBuf[i] * ps[side]
+                    musicBuf[i] * pmu[side] + sfxBuf[i] * ps[side] + screenBuf[i] * pscr[side]
                 mixed[i] = v
                 val a = kotlin.math.abs(v)
                 if (a > framePeak) framePeak = a
@@ -485,6 +539,7 @@ class AudioMixer @Inject constructor(
             peaks[2] = max(peaks[2], PcmUtils.peak(netBuf) * gNet)
             peaks[3] = max(peaks[3], PcmUtils.peak(musicBuf) * gMusic)
             peaks[4] = max(peaks[4], PcmUtils.peak(sfxBuf) * gSfx)
+            peaks[5] = max(peaks[5], PcmUtils.peak(screenBuf) * gScr)
 
             // Monitor headset (non-blocking supaya tidak mengganggu tempo mixer).
             if (s.monitor) {

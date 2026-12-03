@@ -605,4 +605,14 @@
     <string name="lut_vintage">Vintage</string>
     <string name="lut_cinematic">Sinematik</string>
     <string name="lut_vivid">Cerah</string>
+    <string name="sources_screen">Layar HP</string>
+    <string name="sources_second_camera">Kamera kedua</string>
+    <string name="screen_need_permission">Perlu izin rekam layar</string>
+    <string name="screen_hint">Tampilkan layar HP (game, aplikasi) beserta suara internalnya (Android 10+). Notifikasi juga bisa ikut terlihat — aktifkan mode Jangan Ganggu.</string>
+    <string name="screen_grant">Beri izin rekam layar</string>
+    <string name="second_camera_status">Kamera berlawanan arah</string>
+    <string name="second_camera_hint">Kamera berlawanan dari kamera utama (depan ↔ belakang) tampil bersamaan. Pakai Putar 90° atau Mirror di Transform/Filter kalau arahnya belum pas. HP akan lebih cepat panas.</string>
+    <string name="second_camera_unsupported">HP ini tidak mendukung dua kamera sekaligus</string>
+    <string name="notif_screen">Berbagi layar untuk YukLive</string>
+    <string name="mixer_screen">Suara layar HP</string>
 </resources>

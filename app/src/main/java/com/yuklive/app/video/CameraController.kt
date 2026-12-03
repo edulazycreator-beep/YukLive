@@ -63,6 +63,8 @@ data class CameraUiState(
     val shutterRange: LongRange = 125_000L..33_333_333L,
     val minFocusDiopter: Float = 0f,
     val manual: ManualCamera = ManualCamera(),
+    /** HP bisa membuka kamera depan & belakang bersamaan (Android 11+). */
+    val dualSupported: Boolean = false,
 )
 
 /** Pengaturan manual; null = otomatis. */
@@ -114,7 +116,13 @@ class CameraController @Inject constructor(
 
     init {
         val lenses = runCatching { discoverLenses() }.getOrDefault(emptyList())
-        _state.update { it.copy(lenses = lenses, selected = lenses.firstOrNull { l -> l.kind == LensKind.Back } ?: lenses.firstOrNull()) }
+        val dual = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && runCatching {
+            manager.concurrentCameraIds.any { set ->
+                val facings = set.mapNotNull { id -> manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) }
+                CameraCharacteristics.LENS_FACING_FRONT in facings && CameraCharacteristics.LENS_FACING_BACK in facings
+            }
+        }.getOrDefault(false)
+        _state.update { it.copy(dualSupported = dual, lenses = lenses, selected = lenses.firstOrNull { l -> l.kind == LensKind.Back } ?: lenses.firstOrNull()) }
         source.setCameraCallback(object : CameraCallbacks {
             override fun onCameraChanged(facing: CameraHelper.Facing) = refreshCapabilities()
             override fun onCameraOpened() {
