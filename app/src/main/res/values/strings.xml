@@ -582,7 +582,7 @@
     <string name="prompter_faster">Lebih cepat</string>
     <string name="prompter_empty">Belum ada naskah. Tekan ikon pensil untuk menulis.</string>
     <string name="cam_manual">Manual</string>
-    <string name="cam_manual_unsupported">HP ini tidak mendukung ISO/shutter manual. White balance & fokus manual mungkin tetap bisa.</string>
+    <string name="cam_manual_unsupported">HP ini tidak mendukung ISO/shutter manual. White balance &amp; fokus manual mungkin tetap bisa.</string>
     <string name="cam_manual_exposure">ISO &amp; shutter manual</string>
     <string name="cam_manual_exposure_hint">Kunci kecerahan supaya tidak berubah-ubah saat live.</string>
     <string name="cam_manual_wb">White balance manual (Kelvin)</string>

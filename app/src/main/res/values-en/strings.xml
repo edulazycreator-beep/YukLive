@@ -577,7 +577,7 @@
     <string name="prompter_faster">Faster</string>
     <string name="prompter_empty">No script yet. Tap the pencil to write one.</string>
     <string name="cam_manual">Manual</string>
-    <string name="cam_manual_unsupported">This phone does not support manual ISO/shutter. Manual white balance & focus may still work.</string>
+    <string name="cam_manual_unsupported">This phone does not support manual ISO/shutter. Manual white balance &amp; focus may still work.</string>
     <string name="cam_manual_exposure">Manual ISO &amp; shutter</string>
     <string name="cam_manual_exposure_hint">Lock brightness so it does not shift during the stream.</string>
     <string name="cam_manual_wb">Manual white balance (Kelvin)</string>
