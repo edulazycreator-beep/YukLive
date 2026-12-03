@@ -53,6 +53,7 @@ import com.yuklive.app.overlay.Scene
 import com.yuklive.app.stream.StreamPhase
 import com.yuklive.app.ui.components.HairlineDivider
 import com.yuklive.app.ui.components.ListRow
+import com.yuklive.app.ui.components.LabeledSlider
 import com.yuklive.app.ui.components.PillButton
 import com.yuklive.app.ui.components.PillVariant
 import com.yuklive.app.ui.components.StatusBanner
