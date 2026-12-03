@@ -252,7 +252,11 @@ class StreamEngine @Inject constructor(
         }
         // Izin layar HP berubah → susun ulang source & audio internal.
         scope.launch {
+            var had = false
             screen.projection.collect { p ->
+                // Nilai awal (null) saat aplikasi dibuka: belum ada yang perlu dilepas.
+                if (p == null && !had) return@collect
+                had = p != null
                 if (p != null) mixer.startPlaybackCapture(p) else mixer.stopPlaybackCapture()
                 if (p == null) {
                     // Source layar dilepas; sumbernya sudah mati.
