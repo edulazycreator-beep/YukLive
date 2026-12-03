@@ -619,4 +619,10 @@
     <string name="remote_hint">Kendalikan dari browser HP/laptop lain di Wi-Fi yang sama: scene, live, rekam, mute, marker.</string>
     <string name="remote_no_wifi">Sambungkan HP ke Wi-Fi atau nyalakan hotspot dulu.</string>
     <string name="remote_pin">PIN %1$s</string>
+    <string name="orientation_both">Keduanya</string>
+    <string name="dual_hint">Satu sesi menghasilkan 16:9 (tujuan utama) dan 9:16 (tujuan vertikal). Butuh upload ±2x lipat dan HP lebih panas. Atur tata letak 9:16 tiap scene lewat tombol 9:16 di Studio.</string>
+    <string name="dual_vertical_dest">TUJUAN VERTIKAL (9:16)</string>
+    <string name="dual_no_dest">Tambahkan tujuan dulu di menu Tujuan.</string>
+    <string name="msg_vertical_no_dest">Output vertikal tidak dikirim: pilih tujuan vertikal di Pengaturan.</string>
+    <string name="vertical_feed_hint">Ini gambar Program 16:9 di dalam frame 9:16. Geser, ubah ukuran, atau crop supaya bagian pentingnya terlihat.</string>
 </resources>

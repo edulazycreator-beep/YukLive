@@ -614,4 +614,10 @@
     <string name="remote_hint">Control from a browser on another phone/laptop on the same Wi-Fi: scenes, live, record, mute, markers.</string>
     <string name="remote_no_wifi">Connect the phone to Wi-Fi or turn on a hotspot first.</string>
     <string name="remote_pin">PIN %1$s</string>
+    <string name="orientation_both">Both</string>
+    <string name="dual_hint">One session sends 16:9 (main destination) and 9:16 (vertical destination). Needs about 2x upload and runs the phone warmer. Set each scene’s 9:16 layout with the 9:16 button in Studio.</string>
+    <string name="dual_vertical_dest">VERTICAL DESTINATION (9:16)</string>
+    <string name="dual_no_dest">Add a destination first in Destinations.</string>
+    <string name="msg_vertical_no_dest">Vertical output not sent: choose a vertical destination in Settings.</string>
+    <string name="vertical_feed_hint">This is the 16:9 Program picture inside the 9:16 frame. Move, resize or crop it so the important part is visible.</string>
 </resources>
