@@ -107,6 +107,7 @@ fun AddSourceSheet(
     onAddLayer: (LayerType) -> Unit,
     onAddTemplate: (com.yuklive.app.overlay.OverlayTemplate) -> Unit,
     onDismiss: () -> Unit,
+    showVideo: Boolean = true,
 ) {
     StudioSheet(stringResource(R.string.dock_add_source), onDismiss) {
         YukLabel(stringResource(R.string.add_section_template))
@@ -122,6 +123,7 @@ fun AddSourceSheet(
             }
         }
         Spacer(Modifier.height(Dimens.S2))
+        if (showVideo) {
         YukLabel(stringResource(R.string.add_section_video))
         Spacer(Modifier.height(4.dp))
         Text(stringResource(R.string.add_video_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
@@ -139,6 +141,7 @@ fun AddSourceSheet(
             }
         }
         Spacer(Modifier.height(Dimens.S2))
+        }
         YukLabel(stringResource(R.string.add_section_overlay))
         Spacer(Modifier.height(Dimens.S1))
         RowGroup {

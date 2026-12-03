@@ -98,8 +98,21 @@ class SceneEditorViewModel @Inject constructor(
     val programScene: StateFlow<Scene> = engine.programScene
 
     /** Scene yang sedang diedit (Preview di Studio Mode, Program di mode biasa). */
-    val editingScene: StateFlow<Scene> = combine(repo.document, _studioMode, _previewSceneId) { doc, studio, pid ->
-        if (studio) doc.scenes.firstOrNull { it.id == pid } ?: doc.activeScene else doc.activeScene
+    private val _verticalEdit = MutableStateFlow(repo.editVertical)
+    /** Sedang mengedit tata letak vertikal (9:16) untuk output "Keduanya". */
+    val verticalEdit: StateFlow<Boolean> = _verticalEdit.asStateFlow()
+
+    fun setVerticalEdit(on: Boolean) {
+        repo.editVertical = on
+        _verticalEdit.value = on
+        _selected.value = null
+        _cropping.value = null
+    }
+
+    /** Scene yang sedang diedit; di mode vertikal, layers = tata letak 9:16. */
+    val editingScene: StateFlow<Scene> = combine(repo.document, _studioMode, _previewSceneId, _verticalEdit) { doc, studio, pid, vert ->
+        val scene = if (studio && !vert) doc.scenes.firstOrNull { it.id == pid } ?: doc.activeScene else doc.activeScene
+        if (vert) scene.copy(layers = scene.verticalLayers) else scene
     }.stateIn(viewModelScope, SharingStarted.Eagerly, repo.document.value.activeScene)
 
     private val _selected = MutableStateFlow<String?>(null)

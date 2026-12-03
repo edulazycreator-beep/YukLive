@@ -93,6 +93,8 @@ class AudioMixer @Inject constructor(
     private val pcmListeners = CopyOnWriteArrayList<PcmListener>()
 
     @Volatile private var encoderCallback: GetMicrophoneData? = null
+    /** Encoder kedua (output vertikal) menerima audio yang sama. */
+    @Volatile var secondaryCallback: GetMicrophoneData? = null
     @Volatile private var monitors = 0
     @Volatile private var loopRunning = false
     private var loopThread: Thread? = null
@@ -552,9 +554,10 @@ class AudioMixer @Inject constructor(
             }
 
             // 3. Kirim ke encoder & pendengar
-            encoderCallback?.inputPCMData(
-                Frame(PcmUtils.toBytes(out), 0, samples * 2, TimeUtils.getCurrentTimeMicro()),
-            )
+            val bytes = PcmUtils.toBytes(out)
+            val ts = TimeUtils.getCurrentTimeMicro()
+            encoderCallback?.inputPCMData(Frame(bytes, 0, samples * 2, ts))
+            secondaryCallback?.inputPCMData(Frame(bytes.copyOf(), 0, samples * 2, ts))
 
             // 4. Meter VU ~10x per detik
             if (++levelCounter >= 5) {

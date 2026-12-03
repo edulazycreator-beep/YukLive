@@ -86,8 +86,19 @@ class OverlayRepository @Inject constructor(
     fun updateActiveLayers(transform: (List<OverlayLayer>) -> List<OverlayLayer>) =
         updateSceneLayers(_doc.value.activeScene.id, transform)
 
+    /** Editor sedang mengubah tata letak vertikal (9:16) — semua edit layer diarahkan ke sana. */
+    @Volatile var editVertical = false
+
     fun updateSceneLayers(sceneId: String, transform: (List<OverlayLayer>) -> List<OverlayLayer>) = update { doc ->
-        doc.copy(scenes = doc.scenes.map { if (it.id == sceneId) it.copy(layers = transform(it.layers).normalized()) else it })
+        doc.copy(
+            scenes = doc.scenes.map {
+                when {
+                    it.id != sceneId -> it
+                    editVertical -> it.copy(verticalLayers = transform(it.verticalLayers).normalized())
+                    else -> it.copy(layers = transform(it.layers).normalized())
+                }
+            },
+        )
     }
 
     fun updateLayerIn(sceneId: String, id: String, transform: (OverlayLayer) -> OverlayLayer) =
@@ -173,6 +184,7 @@ class OverlayRepository @Inject constructor(
 
     private fun sceneTo(s: Scene) = JSONObject()
         .put("id", s.id).put("name", s.name).put("source", s.source.name).put("subtitle", s.showSubtitle).put("v2", true)
+        .put("vlayers", JSONArray().apply { s.verticalLayers.forEach { put(layerTo(it)) } })
         .put("media", s.mediaUri ?: "")
         .put("layers", JSONArray().apply { s.layers.forEach { put(layerTo(it)) } })
 
@@ -191,6 +203,8 @@ class OverlayRepository @Inject constructor(
             showSubtitle = o.optBoolean("subtitle", true),
             mediaUri = media,
             layers = layers.normalized(),
+            verticalLayers = o.optJSONArray("vlayers")?.let { arr -> (0 until arr.length()).map { layerFrom(arr.getJSONObject(it)) } }
+                ?.normalized() ?: defaultVerticalLayers(),
         )
     }
 

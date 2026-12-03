@@ -40,6 +40,8 @@ class SettingsRepository @Inject constructor(
         val SafeArea = booleanPreferencesKey("safe_area")
         val Stinger = stringPreferencesKey("stinger")
         val StingerPoint = intPreferencesKey("stinger_point")
+        val DualOutput = booleanPreferencesKey("dual_output")
+        val VerticalDest = stringPreferencesKey("vertical_dest")
     }
 
     val settings: Flow<StreamSettings> = context.settingsStore.data.map { it.toSettings() }
@@ -67,6 +69,8 @@ class SettingsRepository @Inject constructor(
             prefs[Keys.SafeArea] = next.safeArea
             prefs[Keys.Stinger] = next.stingerUri
             prefs[Keys.StingerPoint] = next.stingerPointMs
+            prefs[Keys.DualOutput] = next.dualOutput
+            prefs[Keys.VerticalDest] = next.verticalDestinationId
         }
     }
 
@@ -111,6 +115,8 @@ class SettingsRepository @Inject constructor(
             safeArea = this[Keys.SafeArea] ?: d.safeArea,
             stingerUri = this[Keys.Stinger] ?: d.stingerUri,
             stingerPointMs = this[Keys.StingerPoint] ?: d.stingerPointMs,
+            dualOutput = this[Keys.DualOutput] ?: d.dualOutput,
+            verticalDestinationId = this[Keys.VerticalDest] ?: d.verticalDestinationId,
         )
     }
 }

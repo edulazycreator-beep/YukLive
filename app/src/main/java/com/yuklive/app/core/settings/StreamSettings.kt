@@ -39,6 +39,9 @@ data class StreamSettings(
     /** Video stinger (content URI) & titik ganti scene (ms). */
     val stingerUri: String = "",
     val stingerPointMs: Int = 600,
+    /** Output "Keduanya": 16:9 (tujuan utama) + 9:16 (tujuan vertikal) sekaligus. */
+    val dualOutput: Boolean = false,
+    val verticalDestinationId: String = "",
 ) {
     /** Ukuran frame keluaran (sudah memperhitungkan orientasi). */
     val outputWidth: Int get() = if (orientation == StreamOrientation.Portrait) resolution.height else resolution.width

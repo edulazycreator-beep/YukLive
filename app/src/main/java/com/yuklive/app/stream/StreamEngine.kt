@@ -150,6 +150,8 @@ class StreamEngine @Inject constructor(
     private val sessionHistory: SessionHistory,
     private val luts: com.yuklive.app.stream.gl.LutLibrary,
     private val screen: com.yuklive.app.video.ScreenCapture,
+    val vertical: VerticalOutput,
+    private val destinationRepo: com.yuklive.app.core.destination.DestinationRepository,
     deviceMonitor: DeviceStatusMonitor,
 ) : ConnectChecker {
 
@@ -198,6 +200,17 @@ class StreamEngine @Inject constructor(
     }.stateIn(scope, SharingStarted.Eagerly, overlayRepo.document.value.activeScene)
 
     init {
+        vertical.onFeedSurface = { surf, w, h -> setFeed(surf, w, h) }
+        scope.launch {
+            var last: Boolean? = null
+            settingsRepo.settings.collect { st ->
+                if (st.dualOutput != last) {
+                    last = st.dualOutput
+                    _state.update { it.copy(settings = it.settings.copy(dualOutput = st.dualOutput)) }
+                    updateOverlayMode()
+                }
+            }
+        }
         scope.launch {
             settingsRepo.settings.collect { s ->
                 _state.update { it.copy(settings = s) }
@@ -265,6 +278,9 @@ class StreamEngine @Inject constructor(
         scope.launch {
             programScene.collect { scene ->
                 compositor.programOverride = if (studioMode.value) scene else null
+                vertical.compositor.programOverride = scene
+                vertical.compositor.invalidate()
+                vertical.applyLayout()
                 compositor.invalidate()
                 applyVideoLayout()
                 applyMusic()
@@ -281,8 +297,7 @@ class StreamEngine @Inject constructor(
         programSnapshot.value = if (on) overlayRepo.document.value.activeScene else null
         // Studio Mode: overlay hanya dibakar ke output (encoder). Kedua panel menampilkan
         // video bersih dan overlay digambar di UI, supaya Preview & Program bisa beda.
-        compositor.filter.renderMode =
-            if (on) com.pedro.encoder.input.gl.render.RenderMode.OUTPUT else com.pedro.encoder.input.gl.render.RenderMode.ALL
+        updateOverlayMode()
         applyVideoLayout()
         compositor.programOverride = programSnapshot.value
         compositor.invalidate()
@@ -304,7 +319,46 @@ class StreamEngine @Inject constructor(
         if (pvwSurface === surface) pvwSurface = null
     }
 
+    /**
+     * Overlay horizontal dibakar hanya ke encoder (preview bersih) saat Studio Mode atau
+     * output "Keduanya" — supaya umpan ke output vertikal tidak membawa overlay horizontal.
+     */
+    private fun updateOverlayMode() {
+        val clean = _studioMode.value || _state.value.settings.dualOutput
+        compositor.filter.renderMode =
+            if (clean) com.pedro.encoder.input.gl.render.RenderMode.OUTPUT else com.pedro.encoder.input.gl.render.RenderMode.ALL
+    }
+
+    // Umpan gambar Program ke output vertikal (permukaan tambahan di pipeline utama).
+    private var feedSurface: android.view.Surface? = null
+    private var feedSize = 0 to 0
+
+    private fun setFeed(surface: android.view.Surface?, w: Int, h: Int) {
+        val old = feedSurface
+        if (old != null && old !== surface) runCatching { stream?.getGlInterface()?.removeMultiPreviewSurface(old) }
+        feedSurface = surface
+        feedSize = w to h
+        addFeed()
+    }
+
+    private fun addFeed() {
+        val surf = feedSurface ?: return
+        val s = stream ?: return
+        val gl = s.getGlInterface()
+        if (!gl.isRunning || !surf.isValid) return
+        runCatching {
+            gl.addMultiPreviewSurface(
+                surf,
+                com.pedro.library.view.preview.MultiPreviewConfig(
+                    width = feedSize.first, height = feedSize.second,
+                    aspectRatioMode = AspectRatioMode.Adjust, isPortrait = false,
+                ),
+            )
+        }
+    }
+
     private fun addPvw() {
+        addFeed()
         val surf = pvwSurface ?: return
         val s = stream ?: return
         if (!_studioMode.value || !surf.isValid) return
@@ -433,6 +487,12 @@ class StreamEngine @Inject constructor(
             ensureOverlayFilter(s)
             s.startStream(url)
             if (settings.recordLocally && !s.isRecording) startRecording(s)
+            // Output "Keduanya": kirim juga versi 9:16 ke tujuan vertikal.
+            if (settings.dualOutput) scope.launch {
+                val dest = destinationRepo.current().destinations.firstOrNull { it.id == settings.verticalDestinationId }
+                if (dest == null) message(R.string.msg_vertical_no_dest, UiMessage.Level.Warning)
+                else vertical.startStream(dest.endpoint(), settings, compositor.liveStartedAt ?: SystemClock.elapsedRealtime())
+            }
         }.onFailure {
             message(UiText.res(R.string.msg_start_failed, it.message.orEmpty()), UiMessage.Level.Error)
             cleanupAfterEnd()
@@ -445,6 +505,7 @@ class StreamEngine @Inject constructor(
         userEnding = true
         countdownJob?.cancel()
         runCatching { if (s.isStreaming) s.stopStream() }
+        vertical.stopStream()
         cleanupAfterEnd()
         message(R.string.msg_live_ended, UiMessage.Level.Info)
     }

@@ -195,6 +195,11 @@ class StudioViewModel @Inject constructor(
     fun setLimiter(on: Boolean) = mixer.setLimiter(on)
     fun setMonitor(on: Boolean): Boolean = mixer.setMonitor(on)
 
+    // Output vertikal (mode "Keduanya")
+    val verticalState = engine.vertical.state
+    fun attachVertical(view: android.view.SurfaceView) = engine.vertical.attachPreview(view, engine.state.value.settings)
+    fun detachVertical(@Suppress("UNUSED_PARAMETER") view: android.view.SurfaceView) = engine.vertical.detachPreview()
+
     // Remote control lewat Wi-Fi
     val remoteState = remote.state
     fun setRemote(on: Boolean) = if (on) remote.start() else remote.stop()

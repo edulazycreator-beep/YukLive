@@ -30,6 +30,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.aspectRatio
 import com.yuklive.app.ui.util.formatDuration
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
@@ -149,6 +151,9 @@ private fun StudioContent(
     val music by vm.music.state.collectAsStateWithLifecycle()
     val sounds by vm.soundBoard.state.collectAsStateWithLifecycle()
     val markers by vm.markers.collectAsStateWithLifecycle()
+    val verticalEdit by scenes.verticalEdit.collectAsStateWithLifecycle()
+    val dual = engine.settings.dualOutput
+    LaunchedEffect(dual) { if (!dual && verticalEdit) scenes.setVerticalEdit(false) }
     val remoteState by vm.remoteState.collectAsStateWithLifecycle()
     val projection by vm.screenProjection.collectAsStateWithLifecycle()
     val screenOn = projection != null
@@ -279,9 +284,11 @@ private fun StudioContent(
     // ------------------------------------------------------------ Panel
     val stage: @Composable (Modifier, Boolean) -> Unit = { m, landscape ->
         Box(m) {
+          androidx.compose.runtime.key(verticalEdit) {
             StudioStage(
-                studioMode = studioMode,
-                outputRatio = outputRatio,
+                studioMode = studioMode && !verticalEdit,
+                outputRatio = if (verticalEdit) 9f / 16f else outputRatio,
+                cleanPreview = dual && !verticalEdit,
                 programScene = programScene,
                 previewScene = editingScene,
                 selectedKey = selectedKey,
@@ -291,8 +298,8 @@ private fun StudioContent(
                 editor = stageEditor,
                 liveStartedAt = liveStartedAt,
                 isLive = isLive,
-                onAttach = vm::attachPreview,
-                onDetach = vm::detachPreview,
+                onAttach = if (verticalEdit) vm::attachVertical else vm::attachPreview,
+                onDetach = if (verticalEdit) vm::detachVertical else vm::detachPreview,
                 onAttachPvw = vm::attachPvw,
                 onDetachPvw = vm::detachPvw,
                 onFocus = { v, x, y -> vm.focusAt(v, x, y) },
@@ -304,6 +311,36 @@ private fun StudioContent(
                 ),
                 modifier = Modifier.fillMaxSize(),
             )
+            if (verticalEdit) {
+                // Pipeline utama tetap jalan (umpan ke vertikal) & tampil kecil sebagai acuan 16:9.
+                Box(
+                    Modifier.align(Alignment.BottomStart).padding(Dimens.S1).fillMaxWidth(0.32f)
+                        .aspectRatio(16f / 9f).border(1.dp, YukColors.BorderStrong),
+                ) {
+                    androidx.compose.ui.viewinterop.AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { ctx -> android.view.SurfaceView(ctx).also { vm.attachPreview(it) } },
+                        onRelease = { vm.detachPreview(it) },
+                    )
+                }
+            }
+          }
+            if (dual) {
+                Row(
+                    Modifier.align(Alignment.TopEnd).padding(Dimens.S1).background(YukColors.Overlay),
+                ) {
+                    listOf(false to "16:9", true to "9:16").forEach { (v, label) ->
+                        Text(
+                            label, style = YukType.LabelSmall,
+                            color = if (verticalEdit == v) YukColors.Black else YukColors.TextPrimary,
+                            modifier = Modifier
+                                .background(if (verticalEdit == v) YukColors.TextPrimary else YukColors.Overlay)
+                                .clickable { scenes.setVerticalEdit(v) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
             Banners(stats.weak, engine.phase, engine.online, isLive, engine.throttled, message, { message = null },
                 Modifier.align(Alignment.TopCenter).padding(Dimens.S1))
             if (prompter.visible) {
@@ -506,6 +543,7 @@ private fun StudioContent(
             onAddLayer = scenes::addLayer,
             onAddTemplate = scenes::addTemplate,
             onDismiss = { sheet = null },
+            showVideo = !verticalEdit,
         )
         is Sheet.Properties -> {
             val item = items.firstOrNull { it.key == sh.key }
@@ -523,7 +561,11 @@ private fun StudioContent(
                             onOpenSubtitle()
                         }
                         is SourceItem.Layer -> when (item.layer.type) {
-                            com.yuklive.app.overlay.LayerType.Video -> {
+                            com.yuklive.app.overlay.LayerType.Video -> if (verticalEdit) {
+                                Text(stringResource(R.string.vertical_feed_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+                                Spacer(Modifier.height(Dimens.S1))
+                                VideoTransformProperties(item.layer, scenes)
+                            } else {
                                 VideoSourceProperties(
                                     kind = item.layer.videoSource, cam = cam, uvc = uvc, net = net,
                                     isProgram = true,

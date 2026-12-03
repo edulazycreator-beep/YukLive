@@ -39,6 +39,8 @@ class StreamCompositor @Inject constructor(
     @Volatile private var height = 720
     @Volatile var overlayEnabled = true
     @Volatile var liveStartedAt: Long? = null
+    /** Output vertikal: pakai tata letak 9:16 scene (verticalLayers). */
+    @Volatile var vertical = false
     /** Studio Mode: scene Program yang "dibekukan" saat transisi; null = ikut scene aktif. */
     @Volatile var programOverride: com.yuklive.app.overlay.Scene? = null
 
@@ -117,7 +119,7 @@ class StreamCompositor @Inject constructor(
             val now = frameStart
             val doc = overlayRepo.document.value
             val program = programOverride ?: doc.activeScene
-            val layers = if (overlayEnabled) program.layers else emptyList()
+            val layers = if (!overlayEnabled) emptyList() else if (vertical) program.verticalLayers else program.layers
             val subtitle = subtitleEngine.frame()
             val fade = currentFade(now)
             val sceneSubtitle = program.showSubtitle

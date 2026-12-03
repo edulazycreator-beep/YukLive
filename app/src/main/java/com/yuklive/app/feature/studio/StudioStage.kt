@@ -116,11 +116,13 @@ fun StudioStage(
     onTransition: () -> Unit,
     transitionLabel: String,
     modifier: Modifier = Modifier,
+    /** Preview pipeline tanpa overlay (mode "Keduanya") → overlay digambar di UI. */
+    cleanPreview: Boolean = false,
 ) {
     if (!studioMode) {
         ProgramPanel(
             outputRatio, programScene, selectedKey, croppingId, renderer, subtitle, editor, liveStartedAt,
-            editable = true, drawOverlay = false, label = null, isLive = isLive,
+            editable = true, drawOverlay = cleanPreview, label = null, isLive = isLive,
             onAttach, onDetach, onFocus, onZoom, modifier,
         )
         return

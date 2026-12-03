@@ -80,8 +80,11 @@ class SettingsViewModel @Inject constructor(
     private val speedTest: com.yuklive.app.core.diagnostics.SpeedTest,
     private val history: com.yuklive.app.stream.SessionHistory,
     private val backup: com.yuklive.app.core.backup.BackupManager,
+    private val destinationRepo: com.yuklive.app.core.destination.DestinationRepository,
 ) : ViewModel() {
     val sessions = history.items
+    val destinations = destinationRepo.state.map { it.destinations }
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
     fun clearSessions() = history.clear()
 
     private val _backupMsg = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
@@ -162,11 +165,41 @@ fun SettingsScreen(
                 }
                 FieldDivider()
                 Field(stringResource(R.string.settings_orientation)) {
+                    // Horizontal saja, Vertikal saja, atau Keduanya (16:9 + 9:16 sekaligus).
                     ScrollPills(
-                        listOf(stringResource(R.string.orientation_landscape), stringResource(R.string.orientation_portrait)),
-                        s.orientation.ordinal, { i -> viewModel.update { it.copy(orientation = StreamOrientation.entries[i]) } },
+                        listOf(
+                            stringResource(R.string.orientation_landscape), stringResource(R.string.orientation_portrait),
+                            stringResource(R.string.orientation_both),
+                        ),
+                        if (s.dualOutput) 2 else s.orientation.ordinal,
+                        { i ->
+                            viewModel.update {
+                                when (i) {
+                                    2 -> it.copy(orientation = StreamOrientation.Landscape, dualOutput = true)
+                                    else -> it.copy(orientation = StreamOrientation.entries[i], dualOutput = false)
+                                }
+                            }
+                        },
                         enabled = !locked,
                     )
+                    if (s.dualOutput) {
+                        Spacer(Modifier.height(Dimens.S1))
+                        Text(stringResource(R.string.dual_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+                        Spacer(Modifier.height(Dimens.S1))
+                        val dests by viewModel.destinations.collectAsStateWithLifecycle()
+                        Text(stringResource(R.string.dual_vertical_dest), style = YukType.LabelSmall, color = YukColors.TextSecondary)
+                        Spacer(Modifier.height(6.dp))
+                        if (dests.isEmpty()) {
+                            Text(stringResource(R.string.dual_no_dest), style = YukType.BodySmall, color = YukColors.Warning)
+                        } else {
+                            ScrollPills(
+                                dests.map { it.name },
+                                dests.indexOfFirst { it.id == s.verticalDestinationId },
+                                { i -> viewModel.update { it.copy(verticalDestinationId = dests[i].id) } },
+                                enabled = !locked,
+                            )
+                        }
+                    }
                 }
                 FieldDivider()
                 Field(stringResource(R.string.settings_fps)) {

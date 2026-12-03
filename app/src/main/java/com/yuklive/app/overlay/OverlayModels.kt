@@ -87,6 +87,11 @@ data class Scene(
     val layers: List<OverlayLayer> = emptyList(),
     /** File gambar/video (content URI) untuk sumber [SourceKind.Media]. */
     val mediaUri: String? = null,
+    /**
+     * Tata letak vertikal (9:16) untuk mode output "Keduanya". Layer Video di sini = gambar
+     * Program horizontal (bisa digeser, di-resize, di-crop); overlay lain khusus vertikal.
+     */
+    val verticalLayers: List<OverlayLayer> = defaultVerticalLayers(),
     /** Subtitle live tampil di scene ini (mesin subtitle tetap global). */
     val showSubtitle: Boolean = true,
 )
@@ -185,3 +190,8 @@ object Templates {
         )
     }
 }
+
+/** Isi awal tata letak vertikal: gambar Program memenuhi tinggi (tengah terpotong). */
+fun defaultVerticalLayers(): List<OverlayLayer> = listOf(
+    LayerDefaults.create(LayerType.Video, "Program").copy(w = (16f / 9f) / (9f / 16f), h = 1f),
+)
