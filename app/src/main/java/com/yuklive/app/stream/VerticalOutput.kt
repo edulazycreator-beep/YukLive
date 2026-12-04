@@ -69,16 +69,19 @@ class VerticalOutput @Inject constructor(
     }
 
     private val audio = object : AudioSource() {
+        private var cb: GetMicrophoneData? = null
         override fun create(sampleRate: Int, isStereo: Boolean, echoCanceler: Boolean, noiseSuppressor: Boolean) = true
         override fun start(getMicrophoneData: GetMicrophoneData) {
-            mixer.secondaryCallback = getMicrophoneData
+            cb = getMicrophoneData
+            mixer.extraOutputs.add(getMicrophoneData)
             mixer.acquireMonitor()
         }
         override fun stop() {
-            mixer.secondaryCallback = null
-            mixer.releaseMonitor()
+            cb?.let { mixer.extraOutputs.remove(it) }
+            if (cb != null) mixer.releaseMonitor()
+            cb = null
         }
-        override fun isRunning() = mixer.secondaryCallback != null
+        override fun isRunning() = cb != null
         override fun release() = Unit
     }
 

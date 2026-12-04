@@ -155,6 +155,7 @@ class StudioViewModel @Inject constructor(
     val lastSession = engine.lastSession
     val markers = engine.markers
     fun addMarker() = engine.addMarker()
+    fun saveReplay() = engine.saveReplay()
     fun dismissSession() = engine.dismissSession()
 
     fun saveSrt(uri: android.net.Uri) {
@@ -227,6 +228,9 @@ class StudioViewModel @Inject constructor(
     fun setCompressor(on: Boolean) = mixer.setCompressor(on)
     fun setCompThreshold(db: Float) = mixer.setCompThreshold(db)
     fun setCompRatio(r: Float) = mixer.setCompRatio(r)
+    fun setDelay(ch: com.yuklive.app.audio.AudioChannel, ms: Int) = mixer.setDelay(ch, ms)
+    fun setEq(ch: com.yuklive.app.audio.AudioChannel, low: Float, mid: Float, high: Float) = mixer.setEq(ch, low, mid, high)
+    fun setReverb(v: Float) = mixer.setMicReverb(v)
     fun setDucking(on: Boolean) = mixer.setDucking(on)
 
     fun subtitleFrame() = subtitleEngine.frame()

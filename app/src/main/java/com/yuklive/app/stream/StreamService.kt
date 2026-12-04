@@ -55,7 +55,7 @@ class StreamService : Service() {
                 val text = when (val p = s.phase) {
                     StreamPhase.Live -> getString(R.string.notif_live, s.destinationName.orEmpty(), st.bitrateKbps)
                     StreamPhase.Connecting -> getString(R.string.notif_connecting)
-                    is StreamPhase.Reconnecting -> getString(R.string.notif_reconnecting, p.secondsLeft)
+                    is StreamPhase.Reconnecting -> if (p.waitingNetwork) getString(R.string.notif_waiting_network) else getString(R.string.notif_reconnecting, p.secondsLeft)
                     StreamPhase.Idle -> getString(if (s.recording) R.string.notif_recording else R.string.notif_ending)
                 }
                 getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(text))

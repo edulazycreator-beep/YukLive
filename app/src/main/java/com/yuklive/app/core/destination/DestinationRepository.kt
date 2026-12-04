@@ -104,7 +104,9 @@ class DestinationRepository @Inject constructor(
                     .put("platform", d.platform.name)
                     .put("name", d.name)
                     .put("server", d.server)
-                    .put("key", crypto.encrypt(d.streamKey)),
+                    .put("key", crypto.encrypt(d.streamKey))
+                    .put("srtLatency", d.srtLatencyMs)
+                    .put("srtPass", if (d.srtPassphrase.isEmpty()) "" else crypto.encrypt(d.srtPassphrase)),
             )
         }
     }.toString()
@@ -121,6 +123,8 @@ class DestinationRepository @Inject constructor(
                     name = o.optString("name"),
                     server = o.optString("server"),
                     streamKey = crypto.decrypt(o.optString("key")),
+                    srtLatencyMs = o.optInt("srtLatency", 0),
+                    srtPassphrase = o.optString("srtPass").let { if (it.isEmpty()) "" else crypto.decrypt(it) },
                 )
             }
         }.getOrDefault(emptyList())

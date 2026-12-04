@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ScreenShare
 import androidx.compose.material.icons.outlined.Cameraswitch
 import androidx.compose.material.icons.outlined.BookmarkAdd
+import androidx.compose.material.icons.outlined.Replay
 import com.yuklive.app.overlay.OverlayLayer
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.combinedClickable
@@ -149,6 +150,7 @@ fun StudioStatusBar(
     onExit: () -> Unit,
     markerCount: Int = 0,
     onMarker: (() -> Unit)? = null,
+    onReplay: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -187,10 +189,26 @@ fun StudioStatusBar(
                     }
                 }
             }
+            if (onReplay != null && engine.settings.replaySeconds > 0 && (engine.isActive || engine.recording)) {
+                // Replay buffer: simpan beberapa detik terakhir jadi klip.
+                Row(
+                    Modifier.border(1.dp, YukColors.BorderStrong, PillShape).clip(PillShape).clickable(onClick = onReplay)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.Replay, stringResource(R.string.replay_save), tint = YukColors.TextPrimary, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.replay_short, engine.settings.replaySeconds), style = YukType.Mono, color = YukColors.TextPrimary)
+                }
+            }
             if (engine.isActive) {
                 Text(formatDuration(elapsedMs), style = YukType.Mono, color = YukColors.TextPrimary)
                 Stat(stringResource(R.string.studio_bitrate_value, stats.bitrateKbps))
                 BitrateSparkline(stats)
+                if (engine.settings.adaptiveBitrate && stats.targetBitrateKbps in 1 until engine.settings.videoBitrateKbps) {
+                    // Bitrate adaptif sedang menurunkan kualitas karena koneksi.
+                    Stat(stringResource(R.string.studio_abr_value, stats.targetBitrateKbps), YukColors.Warning)
+                }
                 Stat(stringResource(R.string.studio_fps_value, stats.fps))
                 Stat(stringResource(R.string.studio_dropped_value, stats.droppedFrames), if (stats.droppedFrames > 0) YukColors.Warning else YukColors.TextSecondary)
                 val (q, qc) = when (stats.quality) {
@@ -213,6 +231,9 @@ fun StudioStatusBar(
             d.batteryPercent?.let { p ->
                 val c = if (d.isBatteryLow) YukColors.Warning else YukColors.TextSecondary
                 IconStat(Icons.Outlined.BatteryStd, stringResource(R.string.studio_battery_value, p), c)
+                engine.batteryMinutesLeft?.let { m ->
+                    Stat(stringResource(R.string.studio_battery_left, m / 60, m % 60), if (m < 30) YukColors.Warning else YukColors.TextSecondary)
+                }
             }
         }
     }
@@ -638,8 +659,12 @@ fun AudioPanel(
     onCompressor: (Boolean) -> Unit,
     onCompThreshold: (Float) -> Unit,
     onCompRatio: (Float) -> Unit,
+    onDelay: (AudioChannel, Int) -> Unit = { _, _ -> },
+    onEq: (AudioChannel, Float, Float, Float) -> Unit = { _, _, _, _ -> },
+    onReverb: (Float) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    var fxOpen by remember { mutableStateOf<AudioChannel?>(null) }
     Column(modifier) {
         DockHeader(stringResource(R.string.dock_audio)) {
             DockIcon(Icons.Outlined.Settings, stringResource(R.string.screen_sources), onClick = onOpenSources)
@@ -672,6 +697,34 @@ fun AudioPanel(
                         )
                         Text(panLabel(cs.pan), style = YukType.Mono, color = YukColors.TextSecondary,
                             modifier = Modifier.width(36.dp).combinedClickable(onClick = {}, onLongClick = { onPan(ch, 0f) }))
+                    }
+                    // Efek kanal: delay sinkron A/V + EQ 3 pita (+ reverb untuk mic).
+                    val fxActive = cs.delayMs > 0 || cs.eqLow != 0f || cs.eqMid != 0f || cs.eqHigh != 0f ||
+                        (ch == AudioChannel.Mic && mixer.micReverb > 0f)
+                    Text(
+                        stringResource(if (fxOpen == ch) R.string.mixer_fx_hide else R.string.mixer_fx_show) +
+                            if (fxActive) " •" else "",
+                        style = YukType.LabelSmall,
+                        color = if (fxActive) YukColors.TextPrimary else YukColors.TextSecondary,
+                        modifier = Modifier.clickable { fxOpen = if (fxOpen == ch) null else ch }.padding(vertical = 6.dp),
+                    )
+                    if (fxOpen == ch) {
+                        LabeledSlider(stringResource(R.string.mixer_delay), "${cs.delayMs} ms", cs.delayMs.toFloat(),
+                            { onDelay(ch, (it / 10f).roundToInt() * 10) }, valueRange = 0f..900f)
+                        LabeledSlider(stringResource(R.string.mixer_eq_low), eqLabel(cs.eqLow), cs.eqLow,
+                            { onEq(ch, snapEq(it), cs.eqMid, cs.eqHigh) }, valueRange = -12f..12f)
+                        LabeledSlider(stringResource(R.string.mixer_eq_mid), eqLabel(cs.eqMid), cs.eqMid,
+                            { onEq(ch, cs.eqLow, snapEq(it), cs.eqHigh) }, valueRange = -12f..12f)
+                        LabeledSlider(stringResource(R.string.mixer_eq_high), eqLabel(cs.eqHigh), cs.eqHigh,
+                            { onEq(ch, cs.eqLow, cs.eqMid, snapEq(it)) }, valueRange = -12f..12f)
+                        if (ch == AudioChannel.Mic) {
+                            LabeledSlider(stringResource(R.string.mixer_reverb), "${(mixer.micReverb * 100).roundToInt()}%",
+                                mixer.micReverb, onReverb, valueRange = 0f..1f)
+                        }
+                        Text(stringResource(R.string.mixer_fx_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+                        PillButton(stringResource(R.string.mixer_fx_reset), onClick = {
+                            onDelay(ch, 0); onEq(ch, 0f, 0f, 0f); if (ch == AudioChannel.Mic) onReverb(0f)
+                        }, variant = PillVariant.Secondary, height = 32.dp)
                     }
                 }
                 HairlineDivider()
@@ -1064,3 +1117,8 @@ fun PeakMeter(level: Float, modifier: Modifier = Modifier) {
             androidx.compose.ui.geometry.Size(2f, size.height))
     }
 }
+
+private fun snapEq(v: Float): Float = if (kotlin.math.abs(v) < 0.6f) 0f else (v * 2).roundToInt() / 2f
+
+private fun eqLabel(db: Float): String =
+    if (db == 0f) "0 dB" else String.format(java.util.Locale.US, "%+.1f dB", db)

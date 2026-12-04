@@ -34,6 +34,12 @@ data class ChannelState(
     val active: Boolean = false,
     /** Pan stereo: -1 kiri, 0 tengah, 1 kanan. */
     val pan: Float = 0f,
+    /** Delay sinkron audio-video (ms). */
+    val delayMs: Int = 0,
+    /** EQ 3 pita (dB, -12..12). */
+    val eqLow: Float = 0f,
+    val eqMid: Float = 0f,
+    val eqHigh: Float = 0f,
 )
 
 data class InputDevice(val id: Int, val name: String, val type: Int) {
@@ -64,6 +70,8 @@ data class MixerState(
     val compRatio: Float = 3f,
     /** Pengurangan gain kompresor saat ini (dB, untuk indikator). */
     val compReductionDb: Float = 0f,
+    /** Efek reverb mic (0 = mati .. 1). */
+    val micReverb: Float = 0f,
 )
 
 /** Penerima PCM hasil mix (untuk speech-to-text). */
@@ -93,8 +101,8 @@ class AudioMixer @Inject constructor(
     private val pcmListeners = CopyOnWriteArrayList<PcmListener>()
 
     @Volatile private var encoderCallback: GetMicrophoneData? = null
-    /** Encoder kedua (output vertikal) menerima audio yang sama. */
-    @Volatile var secondaryCallback: GetMicrophoneData? = null
+    /** Encoder tambahan (output vertikal, rekaman bersih) menerima audio yang sama. */
+    val extraOutputs = CopyOnWriteArrayList<GetMicrophoneData>()
     @Volatile private var monitors = 0
     @Volatile private var loopRunning = false
     private var loopThread: Thread? = null
@@ -167,6 +175,11 @@ class AudioMixer @Inject constructor(
     fun setCompressor(on: Boolean) = _state.update { it.copy(compressor = on, compReductionDb = 0f) }
     fun setCompThreshold(db: Float) = _state.update { it.copy(compThresholdDb = db.coerceIn(-40f, 0f)) }
     fun setCompRatio(r: Float) = _state.update { it.copy(compRatio = r.coerceIn(1f, 10f)) }
+    fun setDelay(channel: AudioChannel, ms: Int) = updateChannel(channel) { it.copy(delayMs = ms.coerceIn(0, 900)) }
+    fun setEq(channel: AudioChannel, low: Float, mid: Float, high: Float) = updateChannel(channel) {
+        it.copy(eqLow = low.coerceIn(-12f, 12f), eqMid = mid.coerceIn(-12f, 12f), eqHigh = high.coerceIn(-12f, 12f))
+    }
+    fun setMicReverb(v: Float) = _state.update { it.copy(micReverb = v.coerceIn(0f, 1f)) }
     fun setMuted(channel: AudioChannel, muted: Boolean) = updateChannel(channel) { it.copy(muted = muted) }
     fun setMasterMuted(muted: Boolean) = _state.update { it.copy(masterMuted = muted) }
 
@@ -439,6 +452,12 @@ class AudioMixer @Inject constructor(
         _state.update { it.copy(micError = mic == null) }
         markActive(AudioChannel.Mic, mic != null)
 
+        // Efek per kanal: delay (sinkron A/V) & EQ; reverb khusus mic.
+        val bufs = arrayOf(micBuf, usbBuf, netBuf, musicBuf, sfxBuf, screenBuf)
+        val delays = Array(bufs.size) { DelayLine(workRate * workChannels + samples) }
+        val eqs = Array(bufs.size) { ChannelEq(workRate, workChannels) }
+        val reverb = SimpleReverb(workRate)
+
         var levelCounter = 0
         val peaks = FloatArray(AudioChannel.entries.size)
         var nextTick = SystemClock.elapsedRealtime()
@@ -467,8 +486,15 @@ class AudioMixer @Inject constructor(
             sfxRing.read(sfxBuf, samples)
             screenRing.read(screenBuf, samples)
 
-            // 2. Mix
+            // 2. Efek & mix
             val s = _state.value
+            AudioChannel.entries.forEachIndexed { idx, ch ->
+                val cs = s.channels[ch] ?: return@forEachIndexed
+                val d = cs.delayMs * workRate / 1000 * workChannels
+                delays[idx].process(bufs[idx], samples, d)
+                eqs[idx].process(bufs[idx], samples, cs.eqLow, cs.eqMid, cs.eqHigh)
+            }
+            reverb.process(micBuf, samples, workChannels, s.micReverb)
             val gMic = s.gainOf(AudioChannel.Mic)
             val gUsb = s.gainOf(AudioChannel.Usb)
             val gNet = s.gainOf(AudioChannel.Network)
@@ -557,7 +583,7 @@ class AudioMixer @Inject constructor(
             val bytes = PcmUtils.toBytes(out)
             val ts = TimeUtils.getCurrentTimeMicro()
             encoderCallback?.inputPCMData(Frame(bytes, 0, samples * 2, ts))
-            secondaryCallback?.inputPCMData(Frame(bytes.copyOf(), 0, samples * 2, ts))
+            for (o in extraOutputs) o.inputPCMData(Frame(bytes.copyOf(), 0, samples * 2, ts))
 
             // 4. Meter VU ~10x per detik
             if (++levelCounter >= 5) {

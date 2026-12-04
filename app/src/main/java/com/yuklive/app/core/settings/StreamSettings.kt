@@ -42,7 +42,18 @@ data class StreamSettings(
     /** Output "Keduanya": 16:9 (tujuan utama) + 9:16 (tujuan vertikal) sekaligus. */
     val dualOutput: Boolean = false,
     val verticalDestinationId: String = "",
+    /** Batas bawah bitrate adaptif (kbps). */
+    val minBitrateKbps: Int = 600,
+    /** Replay buffer: simpan N detik terakhir (0 = mati). */
+    val replaySeconds: Int = 30,
+    /** Rekam juga versi bersih (tanpa overlay) saat merekam. */
+    val cleanRecord: Boolean = false,
+    /** Bitrate rekaman bersih (kbps). */
+    val cleanBitrateKbps: Int = 12_000,
 ) {
+    /** Bagian pengaturan yang mempengaruhi encoder (perubahan lain tidak perlu menyiapkan ulang). */
+    val encoderKey: List<Any> get() = listOf(resolution, orientation, fps, videoBitrateKbps, audioBitrateKbps, sampleRate, stereo, keyframeSec, codec)
+
     /** Ukuran frame keluaran (sudah memperhitungkan orientasi). */
     val outputWidth: Int get() = if (orientation == StreamOrientation.Portrait) resolution.height else resolution.width
     val outputHeight: Int get() = if (orientation == StreamOrientation.Portrait) resolution.width else resolution.height
@@ -52,6 +63,8 @@ data class StreamSettings(
         val AudioBitrateOptions = listOf(96, 128, 160, 192)
         val SampleRateOptions = listOf(44_100, 48_000)
         val KeyframeOptions = listOf(1, 2, 3, 4)
+        val ReplayOptions = listOf(0, 15, 30, 60)
+        val CleanBitrateOptions = listOf(8_000, 12_000, 20_000, 30_000)
         const val MinVideoBitrate = 800
         const val MaxVideoBitrate = 20_000
 

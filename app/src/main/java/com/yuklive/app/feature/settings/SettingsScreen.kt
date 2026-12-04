@@ -256,6 +256,16 @@ fun SettingsScreen(
                 FieldDivider()
                 ToggleRow(stringResource(R.string.quick_adaptive), s.adaptiveBitrate, { on -> viewModel.update { it.copy(adaptiveBitrate = on) } },
                     subtitle = stringResource(R.string.quick_adaptive_hint))
+                if (s.adaptiveBitrate) {
+                    FieldDivider()
+                    Field(stringResource(R.string.settings_min_bitrate)) {
+                        val opts = listOf(400, 600, 1000, 1500, 2500)
+                        ScrollPills(opts.map { "$it kbps" }, opts.indexOf(s.minBitrateKbps).coerceAtLeast(0), { i ->
+                            viewModel.update { it.copy(minBitrateKbps = opts[i]) }
+                        })
+                        Text(stringResource(R.string.settings_min_bitrate_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+                    }
+                }
             }
 
             // ---------------- Audio
@@ -283,6 +293,29 @@ fun SettingsScreen(
             RowGroup {
                 ToggleRow(stringResource(R.string.quick_record), s.recordLocally, { on -> viewModel.update { it.copy(recordLocally = on) } },
                     subtitle = stringResource(R.string.quick_record_hint))
+                HairlineDivider()
+                ToggleRow(stringResource(R.string.settings_clean_record), s.cleanRecord, { on -> viewModel.update { it.copy(cleanRecord = on) } },
+                    subtitle = stringResource(R.string.settings_clean_record_hint), enabled = !locked)
+                if (s.cleanRecord) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Text(stringResource(R.string.settings_clean_bitrate), style = YukType.LabelSmall, color = YukColors.TextSecondary)
+                        Spacer(Modifier.height(6.dp))
+                        ScrollPills(StreamSettings.CleanBitrateOptions.map { "${it / 1000} Mbps" },
+                            StreamSettings.CleanBitrateOptions.indexOf(s.cleanBitrateKbps).coerceAtLeast(0), { i ->
+                                viewModel.update { it.copy(cleanBitrateKbps = StreamSettings.CleanBitrateOptions[i]) }
+                            }, enabled = !locked)
+                    }
+                }
+                HairlineDivider()
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Text(stringResource(R.string.settings_replay), style = YukType.Body, color = YukColors.TextPrimary)
+                    Text(stringResource(R.string.settings_replay_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+                    Spacer(Modifier.height(6.dp))
+                    ScrollPills(StreamSettings.ReplayOptions.map { if (it == 0) stringResource(R.string.settings_off) else "$it s" },
+                        StreamSettings.ReplayOptions.indexOf(s.replaySeconds).coerceAtLeast(0), { i ->
+                            viewModel.update { it.copy(replaySeconds = StreamSettings.ReplayOptions[i]) }
+                        })
+                }
                 HairlineDivider()
                 ListRow(
                     title = stringResource(R.string.settings_recording_folder),

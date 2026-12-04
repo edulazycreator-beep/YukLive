@@ -274,6 +274,12 @@ open class VideoLayoutFilter(
 
     private fun u(name: String) = uniforms[name] ?: -1
 
+    // Dipakai PreviewComposer (thread GL yang sama, setelah drawFilter frame ini).
+    val isExternal: Boolean get() = external
+    fun sourceTextureId(): Int = if (external) texId[0] else camera!!.id
+    fun ready(): Boolean = hasFrame && (external || camera!!.id != -1)
+    fun copyTexMatrix(out: FloatArray) = System.arraycopy(texMatrix, 0, out, 0, 16)
+
     private fun uploadLut(l: LutData) {
         if (lutTex[0] == -1) GLES20.glGenTextures(1, lutTex, 0)
         val bmp = android.graphics.Bitmap.createBitmap(l.pixels, l.size * l.size, l.size, android.graphics.Bitmap.Config.ARGB_8888)

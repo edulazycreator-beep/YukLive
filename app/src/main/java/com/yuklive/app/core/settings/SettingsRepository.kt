@@ -42,6 +42,10 @@ class SettingsRepository @Inject constructor(
         val StingerPoint = intPreferencesKey("stinger_point")
         val DualOutput = booleanPreferencesKey("dual_output")
         val VerticalDest = stringPreferencesKey("vertical_dest")
+        val MinBitrate = intPreferencesKey("min_bitrate")
+        val Replay = intPreferencesKey("replay_seconds")
+        val CleanRecord = booleanPreferencesKey("clean_record")
+        val CleanBitrate = intPreferencesKey("clean_bitrate")
     }
 
     val settings: Flow<StreamSettings> = context.settingsStore.data.map { it.toSettings() }
@@ -71,6 +75,10 @@ class SettingsRepository @Inject constructor(
             prefs[Keys.StingerPoint] = next.stingerPointMs
             prefs[Keys.DualOutput] = next.dualOutput
             prefs[Keys.VerticalDest] = next.verticalDestinationId
+            prefs[Keys.MinBitrate] = next.minBitrateKbps
+            prefs[Keys.Replay] = next.replaySeconds
+            prefs[Keys.CleanRecord] = next.cleanRecord
+            prefs[Keys.CleanBitrate] = next.cleanBitrateKbps
         }
     }
 
@@ -117,6 +125,10 @@ class SettingsRepository @Inject constructor(
             stingerPointMs = this[Keys.StingerPoint] ?: d.stingerPointMs,
             dualOutput = this[Keys.DualOutput] ?: d.dualOutput,
             verticalDestinationId = this[Keys.VerticalDest] ?: d.verticalDestinationId,
+            minBitrateKbps = this[Keys.MinBitrate] ?: d.minBitrateKbps,
+            replaySeconds = this[Keys.Replay] ?: d.replaySeconds,
+            cleanRecord = this[Keys.CleanRecord] ?: d.cleanRecord,
+            cleanBitrateKbps = this[Keys.CleanBitrate] ?: d.cleanBitrateKbps,
         )
     }
 }

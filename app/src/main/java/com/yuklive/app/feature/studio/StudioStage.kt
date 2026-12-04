@@ -133,7 +133,7 @@ fun StudioStage(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             PreviewPanel(
-                outputRatio, previewScene, sameVideo = sameVideoLayout(previewScene, programScene),
+                outputRatio, previewScene,
                 selectedKey, croppingId, renderer, subtitle, editor, liveStartedAt,
                 onAttachPvw, onDetachPvw, Modifier.weight(1f).fillMaxHeight(),
             )
@@ -151,15 +151,6 @@ fun StudioStage(
     }
 }
 
-/** Susunan video Preview sama dengan Program → Preview boleh memakai video langsung. */
-private fun sameVideoLayout(a: Scene, b: Scene): Boolean {
-    fun key(s: Scene) = s.layers.filter { it.type == LayerType.Video && it.visible }.map {
-        listOf(it.videoKey(), it.x, it.y, it.w, it.h, it.cropL, it.cropT, it.cropR, it.cropB, it.rotation, it.opacity)
-    }
-    return key(a) == key(b)
-}
-
-private fun OverlayLayer.videoKey() = if (videoSource == SourceKind.Media) "M|$mediaUri" else videoSource.name
 
 @Composable
 private fun rememberNow(): Long {
@@ -436,12 +427,11 @@ private fun ProgramPanel(
     }
 }
 
-/** PREVIEW Studio Mode: video langsung kalau susunannya sama dengan Program, selain itu kotak penanda. */
+/** PREVIEW Studio Mode: video langsung disusun sendiri oleh pipeline (tata letak scene Preview). */
 @Composable
 private fun PreviewPanel(
     ratio: Float,
     scene: Scene,
-    sameVideo: Boolean,
     selectedKey: String?,
     croppingId: String?,
     renderer: OverlayRenderer,
@@ -467,7 +457,7 @@ private fun PreviewPanel(
                 .background(YukColors.Black)
                 .border(2.dp, YukColors.Success),
         ) {
-            if (sameVideo) {
+            run {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
@@ -498,7 +488,7 @@ private fun PreviewPanel(
                         onZoom = {},
                     ),
             ) {
-                drawSceneOverlay(scene, renderer, subtitle, liveStartedAt, now, videoPlaceholders = !sameVideo)
+                drawSceneOverlay(scene, renderer, subtitle, liveStartedAt, now, videoPlaceholders = false)
                 drawSelection(scene, selectedKey, croppingId, renderer, subtitle)
                 drawGuides(editor)
             }

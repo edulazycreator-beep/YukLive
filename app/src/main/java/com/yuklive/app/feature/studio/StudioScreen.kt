@@ -288,7 +288,7 @@ private fun StudioContent(
             StudioStage(
                 studioMode = studioMode && !verticalEdit,
                 outputRatio = if (verticalEdit) 9f / 16f else outputRatio,
-                cleanPreview = dual && !verticalEdit,
+                cleanPreview = (dual || engine.cleanPreview) && !verticalEdit,
                 programScene = programScene,
                 previewScene = editingScene,
                 selectedKey = selectedKey,
@@ -389,6 +389,9 @@ private fun StudioContent(
             onCompressor = vm::setCompressor,
             onCompThreshold = vm::setCompThreshold,
             onCompRatio = vm::setCompRatio,
+            onDelay = vm::setDelay,
+            onEq = vm::setEq,
+            onReverb = vm::setReverb,
             onMonitor = { on -> if (!vm.setMonitor(on)) message = UiMessage(UiText.res(R.string.audio_monitor_no_headset), UiMessage.Level.Warning) },
             modifier = m,
         )
@@ -443,7 +446,7 @@ private fun StudioContent(
         if (landscape) {
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    StudioStatusBar(engine, stats, elapsed, onExit, markers.size, vm::addMarker)
+                    StudioStatusBar(engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay)
                     stage(Modifier.weight(1f).fillMaxWidth(), true)
                     if (collapsed) {
                         SceneChips(
@@ -478,7 +481,7 @@ private fun StudioContent(
             }
         } else {
             Column(Modifier.fillMaxSize()) {
-                StudioStatusBar(engine, stats, elapsed, onExit, markers.size, vm::addMarker)
+                StudioStatusBar(engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay)
                 val stageModifier = if (collapsed) {
                     Modifier.fillMaxWidth().weight(1f)
                 } else {
@@ -750,7 +753,11 @@ private fun Banners(
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
         if (phase is StreamPhase.Reconnecting) {
-            StatusBanner(stringResource(R.string.studio_reconnecting, phase.secondsLeft, phase.attempt), YukColors.Warning)
+            StatusBanner(
+                if (phase.waitingNetwork) stringResource(R.string.studio_waiting_network)
+                else stringResource(R.string.studio_reconnecting, phase.secondsLeft, phase.attempt),
+                YukColors.Warning,
+            )
         }
         if (!online && isLive) StatusBanner(stringResource(R.string.msg_network_lost), YukColors.Warning)
         if (weak && isLive && phase is StreamPhase.Live && online) StatusBanner(stringResource(R.string.studio_weak_connection), YukColors.Warning)

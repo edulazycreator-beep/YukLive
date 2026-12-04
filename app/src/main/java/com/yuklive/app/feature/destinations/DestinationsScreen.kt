@@ -184,9 +184,13 @@ private fun DestinationDialog(
     var server by remember { mutableStateOf(initial.server) }
     var key by remember { mutableStateOf(initial.streamKey) }
     var showKey by remember { mutableStateOf(false) }
+    var latency by remember { mutableStateOf(if (initial.srtLatencyMs > 0) initial.srtLatencyMs.toString() else "") }
+    var pass by remember { mutableStateOf(initial.srtPassphrase) }
     var error by remember { mutableStateOf<DestinationError?>(null) }
 
-    val draft = initial.copy(platform = platform, name = name.trim(), server = server.trim(), streamKey = key.trim())
+    val draft = initial.copy(platform = platform, name = name.trim(), server = server.trim(), streamKey = key.trim(),
+        srtLatencyMs = if (platform == Platform.CustomSrt) latency.toIntOrNull()?.coerceIn(0, 8000) ?: 0 else 0,
+        srtPassphrase = if (platform == Platform.CustomSrt) pass.trim() else "")
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -222,6 +226,14 @@ private fun DestinationDialog(
                     if (platform == Platform.CustomSrt) R.string.destinations_streamid else R.string.destinations_key,
                 ), password = !showKey,
                     error = if (error == DestinationError.EmptyKey) stringResource(R.string.err_dest_key) else null)
+                if (platform == Platform.CustomSrt) {
+                    YukTextField(latency, { v -> latency = v.filter { it.isDigit() }.take(4) },
+                        label = stringResource(R.string.destinations_srt_latency), placeholder = "120",
+                        keyboardType = KeyboardType.Number)
+                    YukTextField(pass, { pass = it }, label = stringResource(R.string.destinations_srt_pass), password = !showKey,
+                        error = if (error == DestinationError.BadPassphrase) stringResource(R.string.err_dest_pass) else null)
+                    Text(stringResource(R.string.destinations_srt_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.destinations_show_key), style = YukType.BodySmall, color = YukColors.TextSecondary,
                         modifier = Modifier.weight(1f))

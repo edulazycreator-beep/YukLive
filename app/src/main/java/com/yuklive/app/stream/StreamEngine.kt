@@ -78,7 +78,8 @@ sealed interface StreamPhase {
     data object Idle : StreamPhase
     data object Connecting : StreamPhase
     data object Live : StreamPhase
-    data class Reconnecting(val secondsLeft: Int, val attempt: Int) : StreamPhase
+    /** [waitingNetwork] = internet putus; sambung ulang langsung begitu internet kembali. */
+    data class Reconnecting(val secondsLeft: Int, val attempt: Int, val waitingNetwork: Boolean = false) : StreamPhase
 }
 
 data class StreamStats(
@@ -120,6 +121,11 @@ data class EngineState(
     val online: Boolean = true,
     val device: DeviceStatus = DeviceStatus(),
     val switching: Boolean = false,
+    /** Preview pipeline tanpa overlay (overlay hanya ke encoder) → UI menggambar overlay. */
+    val cleanPreview: Boolean = false,
+    /** Perkiraan sisa baterai (menit) selama live/rekam; null = belum diketahui / dicas. */
+    val batteryMinutesLeft: Int? = null,
+    val cleanRecording: Boolean = false,
 ) {
     val isActive: Boolean get() = phase != StreamPhase.Idle
 }
@@ -151,6 +157,7 @@ class StreamEngine @Inject constructor(
     private val luts: com.yuklive.app.stream.gl.LutLibrary,
     private val screen: com.yuklive.app.video.ScreenCapture,
     val vertical: VerticalOutput,
+    private val clean: CleanRecorder,
     private val destinationRepo: com.yuklive.app.core.destination.DestinationRepository,
     deviceMonitor: DeviceStatusMonitor,
 ) : ConnectChecker {
@@ -181,10 +188,16 @@ class StreamEngine @Inject constructor(
     private var recordFile: File? = null
     private var batteryWarned = false
 
-    private val bitrateAdapter = BitrateAdapter { bitrate ->
+    private val bitrateAdapter = BitrateAdapter { adapted ->
+        // Jangan turun di bawah batas minimum (gambar jadi terlalu hancur).
+        val floor = _state.value.settings.minBitrateKbps * 1000
+        val bitrate = maxOf(adapted, minOf(floor, _state.value.settings.videoBitrateKbps * 1000))
         stream?.setVideoBitrateOnFly(bitrate)
         _stats.update { it.copy(targetBitrateKbps = bitrate / 1000) }
     }
+
+    /** Replay buffer: menyimpan beberapa detik terakhir hasil encoder. */
+    private val replay = ReplayRecordController()
 
     private val _studioMode = MutableStateFlow(false)
     val studioMode: StateFlow<Boolean> = _studioMode.asStateFlow()
@@ -200,7 +213,8 @@ class StreamEngine @Inject constructor(
     }.stateIn(scope, SharingStarted.Eagerly, overlayRepo.document.value.activeScene)
 
     init {
-        vertical.onFeedSurface = { surf, w, h -> setFeed(surf, w, h) }
+        vertical.onFeedSurface = { surf, w, h -> setFeed("vertical", surf, w, h) }
+        clean.onFeedSurface = { surf, w, h -> setFeed("clean", surf, w, h) }
         scope.launch {
             var last: Boolean? = null
             settingsRepo.settings.collect { st ->
@@ -214,6 +228,7 @@ class StreamEngine @Inject constructor(
         scope.launch {
             settingsRepo.settings.collect { s ->
                 _state.update { it.copy(settings = s) }
+                replay.seconds = s.replaySeconds
                 if (!isBusy()) reprepareIfNeeded(s)
             }
         }
@@ -225,6 +240,9 @@ class StreamEngine @Inject constructor(
                     message(if (online) R.string.msg_network_back else R.string.msg_network_lost,
                         if (online) UiMessage.Level.Success else UiMessage.Level.Warning)
                 }
+                // Internet kembali saat menunggu: sambung ulang sekarang juga.
+                val ph = _state.value.phase
+                if (online && ph is StreamPhase.Reconnecting && ph.waitingNetwork) retryNow(ph.attempt)
             }
         }
         scope.launch {
@@ -290,6 +308,10 @@ class StreamEngine @Inject constructor(
                 applyMusic()
             }
         }
+        // Studio Mode: scene Preview diedit → susun ulang panel PREVIEW (video langsung).
+        scope.launch {
+            overlayRepo.document.collect { if (_studioMode.value) applyVideoLayout() }
+        }
     }
 
     // ---------------------------------------------------------------- Preview
@@ -305,22 +327,23 @@ class StreamEngine @Inject constructor(
         applyVideoLayout()
         compositor.programOverride = programSnapshot.value
         compositor.invalidate()
-        if (!on) pvwSurface?.let { surf -> runCatching { stream?.getGlInterface()?.removeMultiPreviewSurface(surf) } }
+        if (!on) {
+            composer.setTarget(null, 0, 0)
+            composer.items = emptyList()
+        }
     }
 
-    // Panel PREVIEW: permukaan kedua yang menerima video langsung.
-    private var pvwSurface: android.view.Surface? = null
-    private var pvwSize = 0 to 0
+    /** Panel PREVIEW Studio Mode: disusun sendiri dari tekstur semua source (video langsung). */
+    private val composer = com.yuklive.app.stream.gl.PreviewComposer().apply {
+        renderMode = com.pedro.encoder.input.gl.render.RenderMode.PREVIEW
+    }
 
     fun attachPvw(surface: android.view.Surface, width: Int, height: Int) {
-        pvwSurface = surface
-        pvwSize = width to height
-        addPvw()
+        composer.setTarget(surface, width, height)
     }
 
     fun detachPvw(surface: android.view.Surface) {
-        runCatching { stream?.getGlInterface()?.removeMultiPreviewSurface(surface) }
-        if (pvwSurface === surface) pvwSurface = null
+        composer.clearTarget(surface)
     }
 
     /**
@@ -328,56 +351,37 @@ class StreamEngine @Inject constructor(
      * output "Keduanya" — supaya umpan ke output vertikal tidak membawa overlay horizontal.
      */
     private fun updateOverlayMode() {
-        val clean = _studioMode.value || _state.value.settings.dualOutput
+        val cleanPv = _studioMode.value || _state.value.settings.dualOutput || clean.isRecording
         compositor.filter.renderMode =
-            if (clean) com.pedro.encoder.input.gl.render.RenderMode.OUTPUT else com.pedro.encoder.input.gl.render.RenderMode.ALL
+            if (cleanPv) com.pedro.encoder.input.gl.render.RenderMode.OUTPUT else com.pedro.encoder.input.gl.render.RenderMode.ALL
+        _state.update { it.copy(cleanPreview = cleanPv) }
     }
 
-    // Umpan gambar Program ke output vertikal (permukaan tambahan di pipeline utama).
-    private var feedSurface: android.view.Surface? = null
-    private var feedSize = 0 to 0
+    // Umpan gambar Program bersih (tanpa overlay) ke output vertikal & rekaman bersih.
+    private val feeds = LinkedHashMap<String, Triple<android.view.Surface, Int, Int>>()
 
-    private fun setFeed(surface: android.view.Surface?, w: Int, h: Int) {
-        val old = feedSurface
+    private fun setFeed(key: String, surface: android.view.Surface?, w: Int, h: Int) {
+        val old = feeds[key]?.first
         if (old != null && old !== surface) runCatching { stream?.getGlInterface()?.removeMultiPreviewSurface(old) }
-        feedSurface = surface
-        feedSize = w to h
-        addFeed()
+        if (surface == null) feeds.remove(key) else feeds[key] = Triple(surface, w, h)
+        addPvw()
     }
 
-    private fun addFeed() {
-        val surf = feedSurface ?: return
-        val s = stream ?: return
-        val gl = s.getGlInterface()
-        if (!gl.isRunning || !surf.isValid) return
-        runCatching {
-            gl.addMultiPreviewSurface(
-                surf,
-                com.pedro.library.view.preview.MultiPreviewConfig(
-                    width = feedSize.first, height = feedSize.second,
-                    aspectRatioMode = AspectRatioMode.Adjust, isPortrait = false,
-                ),
-            )
-        }
-    }
-
+    /** Pasang ulang permukaan umpan setelah pipeline GL (re)start. */
     private fun addPvw() {
-        addFeed()
-        val surf = pvwSurface ?: return
         val s = stream ?: return
-        if (!_studioMode.value || !surf.isValid) return
         val gl = s.getGlInterface()
         if (!gl.isRunning) return
-        val portrait = _state.value.settings.orientation == StreamOrientation.Portrait &&
-            _state.value.source == SourceKind.Camera
-        runCatching {
-            gl.addMultiPreviewSurface(
-                surf,
-                com.pedro.library.view.preview.MultiPreviewConfig(
-                    width = pvwSize.first, height = pvwSize.second,
-                    aspectRatioMode = AspectRatioMode.Adjust, isPortrait = portrait,
-                ),
-            )
+        feeds.values.forEach { (surf, w, h) ->
+            if (!surf.isValid || runCatching { gl.hasMultiPreviewSurface(surf) }.getOrDefault(false)) return@forEach
+            runCatching {
+                gl.addMultiPreviewSurface(
+                    surf,
+                    com.pedro.library.view.preview.MultiPreviewConfig(
+                        width = w, height = h, aspectRatioMode = AspectRatioMode.Adjust, isPortrait = false,
+                    ),
+                )
+            }
         }
     }
 
@@ -515,6 +519,7 @@ class StreamEngine @Inject constructor(
     }
 
     private fun cleanupAfterEnd() {
+        severeThrottle = false
         finishSession()
         statsJob?.cancel()
         countdownJob?.cancel()
@@ -533,6 +538,7 @@ class StreamEngine @Inject constructor(
         if (!stillRecording) {
             recordFile?.let { f -> scope.launch { publishRecording(f) } }
             recordFile = null
+            stopCleanRecording()
         }
         afterSessionChange()
     }
@@ -600,6 +606,7 @@ class StreamEngine @Inject constructor(
         val s = ensureStream()
         if (s.isRecording) {
             runCatching { s.stopRecord() }
+            stopCleanRecording()
             _state.update { it.copy(recording = false, recordStartedAt = null) }
             recordFile?.let { f -> scope.launch { publishRecording(f) } }
             recordFile = null
@@ -765,6 +772,7 @@ class StreamEngine @Inject constructor(
         val s = GenericStream(context, this, sourceFor(_state.value.source), mixer)
         s.getGlInterface().setAspectRatioMode(AspectRatioMode.Adjust)
         s.setFpsListener { fps -> _stats.update { it.copy(fps = fps) } }
+        s.setRecordController(replay)
         stream = s
         return s
     }
@@ -788,6 +796,7 @@ class StreamEngine @Inject constructor(
         videoItems.values.sortedBy { it.order }.forEach { gl.addFilter(it.filter) }
         stingerFilter?.let { gl.addFilter(it) }
         gl.addFilter(compositor.filter)
+        gl.addFilter(composer)
         compositor.invalidate()
     }
 
@@ -815,7 +824,14 @@ class StreamEngine @Inject constructor(
      */
     private fun applyVideoLayout() {
         val scene = programScene.value
-        val videos = scene.layers.filter { it.type == LayerType.Video && it.visible }.distinctBy { it.videoKey }
+        val programVideos = scene.layers.filter { it.type == LayerType.Video && it.visible }.distinctBy { it.videoKey }
+        // Studio Mode: source scene Preview juga dinyalakan (tersembunyi di Program) supaya
+        // panel PREVIEW punya video langsung. File video dikecualikan (suaranya akan ikut tayang).
+        val studio = _studioMode.value
+        val pvwScene = if (studio) overlayRepo.document.value.activeScene else null
+        val pvwVideos = pvwScene?.layers?.filter { it.type == LayerType.Video && it.visible }?.distinctBy { it.videoKey }.orEmpty()
+        val programKeys = programVideos.map { it.videoKey }.toSet()
+        val videos = programVideos + pvwVideos.filter { it.videoKey !in programKeys && it.videoSource != SourceKind.Media }
         val hasCam = videos.any { it.videoSource == SourceKind.Camera }
         val wantMain = if (hasCam) SourceKind.Camera else SourceKind.ColorBar
         val s = stream
@@ -850,9 +866,12 @@ class StreamEngine @Inject constructor(
                 item.order = i
                 structural = true
             }
-            item.filter.placement = placementOf(layer, emptyList())
+            item.filter.placement = if (key in programKeys) placementOf(layer, emptyList()) else HIDDEN
             item.filter.lut = luts.get(layer.lut)
             item.filter.lutMix = layer.lutMix
+        }
+        composer.items = pvwVideos.mapNotNull { l ->
+            videoItems[l.videoKey]?.let { com.yuklive.app.stream.gl.PvwItem(it.filter, placementOf(l, emptyList())) }
         }
         if (structural && s.getGlInterface().isRunning()) runCatching { installFilters(s) }
     }
@@ -913,7 +932,7 @@ class StreamEngine @Inject constructor(
 
     private fun reprepareIfNeeded(settings: StreamSettings) {
         val s = stream ?: return
-        if (preparedWith == settings || isBusy()) return
+        if (preparedWith?.encoderKey == settings.encoderKey || isBusy()) return
         val view = previewView
         val wasPreview = s.isOnPreview
         if (wasPreview) runCatching { s.stopPreview(true) }
@@ -1017,7 +1036,23 @@ class StreamEngine @Inject constructor(
             }
             recordFile = file
             _state.update { it.copy(recording = true, recordStartedAt = SystemClock.elapsedRealtime()) }
+            if (_state.value.settings.cleanRecord) startCleanRecording(name.removeSuffix(".mp4") + "_bersih.mp4", dir)
         }.onFailure { message(R.string.msg_record_failed, UiMessage.Level.Error) }
+    }
+
+    private fun startCleanRecording(name: String, dir: File) {
+        val ok = clean.start(File(dir, name), _state.value.settings)
+        updateOverlayMode()
+        _state.update { it.copy(cleanRecording = ok) }
+        if (!ok) message(R.string.msg_clean_failed, UiMessage.Level.Warning)
+    }
+
+    private fun stopCleanRecording() {
+        if (!clean.isRecording) return
+        val f = clean.stop()
+        updateOverlayMode()
+        _state.update { it.copy(cleanRecording = false) }
+        f?.let { scope.launch { publishRecording(it) } }
     }
 
     /** Pindahkan rekaman ke galeri (Movies/YukLive). */
@@ -1044,9 +1079,32 @@ class StreamEngine @Inject constructor(
 
     // ---------------------------------------------------------------- Kesehatan HP
 
+    private var warmWarned = false
+    private var severeThrottle = false
+    private var batteryCriticalHandled = false
+    private var battFirst: Pair<Long, Int>? = null
+
     private fun onDeviceStatus(d: DeviceStatus) {
         _state.update { it.copy(device = d) }
         val st = _state.value
+        val working = st.isActive || st.recording
+        updateBatteryEstimate(d, working)
+        if (!working) {
+            warmWarned = false
+            batteryCriticalHandled = false
+            return
+        }
+        // Peringatan dini: HP mulai hangat (belum diturunkan kualitasnya).
+        if (d.isHot && !d.isCritical && !warmWarned && !st.throttled) {
+            warmWarned = true
+            message(R.string.msg_device_warm, UiMessage.Level.Warning)
+        }
+        // Baterai kritis tanpa charger: hentikan rekaman dengan aman supaya file tidak rusak.
+        if (!d.isCharging && (d.batteryPercent ?: 100) <= 4 && !batteryCriticalHandled) {
+            batteryCriticalHandled = true
+            if (st.recording) toggleRecording()
+            message(R.string.msg_battery_critical, UiMessage.Level.Error)
+        }
         if (!st.isActive) return
         val s = stream ?: return
         if (d.isCritical && !st.throttled) {
@@ -1057,7 +1115,17 @@ class StreamEngine @Inject constructor(
             _state.update { it.copy(throttled = true) }
             _stats.update { it.copy(targetBitrateKbps = reduced) }
             message(R.string.msg_device_hot, UiMessage.Level.Warning)
+        } else if (st.throttled && !severeThrottle && d.thermalStatus >= 4) {
+            // Tahap 2 (termal kritis): turunkan lagi sebelum sistem mematikan aplikasi.
+            severeThrottle = true
+            val reduced = (st.settings.videoBitrateKbps * 0.4f).toInt()
+            s.setVideoBitrateOnFly(reduced * 1000)
+            bitrateAdapter.setMaxBitrate(reduced * 1000)
+            runCatching { s.getGlInterface().forceFpsLimit(min(st.settings.fps, 20)) }
+            _stats.update { it.copy(targetBitrateKbps = reduced) }
+            message(R.string.msg_device_critical, UiMessage.Level.Error)
         } else if (st.throttled && d.isCool) {
+            severeThrottle = false
             s.setVideoBitrateOnFly(st.settings.videoBitrateKbps * 1000)
             bitrateAdapter.setMaxBitrate(st.settings.videoBitrateKbps * 1000)
             runCatching { s.getGlInterface().forceFpsLimit(st.settings.fps) }
@@ -1068,6 +1136,51 @@ class StreamEngine @Inject constructor(
         if (d.isBatteryLow && !batteryWarned) {
             batteryWarned = true
             message(R.string.msg_battery_low, UiMessage.Level.Warning)
+        }
+    }
+
+    /** Perkiraan sisa menit baterai dari laju turunnya persen selama live/rekam. */
+    private fun updateBatteryEstimate(d: DeviceStatus, working: Boolean) {
+        val pct = d.batteryPercent
+        if (!working || d.isCharging || pct == null) {
+            battFirst = null
+            if (_state.value.batteryMinutesLeft != null) _state.update { it.copy(batteryMinutesLeft = null) }
+            return
+        }
+        val now = SystemClock.elapsedRealtime()
+        val first = battFirst ?: (now to pct).also { battFirst = it }
+        val dropped = first.second - pct
+        if (dropped < 2) return
+        val minutes = (now - first.first) / 60_000f
+        if (minutes <= 0f) return
+        val perMinute = dropped / minutes
+        _state.update { it.copy(batteryMinutesLeft = (pct / perMinute).toInt().coerceIn(0, 999)) }
+    }
+
+    // ---------------------------------------------------------------- Replay
+
+    /** Simpan N detik terakhir (live / rekam) ke galeri. */
+    fun saveReplay() {
+        val st = _state.value
+        if (st.settings.replaySeconds <= 0) {
+            message(R.string.msg_replay_off, UiMessage.Level.Info)
+            return
+        }
+        if (!(st.isActive || st.recording) || !replay.hasData) {
+            message(R.string.msg_replay_unavailable, UiMessage.Level.Info)
+            return
+        }
+        scope.launch {
+            val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "YukLive").apply { mkdirs() }
+            val file = File(dir, "YukLive_Replay_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4")
+            val ok = withContext(Dispatchers.IO) { replay.save(file) }
+            if (ok) {
+                message(R.string.msg_replay_saving, UiMessage.Level.Info)
+                publishRecording(file)
+            } else {
+                file.delete()
+                message(R.string.msg_replay_failed, UiMessage.Level.Error)
+            }
         }
     }
 
@@ -1098,6 +1211,12 @@ class StreamEngine @Inject constructor(
             val s = stream ?: return@launch
             reconnectAttempt++
             session.reconnects++
+            // Internet putus: tunggu tanpa menghabiskan jatah coba ulang; sambung begitu kembali.
+            if (!_state.value.online) {
+                countdownJob?.cancel()
+                _state.update { it.copy(phase = StreamPhase.Reconnecting(0, reconnectAttempt, waitingNetwork = true)) }
+                return@launch
+            }
             val canRetry = runCatching { s.getStreamClient().reTry(RETRY_DELAY_MS, reason) }.getOrDefault(false)
             if (canRetry) {
                 startCountdown(reconnectAttempt)
@@ -1130,6 +1249,17 @@ class StreamEngine @Inject constructor(
         if (st.settings.adaptiveBitrate && !st.throttled && st.phase == StreamPhase.Live) {
             val congested = runCatching { s.getStreamClient().hasCongestion() }.getOrDefault(false)
             bitrateAdapter.adaptBitrate(bitrate, congested)
+        }
+    }
+
+    private fun retryNow(attempt: Int) {
+        val s = stream ?: return
+        if (userEnding || !_state.value.isActive) return
+        val ok = runCatching { s.getStreamClient().reTry(500, "network back") }.getOrDefault(false)
+        if (ok) startCountdown(attempt) else {
+            runCatching { s.stopStream() }
+            cleanupAfterEnd()
+            message(UiText.res(R.string.msg_connection_failed, context.getString(R.string.reason_closed)), UiMessage.Level.Error)
         }
     }
 
@@ -1260,5 +1390,6 @@ class StreamEngine @Inject constructor(
         const val MAX_RETRIES = 30
         const val RETRY_DELAY_MS = 5000L
         const val FADE_MS = 250L
+        val HIDDEN = com.yuklive.app.stream.gl.VideoPlacement(left = -2f, top = -2f, right = -1f, bottom = -1f)
     }
 }
