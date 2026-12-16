@@ -9,15 +9,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 private val YukColorScheme = darkColorScheme(
-    primary = YukColors.TextPrimary,
-    onPrimary = YukColors.Black,
+    primary = YukColors.Accent,
+    onPrimary = YukColors.OnAccent,
     primaryContainer = YukColors.Surface,
     onPrimaryContainer = YukColors.TextPrimary,
-    secondary = YukColors.TextSecondary,
-    onSecondary = YukColors.Black,
+    secondary = YukColors.AccentPink,
+    onSecondary = YukColors.OnAccent,
     secondaryContainer = YukColors.Surface,
     onSecondaryContainer = YukColors.TextPrimary,
-    tertiary = YukColors.TextSecondary,
+    tertiary = YukColors.AccentYellow,
     onTertiary = YukColors.Black,
     background = YukColors.Black,
     onBackground = YukColors.TextPrimary,

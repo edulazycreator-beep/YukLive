@@ -29,7 +29,7 @@ import com.yuklive.app.ui.theme.Motion
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
 
-/** Navigasi bawah monokrom: tanpa indikator pill, hanya putih vs abu. */
+/** Navigasi bawah: tanpa indikator pill, tab aktif berwarna aksen biru. */
 @Composable
 fun YukBottomBar(
     currentRoute: String?,
@@ -51,7 +51,7 @@ fun YukBottomBar(
             TopTab.entries.forEach { tab ->
                 val selected = currentRoute == tab.route
                 val color by animateColorAsState(
-                    targetValue = if (selected) YukColors.TextPrimary else YukColors.TextSecondary,
+                    targetValue = if (selected) YukColors.Accent else YukColors.TextSecondary,
                     animationSpec = tween(Motion.Fast),
                     label = "tab-color",
                 )

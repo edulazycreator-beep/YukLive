@@ -332,9 +332,9 @@ private fun StudioContent(
                     listOf(false to "16:9", true to "9:16").forEach { (v, label) ->
                         Text(
                             label, style = YukType.LabelSmall,
-                            color = if (verticalEdit == v) YukColors.Black else YukColors.TextPrimary,
+                            color = YukColors.TextPrimary,
                             modifier = Modifier
-                                .background(if (verticalEdit == v) YukColors.TextPrimary else YukColors.Overlay)
+                                .background(if (verticalEdit == v) YukColors.Accent else YukColors.Overlay)
                                 .clickable { scenes.setVerticalEdit(v) }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                         )

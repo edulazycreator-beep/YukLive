@@ -274,7 +274,7 @@ fun DockTabs(
             ) {
                 YukLabel(labels.getValue(t), color = if (sel) YukColors.TextPrimary else YukColors.TextSecondary)
                 Spacer(Modifier.height(6.dp))
-                Box(Modifier.fillMaxWidth(0.6f).height(2.dp).background(if (sel) YukColors.TextPrimary else YukColors.Black))
+                Box(Modifier.fillMaxWidth(0.6f).height(2.dp).background(if (sel) YukColors.Accent else YukColors.Black))
             }
         }
         if (onToggleCollapse != null && collapseIcon != null) {
@@ -1000,14 +1000,14 @@ fun SceneChips(
             val isPreview = studioMode && s.id == editingId && !isProgram
             val border = when {
                 isProgram && isLive -> YukColors.Live
-                isProgram -> YukColors.TextPrimary
+                isProgram -> YukColors.Accent
                 isPreview -> YukColors.Success
                 else -> YukColors.BorderStrong
             }
             Row(
                 Modifier
                     .height(32.dp)
-                    .background(if (isProgram) YukColors.TextPrimary else YukColors.Black, PillShape)
+                    .background(if (isProgram) YukColors.Accent else YukColors.Black, PillShape)
                     .border(1.dp, border, PillShape)
                     .clickable { onSelect(s.id) }
                     .padding(horizontal = 14.dp),
@@ -1020,7 +1020,7 @@ fun SceneChips(
                 Text(
                     s.name.uppercase(),
                     style = YukType.LabelSmall,
-                    color = if (isProgram) YukColors.Black else YukColors.TextPrimary,
+                    color = YukColors.TextPrimary,
                     maxLines = 1,
                 )
             }
@@ -1071,14 +1071,14 @@ private fun SoundPadButton(title: String, playing: Boolean, onPlay: () -> Unit, 
     Box(
         modifier
             .height(44.dp)
-            .background(if (playing) YukColors.TextPrimary else YukColors.Black, PillShape)
-            .border(1.dp, if (playing) YukColors.TextPrimary else YukColors.BorderStrong, PillShape)
+            .background(if (playing) YukColors.AccentPink else YukColors.Black, PillShape)
+            .border(1.dp, if (playing) YukColors.AccentPink else YukColors.BorderStrong, PillShape)
             .clip(PillShape)
             .combinedClickable(onClick = onPlay, onLongClick = onRemove)
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(title, style = YukType.LabelSmall, color = if (playing) YukColors.Black else YukColors.TextPrimary,
+        Text(title, style = YukType.LabelSmall, color = YukColors.TextPrimary,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

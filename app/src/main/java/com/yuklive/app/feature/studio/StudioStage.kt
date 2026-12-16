@@ -375,7 +375,7 @@ private fun ProgramPanel(
     var surface by remember { mutableStateOf<SurfaceView?>(null) }
     val now = if (drawOverlay || selectedKey == SUBTITLE_KEY) rememberNow() else 0L
 
-    BoxWithConstraints(modifier.background(YukColors.Black), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         val (w, h) = fit(maxWidth, maxHeight, ratio)
         Box(
             Modifier
@@ -448,7 +448,7 @@ private fun PreviewPanel(
     val attach by rememberUpdatedState(onAttachPvw)
     val detach by rememberUpdatedState(onDetachPvw)
 
-    BoxWithConstraints(modifier.background(YukColors.Black), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         val (w, h) = fit(maxWidth, maxHeight, ratio)
         Box(
             Modifier

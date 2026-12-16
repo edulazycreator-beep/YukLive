@@ -53,7 +53,7 @@ fun PillToggle(
     val track by animateColorAsState(
         targetValue = when {
             !enabled -> YukColors.Border
-            checked -> YukColors.TextPrimary
+            checked -> YukColors.Accent
             else -> YukColors.BorderStrong
         },
         animationSpec = tween(Motion.Fast),
@@ -62,7 +62,7 @@ fun PillToggle(
     val thumb by animateColorAsState(
         targetValue = when {
             !enabled -> YukColors.TextDisabled
-            checked -> YukColors.Black
+            checked -> YukColors.OnAccent
             else -> YukColors.TextSecondary
         },
         animationSpec = tween(Motion.Fast),
@@ -148,7 +148,7 @@ fun YukSlider(
             val stroke = 2.dp.toPx()
             drawLine(YukColors.BorderStrong, Offset(start, cy), Offset(end, cy), stroke)
             drawLine(
-                if (enabled) YukColors.TextPrimary else YukColors.TextDisabled,
+                if (enabled) YukColors.Accent else YukColors.TextDisabled,
                 Offset(start, cy), Offset(x, cy), stroke,
             )
             drawRect(
@@ -173,12 +173,12 @@ fun SegmentedPills(
         options.forEachIndexed { index, label ->
             val selected = index == selectedIndex
             val bg by animateColorAsState(
-                if (selected && enabled) YukColors.TextPrimary else Color.Transparent,
+                if (selected && enabled) YukColors.Accent else Color.Transparent,
                 tween(Motion.Fast), label = "seg-bg",
             )
             val fg = when {
                 !enabled -> YukColors.TextDisabled
-                selected -> YukColors.Black
+                selected -> YukColors.OnAccent
                 else -> YukColors.TextPrimary
             }
             Box(
@@ -186,7 +186,7 @@ fun SegmentedPills(
                     .height(32.dp)
                     .clip(PillShape)
                     .background(bg)
-                    .border(1.dp, if (selected && enabled) YukColors.TextPrimary else YukColors.BorderStrong, PillShape)
+                    .border(1.dp, if (selected && enabled) YukColors.Accent else YukColors.BorderStrong, PillShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,

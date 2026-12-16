@@ -68,7 +68,7 @@ fun YukTextField(
                 singleLine = singleLine,
                 minLines = minLines,
                 textStyle = YukType.Body.copy(color = YukColors.TextPrimary),
-                cursorBrush = SolidColor(YukColors.TextPrimary),
+                cursorBrush = SolidColor(YukColors.Accent),
                 visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType),
                 modifier = Modifier.fillMaxWidth(),
@@ -157,7 +157,7 @@ fun ColorSwatches(
             Box(
                 Modifier
                     .size(32.dp)
-                    .border(if (isSel) 2.dp else 1.dp, if (isSel) YukColors.TextPrimary else YukColors.BorderStrong, PillShape)
+                    .border(if (isSel) 2.dp else 1.dp, if (isSel) YukColors.Accent else YukColors.BorderStrong, PillShape)
                     .padding(4.dp)
                     .background(Color(c), PillShape)
                     .clickable { onSelect(c) },

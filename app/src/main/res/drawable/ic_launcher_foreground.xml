@@ -1,21 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ikon YukLive (opsi K, Lensa): cincin lensa putih + pupil merah di atas hitam -->
+<!-- Ikon YukLive (W13, Lapisan Scene): tiga kartu biru, merah muda, kuning -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="5"
-        android:pathData="M54,28a26,26 0,1 1,0 52a26,26 0,1 1,0 -52z" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#80FFFFFF"
-        android:strokeWidth="3"
-        android:pathData="M54,39a15,15 0,1 1,0 30a15,15 0,1 1,0 -30z" />
-    <path
-        android:fillColor="#FFFF3B30"
-        android:pathData="M54,47a7,7 0,1 1,0 14a7,7 0,1 1,0 -14z" />
+    <!-- Diperkecil supaya muat di zona aman adaptive icon (lingkaran 66dp). -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.74"
+        android:scaleY="0.74">
+        <path
+            android:fillColor="#FF3B82F6"
+            android:pathData="M30,26H58A8,8 0,0 1,66,34V50A8,8 0,0 1,58,58H30A8,8 0,0 1,22,50V34A8,8 0,0 1,30,26Z" />
+        <path
+            android:fillColor="#FFEC4899"
+            android:pathData="M40,38H68A8,8 0,0 1,76,46V62A8,8 0,0 1,68,70H40A8,8 0,0 1,32,62V46A8,8 0,0 1,40,38Z" />
+        <path
+            android:fillColor="#FFFACC15"
+            android:pathData="M50,50H78A8,8 0,0 1,86,58V74A8,8 0,0 1,78,82H50A8,8 0,0 1,42,74V58A8,8 0,0 1,50,50Z" />
+        <path
+            android:fillColor="#FF101828"
+            android:pathData="M64,60a6,6 0,1 1,0 12a6,6 0,1 1,0 -12z" />
+    </group>
 </vector>

@@ -76,7 +76,7 @@ fun PillButton(
             background = YukColors.Border; content = YukColors.TextDisabled; border = null
         }
         variant == PillVariant.Primary -> {
-            background = YukColors.TextPrimary; content = YukColors.Black; border = null
+            background = YukColors.Accent; content = YukColors.OnAccent; border = null
         }
         else -> {
             background = Color.Transparent; content = YukColors.TextPrimary; border = YukColors.BorderStrong
@@ -154,8 +154,8 @@ fun PillIconButton(
             .pressScale(interaction)
             .size(size)
             .clip(PillShape)
-            .background(if (active) YukColors.TextPrimary else Color.Transparent)
-            .border(1.dp, if (active) YukColors.TextPrimary else YukColors.BorderStrong, PillShape)
+            .background(if (active) YukColors.Accent else Color.Transparent)
+            .border(1.dp, if (active) YukColors.Accent else YukColors.BorderStrong, PillShape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -167,7 +167,7 @@ fun PillIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (active) YukColors.Black else YukColors.TextPrimary,
+            tint = if (active) YukColors.OnAccent else YukColors.TextPrimary,
             modifier = Modifier.size(20.dp),
         )
     }
