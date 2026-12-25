@@ -1025,8 +1025,8 @@ class StreamEngine @Inject constructor(
     // ---------------------------------------------------------------- Rekam lokal
 
     private fun startRecording(s: GenericStream) {
-        val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "YukLive").apply { mkdirs() }
-        val name = "YukLive_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4"
+        val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "OPhoneLive").apply { mkdirs() }
+        val name = "OPhoneLive_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4"
         val file = File(dir, name)
         runCatching {
             s.startRecord(file.absolutePath) { status ->
@@ -1055,7 +1055,7 @@ class StreamEngine @Inject constructor(
         f?.let { scope.launch { publishRecording(it) } }
     }
 
-    /** Pindahkan rekaman ke galeri (Movies/YukLive). */
+    /** Pindahkan rekaman ke galeri (Movies/OPhoneLive). */
     private suspend fun publishRecording(file: File) = withContext(Dispatchers.IO) {
         delay(800) // tunggu muxer selesai menulis
         if (!file.exists() || file.length() == 0L) return@withContext
@@ -1063,7 +1063,7 @@ class StreamEngine @Inject constructor(
             val values = ContentValues().apply {
                 put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
                 put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/YukLive")
+                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/OPhoneLive")
             }
             val ok = runCatching {
                 val uri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)!!
@@ -1171,8 +1171,8 @@ class StreamEngine @Inject constructor(
             return
         }
         scope.launch {
-            val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "YukLive").apply { mkdirs() }
-            val file = File(dir, "YukLive_Replay_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4")
+            val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "OPhoneLive").apply { mkdirs() }
+            val file = File(dir, "OPhoneLive_Replay_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4")
             val ok = withContext(Dispatchers.IO) { replay.save(file) }
             if (ok) {
                 message(R.string.msg_replay_saving, UiMessage.Level.Info)

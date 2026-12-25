@@ -1,4 +1,6 @@
-# YukLive
+# OPhoneLive
+
+Sebelumnya bernama YukLive. Package `com.yuklive.app` sengaja dipertahankan supaya data dan pembaruan tidak terputus.
 
 Aplikasi Android native untuk live streaming dari kamera HP, capture card USB, atau jaringan Wi-Fi, lengkap dengan overlay grafis dan subtitle live otomatis yang "terbakar" ke stream. Desain hitam monokrom (gaya Kirimly).
 
@@ -57,12 +59,12 @@ Audio: Mic / USB / Wi-Fi ─> AudioMixer (gain, mute, VU) ─> AAC encoder
 - **Belum pernah di-build.** Kode Tahap 2–7 ditulis dan dicek sintaksnya, API library dicocokkan langsung dengan source code versinya, tetapi belum dikompilasi. Build pertama di GitHub Actions kemungkinan butuh beberapa perbaikan kecil.
 - **Subtitle dari audio stream** memakai `RecognizerIntent.EXTRA_AUDIO_SOURCE`, hanya tersedia di Android 13+. Di Android 12 ke bawah, mesin Android hanya mendengar mic; pakai Vosk untuk menerjemahkan audio stream.
 - **Model Vosk Bahasa Indonesia** belum ada di daftar resmi Vosk. Aplikasi menyediakan model Inggris + kolom URL .zip untuk model lain.
-- **Foreground service** memakai tipe `camera|microphone`. Tipe `mediaProjection` sengaja tidak dipakai: YukLive tidak merekam layar, dan mendeklarasikannya tanpa izin proyeksi membuat service crash di Android 14+.
+- **Foreground service** memakai tipe `camera|microphone`. Tipe `mediaProjection` sengaja tidak dipakai: OPhoneLive tidak merekam layar, dan mendeklarasikannya tanpa izin proyeksi membuat service crash di Android 14+.
 - **TikTok & Instagram** memberi server URL baru tiap sesi; salin dari Live Producer / Live Studio sebelum siaran.
 
 ## Build lewat GitHub Actions
 
-Setiap push ke `main`, tag `v*`, pull request, atau tombol **Run workflow** menghasilkan artifact `YukLive-debug-N` dan `YukLive-release-N`.
+Setiap push ke `main`, tag `v*`, pull request, atau tombol **Run workflow** menghasilkan artifact `OPhoneLive-debug-N` dan `OPhoneLive-release-N`.
 
 ### Signing release (GitHub Secrets)
 

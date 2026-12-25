@@ -36,7 +36,7 @@ object CrashReporter {
         val time = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
         val trace = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()
         val text = buildString {
-            appendLine("YukLive ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            appendLine("OPhoneLive ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             appendLine("Waktu: $time")
             appendLine("HP: ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             appendLine("Thread: ${thread.name}")
@@ -74,7 +74,7 @@ object CrashReporter {
         val text = reports.take(3).joinToString("\n\n==========\n\n") { it.readText() }.take(60_000)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "Laporan crash YukLive")
+            putExtra(Intent.EXTRA_SUBJECT, "Laporan crash OPhoneLive")
             putExtra(Intent.EXTRA_TEXT, text)
         }
         context.startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

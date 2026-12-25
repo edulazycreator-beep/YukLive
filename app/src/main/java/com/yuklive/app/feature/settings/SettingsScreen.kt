@@ -319,7 +319,7 @@ fun SettingsScreen(
                 HairlineDivider()
                 ListRow(
                     title = stringResource(R.string.settings_recording_folder),
-                    value = "${Environment.DIRECTORY_MOVIES}/YukLive",
+                    value = "${Environment.DIRECTORY_MOVIES}/OPhoneLive",
                     icon = Icons.Outlined.Folder,
                 )
             }
@@ -560,7 +560,7 @@ private fun BackupCard(viewModel: SettingsViewModel) {
             Text(stringResource(R.string.backup_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
             Spacer(Modifier.height(Dimens.S1))
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
-                PillButton(stringResource(R.string.backup_export), onClick = { exporter.launch("yuklive-backup.json") },
+                PillButton(stringResource(R.string.backup_export), onClick = { exporter.launch("ophonelive-backup.json") },
                     variant = PillVariant.Secondary, height = 32.dp)
                 PillButton(stringResource(R.string.backup_import), onClick = { importer.launch(arrayOf("application/json", "*/*")) },
                     variant = PillVariant.Secondary, height = 32.dp)

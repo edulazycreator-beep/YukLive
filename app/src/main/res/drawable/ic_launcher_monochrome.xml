@@ -1,24 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ikon bertema Android 13+: tiga lapisan satu warna -->
+<!-- Ikon bertema Android 13+: satu warna, diwarnai sistem -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Diperkecil supaya muat di zona aman adaptive icon (lingkaran 66dp). -->
     <group
-        android:pivotX="54"
-        android:pivotY="54"
-        android:scaleX="0.74"
-        android:scaleY="0.74">
-        <path
-            android:fillColor="#66FFFFFF"
-            android:pathData="M30,26H58A8,8 0,0 1,66,34V50A8,8 0,0 1,58,58H30A8,8 0,0 1,22,50V34A8,8 0,0 1,30,26Z" />
-        <path
-            android:fillColor="#AAFFFFFF"
-            android:pathData="M40,38H68A8,8 0,0 1,76,46V62A8,8 0,0 1,68,70H40A8,8 0,0 1,32,62V46A8,8 0,0 1,40,38Z" />
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M50,50H78A8,8 0,0 1,86,58V74A8,8 0,0 1,78,82H50A8,8 0,0 1,42,74V58A8,8 0,0 1,50,50Z" />
+        android:translateX="4"
+        android:translateY="4"
+        android:pivotX="50"
+        android:pivotY="50"
+        android:scaleX="0.7"
+        android:scaleY="0.7">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M26,14H50A12,12 0,0 1,62,26V50A12,12 0,0 1,50,62H26A12,12 0,0 1,14,50V26A12,12 0,0 1,26,14ZM38,26H62A12,12 0,0 1,74,38V62A12,12 0,0 1,62,74H38A12,12 0,0 1,26,62V38A12,12 0,0 1,38,26ZM50,38H74A12,12 0,0 1,86,50V74A12,12 0,0 1,74,86H50A12,12 0,0 1,38,74V50A12,12 0,0 1,50,38ZM50,38H62V50A12,12 0,0 1,50,62H38V50A12,12 0,0 1,50,38Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M50,38H62V50A12,12 0,0 1,50,62H38V50A12,12 0,0 1,50,38Z" />
     </group>
 </vector>

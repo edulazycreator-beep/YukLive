@@ -454,7 +454,7 @@ private fun PreviewPanel(
             Modifier
                 .size(w, h)
                 .clipToBounds()
-                .background(YukColors.Black)
+                .background(Color.Black)
                 .border(2.dp, YukColors.Success),
         ) {
             run {

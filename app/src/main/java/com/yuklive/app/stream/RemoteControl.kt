@@ -161,23 +161,23 @@ class RemoteControl @Inject constructor(
         private val PAGE = """
 <!doctype html><html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>YukLive Remote</title>
+<title>OPhoneLive Remote</title>
 <style>
 *{box-sizing:border-box;margin:0;font-family:system-ui,sans-serif}
-body{background:#000;color:#fff;padding:16px;max-width:560px;margin:auto}
+body{background:#14080E;color:#fff;padding:16px;max-width:560px;margin:auto}
 h1{font-size:18px;letter-spacing:.08em;margin-bottom:12px}
 .bar{display:flex;gap:8px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
-.badge{border:1px solid #1F1F1F;padding:4px 10px;font-size:12px;letter-spacing:.08em}
+.badge{border:1px solid #34242C;padding:4px 10px;font-size:12px;letter-spacing:.08em}
 .live{background:#FF3B30;border-color:#FF3B30}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}
-button{background:#0A0A0A;color:#fff;border:1px solid #1F1F1F;border-radius:999px;padding:16px;font-size:15px;font-weight:600;letter-spacing:.04em}
-button.on{background:#fff;color:#000}
+button{background:#20131A;color:#fff;border:1px solid #34242C;border-radius:999px;padding:16px;font-size:15px;font-weight:600;letter-spacing:.04em}
+button.on{background:#fff;color:#14080E}
 button.red{background:#FF3B30;border-color:#FF3B30}
-label{font-size:11px;letter-spacing:.12em;color:#8A8A8A;display:block;margin:8px 0}
-input{background:#0A0A0A;color:#fff;border:1px solid #1F1F1F;padding:12px;font-size:20px;width:120px;letter-spacing:.3em}
+label{font-size:11px;letter-spacing:.12em;color:#B0A3A9;display:block;margin:8px 0}
+input{background:#20131A;color:#fff;border:1px solid #34242C;padding:12px;font-size:20px;width:120px;letter-spacing:.3em}
 #err{color:#FF3B30;font-size:13px;margin:8px 0}
 </style></head><body>
-<h1>YUKLIVE REMOTE</h1>
+<h1>OPHONELIVE REMOTE</h1>
 <div id="login"><label>PIN DI APLIKASI</label><input id="pin" inputmode="numeric" maxlength="4"><div id="err"></div>
 <button onclick="save()">Masuk</button></div>
 <div id="app" style="display:none">

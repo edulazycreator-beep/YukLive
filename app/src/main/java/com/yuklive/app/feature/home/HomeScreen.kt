@@ -147,10 +147,17 @@ fun HomeScreen(
         }
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.Image(
+                    androidx.compose.ui.res.painterResource(R.drawable.ic_logo),
+                    contentDescription = null,
+                    modifier = Modifier.size(32.dp),
+                )
+                Spacer(Modifier.width(10.dp))
                 Text(
-                    text = stringResource(R.string.app_name).uppercase(),
+                    text = stringResource(R.string.app_name),
                     style = YukType.Headline,
                     color = YukColors.TextPrimary,
+                    maxLines = 1,
                     modifier = Modifier.weight(1f),
                 )
                 StatusBadge(

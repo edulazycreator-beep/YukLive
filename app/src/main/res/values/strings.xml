@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Bahasa default: Indonesia. Terjemahan Inggris ada di values-en/strings.xml -->
 <resources>
-    <string name="app_name" translatable="false">YukLive</string>
+    <string name="app_name" translatable="false">OPhoneLive</string>
 
     <!-- Navigasi -->
     <string name="tab_home">Beranda</string>
@@ -165,8 +165,8 @@
     <string name="msg_preview_failed">Preview tidak bisa dimulai.</string>
     <string name="msg_reconnected">Tersambung kembali.</string>
     <string name="msg_record_failed">Rekaman lokal tidak bisa dimulai.</string>
-    <string name="msg_record_saved_app">Rekaman disimpan di folder aplikasi (Movies/YukLive).</string>
-    <string name="msg_record_saved_gallery">Rekaman disimpan ke galeri: Movies/YukLive.</string>
+    <string name="msg_record_saved_app">Rekaman disimpan di folder aplikasi (Movies/OPhoneLive).</string>
+    <string name="msg_record_saved_gallery">Rekaman disimpan ke galeri: Movies/OPhoneLive.</string>
     <string name="msg_resolution_fallback">Resolusi diturunkan ke %1$s karena tidak didukung.</string>
     <string name="msg_start_failed">Siaran gagal dimulai: %1$s</string>
     <string name="msg_switch_failed">Gagal mengganti sumber video.</string>
@@ -205,7 +205,7 @@
     <string name="notif_ending">Mengakhiri siaran…</string>
     <string name="notif_live">Live ke %1$s · %2$d kbps</string>
     <string name="notif_reconnecting">Menyambung ulang dalam %1$d dtk…</string>
-    <string name="notif_title">YukLive sedang siaran</string>
+    <string name="notif_title">OPhoneLive sedang siaran</string>
     <string name="orientation_landscape">Landscape 16:9</string>
     <string name="orientation_portrait">Portrait 9:16</string>
     <string name="overlay_add_scene">Tambah scene</string>
@@ -213,7 +213,7 @@
     <string name="overlay_section_properties">Properti · %1$s</string>
     <string name="perm_allow">Izinkan</string>
     <string name="perm_camera">Kamera: untuk menampilkan dan menyiarkan gambar dari kamera HP.</string>
-    <string name="perm_denied_hint">Izin ditolak. Buka Pengaturan Android lalu aktifkan Kamera dan Mikrofon untuk YukLive.</string>
+    <string name="perm_denied_hint">Izin ditolak. Buka Pengaturan Android lalu aktifkan Kamera dan Mikrofon untuk OPhoneLive.</string>
     <string name="perm_label">Izin diperlukan</string>
     <string name="perm_mic">Mikrofon: untuk menyiarkan suara dan membuat subtitle otomatis.</string>
     <string name="perm_notif">Notifikasi: supaya siaran tetap jalan saat layar mati dan bisa diakhiri dari notifikasi.</string>
@@ -448,7 +448,7 @@
     <string name="crash_count">%1$d laporan tersimpan. Kirim ke developer agar bisa diperbaiki.</string>
     <string name="crash_share">Kirim laporan</string>
     <string name="crash_clear">Hapus</string>
-    <string name="crash_banner">YukLive sempat tertutup tiba-tiba. Kirim laporannya supaya bisa diperbaiki?</string>
+    <string name="crash_banner">OPhoneLive sempat tertutup tiba-tiba. Kirim laporannya supaya bisa diperbaiki?</string>
     <string name="action_close">Tutup</string>
     <string name="msg_pip_failed">Video kecil gagal dimulai. Pastikan sumbernya tersambung.</string>
     <string name="layer_video">Video kecil</string>
@@ -516,7 +516,7 @@
     <string name="session_min">Bitrate terendah</string>
     <string name="session_reconnects">Putus-sambung</string>
     <string name="session_dropped">Frame hilang</string>
-    <string name="session_recording">Rekaman tersimpan di Movies/YukLive.</string>
+    <string name="session_recording">Rekaman tersimpan di Movies/OPhoneLive.</string>
     <string name="session_save_srt">Simpan subtitle (.srt)</string>
     <string name="session_history">Riwayat live</string>
     <string name="session_history_empty">Belum ada sesi live.</string>
@@ -527,7 +527,7 @@
     <string name="backup_import">Impor</string>
     <string name="backup_exported">Cadangan tersimpan.</string>
     <string name="backup_imported">Cadangan dipulihkan. Isi ulang stream key di Tujuan.</string>
-    <string name="backup_failed">Gagal. Pastikan file cadangan YukLive yang benar.</string>
+    <string name="backup_failed">Gagal. Pastikan file cadangan OPhoneLive yang benar.</string>
     <string name="filter_title">Filter</string>
     <string name="filter_mirror">Cermin (mirror)</string>
     <string name="filter_chroma">Chroma key (green screen)</string>
@@ -613,7 +613,7 @@
     <string name="second_camera_status">Kamera berlawanan arah</string>
     <string name="second_camera_hint">Kamera berlawanan dari kamera utama (depan ↔ belakang) tampil bersamaan. Pakai Putar 90° atau Mirror di Transform/Filter kalau arahnya belum pas. HP akan lebih cepat panas.</string>
     <string name="second_camera_unsupported">HP ini tidak mendukung dua kamera sekaligus</string>
-    <string name="notif_screen">Berbagi layar untuk YukLive</string>
+    <string name="notif_screen">Berbagi layar untuk OPhoneLive</string>
     <string name="mixer_screen">Suara layar HP</string>
     <string name="remote_title">Remote control (Wi-Fi)</string>
     <string name="remote_hint">Kendalikan dari browser HP/laptop lain di Wi-Fi yang sama: scene, live, rekam, mute, marker.</string>

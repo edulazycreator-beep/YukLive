@@ -111,7 +111,7 @@ data class OverlayDocument(
 
 object LayerDefaults {
     fun create(type: LayerType, name: String): OverlayLayer = when (type) {
-        LayerType.Text -> OverlayLayer(type = type, name = name, text = "YukLive", y = 0.2f)
+        LayerType.Text -> OverlayLayer(type = type, name = name, text = "OPhoneLive", y = 0.2f)
         LayerType.Image -> OverlayLayer(type = type, name = name, x = 0.88f, y = 0.14f, scale = 0.6f)
         LayerType.LowerThird -> OverlayLayer(
             type = type, name = name, text = "Nama Pembicara", subText = "Jabatan",

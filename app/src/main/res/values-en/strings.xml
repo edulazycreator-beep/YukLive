@@ -160,8 +160,8 @@
     <string name="msg_preview_failed">Couldn\'t start the preview.</string>
     <string name="msg_reconnected">Reconnected.</string>
     <string name="msg_record_failed">Couldn\'t start local recording.</string>
-    <string name="msg_record_saved_app">Recording saved in the app folder (Movies/YukLive).</string>
-    <string name="msg_record_saved_gallery">Recording saved to the gallery: Movies/YukLive.</string>
+    <string name="msg_record_saved_app">Recording saved in the app folder (Movies/OPhoneLive).</string>
+    <string name="msg_record_saved_gallery">Recording saved to the gallery: Movies/OPhoneLive.</string>
     <string name="msg_resolution_fallback">Resolution lowered to %1$s because it isn\'t supported.</string>
     <string name="msg_start_failed">Couldn\'t start the broadcast: %1$s</string>
     <string name="msg_switch_failed">Couldn\'t switch the video source.</string>
@@ -200,7 +200,7 @@
     <string name="notif_ending">Ending broadcast…</string>
     <string name="notif_live">Live to %1$s · %2$d kbps</string>
     <string name="notif_reconnecting">Reconnecting in %1$ds…</string>
-    <string name="notif_title">YukLive is broadcasting</string>
+    <string name="notif_title">OPhoneLive is broadcasting</string>
     <string name="orientation_landscape">Landscape 16:9</string>
     <string name="orientation_portrait">Portrait 9:16</string>
     <string name="overlay_add_scene">Add scene</string>
@@ -208,7 +208,7 @@
     <string name="overlay_section_properties">Properties · %1$s</string>
     <string name="perm_allow">Allow</string>
     <string name="perm_camera">Camera: to show and broadcast the phone camera.</string>
-    <string name="perm_denied_hint">Permission denied. Open Android Settings and turn on Camera and Microphone for YukLive.</string>
+    <string name="perm_denied_hint">Permission denied. Open Android Settings and turn on Camera and Microphone for OPhoneLive.</string>
     <string name="perm_label">Permission needed</string>
     <string name="perm_mic">Microphone: to broadcast sound and create automatic subtitles.</string>
     <string name="perm_notif">Notifications: so the stream keeps running with the screen off and can be ended from the notification.</string>
@@ -443,7 +443,7 @@
     <string name="crash_count">%1$d reports saved. Send them to the developer so they can be fixed.</string>
     <string name="crash_share">Send report</string>
     <string name="crash_clear">Clear</string>
-    <string name="crash_banner">YukLive closed unexpectedly. Send the report so it can be fixed?</string>
+    <string name="crash_banner">OPhoneLive closed unexpectedly. Send the report so it can be fixed?</string>
     <string name="action_close">Close</string>
     <string name="msg_pip_failed">Small video failed to start. Make sure the source is connected.</string>
     <string name="layer_video">Small video</string>
@@ -511,7 +511,7 @@
     <string name="session_min">Lowest bitrate</string>
     <string name="session_reconnects">Reconnects</string>
     <string name="session_dropped">Dropped frames</string>
-    <string name="session_recording">Recording saved to Movies/YukLive.</string>
+    <string name="session_recording">Recording saved to Movies/OPhoneLive.</string>
     <string name="session_save_srt">Save subtitles (.srt)</string>
     <string name="session_history">Live history</string>
     <string name="session_history_empty">No live sessions yet.</string>
@@ -522,7 +522,7 @@
     <string name="backup_import">Import</string>
     <string name="backup_exported">Backup saved.</string>
     <string name="backup_imported">Backup restored. Re-enter stream keys in Destinations.</string>
-    <string name="backup_failed">Failed. Make sure it is a valid YukLive backup file.</string>
+    <string name="backup_failed">Failed. Make sure it is a valid OPhoneLive backup file.</string>
     <string name="filter_title">Filters</string>
     <string name="filter_mirror">Mirror</string>
     <string name="filter_chroma">Chroma key (green screen)</string>
@@ -608,7 +608,7 @@
     <string name="second_camera_status">Opposite-facing camera</string>
     <string name="second_camera_hint">The opposite camera from the main one (front ↔ back) shows at the same time. Use Rotate 90° or Mirror if its orientation is off. The phone will run warmer.</string>
     <string name="second_camera_unsupported">This phone cannot run two cameras at once</string>
-    <string name="notif_screen">Sharing screen for YukLive</string>
+    <string name="notif_screen">Sharing screen for OPhoneLive</string>
     <string name="mixer_screen">Phone screen audio</string>
     <string name="remote_title">Remote control (Wi-Fi)</string>
     <string name="remote_hint">Control from a browser on another phone/laptop on the same Wi-Fi: scenes, live, record, mute, markers.</string>

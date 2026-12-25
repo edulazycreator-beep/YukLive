@@ -28,7 +28,7 @@ class BackupManager @Inject constructor(
     suspend fun export(uri: Uri): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             val root = JSONObject()
-                .put("app", "YukLive")
+                .put("app", "OPhoneLive")
                 .put("version", 1)
                 .put("overlay", overlay.exportJson())
                 .put("settings", settings.exportJson())
@@ -42,7 +42,8 @@ class BackupManager @Inject constructor(
         runCatching {
             val text = context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
             val root = JSONObject(text)
-            require(root.optString("app") == "YukLive")
+            // Cadangan lama dibuat saat aplikasi masih bernama YukLive.
+            require(root.optString("app") in setOf("OPhoneLive", "YukLive"))
             root.optJSONObject("settings")?.let { settings.importJson(it) }
             root.optString("subtitle").takeIf { it.isNotBlank() }?.let { subtitle.importJson(it) }
             root.optJSONArray("destinations")?.let { destinations.importJson(it) }

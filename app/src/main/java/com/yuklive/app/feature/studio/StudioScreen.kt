@@ -332,7 +332,7 @@ private fun StudioContent(
                     listOf(false to "16:9", true to "9:16").forEach { (v, label) ->
                         Text(
                             label, style = YukType.LabelSmall,
-                            color = YukColors.TextPrimary,
+                            color = if (verticalEdit == v) YukColors.OnAccent else YukColors.TextPrimary,
                             modifier = Modifier
                                 .background(if (verticalEdit == v) YukColors.Accent else YukColors.Overlay)
                                 .clickable { scenes.setVerticalEdit(v) }
@@ -630,7 +630,7 @@ private fun StudioContent(
                         }, variant = PillVariant.Secondary, height = 40.dp)
                     }
                     if (sum.hasTranscript) PillButton(stringResource(R.string.session_save_srt), onClick = {
-                        srtSaver.launch("yuklive-subtitle.srt")
+                        srtSaver.launch("ophonelive-subtitle.srt")
                     }, variant = PillVariant.Secondary, height = 40.dp)
                 }
             },

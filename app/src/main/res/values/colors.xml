@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="yuk_black">#FF0B1120</color>
+    <color name="yuk_black">#FF14080E</color>
     <color name="yuk_white">#FFFFFFFF</color>
-    <color name="ic_launcher_background">#FF101828</color>
+    <color name="ic_launcher_background">#FF14080E</color>
 </resources>

@@ -266,9 +266,9 @@ fun SubtitleScreen(onBack: () -> Unit, viewModel: SubtitleViewModel = hiltViewMo
             // ---------------- Transkrip
             SectionHeader(stringResource(R.string.subtitle_section_transcript), trailing = stringResource(R.string.subtitle_transcript_count, transcriptCount))
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
-                PillButton(stringResource(R.string.subtitle_export_srt), onClick = { srtLauncher.launch("YukLive-transkrip.srt") },
+                PillButton(stringResource(R.string.subtitle_export_srt), onClick = { srtLauncher.launch("OPhoneLive-transkrip.srt") },
                     enabled = transcriptCount > 0, modifier = Modifier.weight(1f))
-                PillButton(stringResource(R.string.subtitle_export_txt), onClick = { txtLauncher.launch("YukLive-transkrip.txt") },
+                PillButton(stringResource(R.string.subtitle_export_txt), onClick = { txtLauncher.launch("OPhoneLive-transkrip.txt") },
                     enabled = transcriptCount > 0, variant = PillVariant.Secondary, modifier = Modifier.weight(1f))
             }
             Spacer(Modifier.height(Dimens.S4))
