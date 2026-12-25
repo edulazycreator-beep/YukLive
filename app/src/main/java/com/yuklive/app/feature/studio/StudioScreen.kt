@@ -281,10 +281,56 @@ private fun StudioContent(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri -> uri?.let(vm::setStinger) }
 
+    var tab by rememberSaveable { mutableStateOf(DockTab.Scenes) }
+    var collapsed by rememberSaveable { mutableStateOf(false) }
+    var multiviewOn by rememberSaveable { mutableStateOf(false) }
+    // Tata letak 9:16 punya panggung sendiri, jadi multiview hanya untuk Program utama.
+    val multiview = multiviewOn && !verticalEdit
+    val setMultiview: (Boolean) -> Unit = { on ->
+        if (on && verticalEdit) scenes.setVerticalEdit(false)
+        if (on) scenes.select(null)
+        multiviewOn = on
+        collapsed = on // panel dikecilkan supaya kotaknya besar
+    }
+    val noSignal by vm.noSignalScenes.collectAsStateWithLifecycle()
+    val multiviewHost = remember(vm) {
+        MultiviewHost(vm::setMultiview, vm::setMultiviewSlots, vm::attachMultiview, vm::detachMultiview)
+    }
+    val transitionLabel = stringResource(
+        R.string.studio_transition_type,
+        stringResource(transitionName(engine.settings.transition)),
+    )
+
     // ------------------------------------------------------------ Panel
     val stage: @Composable (Modifier, Boolean) -> Unit = { m, landscape ->
         Box(m) {
-          androidx.compose.runtime.key(verticalEdit) {
+          if (multiview) {
+            MultiviewStage(
+                studioMode = studioMode,
+                outputRatio = outputRatio,
+                scenes = doc.scenes,
+                programScene = programScene,
+                previewScene = editingScene,
+                noSignal = noSignal,
+                renderer = scenes.renderer,
+                subtitle = stageSubtitle,
+                editor = stageEditor,
+                liveStartedAt = liveStartedAt,
+                isLive = isLive,
+                cleanPreview = dual || engine.cleanPreview,
+                host = multiviewHost,
+                onSelectScene = scenes::selectScene,
+                onAttach = vm::attachPreview,
+                onDetach = vm::detachPreview,
+                onAttachPvw = vm::attachPvw,
+                onDetachPvw = vm::detachPvw,
+                onFocus = { v, x, y -> vm.focusAt(v, x, y) },
+                onZoom = vm::zoomBy,
+                onTransition = scenes::transition,
+                transitionLabel = transitionLabel,
+                modifier = Modifier.fillMaxSize(),
+            )
+          } else androidx.compose.runtime.key(verticalEdit) {
             StudioStage(
                 studioMode = studioMode && !verticalEdit,
                 outputRatio = if (verticalEdit) 9f / 16f else outputRatio,
@@ -305,10 +351,7 @@ private fun StudioContent(
                 onFocus = { v, x, y -> vm.focusAt(v, x, y) },
                 onZoom = vm::zoomBy,
                 onTransition = scenes::transition,
-                transitionLabel = stringResource(
-                    R.string.studio_transition_type,
-                    stringResource(transitionName(engine.settings.transition)),
-                ),
+                transitionLabel = transitionLabel,
                 modifier = Modifier.fillMaxSize(),
             )
             if (verticalEdit) {
@@ -325,7 +368,7 @@ private fun StudioContent(
                 }
             }
           }
-            if (dual) {
+            if (dual && !multiview) {
                 Row(
                     Modifier.align(Alignment.TopEnd).padding(Dimens.S1).background(YukColors.Overlay),
                 ) {
@@ -407,6 +450,8 @@ private fun StudioContent(
             onRecordWithLive = vm::setRecordWithLive,
             onOpenSubtitle = onOpenSubtitle, onOpenSources = onOpenSources, onOpenSettings = onOpenSettings,
             onPickStinger = { stingerPicker.launch(arrayOf("video/*")) },
+            multiview = multiview,
+            onMultiview = setMultiview,
             prompterOn = prompter.visible,
             onPrompter = { on -> if (on && prompter.script.isBlank()) editingScript = true else vm.updatePrompter { it.copy(visible = on) } },
             onEditPrompter = { editingScript = true },
@@ -421,8 +466,6 @@ private fun StudioContent(
         DockTab.Audio to stringResource(R.string.dock_tab_audio),
         DockTab.Controls to stringResource(R.string.dock_tab_controls),
     )
-    var tab by rememberSaveable { mutableStateOf(DockTab.Scenes) }
-    var collapsed by rememberSaveable { mutableStateOf(false) }
     val dockContent: @Composable (Modifier) -> Unit = { m ->
         when (tab) {
             DockTab.Scenes -> scenePanel(m)
@@ -446,9 +489,9 @@ private fun StudioContent(
         if (landscape) {
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    StudioStatusBar(engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay)
+                    StudioStatusBar(engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay, multiview, setMultiview)
                     stage(Modifier.weight(1f).fillMaxWidth(), true)
-                    if (collapsed) {
+                    if (collapsed && !multiview) {
                         SceneChips(
                             scenes = doc.scenes, programId = programScene.id, editingId = editingScene.id,
                             studioMode = studioMode, isLive = isLive, onSelect = scenes::selectScene,
@@ -481,15 +524,15 @@ private fun StudioContent(
             }
         } else {
             Column(Modifier.fillMaxSize()) {
-                StudioStatusBar(engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay)
+                StudioStatusBar(engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay, multiview, setMultiview)
                 val stageModifier = if (collapsed) {
                     Modifier.fillMaxWidth().weight(1f)
                 } else {
-                    val stageHeight = if (studioMode) boxH * 0.46f else min(boxW / outputRatio, boxH * 0.52f)
+                    val stageHeight = if (studioMode || multiview) boxH * 0.46f else min(boxW / outputRatio, boxH * 0.52f)
                     Modifier.fillMaxWidth().height(stageHeight)
                 }
                 stage(stageModifier, false)
-                SceneChips(
+                if (!multiview) SceneChips(
                     scenes = doc.scenes,
                     programId = programScene.id,
                     editingId = editingScene.id,

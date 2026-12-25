@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material.icons.outlined.ViewWeek
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Tune
@@ -151,6 +153,8 @@ fun StudioStatusBar(
     markerCount: Int = 0,
     onMarker: (() -> Unit)? = null,
     onReplay: (() -> Unit)? = null,
+    multiview: Boolean = false,
+    onMultiview: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -162,6 +166,20 @@ fun StudioStatusBar(
     ) {
         Box(Modifier.size(44.dp).clickable(onClick = onExit), contentAlignment = Alignment.Center) {
             Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back), tint = YukColors.TextPrimary, modifier = Modifier.size(20.dp))
+        }
+        if (onMultiview != null) {
+            Box(
+                Modifier.size(44.dp).toggleable(multiview, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onMultiview),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Outlined.GridView, stringResource(R.string.multiview_title),
+                    tint = if (multiview) YukColors.OnAccent else YukColors.TextPrimary,
+                    modifier = Modifier.size(32.dp)
+                        .background(if (multiview) YukColors.Accent else YukColors.Black, PillShape).padding(6.dp),
+                )
+            }
+            Spacer(Modifier.width(4.dp))
         }
         Row(
             Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(end = Dimens.S2),
@@ -798,6 +816,8 @@ fun ControlsPanel(
     onOpenSources: () -> Unit,
     onOpenSettings: () -> Unit,
     onPickStinger: () -> Unit = {},
+    multiview: Boolean = false,
+    onMultiview: (Boolean) -> Unit = {},
     prompterOn: Boolean = false,
     onPrompter: (Boolean) -> Unit = {},
     onEditPrompter: () -> Unit = {},
@@ -813,6 +833,8 @@ fun ControlsPanel(
         ) {
             Group {
                 ToggleRow(stringResource(R.string.studio_mode), studioMode, onStudioMode, subtitle = stringResource(R.string.studio_mode_hint))
+                HairlineDivider()
+                ToggleRow(stringResource(R.string.multiview_title), multiview, onMultiview, subtitle = stringResource(R.string.multiview_hint))
             }
             SectionHeader(stringResource(R.string.quick_section_transition))
             ScrollPills(

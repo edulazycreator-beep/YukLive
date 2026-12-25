@@ -16,8 +16,14 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 
-/** Satu source di panel PREVIEW: tekstur dari filter source + posisi menurut scene Preview. */
-class PvwItem(val filter: VideoLayoutFilter, val placement: VideoPlacement)
+/** Gambar diam pengganti file video yang tidak sedang diputar (suaranya tidak boleh ikut tayang). */
+class StillFrame(val key: String, val bitmap: android.graphics.Bitmap)
+
+/** Satu source di panel PREVIEW / multiview: tekstur dari filter source (atau gambar diam) + posisinya. */
+class PvwItem(val filter: VideoLayoutFilter?, val placement: VideoPlacement, val still: StillFrame? = null)
+
+/** Satu kotak scene di multiview. Posisi = pecahan permukaan multiview (0,0 = kiri atas). */
+class MultiviewTile(val left: Float, val top: Float, val right: Float, val bottom: Float, val items: List<PvwItem>)
 
 /**
  * Panel PREVIEW Studio Mode dengan video langsung untuk susunan apa pun.
@@ -26,20 +32,44 @@ class PvwItem(val filter: VideoLayoutFilter, val placement: VideoPlacement)
  * Sebelum itu, ia menyusun ulang tekstur semua source (yang sudah diperbarui filter masing-masing
  * di frame yang sama) menurut tata letak scene Preview, langsung ke permukaan panel PREVIEW
  * memakai konteks EGL kedua yang berbagi tekstur dengan konteks pipeline.
+ *
+ * Multiview memakai cara yang sama: semua kotak scene digambar ke satu permukaan, sekitar 15 kali
+ * per detik supaya HP tidak cepat panas.
  */
 class PreviewComposer : BaseFilterRender() {
 
     @Volatile var items: List<PvwItem> = emptyList()
 
+    /** Kotak scene multiview. */
+    @Volatile var tiles: List<MultiviewTile> = emptyList()
+
     private data class Target(val surface: Surface, val width: Int, val height: Int)
-    @Volatile private var target: Target? = null
+
+    /** Satu permukaan tujuan (panel PREVIEW atau multiview) dengan EGLSurface-nya. */
+    private class Window {
+        @Volatile var target: Target? = null
+        var surface: EGLSurface = EGL14.EGL_NO_SURFACE
+        var bound: Target? = null
+        var lastDrawn = 0L
+    }
+
+    private val preview = Window()
+    private val multiview = Window()
 
     fun setTarget(surface: Surface?, width: Int, height: Int) {
-        target = if (surface == null) null else Target(surface, width, height)
+        preview.target = if (surface == null) null else Target(surface, width, height)
     }
 
     fun clearTarget(surface: Surface) {
-        if (target?.surface === surface) target = null
+        if (preview.target?.surface === surface) preview.target = null
+    }
+
+    fun setMultiviewTarget(surface: Surface?, width: Int, height: Int) {
+        multiview.target = if (surface == null) null else Target(surface, width, height)
+    }
+
+    fun clearMultiviewTarget(surface: Surface) {
+        if (multiview.target?.surface === surface) multiview.target = null
     }
 
     // ---------------------------------------------------------------- Pass-through
@@ -65,7 +95,14 @@ class PreviewComposer : BaseFilterRender() {
     }
 
     override fun draw() {
-        runCatching { composePreview() }
+        runCatching {
+            compose(preview, 0L) { t ->
+                clear(0f, 0f, 0f)
+                GLES20.glViewport(0, 0, t.width, t.height)
+                items.forEach { drawItem(it) }
+            }
+        }
+        runCatching { compose(multiview, MULTIVIEW_INTERVAL_NS) { drawTiles(it) } }
         super.draw()
     }
 
@@ -89,20 +126,21 @@ class PreviewComposer : BaseFilterRender() {
     // ---------------------------------------------------------------- Konteks EGL panel
     private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
     private var ctx: EGLContext = EGL14.EGL_NO_CONTEXT
-    private var windowSurface: EGLSurface = EGL14.EGL_NO_SURFACE
-    private var bound: Target? = null
     private var progOes = -1
     private var prog2d = -1
     private val verts = ByteBuffer.allocateDirect(4 * 4 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val matrix = FloatArray(16)
 
-    private fun composePreview() {
-        val t = target
+    /** Gambar ke permukaan [win] lewat konteks kedua; [minInterval] = jarak minimum antar gambar (ns). */
+    private inline fun compose(win: Window, minInterval: Long, content: (Target) -> Unit) {
+        val t = win.target
         if (t == null || !t.surface.isValid) {
-            if (bound != null) destroyWindow()
+            if (win.bound != null) destroyWindow(win)
             return
         }
-        val list = items
+        val now = System.nanoTime()
+        if (win.bound == t && now - win.lastDrawn < minInterval) return
+        win.lastDrawn = now
         // Selesaikan perintah GL konteks pipeline (tekstur source) sebelum dibaca konteks kedua.
         GLES20.glFlush()
         val curDisplay = EGL14.eglGetCurrentDisplay()
@@ -111,26 +149,68 @@ class PreviewComposer : BaseFilterRender() {
         val curCtx = EGL14.eglGetCurrentContext()
         if (curCtx == EGL14.EGL_NO_CONTEXT) return
         if (ctx == EGL14.EGL_NO_CONTEXT && !createContext(curDisplay, curCtx)) return
-        if (bound != t) {
-            destroyWindow()
-            windowSurface = EGL14.eglCreateWindowSurface(display, config!!, t.surface, intArrayOf(EGL14.EGL_NONE), 0)
-            if (windowSurface == EGL14.EGL_NO_SURFACE) return
-            bound = t
+        if (win.bound != t) {
+            destroyWindow(win)
+            win.surface = EGL14.eglCreateWindowSurface(display, config!!, t.surface, intArrayOf(EGL14.EGL_NONE), 0)
+            if (win.surface == EGL14.EGL_NO_SURFACE) return
+            win.bound = t
         }
         try {
-            if (!EGL14.eglMakeCurrent(display, windowSurface, windowSurface, ctx)) return
+            if (!EGL14.eglMakeCurrent(display, win.surface, win.surface, ctx)) return
             ensurePrograms()
-            GLES20.glViewport(0, 0, t.width, t.height)
-            GLES20.glClearColor(0f, 0f, 0f, 1f)
-            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
-            GLES20.glEnable(GLES20.GL_BLEND)
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
-            list.forEach { drawItem(it) }
+            GLES20.glEnable(GLES20.GL_BLEND)
+            content(t)
             GLES20.glDisable(GLES20.GL_BLEND)
-            EGL14.eglSwapBuffers(display, windowSurface)
+            EGL14.eglSwapBuffers(display, win.surface)
         } finally {
             EGL14.eglMakeCurrent(curDisplay, curDraw, curRead, curCtx)
         }
+    }
+
+    private fun clear(r: Float, g: Float, b: Float) {
+        GLES20.glClearColor(r, g, b, 1f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+    }
+
+    /** Semua kotak scene: latar aplikasi di sela kotak, hitam di dalam kotak, lalu source-nya. */
+    private fun drawTiles(t: Target) {
+        val list = tiles
+        GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+        clear(0x14 / 255f, 0x08 / 255f, 0x0E / 255f)
+        list.forEach { tile ->
+            val x = Math.round(tile.left * t.width)
+            val y = Math.round((1f - tile.bottom) * t.height)
+            val w = Math.round(tile.right * t.width) - x
+            val h = Math.round((1f - tile.top) * t.height) - y
+            if (w <= 0 || h <= 0) return@forEach
+            GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
+            GLES20.glScissor(x, y, w, h)
+            clear(0f, 0f, 0f)
+            GLES20.glViewport(x, y, w, h)
+            tile.items.forEach { drawItem(it) }
+        }
+        GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+        // Buang gambar diam yang sudah tidak dipakai.
+        val used = (list.flatMap { it.items } + items).mapNotNull { it.still?.key }.toSet()
+        stillTextures.keys.filter { it !in used }.forEach { key ->
+            stillTextures.remove(key)?.let { GLES20.glDeleteTextures(1, intArrayOf(it), 0) }
+        }
+    }
+
+    /** Tekstur gambar diam di konteks kedua. */
+    private val stillTextures = HashMap<String, Int>()
+
+    private fun stillTexture(still: StillFrame): Int = stillTextures.getOrPut(still.key) {
+        val id = IntArray(1)
+        GLES20.glGenTextures(1, id, 0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, id[0])
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, still.bitmap, 0)
+        id[0]
     }
 
     private var config: EGLConfig? = null
@@ -152,6 +232,7 @@ class PreviewComposer : BaseFilterRender() {
         ctx = c
         progOes = -1
         prog2d = -1
+        stillTextures.clear()
         return true
     }
 
@@ -161,12 +242,17 @@ class PreviewComposer : BaseFilterRender() {
     }
 
     private fun drawItem(item: PvwItem) {
-        val f = item.filter
-        val texId = f.sourceTextureId()
-        if (texId <= 0 || !f.ready()) return
-        val external = f.isExternal
         val p = item.placement
         if (p.alpha <= 0f) return
+        val f = item.filter
+        val still = item.still
+        val texId = when {
+            f != null -> if (f.ready()) f.sourceTextureId() else -1
+            still != null -> stillTexture(still)
+            else -> -1
+        }
+        if (texId <= 0) return
+        val external = f?.isExternal == true
         val prog = if (external) progOes else prog2d
         GLES20.glUseProgram(prog)
         // UI (y ke bawah) → NDC (y ke atas). uv: (0,0) kiri bawah kotak.
@@ -183,7 +269,16 @@ class PreviewComposer : BaseFilterRender() {
         GLES20.glVertexAttribPointer(aUv, 2, GLES20.GL_FLOAT, false, 16, verts)
         GLES20.glEnableVertexAttribArray(aUv)
         fun u(n: String) = GLES20.glGetUniformLocation(prog, n)
-        if (external) f.copyTexMatrix(matrix) else Matrix.setIdentityM(matrix, 0)
+        when {
+            f != null && external -> f.copyTexMatrix(matrix)
+            f != null -> Matrix.setIdentityM(matrix, 0)
+            else -> {
+                // Bitmap Android: baris pertama = atas, jadi v dibalik.
+                Matrix.setIdentityM(matrix, 0)
+                Matrix.translateM(matrix, 0, 0f, 1f, 0f)
+                Matrix.scaleM(matrix, 0, 1f, -1f, 1f)
+            }
+        }
         GLES20.glUniformMatrix4fv(u("uTexMatrix"), 1, false, matrix, 0)
         GLES20.glUniform4f(u("uCrop"), p.cropL, p.cropT, p.cropR, p.cropB)
         GLES20.glUniform1f(u("uRot"), ((p.rotation / 90) % 4).toFloat())
@@ -204,24 +299,29 @@ class PreviewComposer : BaseFilterRender() {
         GLES20.glDisableVertexAttribArray(aUv)
     }
 
-    private fun destroyWindow() {
-        if (windowSurface != EGL14.EGL_NO_SURFACE && display != EGL14.EGL_NO_DISPLAY) {
-            EGL14.eglDestroySurface(display, windowSurface)
+    private fun destroyWindow(win: Window) {
+        if (win.surface != EGL14.EGL_NO_SURFACE && display != EGL14.EGL_NO_DISPLAY) {
+            EGL14.eglDestroySurface(display, win.surface)
         }
-        windowSurface = EGL14.EGL_NO_SURFACE
-        bound = null
+        win.surface = EGL14.EGL_NO_SURFACE
+        win.bound = null
     }
 
     override fun release() {
         GLES20.glDeleteProgram(passProgram)
-        destroyWindow()
+        destroyWindow(preview)
+        destroyWindow(multiview)
         if (ctx != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, ctx)
         ctx = EGL14.EGL_NO_CONTEXT
         progOes = -1
         prog2d = -1
+        stillTextures.clear()
     }
 
     private companion object {
+        /** Sedikit di bawah 1/15 detik supaya pas dengan kelipatan frame 30/60 fps. */
+        const val MULTIVIEW_INTERVAL_NS = 60_000_000L
+
         const val VERTEX = """
 attribute vec4 aPosition;
 attribute vec2 aUv;

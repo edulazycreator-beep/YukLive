@@ -253,6 +253,13 @@ class StudioViewModel @Inject constructor(
     fun attachPvw(surface: android.view.Surface, width: Int, height: Int) = engine.attachPvw(surface, width, height)
     fun detachPvw(surface: android.view.Surface) = engine.detachPvw(surface)
 
+    // Multiview
+    val noSignalScenes = engine.noSignalScenes
+    fun setMultiview(on: Boolean) = engine.setMultiview(on)
+    fun setMultiviewSlots(slots: List<com.yuklive.app.stream.MultiviewSlot>) = engine.setMultiviewSlots(slots)
+    fun attachMultiview(surface: android.view.Surface, width: Int, height: Int) = engine.attachMultiview(surface, width, height)
+    fun detachMultiview(surface: android.view.Surface) = engine.detachMultiview(surface)
+
     fun toggleSubtitle() {
         viewModelScope.launch { subtitleRepo.update { it.copy(enabled = !it.enabled) } }
     }

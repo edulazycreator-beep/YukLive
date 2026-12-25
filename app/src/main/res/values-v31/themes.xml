@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+: splash bawaan sistem menampilkan kotak awal logo, lalu animasi pembuka
+         di aplikasi (LogoIntro) melanjutkan dari bentuk yang sama persis. -->
+    <style name="Theme.YukLive" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/yuk_black</item>
+        <item name="colorPrimary">@color/yuk_white</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowSplashScreenBackground">@color/yuk_black</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_start</item>
+    </style>
+</resources>

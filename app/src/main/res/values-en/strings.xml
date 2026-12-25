@@ -655,4 +655,11 @@
     <string name="settings_replay">Replay buffer</string>
     <string name="settings_replay_hint">Save the last few seconds as a clip with one tap (while live / recording). Uses memory.</string>
     <string name="settings_off">Off</string>
+
+    <!-- Multiview -->
+    <string name="multiview_title">Multiview</string>
+    <string name="multiview_hint">See every scene at once. In Studio Mode, tap for Preview and double-tap to put it on air.</string>
+    <string name="multiview_no_signal">No signal</string>
+    <string name="multiview_on_program">on Program</string>
+    <string name="multiview_on_preview">in Preview</string>
 </resources>

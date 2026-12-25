@@ -61,7 +61,7 @@ import com.yuklive.app.ui.theme.YukType
 import kotlin.math.abs
 
 /** Ukuran terbesar dengan rasio [ratio] yang muat di (maxW, maxH). */
-private fun fit(maxW: Dp, maxH: Dp, ratio: Float): Pair<Dp, Dp> {
+internal fun fit(maxW: Dp, maxH: Dp, ratio: Float): Pair<Dp, Dp> {
     val wByH = maxH * ratio
     return if (wByH <= maxW) wByH to maxH else maxW to (maxW / ratio)
 }
@@ -160,17 +160,19 @@ private fun rememberNow(): Long {
 }
 
 /** Overlay scene + subtitle, digambar di UI (Studio Mode). */
-private fun DrawScope.drawSceneOverlay(
+internal fun DrawScope.drawSceneOverlay(
     scene: Scene,
     renderer: OverlayRenderer,
     subtitle: StageSubtitle,
     liveStartedAt: Long?,
     now: Long,
     videoPlaceholders: Boolean,
+    /** Nama panel untuk status animasi overlay; null = tanpa animasi. */
+    slot: String?,
 ) {
     drawIntoCanvas { c ->
         renderer.drawVideoPlaceholders = videoPlaceholders
-        renderer.draw(c.nativeCanvas, size.width, size.height, scene.layers, liveStartedAt, now)
+        renderer.draw(c.nativeCanvas, size.width, size.height, scene.layers, liveStartedAt, now, slot)
         renderer.drawVideoPlaceholders = true
         if (scene.showSubtitle) {
             val f = subtitle.frame()
@@ -348,7 +350,7 @@ private fun applyDrag(mode: DragMode, d: Offset, w: Float, h: Float, subtitle: S
 
 /** Video asli (SurfaceView) + lapisan edit. */
 @Composable
-private fun ProgramPanel(
+internal fun ProgramPanel(
     ratio: Float,
     scene: Scene,
     selectedKey: String?,
@@ -416,7 +418,7 @@ private fun ProgramPanel(
                     ),
             ) {
                 @Suppress("UNUSED_VARIABLE") val tick = now
-                if (drawOverlay) drawSceneOverlay(scene, renderer, subtitle, liveStartedAt, now, videoPlaceholders = false)
+                if (drawOverlay) drawSceneOverlay(scene, renderer, subtitle, liveStartedAt, now, videoPlaceholders = false, slot = "program")
                 if (editable) {
                     drawSelection(scene, selectedKey, croppingId, renderer, subtitle)
                     drawGuides(editor)
@@ -429,7 +431,7 @@ private fun ProgramPanel(
 
 /** PREVIEW Studio Mode: video langsung disusun sendiri oleh pipeline (tata letak scene Preview). */
 @Composable
-private fun PreviewPanel(
+internal fun PreviewPanel(
     ratio: Float,
     scene: Scene,
     selectedKey: String?,
@@ -441,6 +443,7 @@ private fun PreviewPanel(
     onAttachPvw: (android.view.Surface, Int, Int) -> Unit,
     onDetachPvw: (android.view.Surface) -> Unit,
     modifier: Modifier,
+    editable: Boolean = true,
 ) {
     val now = rememberNow()
     val currentScene by rememberUpdatedState(scene)
@@ -478,7 +481,7 @@ private fun PreviewPanel(
                 Modifier
                     .fillMaxSize()
                     .stageGestures(
-                        editable = true,
+                        editable = editable,
                         scene = { currentScene },
                         selected = { selected },
                         renderer = renderer,
@@ -488,9 +491,11 @@ private fun PreviewPanel(
                         onZoom = {},
                     ),
             ) {
-                drawSceneOverlay(scene, renderer, subtitle, liveStartedAt, now, videoPlaceholders = false)
-                drawSelection(scene, selectedKey, croppingId, renderer, subtitle)
-                drawGuides(editor)
+                drawSceneOverlay(scene, renderer, subtitle, liveStartedAt, now, videoPlaceholders = false, slot = "preview")
+                if (editable) {
+                    drawSelection(scene, selectedKey, croppingId, renderer, subtitle)
+                    drawGuides(editor)
+                }
             }
             PanelLabel(stringResource(R.string.studio_preview_label, scene.name), live = false, modifier = Modifier.align(Alignment.TopStart))
         }

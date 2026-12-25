@@ -6,6 +6,13 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.yuklive.app.feature.intro.LogoIntro
+import com.yuklive.app.feature.intro.LogoIntroOverlay
 import com.yuklive.app.ui.navigation.YukLiveRoot
 import com.yuklive.app.ui.theme.YukLiveTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -29,7 +36,11 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             YukLiveTheme {
-                YukLiveRoot()
+                var intro by remember { mutableStateOf(LogoIntro.shouldShow()) }
+                Box {
+                    YukLiveRoot()
+                    if (intro) LogoIntroOverlay(onFinished = { intro = false })
+                }
             }
         }
     }

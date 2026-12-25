@@ -94,6 +94,11 @@ class SceneEditorViewModel @Inject constructor(
 
     private val _previewSceneId = MutableStateFlow<String?>(repo.document.value.activeScene.id)
 
+    init {
+        // Mesin perlu tahu scene Preview supaya panelnya menampilkan video scene itu.
+        viewModelScope.launch { _previewSceneId.collect { engine.setPreviewScene(it) } }
+    }
+
     /** Scene yang sedang tayang (di Studio Mode: hasil transisi terakhir). */
     val programScene: StateFlow<Scene> = engine.programScene
 

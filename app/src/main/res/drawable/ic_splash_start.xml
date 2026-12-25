@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bentuk awal animasi pembuka: satu kotak putih, ukurannya sama dengan LogoIntro (48 satuan x 1,2dp). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M129.6,115.2H158.4A14.4,14.4 0,0 1,172.8,129.6V158.4A14.4,14.4 0,0 1,158.4,172.8H129.6A14.4,14.4 0,0 1,115.2,158.4V129.6A14.4,14.4 0,0 1,129.6,115.2Z" />
+</vector>

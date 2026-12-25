@@ -660,4 +660,11 @@
     <string name="settings_replay">Replay buffer</string>
     <string name="settings_replay_hint">Simpan beberapa detik terakhir jadi klip dengan satu tombol (saat live / merekam). Memakai memori.</string>
     <string name="settings_off">Mati</string>
+
+    <!-- Multiview -->
+    <string name="multiview_title">Multiview</string>
+    <string name="multiview_hint">Lihat semua scene sekaligus. Di Studio Mode, tap untuk Preview dan tap dua kali untuk langsung tayang.</string>
+    <string name="multiview_no_signal">Tidak ada sinyal</string>
+    <string name="multiview_on_program">sedang di Program</string>
+    <string name="multiview_on_preview">di Preview</string>
 </resources>

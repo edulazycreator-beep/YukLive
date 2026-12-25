@@ -109,6 +109,9 @@ data class SessionSummary(
     val markers: List<String> = emptyList(),
 )
 
+/** Letak kotak satu scene di permukaan multiview (pecahan 0..1, kiri atas = 0,0). */
+data class MultiviewSlot(val sceneId: String, val left: Float, val top: Float, val right: Float, val bottom: Float)
+
 data class EngineState(
     val phase: StreamPhase = StreamPhase.Idle,
     val source: SourceKind = SourceKind.Camera,
@@ -202,6 +205,15 @@ class StreamEngine @Inject constructor(
     private val _studioMode = MutableStateFlow(false)
     val studioMode: StateFlow<Boolean> = _studioMode.asStateFlow()
     private val programSnapshot = MutableStateFlow<Scene?>(null)
+
+    // Dideklarasikan sebelum init: dipakai collector yang langsung berjalan saat konstruksi.
+    private var previewSceneId: String? = null
+    private var multiviewOn = false
+    private var multiviewSlots: List<MultiviewSlot> = emptyList()
+    private val _noSignal = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Scene yang punya source video tetapi tidak satu pun siap (untuk label di multiview). */
+    val noSignalScenes: StateFlow<Set<String>> = _noSignal.asStateFlow()
 
     /**
      * Scene yang sedang tayang. Mode biasa: scene aktif (perubahan langsung tayang).
@@ -310,7 +322,7 @@ class StreamEngine @Inject constructor(
         }
         // Studio Mode: scene Preview diedit → susun ulang panel PREVIEW (video langsung).
         scope.launch {
-            overlayRepo.document.collect { if (_studioMode.value) applyVideoLayout() }
+            overlayRepo.document.collect { if (_studioMode.value || multiviewOn) applyVideoLayout() }
         }
     }
 
@@ -331,6 +343,78 @@ class StreamEngine @Inject constructor(
             composer.setTarget(null, 0, 0)
             composer.items = emptyList()
         }
+    }
+
+    /** Scene yang dipilih di PREVIEW (Studio Mode). */
+    fun setPreviewScene(id: String?) {
+        if (id == previewSceneId) return
+        previewSceneId = id
+        if (_studioMode.value) applyVideoLayout()
+    }
+
+    /**
+     * Multiview: source video semua scene dinyalakan sekaligus (tersembunyi di Program) supaya
+     * tiap kotak menampilkan gambar langsung.
+     */
+    fun setMultiview(on: Boolean) {
+        if (multiviewOn == on) return
+        multiviewOn = on
+        if (!on) {
+            multiviewSlots = emptyList()
+            composer.setMultiviewTarget(null, 0, 0)
+            _noSignal.value = emptySet()
+        }
+        applyVideoLayout()
+        updateComposer()
+    }
+
+    fun setMultiviewSlots(slots: List<MultiviewSlot>) {
+        if (slots == multiviewSlots) return
+        multiviewSlots = slots
+        updateComposer()
+    }
+
+    fun attachMultiview(surface: android.view.Surface, width: Int, height: Int) {
+        composer.setMultiviewTarget(surface, width, height)
+    }
+
+    fun detachMultiview(surface: android.view.Surface) {
+        composer.clearMultiviewTarget(surface)
+    }
+
+    private val stills = MediaStills(context, scope) { updateComposer() }
+
+    private fun videosOf(scene: Scene) =
+        scene.layers.filter { it.type == LayerType.Video && it.visible }.distinctBy { it.videoKey }
+
+    private fun previewScene(): Scene? {
+        if (!_studioMode.value) return null
+        val doc = overlayRepo.document.value
+        return doc.scenes.firstOrNull { it.id == previewSceneId } ?: doc.activeScene
+    }
+
+    /** Susun ulang panel PREVIEW dan kotak multiview dari source yang sedang menyala. */
+    private fun updateComposer() {
+        fun items(scene: Scene) = videosOf(scene).mapNotNull { l ->
+            val filter = videoItems[l.videoKey]?.filter
+            val still = if (filter == null && l.videoSource == SourceKind.Media) l.mediaUri?.let(stills::get) else null
+            if (filter == null && still == null) null
+            else com.yuklive.app.stream.gl.PvwItem(filter, placementOf(l, emptyList()), still)
+        }
+        composer.items = previewScene()?.let(::items).orEmpty()
+        if (!multiviewOn) {
+            composer.tiles = emptyList()
+            return
+        }
+        val scenes = overlayRepo.document.value.scenes
+        val dark = mutableSetOf<String>()
+        composer.tiles = multiviewSlots.mapNotNull { slot ->
+            val scene = scenes.firstOrNull { it.id == slot.sceneId } ?: return@mapNotNull null
+            val list = items(scene)
+            if (list.isEmpty() && videosOf(scene).isNotEmpty()) dark += scene.id
+            com.yuklive.app.stream.gl.MultiviewTile(slot.left, slot.top, slot.right, slot.bottom, list)
+        }
+        _noSignal.value = dark
     }
 
     /** Panel PREVIEW Studio Mode: disusun sendiri dari tekstur semua source (video langsung). */
@@ -732,7 +816,8 @@ class StreamEngine @Inject constructor(
         }
         stingerFilter = f
         _state.update { it.copy(switching = true) }
-        runCatching { installFilters(s) }
+        // Cukup sisipkan di atas source video: source lain tidak ikut dimulai ulang.
+        s.getGlInterface().let { gl -> if (gl.isRunning()) gl.addFilter(1 + videoItems.size, f) }
         scope.launch {
             delay(st.stingerPointMs.toLong().coerceIn(0L, duration) + 150L)
             sceneSwitchInProgress = true
@@ -742,9 +827,9 @@ class StreamEngine @Inject constructor(
             _state.update { it.copy(switching = false) }
             applyVideoLayout()
             delay((duration - st.stingerPointMs).coerceAtLeast(200L))
-            stingerFilter = null
+            if (stingerFilter === f) stingerFilter = null
             runCatching { media.stop() }
-            stream?.let { runCatching { installFilters(it) } }
+            stream?.getGlInterface()?.let { gl -> if (gl.isRunning()) gl.removeFilter(f) }
         }
     }
 
@@ -773,6 +858,13 @@ class StreamEngine @Inject constructor(
         s.getGlInterface().setAspectRatioMode(AspectRatioMode.Adjust)
         s.setFpsListener { fps -> _stats.update { it.copy(fps = fps) } }
         s.setRecordController(replay)
+        // Sisipan filter yang belum sempat dijalankan saat pipeline berhenti bisa menunjuk posisi yang
+        // sudah tidak ada. Aman diabaikan: saat menyala lagi semua filter dipasang ulang dari awal.
+        s.getGlInterface().setRenderErrorCallback(object : com.pedro.library.view.RenderErrorCallback {
+            override fun onRenderError(error: RuntimeException) {
+                if (error !is IndexOutOfBoundsException) throw error
+            }
+        })
         stream = s
         return s
     }
@@ -824,14 +916,15 @@ class StreamEngine @Inject constructor(
      */
     private fun applyVideoLayout() {
         val scene = programScene.value
-        val programVideos = scene.layers.filter { it.type == LayerType.Video && it.visible }.distinctBy { it.videoKey }
+        val programVideos = videosOf(scene)
         // Studio Mode: source scene Preview juga dinyalakan (tersembunyi di Program) supaya
         // panel PREVIEW punya video langsung. File video dikecualikan (suaranya akan ikut tayang).
-        val studio = _studioMode.value
-        val pvwScene = if (studio) overlayRepo.document.value.activeScene else null
-        val pvwVideos = pvwScene?.layers?.filter { it.type == LayerType.Video && it.visible }?.distinctBy { it.videoKey }.orEmpty()
+        // Multiview: sama, tapi untuk semua scene.
+        val shown = listOfNotNull(previewScene()) + if (multiviewOn) overlayRepo.document.value.scenes else emptyList()
         val programKeys = programVideos.map { it.videoKey }.toSet()
-        val videos = programVideos + pvwVideos.filter { it.videoKey !in programKeys && it.videoSource != SourceKind.Media }
+        val hidden = shown.flatMap(::videosOf).distinctBy { it.videoKey }
+            .filter { it.videoKey !in programKeys && it.videoSource != SourceKind.Media }
+        val videos = programVideos + hidden
         val hasCam = videos.any { it.videoSource == SourceKind.Camera }
         val wantMain = if (hasCam) SourceKind.Camera else SourceKind.ColorBar
         val s = stream
@@ -848,32 +941,47 @@ class StreamEngine @Inject constructor(
                 (it.videoSource != SourceKind.SecondCamera || camera.state.value.dualSupported) &&
                 (it.videoSource != SourceKind.Media || it.mediaUri != null)
         }
-        var structural = false
-        val wanted = active.map { it.videoKey }.toSet()
-        videoItems.keys.filter { it !in wanted }.forEach { key ->
+        val gl = s.getGlInterface()
+        val keys = active.map { it.videoKey }
+        videoItems.keys.filter { it !in keys }.forEach { key ->
             videoItems.remove(key)?.let { item ->
                 if (item.source !== camera.source) runCatching { if (item.source.isRunning()) item.source.stop() }
+                if (gl.isRunning()) gl.removeFilter(item.filter)
             }
-            structural = true
         }
-        active.forEachIndexed { i, layer ->
+        // Memasang ulang semua filter membuat semua source menyala dari awal (gambar sempat hitam),
+        // jadi filter disisipkan satu per satu selama urutan source di Program tidak berubah.
+        val installed = videoItems.values.sortedBy { it.order }.map { it.key }
+        val order = mergeOrder(installed, keys, programKeys)
+        active.forEach { layer ->
             val key = layer.videoKey
-            val item = videoItems[key] ?: createVideoItem(layer).also {
-                videoItems[key] = it
-                structural = true
-            }
-            if (item.order != i) {
-                item.order = i
-                structural = true
-            }
+            val item = videoItems[key] ?: createVideoItem(layer).also { videoItems[key] = it }
+            item.order = (order ?: keys).indexOf(key)
             item.filter.placement = if (key in programKeys) placementOf(layer, emptyList()) else HIDDEN
             item.filter.lut = luts.get(layer.lut)
             item.filter.lutMix = layer.lutMix
         }
-        composer.items = pvwVideos.mapNotNull { l ->
-            videoItems[l.videoKey]?.let { com.yuklive.app.stream.gl.PvwItem(it.filter, placementOf(l, emptyList())) }
+        updateComposer()
+        if (!gl.isRunning()) return
+        if (order == null) runCatching { installFilters(s) }
+        // Posisi 0 = tap kamera, lalu source video sesuai urutan.
+        else order.forEachIndexed { i, key -> if (key !in installed) gl.addFilter(1 + i, videoItems.getValue(key).filter) }
+    }
+
+    /**
+     * Urutan baru yang mempertahankan [installed] dan menyisipkan source baru. Hanya urutan source
+     * yang tayang ([program]) yang penting; source tersembunyi boleh di mana saja.
+     * null = urutan source di Program berubah, semua filter harus dipasang ulang.
+     */
+    private fun mergeOrder(installed: List<String>, keys: List<String>, program: Set<String>): List<String>? {
+        val onAir = keys.filter { it in program }
+        if (installed.filter { it in program } != onAir.filter { it in installed }) return null
+        val result = installed.toMutableList()
+        onAir.forEachIndexed { i, key ->
+            if (key !in result) result.add(if (i == 0) 0 else result.indexOf(onAir[i - 1]) + 1, key)
         }
-        if (structural && s.getGlInterface().isRunning()) runCatching { installFilters(s) }
+        keys.forEach { if (it !in result) result.add(it) }
+        return result
     }
 
     private var musicOn = false

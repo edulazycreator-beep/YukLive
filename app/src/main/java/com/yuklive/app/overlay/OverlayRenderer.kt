@@ -39,10 +39,12 @@ class OverlayRenderer @Inject constructor(
 
     /** Status animasi masuk/keluar per layer. */
     private data class Vis(val visible: Boolean, val changedAt: Long)
-    private val vis = HashMap<String, Vis>()
+    private val slots = HashMap<String, HashMap<String, Vis>>()
 
     /**
      * @param liveStartedAt waktu mulai live (elapsedRealtime) untuk mode Timer; null = belum live.
+     * @param slot nama panel yang digambar. Status animasi disimpan per panel, supaya dua panel dengan
+     *   scene berbeda tidak saling menghapus. null = gambar diam tanpa animasi (kotak multiview).
      * @return true kalau masih ada animasi (perlu frame berikutnya).
      */
     fun draw(
@@ -52,7 +54,13 @@ class OverlayRenderer @Inject constructor(
         layers: List<OverlayLayer>,
         liveStartedAt: Long?,
         now: Long = SystemClock.elapsedRealtime(),
+        slot: String? = "main",
     ): Boolean {
+        if (slot == null) {
+            layers.forEach { if (it.visible) drawLayer(canvas, width, height, it, 1f, LayerAnim.None, liveStartedAt, now) }
+            return false
+        }
+        val vis = slots.getOrPut(slot) { HashMap() }
         var animating = false
         val ids = HashSet<String>()
         for (layer in layers) {
