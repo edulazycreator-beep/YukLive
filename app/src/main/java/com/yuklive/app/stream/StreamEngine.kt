@@ -399,7 +399,7 @@ class StreamEngine @Inject constructor(
             val filter = videoItems[l.videoKey]?.filter
             val still = if (filter == null && l.videoSource == SourceKind.Media) l.mediaUri?.let(stills::get) else null
             if (filter == null && still == null) null
-            else com.yuklive.app.stream.gl.PvwItem(filter, placementOf(l, emptyList()), still)
+            else com.yuklive.app.stream.gl.PvwItem(filter, placementOf(l, emptyList()), still, luts.get(l.lut), l.lutMix)
         }
         composer.items = previewScene()?.let(::items).orEmpty()
         if (!multiviewOn) {
@@ -561,6 +561,7 @@ class StreamEngine @Inject constructor(
         _state.update { it.copy(phase = StreamPhase.Connecting, destinationName = destination.name) }
         _stats.value = StreamStats(targetBitrateKbps = settings.videoBitrateKbps)
         weakCount = 0
+        if (_state.value.recording) earlierRecordMarkers = earlierRecordMarkers + _markers.value
         _markers.value = emptyList()
         session.apply {
             startedAt = System.currentTimeMillis()
@@ -582,6 +583,7 @@ class StreamEngine @Inject constructor(
             // Output "Keduanya": kirim juga versi 9:16 ke tujuan vertikal.
             if (settings.dualOutput) scope.launch {
                 val dest = destinationRepo.current().destinations.firstOrNull { it.id == settings.verticalDestinationId }
+                if (!_state.value.isActive) return@launch // siaran utama keburu berakhir
                 if (dest == null) message(R.string.msg_vertical_no_dest, UiMessage.Level.Warning)
                 else vertical.startStream(dest.endpoint(), settings, compositor.liveStartedAt ?: SystemClock.elapsedRealtime())
             }
@@ -596,15 +598,29 @@ class StreamEngine @Inject constructor(
         if (!_state.value.isActive) return
         userEnding = true
         countdownJob?.cancel()
-        runCatching { if (s.isStreaming) s.stopStream() }
-        vertical.stopStream()
+        stopMainStream(s)
         cleanupAfterEnd()
         message(R.string.msg_live_ended, UiMessage.Level.Info)
     }
 
+    /**
+     * Hentikan stream utama. Batas fps dan bitrate yang sempat diturunkan (HP panas, koneksi lemah)
+     * dikembalikan dulu, karena encoder memakai lagi nilai terakhirnya di sesi berikutnya.
+     */
+    private fun stopMainStream(s: GenericStream) {
+        val st = _state.value.settings
+        runCatching { s.setVideoBitrateOnFly(st.videoBitrateKbps * 1000) }
+        runCatching { s.getGlInterface().forceFpsLimit((preparedSettings ?: st).fps) }
+        runCatching { if (s.isStreaming) s.stopStream() }
+    }
+
     private fun cleanupAfterEnd() {
         severeThrottle = false
+        // Output 9:16 selalu ikut berhenti, termasuk saat siaran utama gagal.
+        vertical.stopStream()
         finishSession()
+        // Marker live sudah masuk ringkasan. Kalau rekaman masih jalan, marker berikutnya dihitung baru.
+        _markers.value = emptyList()
         statsJob?.cancel()
         countdownJob?.cancel()
         liveSession.stop()
@@ -691,6 +707,7 @@ class StreamEngine @Inject constructor(
         if (s.isRecording) {
             runCatching { s.stopRecord() }
             stopCleanRecording()
+            finishRecordMarkers()
             _state.update { it.copy(recording = false, recordStartedAt = null) }
             recordFile?.let { f -> scope.launch { publishRecording(f) } }
             recordFile = null
@@ -700,6 +717,8 @@ class StreamEngine @Inject constructor(
         if (preparedWith == null && !prepare(_state.value.settings)) return
         ensureOverlayFilter(s)
         compositor.start()
+        if (!_state.value.isActive) _markers.value = emptyList()
+        earlierRecordMarkers = emptyList()
         startRecording(s)
         updateService()
     }
@@ -1091,6 +1110,7 @@ class StreamEngine @Inject constructor(
 
     private fun prepareWith(s: GenericStream, st: StreamSettings): Boolean {
         preparedSettings = st
+        camera.targetFps = st.fps
         s.setVideoCodec(if (st.codec == VideoCodecOption.H265) VideoCodec.H265 else VideoCodec.H264)
         val rotation = if (st.orientation == StreamOrientation.Portrait) 90 else 0
         val video = s.prepareVideo(
@@ -1299,7 +1319,9 @@ class StreamEngine @Inject constructor(
     override fun onConnectionSuccess() {
         scope.launch {
             countdownJob?.cancel()
-            val wasReconnect = _state.value.phase is StreamPhase.Reconnecting
+            // "Sambung ulang" hanya kalau sudah pernah tayang. Gagal di percobaan pertama lalu berhasil
+            // tetap dihitung sebagai awal live (durasi, statistik, timer overlay).
+            val wasReconnect = liveSession.state.value.isLive
             reconnectAttempt = 0
             _state.update { it.copy(phase = StreamPhase.Live) }
             if (!wasReconnect) {
@@ -1329,7 +1351,7 @@ class StreamEngine @Inject constructor(
             if (canRetry) {
                 startCountdown(reconnectAttempt)
             } else {
-                runCatching { s.stopStream() }
+                stopMainStream(s)
                 cleanupAfterEnd()
                 message(UiText.res(R.string.msg_connection_failed, friendlyReason(reason)), UiMessage.Level.Error)
             }
@@ -1342,7 +1364,7 @@ class StreamEngine @Inject constructor(
         scope.launch {
             val s = stream ?: return@launch
             userEnding = true
-            runCatching { s.stopStream() }
+            stopMainStream(s)
             cleanupAfterEnd()
             message(R.string.msg_auth_error, UiMessage.Level.Error)
         }
@@ -1365,7 +1387,7 @@ class StreamEngine @Inject constructor(
         if (userEnding || !_state.value.isActive) return
         val ok = runCatching { s.getStreamClient().reTry(500, "network back") }.getOrDefault(false)
         if (ok) startCountdown(attempt) else {
-            runCatching { s.stopStream() }
+            stopMainStream(s)
             cleanupAfterEnd()
             message(UiText.res(R.string.msg_connection_failed, context.getString(R.string.reason_closed)), UiMessage.Level.Error)
         }
@@ -1404,6 +1426,24 @@ class StreamEngine @Inject constructor(
 
     private val _markers = MutableStateFlow<List<String>>(emptyList())
     val markers: StateFlow<List<String>> = _markers.asStateFlow()
+
+    /** Marker rekaman yang dibuat sebelum live dimulai di tengah rekaman. */
+    private var earlierRecordMarkers: List<String> = emptyList()
+    private val _recordMarkers = MutableStateFlow<List<String>>(emptyList())
+
+    /** Marker rekaman (tanpa live) yang baru selesai, untuk ditampilkan & disalin. */
+    val recordMarkers: StateFlow<List<String>> = _recordMarkers.asStateFlow()
+
+    fun dismissRecordMarkers() {
+        _recordMarkers.value = emptyList()
+    }
+
+    private fun finishRecordMarkers() {
+        val live = _state.value.isActive // marker saat live masuk ringkasan live
+        _recordMarkers.value = earlierRecordMarkers + if (live) emptyList() else _markers.value
+        earlierRecordMarkers = emptyList()
+        if (!live) _markers.value = emptyList()
+    }
 
     /** Tandai momen sekarang (waktu live, atau waktu rekaman kalau hanya merekam). */
     fun addMarker() {

@@ -221,7 +221,7 @@ class SubtitleEngine @Inject constructor(
         var out = text
         for (c in config.corrections) {
             if (c.wrong.isBlank()) continue
-            out = out.replace(Regex("(?i)\\b${Regex.escape(c.wrong.trim())}\\b"), c.right)
+            out = out.replace(Regex("(?i)\\b${Regex.escape(c.wrong.trim())}\\b")) { c.right }
         }
         return out
     }

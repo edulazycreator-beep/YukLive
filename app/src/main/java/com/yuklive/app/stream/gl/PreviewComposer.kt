@@ -20,7 +20,13 @@ import java.nio.FloatBuffer
 class StillFrame(val key: String, val bitmap: android.graphics.Bitmap)
 
 /** Satu source di panel PREVIEW / multiview: tekstur dari filter source (atau gambar diam) + posisinya. */
-class PvwItem(val filter: VideoLayoutFilter?, val placement: VideoPlacement, val still: StillFrame? = null)
+class PvwItem(
+    val filter: VideoLayoutFilter?,
+    val placement: VideoPlacement,
+    val still: StillFrame? = null,
+    val lut: LutData? = null,
+    val lutMix: Float = 1f,
+)
 
 /** Satu kotak scene di multiview. Posisi = pecahan permukaan multiview (0,0 = kiri atas). */
 class MultiviewTile(val left: Float, val top: Float, val right: Float, val bottom: Float, val items: List<PvwItem>)
@@ -161,6 +167,7 @@ class PreviewComposer : BaseFilterRender() {
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
             GLES20.glEnable(GLES20.GL_BLEND)
             content(t)
+            trimTextures()
             GLES20.glDisable(GLES20.GL_BLEND)
             EGL14.eglSwapBuffers(display, win.surface)
         } finally {
@@ -191,17 +198,28 @@ class PreviewComposer : BaseFilterRender() {
             tile.items.forEach { drawItem(it) }
         }
         GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
-        // Buang gambar diam yang sudah tidak dipakai.
-        val used = (list.flatMap { it.items } + items).mapNotNull { it.still?.key }.toSet()
-        stillTextures.keys.filter { it !in used }.forEach { key ->
-            stillTextures.remove(key)?.let { GLES20.glDeleteTextures(1, intArrayOf(it), 0) }
+    }
+
+    /** Buang gambar diam & LUT yang sudah tidak dipakai panel mana pun. */
+    private fun trimTextures() {
+        if (itemTextures.isEmpty()) return
+        val used = (tiles.flatMap { it.items } + items).flatMap { listOfNotNull(it.still?.key, it.lut?.key) }.toSet()
+        itemTextures.keys.filter { it !in used }.forEach { key ->
+            itemTextures.remove(key)?.let { GLES20.glDeleteTextures(1, intArrayOf(it), 0) }
         }
     }
 
-    /** Tekstur gambar diam di konteks kedua. */
-    private val stillTextures = HashMap<String, Int>()
+    /** Tekstur gambar diam & LUT di konteks kedua. */
+    private val itemTextures = HashMap<String, Int>()
 
-    private fun stillTexture(still: StillFrame): Int = stillTextures.getOrPut(still.key) {
+    private fun stillTexture(still: StillFrame): Int = itemTextures.getOrPut(still.key) { upload(still.bitmap) }
+
+    private fun lutTexture(lut: LutData): Int = itemTextures.getOrPut(lut.key) {
+        val bmp = android.graphics.Bitmap.createBitmap(lut.pixels, lut.size * lut.size, lut.size, android.graphics.Bitmap.Config.ARGB_8888)
+        upload(bmp).also { bmp.recycle() }
+    }
+
+    private fun upload(bitmap: android.graphics.Bitmap): Int {
         val id = IntArray(1)
         GLES20.glGenTextures(1, id, 0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, id[0])
@@ -209,8 +227,8 @@ class PreviewComposer : BaseFilterRender() {
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-        android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, still.bitmap, 0)
-        id[0]
+        android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
+        return id[0]
     }
 
     private var config: EGLConfig? = null
@@ -232,7 +250,7 @@ class PreviewComposer : BaseFilterRender() {
         ctx = c
         progOes = -1
         prog2d = -1
-        stillTextures.clear()
+        itemTextures.clear()
         return true
     }
 
@@ -253,6 +271,8 @@ class PreviewComposer : BaseFilterRender() {
         }
         if (texId <= 0) return
         val external = f?.isExternal == true
+        // Unggah LUT sebelum tekstur video diikat, supaya ikatan unit 0 tidak tertimpa.
+        val lutTex = item.lut?.let { lutTexture(it) } ?: 0
         val prog = if (external) progOes else prog2d
         GLES20.glUseProgram(prog)
         // UI (y ke bawah) → NDC (y ke atas). uv: (0,0) kiri bawah kotak.
@@ -291,6 +311,11 @@ class PreviewComposer : BaseFilterRender() {
         GLES20.glUniform3f(u("uKeyColor"), p.keyR, p.keyG, p.keyB)
         GLES20.glUniform1f(u("uKeySim"), p.keySimilarity)
         GLES20.glUniform1f(u("uKeySmooth"), p.keySmooth)
+        GLES20.glUniform1f(u("uLutMix"), if (lutTex > 0) item.lutMix else 0f)
+        GLES20.glUniform1f(u("uLutSize"), (item.lut?.size ?: 2).toFloat())
+        GLES20.glUniform1i(u("uLut"), 1)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTex)
         GLES20.glUniform1i(u("uObject"), 0)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(if (external) GLES11Ext.GL_TEXTURE_EXTERNAL_OES else GLES20.GL_TEXTURE_2D, texId)
@@ -315,7 +340,7 @@ class PreviewComposer : BaseFilterRender() {
         ctx = EGL14.EGL_NO_CONTEXT
         progOes = -1
         prog2d = -1
-        stillTextures.clear()
+        itemTextures.clear()
     }
 
     private companion object {
@@ -345,7 +370,21 @@ uniform float uKeyOn;
 uniform vec3 uKeyColor;
 uniform float uKeySim;
 uniform float uKeySmooth;
+uniform sampler2D uLut;
+uniform float uLutSize;
+uniform float uLutMix;
 varying vec2 vUv;
+vec3 applyLut(vec3 c) {
+  float n = uLutSize;
+  float bz = c.b * (n - 1.0);
+  float b0 = floor(bz);
+  float b1 = min(b0 + 1.0, n - 1.0);
+  float x = c.r * (n - 1.0) + 0.5;
+  float y = (c.g * (n - 1.0) + 0.5) / n;
+  vec3 a = texture2D(uLut, vec2((b0 * n + x) / (n * n), y)).rgb;
+  vec3 b = texture2D(uLut, vec2((b1 * n + x) / (n * n), y)).rgb;
+  return mix(a, b, bz - b0);
+}
 vec2 chromaUV(vec3 c) {
   return vec2(c.r * -0.169 + c.g * -0.331 + c.b * 0.5 + 0.5, c.r * 0.5 + c.g * -0.419 + c.b * -0.081 + 0.5);
 }
@@ -366,6 +405,7 @@ void main() {
   vec3 rgb = (c.rgb - 0.5) * uContrast + 0.5 + uBright;
   float gray = dot(rgb, vec3(0.299, 0.587, 0.114));
   rgb = clamp(mix(vec3(gray), rgb, uSat), 0.0, 1.0);
+  if (uLutMix > 0.0) rgb = mix(rgb, applyLut(rgb), uLutMix);
   gl_FragColor = vec4(rgb, a);
 }
 """

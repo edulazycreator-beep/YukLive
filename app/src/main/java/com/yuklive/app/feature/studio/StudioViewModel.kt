@@ -155,6 +155,8 @@ class StudioViewModel @Inject constructor(
     val lastSession = engine.lastSession
     val markers = engine.markers
     fun addMarker() = engine.addMarker()
+    val recordMarkers = engine.recordMarkers
+    fun dismissRecordMarkers() = engine.dismissRecordMarkers()
     fun saveReplay() = engine.saveReplay()
     fun dismissSession() = engine.dismissSession()
 

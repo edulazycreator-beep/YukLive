@@ -227,6 +227,8 @@ private fun NetworkInputSection(
     var pass by rememberSaveable { mutableStateOf(config.passphrase) }
     var testing by remember { mutableStateOf(false) }
     var showErrors by remember { mutableStateOf(false) }
+    var localDenied by remember { mutableStateOf(false) }
+    val withLocalNetwork = com.yuklive.app.ui.util.rememberLocalNetworkAccess { localDenied = true }
 
     val draft = NetworkInputConfig(
         type = type,
@@ -297,13 +299,23 @@ private fun NetworkInputSection(
         }
     }
 
+    val local = type == NetworkInputType.SrtListener || com.yuklive.app.ui.util.isLocalAddress(url)
+    fun access(action: () -> Unit) {
+        localDenied = false
+        if (local) withLocalNetwork(action) else action()
+    }
+
+    if (localDenied) {
+        Spacer(Modifier.height(Dimens.S1))
+        StatusBanner(stringResource(R.string.local_network_denied), YukColors.Warning)
+    }
     Spacer(Modifier.height(Dimens.S2))
     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
         PillButton(
             text = stringResource(R.string.net_save),
             onClick = {
                 showErrors = true
-                if (draft.isValid()) onSave(draft)
+                if (draft.isValid()) access { onSave(draft) }
             },
             modifier = Modifier.weight(1f),
         )
@@ -315,8 +327,10 @@ private fun NetworkInputSection(
                     testing = false
                     onStopTest()
                 } else if (draft.isValid()) {
-                    onSave(draft)
-                    testing = true
+                    access {
+                        onSave(draft)
+                        testing = true
+                    }
                 }
             },
             variant = PillVariant.Secondary,

@@ -162,7 +162,9 @@ class SceneEditorViewModel @Inject constructor(
 
     /** Salin scene yang sedang diedit beserta semua overlay-nya. */
     fun duplicateScene() {
-        val base = editingScene.value
+        // Ambil scene asli: di tab 9:16, layers milik editingScene berisi tata letak vertikal.
+        val id0 = editingScene.value.id
+        val base = repo.document.value.scenes.firstOrNull { it.id == id0 } ?: return
         val name = context.getString(R.string.scene_copy_name, base.name).take(24)
         val id = repo.addScene(name, base.source, copyFrom = base) ?: return
         selectScene(id)

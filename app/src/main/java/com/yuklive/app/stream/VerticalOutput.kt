@@ -89,6 +89,7 @@ class VerticalOutput @Inject constructor(
     private var prepared: StreamSettings? = null
     private var url: String? = null
     private var retries = 0
+    private var previewView: SurfaceView? = null
 
     private val checker = object : ConnectChecker {
         override fun onConnectionStarted(url: String) = Unit
@@ -126,12 +127,18 @@ class VerticalOutput @Inject constructor(
 
     private fun prepare(st: StreamSettings): Boolean {
         val s = ensure()
-        if (prepared == st) return true
+        // Hanya pengaturan encoder yang penting. Saat sedang berjalan encoder tidak boleh disiapkan
+        // ulang (pustaka melempar error), jadi dipakai apa adanya sampai live berakhir.
+        if (prepared?.encoderKey == st.encoderKey) return true
+        if (s.isStreaming || s.isOnPreview) return prepared != null
+        prepared = null
         s.setVideoCodec(if (st.codec == VideoCodecOption.H265) VideoCodec.H265 else VideoCodec.H264)
-        val ok = s.prepareVideo(
-            width = st.resolution.width, height = st.resolution.height,
-            bitrate = st.videoBitrateKbps * 1000, fps = st.fps, iFrameInterval = st.keyframeSec, rotation = 90,
-        ) && s.prepareAudio(st.sampleRate, st.stereo, st.audioBitrateKbps * 1000)
+        val ok = runCatching {
+            s.prepareVideo(
+                width = st.resolution.width, height = st.resolution.height,
+                bitrate = st.videoBitrateKbps * 1000, fps = st.fps, iFrameInterval = st.keyframeSec, rotation = 90,
+            ) && s.prepareAudio(st.sampleRate, st.stereo, st.audioBitrateKbps * 1000)
+        }.getOrDefault(false)
         compositor.setOutputSize(st.resolution.height, st.resolution.width)
         if (ok) prepared = st
         return ok
@@ -159,16 +166,20 @@ class VerticalOutput @Inject constructor(
     }
 
     fun attachPreview(view: SurfaceView, st: StreamSettings) {
-        if (!prepare(st)) return
+        previewView = view
         val s = ensure()
-        if (s.isOnPreview) s.stopPreview()
-        if (!s.isStreaming) installFilters(s)
-        s.startPreview(view, true)
-        compositor.start()
-        _state.update { it.copy(previewing = true) }
+        if (s.isOnPreview) runCatching { s.stopPreview() }
+        if (!prepare(st)) return
+        runCatching {
+            if (!s.isStreaming) installFilters(s)
+            s.startPreview(view, true)
+            compositor.start()
+            _state.update { it.copy(previewing = true) }
+        }
     }
 
     fun detachPreview() {
+        previewView = null
         val s = stream ?: return
         if (s.isOnPreview) s.stopPreview()
         if (!s.isStreaming) {
@@ -179,11 +190,15 @@ class VerticalOutput @Inject constructor(
     }
 
     fun startStream(endpoint: String, st: StreamSettings, liveStartedAt: Long?) {
+        val s = ensure()
+        // Tab 9:16 sedang terbuka dan pengaturan encoder berubah: lepas preview sebentar,
+        // siapkan encoder, lalu pasang lagi.
+        val view = previewView?.takeIf { s.isOnPreview && prepared?.encoderKey != st.encoderKey }
+        if (view != null) runCatching { s.stopPreview() }
         if (!prepare(st)) {
             _state.update { it.copy(phase = VerticalPhase.Failed) }
             return
         }
-        val s = ensure()
         url = endpoint
         retries = 0
         compositor.liveStartedAt = liveStartedAt
@@ -193,6 +208,7 @@ class VerticalOutput @Inject constructor(
             if (!s.isOnPreview) installFilters(s)
             s.getStreamClient().setReTries(30)
             s.startStream(endpoint)
+            if (view != null) s.startPreview(view, true)
         }.onFailure { _state.update { it.copy(phase = VerticalPhase.Failed) } }
     }
 

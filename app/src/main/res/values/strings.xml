@@ -467,7 +467,7 @@
     <string name="chat_no_key">Isi API key YouTube di Pengaturan → Integrasi.</string>
     <string name="chat_connecting">Menyambungkan ke chat…</string>
     <string name="chat_connected">Tersambung · chat tampil di stream</string>
-    <string name="chat_not_live">Video ini belum live atau chat-nya mati.</string>
+    <string name="chat_not_live">Video ini belum live atau chat-nya mati. Dicoba lagi otomatis.</string>
     <string name="chat_error">Gagal mengambil chat. Periksa API key dan koneksi.</string>
     <string name="media_hint">File dari galeri sebagai video utama. Video diputar berulang; suaranya masuk kanal Musik &amp; media di Audio.</string>
     <string name="media_status">File</string>
@@ -522,11 +522,11 @@
     <string name="session_history_empty">Belum ada sesi live.</string>
     <string name="session_history_line">Rata-rata %1$d kbps · %2$d putus-sambung · %3$d frame hilang</string>
     <string name="settings_section_backup">Cadangan</string>
-    <string name="backup_hint">Simpan semua scene, overlay (dengan gambar), pengaturan, subtitle, dan daftar tujuan ke satu file. Stream key tidak ikut demi keamanan; file musik/video perlu dipilih ulang.</string>
+    <string name="backup_hint">Simpan semua scene, overlay (dengan gambar), pengaturan, subtitle, dan daftar tujuan ke satu file. Stream key dan API key YouTube tidak ikut demi keamanan; file musik/video perlu dipilih ulang.</string>
     <string name="backup_export">Ekspor</string>
     <string name="backup_import">Impor</string>
     <string name="backup_exported">Cadangan tersimpan.</string>
-    <string name="backup_imported">Cadangan dipulihkan. Isi ulang stream key di Tujuan.</string>
+    <string name="backup_imported">Cadangan dipulihkan. Isi ulang stream key di Tujuan dan API key YouTube di Pengaturan.</string>
     <string name="backup_failed">Gagal. Pastikan file cadangan OPhoneLive yang benar.</string>
     <string name="filter_title">Filter</string>
     <string name="filter_mirror">Cermin (mirror)</string>
@@ -667,4 +667,8 @@
     <string name="multiview_no_signal">Tidak ada sinyal</string>
     <string name="multiview_on_program">sedang di Program</string>
     <string name="multiview_on_preview">di Preview</string>
+
+    <string name="local_network_denied">Izin perangkat di sekitar ditolak, jadi jaringan lokal diblokir Android. Aktifkan lewat Pengaturan HP.</string>
+    <string name="record_markers_title">Marker rekaman</string>
+    <string name="record_markers_more">dan %1$d marker lagi</string>
 </resources>

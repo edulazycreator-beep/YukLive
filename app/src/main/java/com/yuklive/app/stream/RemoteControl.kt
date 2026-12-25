@@ -59,7 +59,9 @@ class RemoteControl @Inject constructor(
         thread = Thread({
             while (!socket.isClosed) {
                 val client = runCatching { socket.accept() }.getOrNull() ?: break
-                Thread({ handle(client) }, "RemoteClient").start()
+                // Browser sering membuka koneksi cadangan tanpa mengirim apa pun, atau menutupnya di
+                // tengah jalan. Itu wajar dan tidak boleh menutup aplikasi.
+                Thread({ runCatching { handle(client) } }, "RemoteClient").start()
             }
         }, "RemoteServer").also { it.start() }
     }
@@ -101,6 +103,7 @@ class RemoteControl @Inject constructor(
             return@use
         }
         if (query["pin"] != _state.value.pin) {
+            Thread.sleep(500) // memperlambat tebakan PIN
             respond(403, "application/json", """{"error":"PIN salah"}""")
             return@use
         }

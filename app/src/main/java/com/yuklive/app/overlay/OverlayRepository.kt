@@ -51,7 +51,7 @@ class OverlayRepository @Inject constructor(
     fun exportJson(): JSONObject {
         val doc = _doc.value
         val images = JSONObject()
-        doc.scenes.flatMap { it.layers }.mapNotNull { it.imagePath }.distinct().forEach { path ->
+        doc.scenes.flatMap { it.layers + it.verticalLayers }.mapNotNull { it.imagePath }.distinct().forEach { path ->
             runCatching {
                 val f = File(path)
                 if (f.exists()) images.put(f.name, android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP))
@@ -68,16 +68,17 @@ class OverlayRepository @Inject constructor(
         val restored = HashMap<String, String>()
         images?.keys()?.forEach { name ->
             runCatching {
-                val f = File(imageDir, name)
+                val f = File(imageDir, File(name).name)
                 f.writeBytes(android.util.Base64.decode(images.getString(name), android.util.Base64.NO_WRAP))
                 restored[name] = f.absolutePath
             }
         }
         val scenes = o.getJSONArray("scenes").let { arr -> (0 until arr.length()).map { sceneFrom(arr.getJSONObject(it)) } }
             .map { s ->
-                s.copy(layers = s.layers.map { l ->
+                fun relink(list: List<OverlayLayer>) = list.map { l ->
                     l.imagePath?.let { p -> l.copy(imagePath = restored[File(p).name] ?: p) } ?: l
-                })
+                }
+                s.copy(layers = relink(s.layers), verticalLayers = relink(s.verticalLayers))
             }
         if (scenes.isEmpty()) return
         _doc.value = OverlayDocument(scenes = scenes.take(OverlayDocument.MAX_SCENES), activeSceneId = o.optString("active").ifBlank { null })
@@ -123,6 +124,7 @@ class OverlayRepository @Inject constructor(
             name = name,
             source = source,
             layers = copyFrom?.layers?.map { it.copy(id = UUID.randomUUID().toString()) } ?: defaultLayers(),
+            verticalLayers = copyFrom?.verticalLayers?.map { it.copy(id = UUID.randomUUID().toString()) } ?: defaultVerticalLayers(),
             showSubtitle = copyFrom?.showSubtitle ?: true,
         )
         update { doc ->

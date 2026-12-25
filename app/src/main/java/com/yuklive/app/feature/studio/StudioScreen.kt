@@ -67,6 +67,8 @@ import com.yuklive.app.ui.theme.YukType
 import com.yuklive.app.ui.util.ImmersiveMode
 import com.yuklive.app.ui.util.KeepScreenOn
 import com.yuklive.app.ui.util.LockOrientation
+import com.yuklive.app.ui.util.isLocalAddress
+import com.yuklive.app.ui.util.rememberLocalNetworkAccess
 import com.yuklive.app.core.settings.StreamOrientation
 import com.yuklive.app.video.UvcStatus
 import com.yuklive.app.video.network.NetworkStatus
@@ -268,13 +270,22 @@ private fun StudioContent(
             countdown--
         }
     }
+    val withLocalNetwork = rememberLocalNetworkAccess {
+        message = UiMessage(UiText.res(R.string.local_network_denied), UiMessage.Level.Warning)
+    }
     val onGoLive: () -> Unit = {
+        val start: () -> Unit = {
+            if (engine.settings.countdown) countdown = 3
+            else if (!vm.goLive()) pickDestination = true
+        }
+        val target = destinations.selected
+        val second = destinations.destinations.firstOrNull { dual && it.id == engine.settings.verticalDestinationId }
         when {
             isLive -> confirmEnd = true
             countdown > 0 -> countdown = 0
-            destinations.selected == null -> pickDestination = true
-            engine.settings.countdown -> countdown = 3
-            !vm.goLive() -> pickDestination = true
+            target == null -> pickDestination = true
+            listOfNotNull(target, second).any { isLocalAddress(it.server) } -> withLocalNetwork(start)
+            else -> start()
         }
     }
     val stingerPicker = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -456,7 +467,7 @@ private fun StudioContent(
             onPrompter = { on -> if (on && prompter.script.isBlank()) editingScript = true else vm.updatePrompter { it.copy(visible = on) } },
             onEditPrompter = { editingScript = true },
             remote = remoteState,
-            onRemote = vm::setRemote,
+            onRemote = { on -> if (on) withLocalNetwork { vm.setRemote(true) } else vm.setRemote(false) },
             modifier = m,
         )
     }
@@ -680,6 +691,33 @@ private fun StudioContent(
         )
     }
 
+    val recordMarkers by vm.recordMarkers.collectAsStateWithLifecycle()
+    if (recordMarkers.isNotEmpty() && session == null) {
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        AlertDialog(
+            onDismissRequest = vm::dismissRecordMarkers,
+            shape = SharpShape, containerColor = YukColors.Surface, tonalElevation = 0.dp,
+            title = { Text(stringResource(R.string.record_markers_title), style = YukType.Title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    recordMarkers.take(12).forEach { Text(it, style = YukType.Mono, color = YukColors.TextPrimary) }
+                    if (recordMarkers.size > 12) {
+                        Text(stringResource(R.string.record_markers_more, recordMarkers.size - 12), style = YukType.BodySmall, color = YukColors.TextSecondary)
+                    }
+                }
+            },
+            confirmButton = {
+                PillButton(stringResource(R.string.marker_copy), onClick = {
+                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(recordMarkers.joinToString("\n")))
+                    vm.dismissRecordMarkers()
+                }, height = 40.dp)
+            },
+            dismissButton = {
+                PillButton(stringResource(R.string.action_close), onClick = vm::dismissRecordMarkers, variant = PillVariant.Secondary, height = 40.dp)
+            },
+        )
+    }
+
     if (editingScript) {
         var script by remember { mutableStateOf(prompter.script) }
         StudioSheet(stringResource(R.string.prompter_edit), { editingScript = false }) {
@@ -765,7 +803,8 @@ private fun StudioContent(
                         if (i > 0) HairlineDivider()
                         ListRow(title = d.name, subtitle = d.platform.displayName, showChevron = true, onClick = {
                             pickDestination = false
-                            vm.selectDestinationAndGo(d.id)
+                            if (isLocalAddress(d.server)) withLocalNetwork { vm.selectDestinationAndGo(d.id) }
+                            else vm.selectDestinationAndGo(d.id)
                         })
                     }
                 }

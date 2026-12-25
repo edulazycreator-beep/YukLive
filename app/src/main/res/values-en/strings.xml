@@ -462,7 +462,7 @@
     <string name="chat_no_key">Add a YouTube API key in Settings → Integrations.</string>
     <string name="chat_connecting">Connecting to chat…</string>
     <string name="chat_connected">Connected · chat shows on stream</string>
-    <string name="chat_not_live">This video is not live yet or chat is off.</string>
+    <string name="chat_not_live">This video is not live yet or chat is off. Retrying automatically.</string>
     <string name="chat_error">Failed to load chat. Check the API key and connection.</string>
     <string name="media_hint">A gallery file as the main video. Videos loop; their sound goes to the Music &amp; media channel in Audio.</string>
     <string name="media_status">File</string>
@@ -517,11 +517,11 @@
     <string name="session_history_empty">No live sessions yet.</string>
     <string name="session_history_line">Avg %1$d kbps · %2$d reconnects · %3$d dropped frames</string>
     <string name="settings_section_backup">Backup</string>
-    <string name="backup_hint">Save all scenes, overlays (with images), settings, subtitles and destinations to one file. Stream keys are not included for security; music/video files must be picked again.</string>
+    <string name="backup_hint">Save all scenes, overlays (with images), settings, subtitles and destinations to one file. Stream keys and the YouTube API key are not included for security; music/video files must be picked again.</string>
     <string name="backup_export">Export</string>
     <string name="backup_import">Import</string>
     <string name="backup_exported">Backup saved.</string>
-    <string name="backup_imported">Backup restored. Re-enter stream keys in Destinations.</string>
+    <string name="backup_imported">Backup restored. Re-enter stream keys in Destinations and the YouTube API key in Settings.</string>
     <string name="backup_failed">Failed. Make sure it is a valid OPhoneLive backup file.</string>
     <string name="filter_title">Filters</string>
     <string name="filter_mirror">Mirror</string>
@@ -662,4 +662,8 @@
     <string name="multiview_no_signal">No signal</string>
     <string name="multiview_on_program">on Program</string>
     <string name="multiview_on_preview">in Preview</string>
+
+    <string name="local_network_denied">Nearby devices permission was denied, so Android blocks the local network. Turn it on in phone settings.</string>
+    <string name="record_markers_title">Recording markers</string>
+    <string name="record_markers_more">and %1$d more markers</string>
 </resources>

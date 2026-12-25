@@ -251,7 +251,8 @@ class OverlayRenderer @Inject constructor(
         val text = layer.text.ifBlank { " " } + "     •     "
         val tw = paint.measureText(text).coerceAtLeast(1f)
         val speedPx = layer.tickerSpeed * w // piksel per detik
-        val offset = ((now / 1000f) * speedPx) % tw
+        // Double: dengan Float gerakannya patah-patah kalau HP sudah menyala berhari-hari.
+        val offset = ((now / 1000.0 * speedPx) % tw).toFloat()
         val fm = paint.fontMetrics
         val baseline = -(fm.ascent + fm.descent) / 2
         canvas.save()

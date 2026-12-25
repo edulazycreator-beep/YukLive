@@ -3,6 +3,7 @@ package com.yuklive.app.overlay.chat
 import com.yuklive.app.core.settings.SettingsRepository
 import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.OverlayRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -13,7 +14,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -50,7 +50,7 @@ class YouTubeChat @Inject constructor(
     init {
         scope.launch {
             combine(overlayRepo.document, settings.settings) { doc, st ->
-                val video = doc.scenes.asSequence().flatMap { it.layers }
+                val video = doc.scenes.asSequence().flatMap { it.layers + it.verticalLayers }
                     .firstOrNull { it.type == LayerType.Chat && it.chatVideo.isNotBlank() }?.chatVideo
                 (video?.let(::extractVideoId)) to st.youtubeApiKey.trim()
             }.distinctUntilChanged().collect { (videoId, key) -> restart(videoId, key) }
@@ -80,20 +80,37 @@ class YouTubeChat @Inject constructor(
         job = scope.launch { poll(videoId, key) }
     }
 
+    /** Cari chat live-nya lalu ambil pesan terus-menerus. Belum live / gagal → dicoba lagi sendiri. */
     private suspend fun poll(videoId: String, key: String) {
         _state.value = ChatState(ChatStatus.Connecting, videoId = videoId)
-        val chatId = runCatching { liveChatId(videoId, key) }.getOrElse {
-            _state.value = _state.value.copy(status = ChatStatus.Error)
-            return
+        var errors = 0
+        while (true) {
+            val chatId = try {
+                liveChatId(videoId, key).also { errors = 0 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                errors++
+                setStatus(ChatStatus.Error)
+                delay(backoff(errors))
+                continue
+            }
+            if (chatId == null) {
+                // Overlay sering dipasang sebelum live dimulai (1 unit kuota per pengecekan).
+                setStatus(ChatStatus.NotLive)
+                delay(NOT_LIVE_RETRY_MS)
+                continue
+            }
+            readMessages(chatId, key)
         }
-        if (chatId == null) {
-            _state.value = _state.value.copy(status = ChatStatus.NotLive)
-            return
-        }
+    }
+
+    /** Berhenti setelah beberapa kali gagal berturut-turut (mis. live berakhir) → chat dicari ulang. */
+    private suspend fun readMessages(chatId: String, key: String) {
         var pageToken: String? = null
         var errors = 0
-        while (scope.isActive) {
-            val wait = runCatching {
+        while (errors < 3) {
+            val wait = try {
                 val res = fetch(
                     "https://www.googleapis.com/youtube/v3/liveChat/messages?part=snippet,authorDetails&maxResults=200" +
                         "&liveChatId=${enc(chatId)}&key=${enc(key)}" + (pageToken?.let { "&pageToken=${enc(it)}" } ?: ""),
@@ -113,14 +130,22 @@ class YouTubeChat @Inject constructor(
                 errors = 0
                 // Hemat kuota API: minimal 6 detik.
                 res.optLong("pollingIntervalMillis", 6000L).coerceAtLeast(6000L)
-            }.getOrElse {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
                 errors++
-                _state.value = _state.value.copy(status = ChatStatus.Error)
-                (5000L * errors).coerceAtMost(60_000L)
+                setStatus(ChatStatus.Error)
+                backoff(errors)
             }
             delay(wait)
         }
     }
+
+    private fun setStatus(status: ChatStatus) {
+        _state.value = _state.value.copy(status = status)
+    }
+
+    private fun backoff(errors: Int): Long = (5000L * errors).coerceAtMost(60_000L)
 
     private suspend fun liveChatId(videoId: String, key: String): String? {
         val res = fetch("https://www.googleapis.com/youtube/v3/videos?part=liveStreamingDetails&id=${enc(videoId)}&key=${enc(key)}")
@@ -145,6 +170,8 @@ class YouTubeChat @Inject constructor(
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
     companion object {
+        private const val NOT_LIVE_RETRY_MS = 30_000L
+
         /** Terima ID langsung atau link youtube.com/watch?v=, youtu.be/, /live/, /shorts/. */
         fun extractVideoId(input: String): String? {
             val s = input.trim()

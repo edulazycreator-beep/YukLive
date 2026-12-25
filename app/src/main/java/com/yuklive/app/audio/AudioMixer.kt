@@ -95,7 +95,10 @@ class AudioMixer @Inject constructor(
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
-    private val _state = MutableStateFlow(MixerState())
+    private val prefs = context.getSharedPreferences("mixer", Context.MODE_PRIVATE)
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private val _state = MutableStateFlow(MixerPrefs.load(prefs))
     val state: StateFlow<MixerState> = _state.asStateFlow()
 
     private val pcmListeners = CopyOnWriteArrayList<PcmListener>()
@@ -116,6 +119,9 @@ class AudioMixer @Inject constructor(
     private val netRing = PcmRing(48_000 * 2)
     private val musicRing = PcmRing(48_000 * 2)
     private val sfxRing = PcmRing(48_000 * 2)
+
+    /** Suara file video & stinger: jalur sendiri per pemutar, supaya tidak berebut dengan musik latar. */
+    private val mediaInputs = CopyOnWriteArrayList<MediaInput>()
     private val screenRing = PcmRing(48_000 * 2)
     @Volatile private var captureThread: Thread? = null
 
@@ -154,6 +160,34 @@ class AudioMixer @Inject constructor(
 
     // ---------------------------------------------------------------- Kontrol
 
+    private val saveTask = Runnable { MixerPrefs.save(prefs, _state.value) }
+
+    /** Simpan setelan setelah slider berhenti digeser. */
+    private fun saveSoon() {
+        main.removeCallbacks(saveTask)
+        main.postDelayed(saveTask, 500)
+    }
+
+    /** Jalur suara satu pemutar file; terdengar di kanal Musik & media. Tutup dengan [MediaInput.close]. */
+    inner class MediaInput internal constructor() {
+        internal val ring = PcmRing(48_000 * 2)
+
+        fun push(samples: ShortArray, length: Int, sampleRate: Int, channels: Int) {
+            if (!loopRunning) return
+            ring.write(PcmUtils.convert(samples, length, sampleRate, channels, workRate, workChannels))
+            markActive(AudioChannel.Music, true)
+        }
+
+        fun clear() = ring.clear()
+
+        fun close() {
+            mediaInputs.remove(this)
+            ring.clear()
+        }
+    }
+
+    fun openMediaInput(): MediaInput = MediaInput().also { mediaInputs.add(it) }
+
     /** Menyalakan mixer tanpa stream (untuk meter VU & subtitle). Pasangkan dengan [releaseMonitor]. */
     @Synchronized
     fun acquireMonitor() {
@@ -170,21 +204,46 @@ class AudioMixer @Inject constructor(
     fun addPcmListener(listener: PcmListener) = pcmListeners.add(listener)
     fun removePcmListener(listener: PcmListener) = pcmListeners.remove(listener)
 
-    fun setGain(channel: AudioChannel, gain: Float) = updateChannel(channel) { it.copy(gain = gain.coerceIn(0f, 2f)) }
-    fun setPan(channel: AudioChannel, pan: Float) = updateChannel(channel) { it.copy(pan = pan.coerceIn(-1f, 1f)) }
-    fun setCompressor(on: Boolean) = _state.update { it.copy(compressor = on, compReductionDb = 0f) }
-    fun setCompThreshold(db: Float) = _state.update { it.copy(compThresholdDb = db.coerceIn(-40f, 0f)) }
-    fun setCompRatio(r: Float) = _state.update { it.copy(compRatio = r.coerceIn(1f, 10f)) }
-    fun setDelay(channel: AudioChannel, ms: Int) = updateChannel(channel) { it.copy(delayMs = ms.coerceIn(0, 900)) }
-    fun setEq(channel: AudioChannel, low: Float, mid: Float, high: Float) = updateChannel(channel) {
-        it.copy(eqLow = low.coerceIn(-12f, 12f), eqMid = mid.coerceIn(-12f, 12f), eqHigh = high.coerceIn(-12f, 12f))
+    fun setGain(channel: AudioChannel, gain: Float) {
+        updateChannel(channel) { it.copy(gain = gain.coerceIn(0f, 2f)) }
+        saveSoon()
     }
-    fun setMicReverb(v: Float) = _state.update { it.copy(micReverb = v.coerceIn(0f, 1f)) }
+    fun setPan(channel: AudioChannel, pan: Float) {
+        updateChannel(channel) { it.copy(pan = pan.coerceIn(-1f, 1f)) }
+        saveSoon()
+    }
+    fun setCompressor(on: Boolean) {
+        _state.update { it.copy(compressor = on, compReductionDb = 0f) }
+        saveSoon()
+    }
+    fun setCompThreshold(db: Float) {
+        _state.update { it.copy(compThresholdDb = db.coerceIn(-40f, 0f)) }
+        saveSoon()
+    }
+    fun setCompRatio(r: Float) {
+        _state.update { it.copy(compRatio = r.coerceIn(1f, 10f)) }
+        saveSoon()
+    }
+    fun setDelay(channel: AudioChannel, ms: Int) {
+        updateChannel(channel) { it.copy(delayMs = ms.coerceIn(0, 900)) }
+        saveSoon()
+    }
+    fun setEq(channel: AudioChannel, low: Float, mid: Float, high: Float) {
+        updateChannel(channel) {
+            it.copy(eqLow = low.coerceIn(-12f, 12f), eqMid = mid.coerceIn(-12f, 12f), eqHigh = high.coerceIn(-12f, 12f))
+        }
+        saveSoon()
+    }
+    fun setMicReverb(v: Float) {
+        _state.update { it.copy(micReverb = v.coerceIn(0f, 1f)) }
+        saveSoon()
+    }
     fun setMuted(channel: AudioChannel, muted: Boolean) = updateChannel(channel) { it.copy(muted = muted) }
     fun setMasterMuted(muted: Boolean) = _state.update { it.copy(masterMuted = muted) }
 
     fun setUsbAudioEnabled(enabled: Boolean) {
         _state.update { it.copy(usbAudioEnabled = enabled) }
+        saveSoon()
         restartIfRunning()
     }
 
@@ -243,6 +302,8 @@ class AudioMixer @Inject constructor(
                 .addMatchingUsage(android.media.AudioAttributes.USAGE_MEDIA)
                 .addMatchingUsage(android.media.AudioAttributes.USAGE_GAME)
                 .addMatchingUsage(android.media.AudioAttributes.USAGE_UNKNOWN)
+                // Suara aplikasi ini sendiri (monitor headset) jangan ikut terekam: jadi gema.
+                .excludeUid(Process.myUid())
                 .build()
             val rate = 48_000
             val mask = AudioFormat.CHANNEL_IN_STEREO
@@ -308,11 +369,18 @@ class AudioMixer @Inject constructor(
 
     fun setNoiseSuppression(on: Boolean) {
         _state.update { it.copy(noiseSuppression = on) }
+        saveSoon()
         restartIfRunning()
     }
 
-    fun setLimiter(on: Boolean) = _state.update { it.copy(limiter = on) }
-    fun setDucking(on: Boolean) = _state.update { it.copy(ducking = on) }
+    fun setLimiter(on: Boolean) {
+        _state.update { it.copy(limiter = on) }
+        saveSoon()
+    }
+    fun setDucking(on: Boolean) {
+        _state.update { it.copy(ducking = on) }
+        saveSoon()
+    }
 
     fun clearNetworkAudio() {
         netRing.clear()
@@ -342,6 +410,8 @@ class AudioMixer @Inject constructor(
         netRing.clear()
         musicRing.clear()
         sfxRing.clear()
+        screenRing.clear()
+        mediaInputs.forEach { it.clear() }
         loopThread = Thread({ mixLoop() }, "YukLive-AudioMixer").apply { start() }
         startUsbReader()
     }
@@ -431,6 +501,7 @@ class AudioMixer @Inject constructor(
         val netBuf = ShortArray(samples)
         val musicBuf = ShortArray(samples)
         val sfxBuf = ShortArray(samples)
+        val mediaBuf = ShortArray(samples)
         val screenBuf = ShortArray(samples)
         var monitorTrack: android.media.AudioTrack? = null
         val out = ShortArray(samples)
@@ -483,6 +554,10 @@ class AudioMixer @Inject constructor(
             usbRing.read(usbBuf, samples)
             netRing.read(netBuf, samples)
             musicRing.read(musicBuf, samples)
+            for (input in mediaInputs) {
+                val n = input.ring.read(mediaBuf, samples)
+                for (i in 0 until n) musicBuf[i] = PcmUtils.clamp(musicBuf[i] + mediaBuf[i])
+            }
             sfxRing.read(sfxBuf, samples)
             screenRing.read(screenBuf, samples)
 

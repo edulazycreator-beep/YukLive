@@ -85,7 +85,8 @@ class SettingsRepository @Inject constructor(
     /** Cadangan: semua pengaturan stream sebagai JSON (nama kunci = nama preferensi). */
     suspend fun exportJson(): org.json.JSONObject {
         val o = org.json.JSONObject()
-        context.settingsStore.data.first().asMap().forEach { (k, v) -> o.put(k.name, v) }
+        // API key YouTube rahasia seperti stream key: tidak ikut ke file cadangan.
+        context.settingsStore.data.first().asMap().forEach { (k, v) -> if (k != Keys.YoutubeKey) o.put(k.name, v) }
         return o
     }
 

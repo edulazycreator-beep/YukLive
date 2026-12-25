@@ -45,6 +45,7 @@ class MediaVideoSource(
     private var barH = 1080
     private var surface: Surface? = null
     private var player: ExoPlayer? = null
+    @Volatile private var audio: AudioMixer.MediaInput? = null
     private var bitmap: Bitmap? = null
     @Volatile private var running = false
     @Volatile var uri: String? = null
@@ -66,9 +67,14 @@ class MediaVideoSource(
 
     override fun start(surfaceTexture: SurfaceTexture) {
         surfaceTexture.setDefaultBufferSize(barW, barH)
+        val old = surface
         surface = Surface(surfaceTexture)
         running = true
-        main.post { restartContent() }
+        if (audio == null) audio = mixer.openMediaInput()
+        main.post {
+            restartContent()
+            old?.release()
+        }
     }
 
     private fun isVideo(u: String): Boolean {
@@ -150,14 +156,17 @@ class MediaVideoSource(
     private fun releasePlayer() {
         player?.release()
         player = null
-        mixer.clearMusicAudio()
+        audio?.clear()
     }
 
     override fun stop() {
         running = false
         main.post {
             main.removeCallbacks(drawImage)
+            if (running) return@post // sudah dinyalakan lagi sebelum sempat berhenti
             releasePlayer()
+            audio?.close()
+            audio = null
             runCatching { surface?.release() }
             surface = null
             bitmap?.recycle()
@@ -200,7 +209,7 @@ class MediaVideoSource(
                 }
                 else -> return
             }
-            if (count > 0) mixer.pushMusicPcm(shorts, count, rate, channels)
+            if (count > 0) audio?.push(shorts, count, rate, channels)
         }
     }
 }

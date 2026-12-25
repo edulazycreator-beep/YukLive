@@ -100,6 +100,7 @@ data class NetworkInputState(
 class NetworkVideoSource @Inject constructor(
     @ApplicationContext private val context: Context,
     private val mixer: AudioMixer,
+    private val crypto: com.yuklive.app.core.security.CryptoManager,
 ) : VideoSource() {
 
     private val main = Handler(Looper.getMainLooper())
@@ -109,13 +110,41 @@ class NetworkVideoSource @Inject constructor(
     private var running = false
     private var wanted = false
 
-    private val _state = MutableStateFlow(NetworkInputState())
+    private val prefs = context.getSharedPreferences("network_input", Context.MODE_PRIVATE)
+    private val _state = MutableStateFlow(NetworkInputState(config = loadConfig()))
     val state: StateFlow<NetworkInputState> = _state.asStateFlow()
 
     fun setConfig(config: NetworkInputConfig) {
         val changed = config != _state.value.config
         _state.update { it.copy(config = config) }
+        if (changed) saveConfig(config)
         if (changed && wanted) main.post { restartPlayer(resetAttempts = true) }
+    }
+
+    /** Disimpan terenkripsi: alamat RTSP bisa memuat nama pengguna & kata sandi kamera. */
+    private fun saveConfig(c: NetworkInputConfig) {
+        runCatching {
+            val o = org.json.JSONObject().put("type", c.type.name).put("url", c.url).put("port", c.port)
+                .put("latency", c.latencyMs).put("pass", c.passphrase).put("tcp", c.rtspOverTcp)
+            prefs.edit().putString("config", crypto.encrypt(o.toString())).apply()
+        }
+    }
+
+    private fun loadConfig(): NetworkInputConfig {
+        val d = NetworkInputConfig()
+        return runCatching {
+            val text = crypto.decrypt(prefs.getString("config", null) ?: return d)
+            if (text.isEmpty()) return d
+            val o = org.json.JSONObject(text)
+            NetworkInputConfig(
+                type = NetworkInputType.entries.firstOrNull { it.name == o.optString("type") } ?: d.type,
+                url = o.optString("url"),
+                port = o.optInt("port", d.port),
+                latencyMs = o.optInt("latency", d.latencyMs),
+                passphrase = o.optString("pass"),
+                rtspOverTcp = o.optBoolean("tcp", d.rtspOverTcp),
+            )
+        }.getOrDefault(d)
     }
 
     // ---------------------------------------------------------------- Tes tanpa stream

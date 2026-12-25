@@ -105,6 +105,10 @@ class CameraController @Inject constructor(
 ) {
     val source = Camera2Source(context)
 
+    /** Fps stream: menentukan durasi frame (dan batas shutter) saat exposure manual. */
+    @Volatile var targetFps: Int = 30
+    private val frameNs: Long get() = 1_000_000_000L / targetFps.coerceIn(15, 120)
+
     private val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
     private val main = Handler(Looper.getMainLooper())
 
@@ -259,8 +263,9 @@ class CameraController @Inject constructor(
                 b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
                 b.set(CaptureRequest.SENSOR_SENSITIVITY, (m.iso ?: 400).coerceIn(st.isoRange.first, st.isoRange.last))
                 val exp = (m.shutterNs ?: 16_666_666L).coerceIn(st.shutterRange.first, st.shutterRange.last)
+                    .coerceAtMost(frameNs)
                 b.set(CaptureRequest.SENSOR_EXPOSURE_TIME, exp)
-                b.set(CaptureRequest.SENSOR_FRAME_DURATION, 33_333_333L)
+                b.set(CaptureRequest.SENSOR_FRAME_DURATION, frameNs)
             } else {
                 b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
             }
@@ -373,7 +378,7 @@ class CameraController @Inject constructor(
                 it.copy(
                     manualSupported = manualOk,
                     isoRange = if (iso != null) iso.lower..iso.upper else 100..1600,
-                    shutterRange = if (exp != null) exp.lower..minOf(exp.upper, 33_333_333L) else 125_000L..33_333_333L,
+                    shutterRange = if (exp != null) exp.lower..minOf(exp.upper, frameNs) else 125_000L..frameNs,
                     minFocusDiopter = minFocus,
                     zoom = source.getZoom(),
                     zoomRange = range.lower..range.upper,
