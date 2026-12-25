@@ -90,3 +90,5 @@ Untuk release lokal, buat `keystore.properties` (sudah di `.gitignore`) berisi `
 ## Lisensi pihak ketiga
 
 Font Host Grotesk, Poppins, Montserrat, Bebas Neue, Anton: SIL Open Font License 1.1 (lihat `licenses/`). Library: Apache 2.0.
+
+Input NDI memakai [Devolay](https://github.com/WalkerKnapp/devolay) (Apache 2.0), yang membawa pustaka NDI® milik Vizrt NDI AB dengan ketentuan lisensinya sendiri. Periksa ketentuan untuk Android di https://ndi.video sebelum merilis aplikasi ke publik. NDI® adalah merek dagang terdaftar milik Vizrt NDI AB.

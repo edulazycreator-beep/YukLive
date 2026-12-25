@@ -12,6 +12,7 @@
 -keep class com.herohan.** { *; }
 -keep class io.github.thibaultbee.srtdroid.** { *; }
 -keep class org.vosk.** { *; }
+-keep class me.walkerknapp.devolay.** { *; }
 -keep class com.sun.jna.** { *; }
 -keep class * implements com.sun.jna.** { *; }
 -keep class net.butterflytv.rtmp_client.** { *; }

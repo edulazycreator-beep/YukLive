@@ -168,14 +168,14 @@ class AudioMixer @Inject constructor(
         main.postDelayed(saveTask, 500)
     }
 
-    /** Jalur suara satu pemutar file; terdengar di kanal Musik & media. Tutup dengan [MediaInput.close]. */
-    inner class MediaInput internal constructor() {
+    /** Jalur suara satu sumber (file, stinger, NDI), terdengar di kanal [channel]. Tutup dengan [MediaInput.close]. */
+    inner class MediaInput internal constructor(internal val channel: AudioChannel) {
         internal val ring = PcmRing(48_000 * 2)
 
         fun push(samples: ShortArray, length: Int, sampleRate: Int, channels: Int) {
             if (!loopRunning) return
             ring.write(PcmUtils.convert(samples, length, sampleRate, channels, workRate, workChannels))
-            markActive(AudioChannel.Music, true)
+            markActive(channel, true)
         }
 
         fun clear() = ring.clear()
@@ -183,10 +183,12 @@ class AudioMixer @Inject constructor(
         fun close() {
             mediaInputs.remove(this)
             ring.clear()
+            if (channel == AudioChannel.Network) markActive(channel, false)
         }
     }
 
-    fun openMediaInput(): MediaInput = MediaInput().also { mediaInputs.add(it) }
+    fun openMediaInput(channel: AudioChannel = AudioChannel.Music): MediaInput =
+        MediaInput(channel).also { mediaInputs.add(it) }
 
     /** Menyalakan mixer tanpa stream (untuk meter VU & subtitle). Pasangkan dengan [releaseMonitor]. */
     @Synchronized
@@ -556,7 +558,8 @@ class AudioMixer @Inject constructor(
             musicRing.read(musicBuf, samples)
             for (input in mediaInputs) {
                 val n = input.ring.read(mediaBuf, samples)
-                for (i in 0 until n) musicBuf[i] = PcmUtils.clamp(musicBuf[i] + mediaBuf[i])
+                val bus = if (input.channel == AudioChannel.Network) netBuf else musicBuf
+                for (i in 0 until n) bus[i] = PcmUtils.clamp(bus[i] + mediaBuf[i])
             }
             sfxRing.read(sfxBuf, samples)
             screenRing.read(screenBuf, samples)

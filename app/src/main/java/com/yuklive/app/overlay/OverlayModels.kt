@@ -3,7 +3,11 @@ package com.yuklive.app.overlay
 import com.yuklive.app.core.settings.SourceKind
 import java.util.UUID
 
-enum class LayerType { Text, Image, LowerThird, Clock, LiveBadge, Ticker, Video, Chat, Music }
+enum class LayerType {
+    Text, Image, LowerThird, Clock, LiveBadge, Ticker, Video, Chat, Music,
+    /** Subtitle live. Gayanya global (layar Subtitle); posisi & ukuran per layer. */
+    Subtitle,
+}
 
 enum class ClockMode { Clock, Timer, Countdown, Stopwatch }
 
@@ -92,8 +96,6 @@ data class Scene(
      * Program horizontal (bisa digeser, di-resize, di-crop); overlay lain khusus vertikal.
      */
     val verticalLayers: List<OverlayLayer> = defaultVerticalLayers(),
-    /** Subtitle live tampil di scene ini (mesin subtitle tetap global). */
-    val showSubtitle: Boolean = true,
 )
 
 data class OverlayDocument(
@@ -127,6 +129,8 @@ object LayerDefaults {
         LayerType.Video -> OverlayLayer(
             type = type, name = name, animIn = LayerAnim.None, animOut = LayerAnim.None,
         )
+        // Titik (0,5 ; 0,5) = posisi dasar dari pengaturan subtitle (atas / tengah / bawah).
+        LayerType.Subtitle -> OverlayLayer(type = type, name = name, animIn = LayerAnim.None, animOut = LayerAnim.None)
         LayerType.Music -> OverlayLayer(type = type, name = name, animIn = LayerAnim.None, animOut = LayerAnim.None)
         LayerType.Chat -> OverlayLayer(
             type = type, name = name, x = 0.2f, y = 0.6f, textSize = 0.032f, bgEnabled = true,

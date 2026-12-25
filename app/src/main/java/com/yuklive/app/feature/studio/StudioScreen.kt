@@ -127,6 +127,8 @@ private fun StudioContent(
     val liveStartedAt by scenes.liveStartedAt.collectAsStateWithLifecycle()
 
     var sheet by remember { mutableStateOf<Sheet?>(null) }
+    var openNdi by remember { mutableStateOf<String?>(null) }
+    var cameraPanelOn by rememberSaveable { mutableStateOf(false) }
     var confirmEnd by rememberSaveable { mutableStateOf(false) }
     var pickDestination by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Scene?>(null) }
@@ -193,9 +195,6 @@ private fun StudioContent(
             onDragEnd = scenes::endDrag, guides = { currentGuides }, safeArea = { safeArea },
         )
     }
-    val stageSubtitle = remember(vm) {
-        StageSubtitle(vm.subtitleRenderer, vm::subtitleFrame, vm::subtitleStyle, vm::moveSubtitle)
-    }
     val outputRatio = engine.settings.outputWidth.toFloat() / engine.settings.outputHeight
     val items = scenes.sourceItems(editingScene)
     val lensName = cam.selected?.let {
@@ -210,6 +209,7 @@ private fun StudioContent(
     }
     val cropping by scenes.cropping.collectAsStateWithLifecycle()
     // Status singkat tiap source di daftar.
+    val ndi by vm.ndiState.collectAsStateWithLifecycle()
     val sourceStatus: @Composable (com.yuklive.app.overlay.OverlayLayer) -> String? = { l ->
         when (l.type) {
             com.yuklive.app.overlay.LayerType.Video -> when (l.videoSource) {
@@ -219,11 +219,13 @@ private fun StudioContent(
                 SourceKind.ColorBar -> stringResource(R.string.colorbar_status)
                 SourceKind.Media -> stringResource(R.string.sources_media)
                 SourceKind.Screen -> stringResource(if (screenOn) R.string.status_ready else R.string.screen_need_permission)
+                SourceKind.Ndi -> ndi.config.source.ifEmpty { stringResource(R.string.ndi_pick) }
                 SourceKind.SecondCamera -> stringResource(if (cam.dualSupported) R.string.second_camera_status else R.string.second_camera_unsupported)
             }
             com.yuklive.app.overlay.LayerType.Music -> music.current?.title?.let {
                 if (music.playing) stringResource(R.string.music_now, it) else it
             } ?: stringResource(R.string.music_empty_short)
+            com.yuklive.app.overlay.LayerType.Subtitle -> stringResource(if (subtitleOn) R.string.dock_subtitle_on else R.string.dock_subtitle_off)
             else -> null
         }
     }
@@ -233,7 +235,6 @@ private fun StudioContent(
         when (action) {
             SourceAction.Properties -> sheet = Sheet.Properties(item.key)
             SourceAction.ToggleVisible -> when (item) {
-                SourceItem.Subtitle -> if (subtitleOn) scenes.toggleSceneSubtitle() else vm.toggleSubtitle()
                 is SourceItem.Layer -> scenes.toggleVisible(item.layer.id)
             }
             else -> if (id != null) when (action) {
@@ -307,6 +308,25 @@ private fun StudioContent(
     val multiviewHost = remember(vm) {
         MultiviewHost(vm::setMultiview, vm::setMultiviewSlots, vm::attachMultiview, vm::detachMultiview)
     }
+    fun usesCamera(s: Scene) = s.layers.any {
+        it.type == com.yuklive.app.overlay.LayerType.Video && it.visible && it.videoSource == SourceKind.Camera
+    }
+    // null = kamera HP tidak dipakai, tombolnya disembunyikan.
+    val cameraPanel: Boolean? = if (usesCamera(programScene) || (!verticalEdit && usesCamera(editingScene))) cameraPanelOn else null
+    val setCameraPanel: (Boolean) -> Unit = { cameraPanelOn = it }
+
+    // Tunggu layar selesai berputar dan setelan dimuat. Kalau tidak, pipeline video menyala lalu
+    // dimulai ulang beberapa kali saat Studio baru dibuka (gambar berkedip).
+    val wantLandscape = engine.settings.orientation != StreamOrientation.Portrait
+    val rotated = (androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_LANDSCAPE) == wantLandscape
+    var stageReady by remember { mutableStateOf(false) }
+    LaunchedEffect(rotated, engine.settingsReady) {
+        if (stageReady || !engine.settingsReady) return@LaunchedEffect
+        // Tablet / layar terbagi bisa menolak rotasi: jangan menunggu selamanya.
+        delay(if (rotated) 60 else 900)
+        stageReady = true
+    }
     val transitionLabel = stringResource(
         R.string.studio_transition_type,
         stringResource(transitionName(engine.settings.transition)),
@@ -315,7 +335,9 @@ private fun StudioContent(
     // ------------------------------------------------------------ Panel
     val stage: @Composable (Modifier, Boolean) -> Unit = { m, landscape ->
         Box(m) {
-          if (multiview) {
+          if (!stageReady) {
+            Box(Modifier.fillMaxSize().background(YukColors.Black))
+          } else if (multiview) {
             MultiviewStage(
                 studioMode = studioMode,
                 outputRatio = outputRatio,
@@ -324,7 +346,6 @@ private fun StudioContent(
                 previewScene = editingScene,
                 noSignal = noSignal,
                 renderer = scenes.renderer,
-                subtitle = stageSubtitle,
                 editor = stageEditor,
                 liveStartedAt = liveStartedAt,
                 isLive = isLive,
@@ -351,7 +372,6 @@ private fun StudioContent(
                 selectedKey = selectedKey,
                 croppingId = cropping,
                 renderer = scenes.renderer,
-                subtitle = stageSubtitle,
                 editor = stageEditor,
                 liveStartedAt = liveStartedAt,
                 isLive = isLive,
@@ -397,6 +417,9 @@ private fun StudioContent(
             }
             Banners(stats.weak, engine.phase, engine.online, isLive, engine.throttled, message, { message = null },
                 Modifier.align(Alignment.TopCenter).padding(Dimens.S1))
+            if (cameraPanel == true) {
+                CameraPanel(cam, vm, onClose = { cameraPanelOn = false }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth())
+            }
             if (prompter.visible) {
                 TeleprompterPanel(
                     prompter, vm::updatePrompter, onEdit = { editingScript = true },
@@ -415,8 +438,7 @@ private fun StudioContent(
     @Composable
     fun SourceList(m: Modifier, title: String, list: List<SourceItem>, onAdd: (() -> Unit)?) {
             SourcesPanel(
-                title = title, items = list, selectedKey = selectedKey, subtitleOn = subtitleOn,
-                subtitleInScene = editingScene.showSubtitle, status = sourceStatus, croppingId = cropping,
+                title = title, items = list, selectedKey = selectedKey, status = sourceStatus, croppingId = cropping,
                 onSelect = scenes::select,
                 onAdd = onAdd,
                 onAction = onSourceAction,
@@ -500,7 +522,7 @@ private fun StudioContent(
         if (landscape) {
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    StudioStatusBar(engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay, multiview, setMultiview)
+                    StudioStatusBar(engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay, multiview, setMultiview, cameraPanel, setCameraPanel)
                     stage(Modifier.weight(1f).fillMaxWidth(), true)
                     if (collapsed && !multiview) {
                         SceneChips(
@@ -535,7 +557,7 @@ private fun StudioContent(
             }
         } else {
             Column(Modifier.fillMaxSize()) {
-                StudioStatusBar(engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay, multiview, setMultiview)
+                StudioStatusBar(engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay, multiview, setMultiview, cameraPanel, setCameraPanel)
                 val stageModifier = if (collapsed) {
                     Modifier.fillMaxWidth().weight(1f)
                 } else {
@@ -584,6 +606,15 @@ private fun StudioContent(
         }
     }
 
+    // Dibuka setelah sheet "tambah" menutup, supaya tidak ikut tertutup.
+    LaunchedEffect(openNdi, sheet) {
+        val id = openNdi ?: return@LaunchedEffect
+        if (sheet == null) {
+            openNdi = null
+            sheet = Sheet.Properties(id)
+        }
+    }
+
     // ------------------------------------------------------------ Sheet & dialog
     when (val sh = sheet) {
         Sheet.AddOverlay -> AddSourceSheet(
@@ -595,12 +626,15 @@ private fun StudioContent(
                 } else {
                     scenes.addVideoLayer(k)
                     if (k == SourceKind.Screen && !screenOn) vm.requestScreen()
+                    // NDI belum tahu pengirimnya: langsung buka daftar source yang ditemukan.
+                    if (k == SourceKind.Ndi) scenes.selected.value?.let { openNdi = it }
                 }
             },
             onAddLayer = scenes::addLayer,
             onAddTemplate = scenes::addTemplate,
             onDismiss = { sheet = null },
             showVideo = !verticalEdit,
+            usedLayer = scenes::hasLayer,
         )
         is Sheet.Properties -> {
             val item = items.firstOrNull { it.key == sh.key }
@@ -608,15 +642,10 @@ private fun StudioContent(
                 LaunchedEffect(sh.key) { sheet = null }
             } else {
                 val title = when (item) {
-                    SourceItem.Subtitle -> stringResource(R.string.subtitle_enable)
                     is SourceItem.Layer -> stringResource(R.string.overlay_section_properties, item.layer.name)
                 }
                 StudioSheet(title, onDismiss = { sheet = null }) {
                     when (item) {
-                        SourceItem.Subtitle -> SubtitleSourceProperties(subtitleOn, vm::toggleSubtitle, vm::resetSubtitlePosition) {
-                            sheet = null
-                            onOpenSubtitle()
-                        }
                         is SourceItem.Layer -> when (item.layer.type) {
                             com.yuklive.app.overlay.LayerType.Video -> if (verticalEdit) {
                                 Text(stringResource(R.string.vertical_feed_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
@@ -630,7 +659,10 @@ private fun StudioContent(
                                         if (k == SourceKind.Media) {
                                             mediaTarget = item.layer.id
                                             mediaPicker.launch(arrayOf("image/*", "video/*"))
-                                        } else scenes.setLayerSource(item.layer.id, k)
+                                        } else {
+                                            scenes.setLayerSource(item.layer.id, k)
+                                            if (k == SourceKind.Screen && !screenOn) vm.requestScreen()
+                                        }
                                     },
                                     viewModel = vm,
                                     onOpenSources = {
@@ -638,6 +670,10 @@ private fun StudioContent(
                                         onOpenSources()
                                     },
                                     onPickUvcFormat = vm::selectUvcFormat,
+                                    onOpenCameraPanel = {
+                                        sheet = null
+                                        cameraPanelOn = true
+                                    },
                                     onPickMedia = {
                                         mediaTarget = item.layer.id
                                         mediaPicker.launch(arrayOf("image/*", "video/*"))
@@ -652,6 +688,18 @@ private fun StudioContent(
                                 onAdd = { musicPicker.launch(arrayOf("audio/*")) },
                                 onRemove = vm.music::removeTrack,
                                 onDucking = vm::setDucking,
+                            )
+                            com.yuklive.app.overlay.LayerType.Subtitle -> SubtitleLayerProperties(
+                                layer = item.layer, enabled = subtitleOn, onToggle = vm::toggleSubtitle,
+                                onUpdate = { t -> scenes.update(item.layer.id, t) },
+                                onResetPosition = {
+                                    vm.resetSubtitlePosition()
+                                    scenes.update(item.layer.id) { it.copy(x = 0.5f, y = 0.5f, scale = 1f) }
+                                },
+                                onOpenSubtitle = {
+                                    sheet = null
+                                    onOpenSubtitle()
+                                },
                             )
                             else -> LayerProperties(item.layer, scenes)
                         }

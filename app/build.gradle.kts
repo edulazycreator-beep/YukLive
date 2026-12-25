@@ -83,6 +83,8 @@ android {
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // Pustaka NDI dicari sebagai file di penyimpanan, jadi library native harus diekstrak saat dipasang.
+        jniLibs.useLegacyPackaging = true
     }
 }
 
@@ -123,6 +125,8 @@ dependencies {
     // Subtitle offline
     implementation("com.alphacephei:vosk-android:${libs.versions.vosk.get()}@aar")
     implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
+    // Input NDI (sudah membawa pustaka NDI untuk ARM; lihat ketentuan lisensi di README)
+    implementation("me.walkerknapp:devolay:${libs.versions.devolay.get()}@aar")
     // QR code mode "Terima dari HP lain"
     implementation(libs.zxing.core)
 

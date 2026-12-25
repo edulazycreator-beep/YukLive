@@ -29,6 +29,14 @@ class StreamCompositor @Inject constructor(
     private val subtitleEngine: SubtitleEngine,
     private val subtitleRenderer: SubtitleRenderer,
 ) {
+    /** Subtitle untuk frame yang sedang digambar. */
+    private var subtitleNow = com.yuklive.app.subtitle.SubtitleFrame()
+
+    init {
+        overlayRenderer.subtitles = subtitleRenderer
+        overlayRenderer.subtitleFrame = { subtitleNow }
+    }
+
     private val pool = ArrayBlockingQueue<Bitmap>(POOL_SIZE)
     val filter = OverlayFilterRender(
         onRelease = { bmp -> if (bmp.width == width && bmp.height == height) pool.offer(bmp) },
@@ -122,8 +130,8 @@ class StreamCompositor @Inject constructor(
             val layers = if (!overlayEnabled) emptyList() else if (vertical) program.verticalLayers else program.layers
             val subtitle = subtitleEngine.frame()
             val fade = currentFade(now)
-            val sceneSubtitle = program.showSubtitle
-            val docHash = layers.hashCode() + (if (overlayEnabled) 1 else 0) + (if (sceneSubtitle) 2 else 0)
+            subtitleNow = subtitle
+            val docHash = layers.hashCode() + (if (overlayEnabled) 1 else 0)
             val second = now / 1000
 
             val dirty = forceRedraw || wasAnimating || docHash != lastDocHash ||
@@ -138,9 +146,6 @@ class StreamCompositor @Inject constructor(
                     val w = bmp.width.toFloat()
                     val h = bmp.height.toFloat()
                     var animating = overlayRenderer.draw(canvas, w, h, layers, liveStartedAt, now)
-                    if (subtitle.visible && sceneSubtitle) {
-                        animating = subtitleRenderer.draw(canvas, w, h, subtitle, now) || animating
-                    }
                     if (fade > 0f) {
                         val covering = fadeTo >= fadeFrom
                         when (transitionStyle) {

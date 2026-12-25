@@ -125,7 +125,6 @@ class OverlayRepository @Inject constructor(
             source = source,
             layers = copyFrom?.layers?.map { it.copy(id = UUID.randomUUID().toString()) } ?: defaultLayers(),
             verticalLayers = copyFrom?.verticalLayers?.map { it.copy(id = UUID.randomUUID().toString()) } ?: defaultVerticalLayers(),
-            showSubtitle = copyFrom?.showSubtitle ?: true,
         )
         update { doc ->
             doc.copy(
@@ -185,7 +184,7 @@ class OverlayRepository @Inject constructor(
     }
 
     private fun sceneTo(s: Scene) = JSONObject()
-        .put("id", s.id).put("name", s.name).put("source", s.source.name).put("subtitle", s.showSubtitle).put("v2", true)
+        .put("id", s.id).put("name", s.name).put("source", s.source.name).put("v2", true)
         .put("vlayers", JSONArray().apply { s.verticalLayers.forEach { put(layerTo(it)) } })
         .put("media", s.mediaUri ?: "")
         .put("layers", JSONArray().apply { s.layers.forEach { put(layerTo(it)) } })
@@ -202,7 +201,6 @@ class OverlayRepository @Inject constructor(
             id = o.getString("id"),
             name = o.optString("name", "Scene"),
             source = source,
-            showSubtitle = o.optBoolean("subtitle", true),
             mediaUri = media,
             layers = layers.normalized(),
             verticalLayers = o.optJSONArray("vlayers")?.let { arr -> (0 until arr.length()).map { layerFrom(arr.getJSONObject(it)) } }
@@ -219,6 +217,7 @@ class OverlayRepository @Inject constructor(
             SourceKind.Media -> R.string.sources_media
             SourceKind.Screen -> R.string.sources_screen
             SourceKind.SecondCamera -> R.string.sources_second_camera
+            SourceKind.Ndi -> R.string.sources_ndi
         },
     )
 

@@ -22,6 +22,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import com.yuklive.app.overlay.LayerDefaults
+import com.yuklive.app.overlay.LayerType
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -34,6 +36,7 @@ class SubtitleViewModel @Inject constructor(
     private val fonts: FontRegistry,
     private val vosk: VoskModelManager,
     val renderer: SubtitleRenderer,
+    private val overlays: com.yuklive.app.overlay.OverlayRepository,
 ) : ViewModel() {
 
     val config: StateFlow<SubtitleConfig> = repo.config
@@ -45,7 +48,16 @@ class SubtitleViewModel @Inject constructor(
 
     fun previewFrame() = engine.previewFrame()
 
-    fun setEnabled(on: Boolean) = edit { it.copy(enabled = on) }
+    fun setEnabled(on: Boolean) {
+        edit { it.copy(enabled = on) }
+        // Subtitle tampil lewat overlay: kalau belum ada satu pun, tambahkan ke scene aktif.
+        val doc = overlays.document.value
+        val none = doc.scenes.none { s -> (s.layers + s.verticalLayers).any { it.type == LayerType.Subtitle } }
+        if (on && none) {
+            val layer = LayerDefaults.create(LayerType.Subtitle, context.getString(com.yuklive.app.R.string.subtitle_enable))
+            overlays.updateScene(doc.activeScene.id) { it.copy(layers = it.layers + layer) }
+        }
+    }
     fun setEngine(type: SpeechEngineType) = edit { it.copy(engine = type) }
     fun setLanguage(tag: String) = edit { it.copy(language = tag) }
     fun setVoskModel(name: String?) = edit { it.copy(voskModel = name) }

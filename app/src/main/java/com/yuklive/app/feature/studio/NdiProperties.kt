@@ -1,0 +1,103 @@
+package com.yuklive.app.feature.studio
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.yuklive.app.R
+import com.yuklive.app.ui.components.HairlineDivider
+import com.yuklive.app.ui.components.ListRow
+import com.yuklive.app.ui.components.PillToggle
+import com.yuklive.app.ui.components.RowGroup
+import com.yuklive.app.ui.components.StatusBanner
+import com.yuklive.app.ui.components.ToggleRow
+import com.yuklive.app.ui.components.YukLabel
+import com.yuklive.app.ui.components.YukTextField
+import com.yuklive.app.ui.theme.Dimens
+import com.yuklive.app.ui.theme.YukColors
+import com.yuklive.app.ui.theme.YukType
+import com.yuklive.app.ui.util.rememberLocalNetworkAccess
+import com.yuklive.app.video.ndi.NdiState
+import com.yuklive.app.video.ndi.NdiStatus
+
+/** Pilih source NDI yang ditemukan di jaringan, kualitas, dan IP manual. */
+@Composable
+fun NdiProperties(viewModel: StudioViewModel) {
+    val ndi by viewModel.ndiState.collectAsStateWithLifecycle()
+    var denied by remember { mutableStateOf(false) }
+    val withLocalNetwork = rememberLocalNetworkAccess { denied = true }
+    DisposableEffect(Unit) {
+        withLocalNetwork { viewModel.browseNdi(true) }
+        onDispose { viewModel.browseNdi(false) }
+    }
+    val cfg = ndi.config
+    if (denied) StatusBanner(stringResource(R.string.local_network_denied), YukColors.Warning)
+    else StatusBanner(ndiStatusText(ndi), ndiStatusColor(ndi.status))
+    Spacer(Modifier.height(Dimens.S2))
+    YukLabel(stringResource(R.string.ndi_sources))
+    Spacer(Modifier.height(6.dp))
+    // Source tersimpan tetap terlihat walau pengirimnya sedang mati.
+    val names = (ndi.sources + cfg.source).filter { it.isNotEmpty() }.distinct()
+    if (names.isEmpty()) {
+        Text(stringResource(R.string.ndi_empty), style = YukType.BodySmall, color = YukColors.TextSecondary)
+    } else RowGroup {
+        names.forEachIndexed { i, n ->
+            if (i > 0) HairlineDivider()
+            ListRow(
+                title = n,
+                subtitle = if (n !in ndi.sources) stringResource(R.string.ndi_offline) else null,
+                onClick = { viewModel.setNdi { it.copy(source = n) } },
+                trailing = { PillToggle(n == cfg.source, { viewModel.setNdi { it.copy(source = n) } }) },
+            )
+        }
+    }
+    Spacer(Modifier.height(Dimens.S2))
+    RowGroup {
+        ToggleRow(
+            stringResource(R.string.ndi_low), cfg.lowBandwidth, { on -> viewModel.setNdi { it.copy(lowBandwidth = on) } },
+            subtitle = stringResource(R.string.ndi_low_hint),
+        )
+    }
+    Spacer(Modifier.height(Dimens.S1))
+    YukTextField(
+        cfg.manualIp, { v -> viewModel.setNdi { it.copy(manualIp = v.filter { c -> c.isDigit() || c in "., " }.take(80)) } },
+        label = stringResource(R.string.ndi_ip), placeholder = "192.168.1.20", keyboardType = KeyboardType.Decimal,
+    )
+    Text(stringResource(R.string.ndi_ip_hint), style = YukType.BodySmall, color = YukColors.TextSecondary, modifier = Modifier.padding(top = 4.dp))
+    Spacer(Modifier.height(Dimens.S1))
+    val uri = LocalUriHandler.current
+    Text(
+        stringResource(R.string.ndi_trademark), style = YukType.BodySmall, color = YukColors.TextSecondary,
+        modifier = Modifier.clickable { runCatching { uri.openUri("https://ndi.video") } }.padding(vertical = 6.dp),
+    )
+}
+
+@Composable
+fun ndiStatusText(s: NdiState): String = when (s.status) {
+    NdiStatus.Idle -> stringResource(R.string.ndi_idle)
+    NdiStatus.Searching -> stringResource(if (s.config.source.isEmpty()) R.string.ndi_searching else R.string.ndi_waiting, s.config.source)
+    NdiStatus.Connecting -> stringResource(R.string.ndi_connecting)
+    NdiStatus.Playing -> stringResource(R.string.ndi_playing, s.width, s.height, s.fps)
+    NdiStatus.Lost -> stringResource(R.string.ndi_lost)
+    NdiStatus.Unsupported -> stringResource(R.string.ndi_unsupported)
+}
+
+private fun ndiStatusColor(s: NdiStatus) = when (s) {
+    NdiStatus.Playing -> YukColors.Success
+    NdiStatus.Unsupported -> YukColors.Live
+    NdiStatus.Idle -> YukColors.TextSecondary
+    else -> YukColors.Warning
+}

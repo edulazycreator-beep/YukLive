@@ -108,6 +108,7 @@ fun AddSourceSheet(
     onAddTemplate: (com.yuklive.app.overlay.OverlayTemplate) -> Unit,
     onDismiss: () -> Unit,
     showVideo: Boolean = true,
+    usedLayer: (LayerType) -> Boolean = { false },
 ) {
     StudioSheet(stringResource(R.string.dock_add_source), onDismiss) {
         YukLabel(stringResource(R.string.add_section_template))
@@ -145,12 +146,14 @@ fun AddSourceSheet(
         YukLabel(stringResource(R.string.add_section_overlay))
         Spacer(Modifier.height(Dimens.S1))
         RowGroup {
-            LayerType.entries.filter { it != LayerType.Video && it != LayerType.Music }.forEachIndexed { i, t ->
+            (listOf(LayerType.Subtitle) + LayerType.entries.filter { it != LayerType.Video && it != LayerType.Music && it != LayerType.Subtitle }).forEachIndexed { i, t ->
                 if (i > 0) HairlineDivider()
+                val used = usedLayer(t)
                 ListRow(
                     title = stringResource(SceneEditorViewModel.layerTypeName(t)),
                     icon = layerIcon(t),
-                    onClick = { onAddLayer(t); onDismiss() },
+                    value = if (used) stringResource(R.string.add_in_use) else null,
+                    onClick = if (used) null else ({ onAddLayer(t); onDismiss() }),
                 )
             }
         }
@@ -180,6 +183,7 @@ fun VideoSourceProperties(
     onOpenSources: () -> Unit,
     onPickUvcFormat: (com.yuklive.app.video.UvcFormat) -> Unit,
     onPickMedia: () -> Unit = {},
+    onOpenCameraPanel: () -> Unit = {},
 ) {
     YukLabel(stringResource(R.string.add_section_video))
     Spacer(Modifier.height(6.dp))
@@ -231,7 +235,7 @@ fun VideoSourceProperties(
                 ToggleRow(stringResource(R.string.quick_stabilization), cam.stabilization, viewModel::setStabilization)
             }
             Spacer(Modifier.height(Dimens.S2))
-            CameraManualSection(cam, viewModel)
+            PillButton(stringResource(R.string.cam_panel_open), onClick = onOpenCameraPanel, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(Dimens.S2))
             CameraPresetSection(viewModel)
         }
@@ -264,6 +268,7 @@ fun VideoSourceProperties(
             PillButton(stringResource(R.string.screen_grant), onClick = viewModel::requestScreen, variant = PillVariant.Secondary,
                 modifier = Modifier.fillMaxWidth())
         }
+        SourceKind.Ndi -> NdiProperties(viewModel)
         SourceKind.SecondCamera -> {
             Text(
                 stringResource(if (cam.dualSupported) R.string.second_camera_hint else R.string.second_camera_unsupported),
@@ -297,15 +302,24 @@ fun VideoSourceProperties(
     PillButton(stringResource(R.string.props_open_sources), onClick = onOpenSources, variant = PillVariant.Secondary, modifier = Modifier.fillMaxWidth())
 }
 
-/** Properti subtitle (global, tampil di semua scene). */
+/** Overlay subtitle: posisi & ukuran milik scene ini, gaya teksnya global. */
 @Composable
-fun SubtitleSourceProperties(enabled: Boolean, onToggle: () -> Unit, onResetPosition: () -> Unit, onOpenSubtitle: () -> Unit) {
+fun SubtitleLayerProperties(
+    layer: OverlayLayer,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+    onUpdate: ((OverlayLayer) -> OverlayLayer) -> Unit,
+    onResetPosition: () -> Unit,
+    onOpenSubtitle: () -> Unit,
+) {
     RowGroup {
-        ToggleRow(stringResource(R.string.subtitle_enable), enabled, { onToggle() })
+        ToggleRow(stringResource(R.string.subtitle_recognizer), enabled, { onToggle() }, subtitle = stringResource(R.string.props_subtitle_hint))
     }
     Spacer(Modifier.height(Dimens.S1))
-    Text(stringResource(R.string.props_subtitle_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
-    Spacer(Modifier.height(Dimens.S1))
+    LabeledSlider(stringResource(R.string.prop_size), "${(layer.scale * 100).roundToInt()}%",
+        layer.scale, { v -> onUpdate { it.copy(scale = v) } }, valueRange = 0.4f..2.5f)
+    LabeledSlider(stringResource(R.string.prop_opacity), "${(layer.opacity * 100).roundToInt()}%",
+        layer.opacity, { v -> onUpdate { it.copy(opacity = v) } })
     Text(stringResource(R.string.props_subtitle_move_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
     Spacer(Modifier.height(Dimens.S2))
     PillButton(stringResource(R.string.props_subtitle_reset_pos), onClick = onResetPosition, variant = PillVariant.Secondary, modifier = Modifier.fillMaxWidth())
@@ -328,7 +342,7 @@ fun LayerProperties(layer: OverlayLayer, viewModel: SceneEditorViewModel) {
         YukTextField(layer.name, { v -> upd { it.copy(name = v) } }, label = stringResource(R.string.prop_name))
 
         when (layer.type) {
-            LayerType.Video, LayerType.Music -> Unit
+            LayerType.Video, LayerType.Music, LayerType.Subtitle -> Unit
             LayerType.Chat -> {
                 val chat by viewModel.chatState.collectAsStateWithLifecycle()
                 YukTextField(layer.chatVideo, { v -> upd { it.copy(chatVideo = v.trim()) } },
@@ -643,58 +657,6 @@ fun templateName(t: com.yuklive.app.overlay.OverlayTemplate): Int = when (t) {
     com.yuklive.app.overlay.OverlayTemplate.StartingSoon -> R.string.tpl_starting
     com.yuklive.app.overlay.OverlayTemplate.BeRightBack -> R.string.tpl_brb
     com.yuklive.app.overlay.OverlayTemplate.ThankYou -> R.string.tpl_thanks
-}
-
-/** Kontrol manual: ISO, shutter, white balance (Kelvin), fokus. */
-@Composable
-private fun CameraManualSection(cam: com.yuklive.app.video.CameraUiState, viewModel: StudioViewModel) {
-    val m = cam.manual
-    YukLabel(stringResource(R.string.cam_manual))
-    if (!cam.manualSupported) {
-        Text(stringResource(R.string.cam_manual_unsupported), style = YukType.BodySmall, color = YukColors.TextSecondary)
-    }
-    RowGroup {
-        ToggleRow(stringResource(R.string.cam_manual_exposure), m.exposureManual, { on ->
-            viewModel.setManual { if (on) it.copy(iso = 400, shutterNs = 16_666_666L) else it.copy(iso = null, shutterNs = null) }
-        }, enabled = cam.manualSupported, subtitle = stringResource(R.string.cam_manual_exposure_hint))
-        HairlineDivider()
-        ToggleRow(stringResource(R.string.cam_manual_wb), m.kelvin != null, { on ->
-            viewModel.setManual { it.copy(kelvin = if (on) 5200 else null) }
-        })
-        HairlineDivider()
-        ToggleRow(stringResource(R.string.cam_manual_focus), m.focus != null, { on ->
-            viewModel.setManual { it.copy(focus = if (on) 0f else null) }
-        }, enabled = cam.minFocusDiopter > 0f)
-    }
-    if (m.exposureManual) {
-        val isoSteps = listOf(50, 100, 200, 400, 800, 1600, 3200, 6400).filter { it in cam.isoRange }
-        if (isoSteps.isNotEmpty()) {
-            val idx = isoSteps.indexOfFirst { it >= (m.iso ?: 400) }.let { if (it < 0) isoSteps.lastIndex else it }
-            LabeledSlider("ISO", "${isoSteps[idx]}", idx.toFloat(),
-                { v -> viewModel.setManual { it.copy(iso = isoSteps[v.roundToInt().coerceIn(0, isoSteps.lastIndex)]) } },
-                valueRange = 0f..isoSteps.lastIndex.coerceAtLeast(1).toFloat())
-        }
-        val shutters = listOf(30, 50, 60, 100, 125, 250, 500, 1000, 2000, 4000)
-            .filter { 1_000_000_000L / it in cam.shutterRange }
-        if (shutters.isNotEmpty()) {
-            val cur = 1_000_000_000L / (m.shutterNs ?: 16_666_666L)
-            val idx = shutters.indexOfFirst { it >= cur }.let { if (it < 0) shutters.lastIndex else it }
-            LabeledSlider(stringResource(R.string.cam_shutter), "1/${shutters[idx]}", idx.toFloat(),
-                { v -> viewModel.setManual { it.copy(shutterNs = 1_000_000_000L / shutters[v.roundToInt().coerceIn(0, shutters.lastIndex)]) } },
-                valueRange = 0f..shutters.lastIndex.coerceAtLeast(1).toFloat())
-        }
-    }
-    m.kelvin?.let { k ->
-        LabeledSlider(stringResource(R.string.cam_kelvin), "${k} K", k.toFloat(),
-            { v -> viewModel.setManual { it.copy(kelvin = (v / 100f).roundToInt() * 100) } }, valueRange = 2500f..8000f)
-    }
-    m.focus?.let { f ->
-        LabeledSlider(stringResource(R.string.cam_focus_distance), if (f < 0.05f) "∞" else String.format(java.util.Locale.US, "%.1f", f), f,
-            { v -> viewModel.setManual { it.copy(focus = v) } }, valueRange = 0f..cam.minFocusDiopter.coerceAtLeast(0.1f))
-    }
-    if (m != com.yuklive.app.video.ManualCamera()) {
-        PillButton(stringResource(R.string.cam_manual_reset), onClick = viewModel::resetManual, variant = PillVariant.Secondary, height = 32.dp)
-    }
 }
 
 /** Simpan & panggil preset kamera. */

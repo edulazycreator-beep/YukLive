@@ -45,6 +45,8 @@ import androidx.compose.material.icons.outlined.ViewWeek
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Lan
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Tune
@@ -144,6 +146,20 @@ fun channelLabel(ch: AudioChannel): Int = when (ch) {
 
 // =============================================================== Status bar
 
+/** Tombol nyala/mati di status bar. */
+@Composable
+private fun BarToggle(icon: ImageVector, label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Box(
+        Modifier.size(44.dp).toggleable(on, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon, label, tint = if (on) YukColors.OnAccent else YukColors.TextPrimary,
+            modifier = Modifier.size(32.dp).background(if (on) YukColors.Accent else YukColors.Black, PillShape).padding(6.dp),
+        )
+    }
+}
+
 @Composable
 fun StudioStatusBar(
     engine: EngineState,
@@ -155,6 +171,9 @@ fun StudioStatusBar(
     onReplay: (() -> Unit)? = null,
     multiview: Boolean = false,
     onMultiview: ((Boolean) -> Unit)? = null,
+    /** Panel kontrol kamera; null = scene ini tidak memakai kamera HP. */
+    cameraPanel: Boolean? = null,
+    onCameraPanel: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -167,20 +186,9 @@ fun StudioStatusBar(
         Box(Modifier.size(44.dp).clickable(onClick = onExit), contentAlignment = Alignment.Center) {
             Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back), tint = YukColors.TextPrimary, modifier = Modifier.size(20.dp))
         }
-        if (onMultiview != null) {
-            Box(
-                Modifier.size(44.dp).toggleable(multiview, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onMultiview),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Outlined.GridView, stringResource(R.string.multiview_title),
-                    tint = if (multiview) YukColors.OnAccent else YukColors.TextPrimary,
-                    modifier = Modifier.size(32.dp)
-                        .background(if (multiview) YukColors.Accent else YukColors.Black, PillShape).padding(6.dp),
-                )
-            }
-            Spacer(Modifier.width(4.dp))
-        }
+        if (onMultiview != null) BarToggle(Icons.Outlined.GridView, stringResource(R.string.multiview_title), multiview, onMultiview)
+        if (cameraPanel != null) BarToggle(Icons.Outlined.Tune, stringResource(R.string.cam_panel_title), cameraPanel, onCameraPanel)
+        Spacer(Modifier.width(4.dp))
         Row(
             Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(end = Dimens.S2),
             verticalAlignment = Alignment.CenterVertically,
@@ -458,8 +466,6 @@ fun SourcesPanel(
     title: String,
     items: List<SourceItem>,
     selectedKey: String?,
-    subtitleOn: Boolean,
-    subtitleInScene: Boolean,
     status: @Composable (OverlayLayer) -> String?,
     croppingId: String?,
     onSelect: (String?) -> Unit,
@@ -500,25 +506,15 @@ fun SourcesPanel(
                 val sel = item.key == selectedKey
                 val layer = (item as? SourceItem.Layer)?.layer
                 val icon = when (item) {
-                    SourceItem.Subtitle -> Icons.Outlined.Subtitles
                     is SourceItem.Layer -> if (item.layer.type == LayerType.Video) videoIcon(item.layer.videoSource) else layerIcon(item.layer.type)
                 }
                 val title = when (item) {
-                    SourceItem.Subtitle -> stringResource(R.string.subtitle_enable)
                     is SourceItem.Layer -> item.layer.name
                 }
                 val subtitle = when (item) {
-                    SourceItem.Subtitle -> stringResource(
-                        when {
-                            !subtitleOn -> R.string.dock_subtitle_off
-                            !subtitleInScene -> R.string.dock_subtitle_hidden_scene
-                            else -> R.string.dock_subtitle_on
-                        },
-                    )
                     is SourceItem.Layer -> status(item.layer) ?: stringResource(SceneEditorViewModel.layerTypeName(item.layer.type))
                 }
                 val visible = when (item) {
-                    SourceItem.Subtitle -> subtitleOn && subtitleInScene
                     is SourceItem.Layer -> item.layer.visible
                 }
                 Box {
@@ -645,6 +641,7 @@ fun layerIcon(type: LayerType): ImageVector = when (type) {
     LayerType.Video -> Icons.Outlined.PictureInPicture
     LayerType.Chat -> Icons.Outlined.Forum
     LayerType.Music -> Icons.Outlined.MusicNote
+    LayerType.Subtitle -> Icons.Outlined.Subtitles
 }
 
 fun videoIcon(kind: SourceKind): ImageVector = when (kind) {
@@ -655,6 +652,7 @@ fun videoIcon(kind: SourceKind): ImageVector = when (kind) {
     SourceKind.Media -> Icons.Outlined.PermMedia
     SourceKind.Screen -> Icons.Outlined.ScreenShare
     SourceKind.SecondCamera -> Icons.Outlined.Cameraswitch
+    SourceKind.Ndi -> Icons.Outlined.Lan
 }
 
 // =============================================================== Audio

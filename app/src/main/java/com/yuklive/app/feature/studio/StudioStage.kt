@@ -52,9 +52,6 @@ import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.OverlayRenderer
 import com.yuklive.app.overlay.Scene
-import com.yuklive.app.subtitle.SubtitleFrame
-import com.yuklive.app.subtitle.SubtitleRenderer
-import com.yuklive.app.subtitle.SubtitleStyle
 import com.yuklive.app.ui.components.PillButton
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
@@ -65,16 +62,6 @@ internal fun fit(maxW: Dp, maxH: Dp, ratio: Float): Pair<Dp, Dp> {
     val wByH = maxH * ratio
     return if (wByH <= maxW) wByH to maxH else maxW to (maxW / ratio)
 }
-
-const val SUBTITLE_KEY = "subtitle"
-
-/** Semua yang dibutuhkan panggung untuk menggambar & menggeser subtitle. */
-class StageSubtitle(
-    val renderer: SubtitleRenderer,
-    val frame: () -> SubtitleFrame,
-    val style: () -> SubtitleStyle,
-    val onMove: (Float, Float) -> Unit,
-)
 
 /** Aksi edit di panggung (kotak merah ala OBS). */
 class StageEditor(
@@ -103,7 +90,6 @@ fun StudioStage(
     selectedKey: String?,
     croppingId: String?,
     renderer: OverlayRenderer,
-    subtitle: StageSubtitle,
     editor: StageEditor,
     liveStartedAt: Long?,
     isLive: Boolean,
@@ -121,7 +107,7 @@ fun StudioStage(
 ) {
     if (!studioMode) {
         ProgramPanel(
-            outputRatio, programScene, selectedKey, croppingId, renderer, subtitle, editor, liveStartedAt,
+            outputRatio, programScene, selectedKey, croppingId, renderer, editor, liveStartedAt,
             editable = true, drawOverlay = cleanPreview, label = null, isLive = isLive,
             onAttach, onDetach, onFocus, onZoom, modifier,
         )
@@ -134,11 +120,11 @@ fun StudioStage(
         ) {
             PreviewPanel(
                 outputRatio, previewScene,
-                selectedKey, croppingId, renderer, subtitle, editor, liveStartedAt,
+                selectedKey, croppingId, renderer, editor, liveStartedAt,
                 onAttachPvw, onDetachPvw, Modifier.weight(1f).fillMaxHeight(),
             )
             ProgramPanel(
-                outputRatio, programScene, null, null, renderer, subtitle, editor, liveStartedAt,
+                outputRatio, programScene, null, null, renderer, editor, liveStartedAt,
                 editable = false, drawOverlay = true,
                 label = stringResource(R.string.studio_program_short), isLive = isLive,
                 onAttach, onDetach, onFocus, onZoom,
@@ -159,11 +145,10 @@ private fun rememberNow(): Long {
     return now
 }
 
-/** Overlay scene + subtitle, digambar di UI (Studio Mode). */
+/** Overlay scene (termasuk subtitle), digambar di UI (Studio Mode). */
 internal fun DrawScope.drawSceneOverlay(
     scene: Scene,
     renderer: OverlayRenderer,
-    subtitle: StageSubtitle,
     liveStartedAt: Long?,
     now: Long,
     videoPlaceholders: Boolean,
@@ -174,10 +159,6 @@ internal fun DrawScope.drawSceneOverlay(
         renderer.drawVideoPlaceholders = videoPlaceholders
         renderer.draw(c.nativeCanvas, size.width, size.height, scene.layers, liveStartedAt, now, slot)
         renderer.drawVideoPlaceholders = true
-        if (scene.showSubtitle) {
-            val f = subtitle.frame()
-            if (f.visible) subtitle.renderer.draw(c.nativeCanvas, size.width, size.height, f, now)
-        }
     }
 }
 
@@ -194,18 +175,7 @@ private fun DrawScope.drawSelection(
     selected: String?,
     croppingId: String?,
     renderer: OverlayRenderer,
-    subtitle: StageSubtitle,
 ) {
-    if (selected == SUBTITLE_KEY) {
-        val r = subtitle.renderer.area(size.width, size.height, subtitle.style())
-        drawRect(
-            color = YukColors.Live,
-            topLeft = Offset(r.left, r.top),
-            size = Size(r.width(), r.height()),
-            style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f))),
-        )
-        return
-    }
     val l = scene.layers.firstOrNull { it.id == selected } ?: return
     if (l.type == LayerType.Music) return
     val r = renderer.bounds(l, size.width, size.height)
@@ -232,23 +202,21 @@ private fun DrawScope.drawSelection(
     }
 }
 
-/** Source teratas di titik (x, y): subtitle (kalau tampil), overlay, lalu video. */
+/** Source teratas di titik (x, y): overlay, lalu video. */
 private fun hitTest(
     scene: Scene, x: Float, y: Float, w: Float, h: Float,
-    renderer: OverlayRenderer, subtitle: StageSubtitle,
+    renderer: OverlayRenderer,
 ): String? {
-    if (scene.showSubtitle && subtitle.frame().visible && subtitle.renderer.area(w, h, subtitle.style()).contains(x, y)) {
-        return SUBTITLE_KEY
-    }
     return scene.layers.asReversed().firstOrNull { l ->
-        l.visible && l.type != LayerType.Music && renderer.bounds(l, w, h).contains(x, y)
+        // Subtitle hanya bisa ditap saat ada teksnya; kalau tidak, area kosongnya menutupi source lain.
+        l.visible && l.type != LayerType.Music && (l.type != LayerType.Subtitle || renderer.subtitleFrame().visible) &&
+            renderer.bounds(l, w, h).contains(x, y)
     }?.id
 }
 
 private sealed interface DragMode {
     data class Move(val id: String) : DragMode
     data class Handle(val id: String, val hx: Int, val hy: Int) : DragMode
-    data object Subtitle : DragMode
 }
 
 /**
@@ -262,7 +230,6 @@ private fun Modifier.stageGestures(
     scene: () -> Scene,
     selected: () -> String?,
     renderer: OverlayRenderer,
-    subtitle: StageSubtitle,
     editor: StageEditor,
     onTap: (Offset, String?) -> Unit,
     onZoom: (Float) -> Unit,
@@ -276,17 +243,13 @@ private fun Modifier.stageGestures(
         val touch = 28.dp.toPx()
         var mode: DragMode? = null
         if (editable && w > 0f) {
-            if (sel == SUBTITLE_KEY && subtitle.renderer.area(w, h, subtitle.style()).contains(down.position.x, down.position.y)) {
-                mode = DragMode.Subtitle
-            } else {
-                sc.layers.firstOrNull { it.id == sel && !it.locked && it.type != LayerType.Music }?.let { l ->
-                    val r = renderer.bounds(l, w, h)
-                    val handle = HANDLES.minByOrNull { (hx, hy) -> (handlePoint(r, hx, hy) - down.position).getDistance() }
-                    if (handle != null && (handlePoint(r, handle.first, handle.second) - down.position).getDistance() < touch) {
-                        mode = DragMode.Handle(l.id, handle.first, handle.second)
-                    } else if (r.contains(down.position.x, down.position.y)) {
-                        mode = DragMode.Move(l.id)
-                    }
+            sc.layers.firstOrNull { it.id == sel && !it.locked && it.type != LayerType.Music }?.let { l ->
+                val r = renderer.bounds(l, w, h)
+                val handle = HANDLES.minByOrNull { (hx, hy) -> (handlePoint(r, hx, hy) - down.position).getDistance() }
+                if (handle != null && (handlePoint(r, handle.first, handle.second) - down.position).getDistance() < touch) {
+                    mode = DragMode.Handle(l.id, handle.first, handle.second)
+                } else if (r.contains(down.position.x, down.position.y)) {
+                    mode = DragMode.Move(l.id)
                 }
             }
         }
@@ -311,40 +274,38 @@ private fun Modifier.stageGestures(
                 moved = true
                 if (mode == null && editable && w > 0f) {
                     // Mulai geser source lain langsung tanpa tap dulu.
-                    val hit = hitTest(sc, down.position.x, down.position.y, w, h, renderer, subtitle)
+                    val hit = hitTest(sc, down.position.x, down.position.y, w, h, renderer)
                     if (hit != null) {
                         editor.onSelect(hit)
                         val layer = sc.layers.firstOrNull { it.id == hit }
                         mode = when {
-                            hit == SUBTITLE_KEY -> DragMode.Subtitle
                             layer != null && !layer.locked -> DragMode.Move(hit)
                             else -> null
                         }
                     }
                 }
                 // Yang sudah tergeser sebelum melewati batas sentuh ikut dihitung.
-                if (mode != null) applyDrag(mode!!, total, w, h, subtitle, editor)
+                if (mode != null) applyDrag(mode!!, total, w, h, editor)
                 ch.consume()
                 continue
             }
             if (moved && mode != null && (abs(d.x) > 0f || abs(d.y) > 0f)) {
-                applyDrag(mode!!, d, w, h, subtitle, editor)
+                applyDrag(mode!!, d, w, h, editor)
                 ch.consume()
             }
         }
         if (moved) editor.onDragEnd()
         if (!moved && !multi) {
-            val hit = if (editable && w > 0f) hitTest(sc, down.position.x, down.position.y, w, h, renderer, subtitle) else null
+            val hit = if (editable && w > 0f) hitTest(sc, down.position.x, down.position.y, w, h, renderer) else null
             onTap(down.position, hit)
         }
     }
 }
 
-private fun applyDrag(mode: DragMode, d: Offset, w: Float, h: Float, subtitle: StageSubtitle, editor: StageEditor) {
+private fun applyDrag(mode: DragMode, d: Offset, w: Float, h: Float, editor: StageEditor) {
     when (mode) {
         is DragMode.Move -> editor.onMove(mode.id, d.x / w, d.y / h)
         is DragMode.Handle -> editor.onHandle(mode.id, mode.hx, mode.hy, d.x / w, d.y / h, w / h)
-        DragMode.Subtitle -> subtitle.onMove(d.x / w, d.y / h)
     }
 }
 
@@ -356,7 +317,6 @@ internal fun ProgramPanel(
     selectedKey: String?,
     croppingId: String?,
     renderer: OverlayRenderer,
-    subtitle: StageSubtitle,
     editor: StageEditor,
     liveStartedAt: Long?,
     editable: Boolean,
@@ -375,7 +335,7 @@ internal fun ProgramPanel(
     val zoom by rememberUpdatedState(onZoom)
     val detach by rememberUpdatedState(onDetach)
     var surface by remember { mutableStateOf<SurfaceView?>(null) }
-    val now = if (drawOverlay || selectedKey == SUBTITLE_KEY) rememberNow() else 0L
+    val now = if (drawOverlay) rememberNow() else 0L
 
     BoxWithConstraints(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         val (w, h) = fit(maxWidth, maxHeight, ratio)
@@ -401,7 +361,6 @@ internal fun ProgramPanel(
                         scene = { currentScene },
                         selected = { selected },
                         renderer = renderer,
-                        subtitle = subtitle,
                         editor = editor,
                         onTap = { pos, hit ->
                             val layer = currentScene.layers.firstOrNull { it.id == hit }
@@ -418,9 +377,9 @@ internal fun ProgramPanel(
                     ),
             ) {
                 @Suppress("UNUSED_VARIABLE") val tick = now
-                if (drawOverlay) drawSceneOverlay(scene, renderer, subtitle, liveStartedAt, now, videoPlaceholders = false, slot = "program")
+                if (drawOverlay) drawSceneOverlay(scene, renderer, liveStartedAt, now, videoPlaceholders = false, slot = "program")
                 if (editable) {
-                    drawSelection(scene, selectedKey, croppingId, renderer, subtitle)
+                    drawSelection(scene, selectedKey, croppingId, renderer)
                     drawGuides(editor)
                 }
             }
@@ -437,7 +396,6 @@ internal fun PreviewPanel(
     selectedKey: String?,
     croppingId: String?,
     renderer: OverlayRenderer,
-    subtitle: StageSubtitle,
     editor: StageEditor,
     liveStartedAt: Long?,
     onAttachPvw: (android.view.Surface, Int, Int) -> Unit,
@@ -485,15 +443,14 @@ internal fun PreviewPanel(
                         scene = { currentScene },
                         selected = { selected },
                         renderer = renderer,
-                        subtitle = subtitle,
                         editor = editor,
                         onTap = { _, hit -> editor.onSelect(if (hit == null && selected != null) null else hit) },
                         onZoom = {},
                     ),
             ) {
-                drawSceneOverlay(scene, renderer, subtitle, liveStartedAt, now, videoPlaceholders = false, slot = "preview")
+                drawSceneOverlay(scene, renderer, liveStartedAt, now, videoPlaceholders = false, slot = "preview")
                 if (editable) {
-                    drawSelection(scene, selectedKey, croppingId, renderer, subtitle)
+                    drawSelection(scene, selectedKey, croppingId, renderer)
                     drawGuides(editor)
                 }
             }

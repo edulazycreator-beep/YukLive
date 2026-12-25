@@ -355,7 +355,7 @@
     <string name="props_not_program">This scene isn\'t on air yet. The controls below apply to the source currently in use.</string>
     <string name="props_open_sources">Configure in Sources</string>
     <string name="props_open_subtitle">All subtitle settings</string>
-    <string name="props_subtitle_hint">Subtitles appear on top of every scene.</string>
+    <string name="props_subtitle_hint">Runs for all scenes. Text only shows in scenes that have a Subtitle overlay.</string>
     <string name="props_wifi_summary">Mode %1$s · %2$d kbps · buffer %3$d ms</string>
     <string name="status_not_ready">Not ready</string>
     <string name="status_ready">Ready</string>
@@ -398,12 +398,11 @@
     <string name="dock_subtitle_off">Off</string>
     <string name="scene_copy_name">%1$s (copy)</string>
     <string name="scene_duplicate">Duplicate scene</string>
-    <string name="dock_subtitle_hidden_scene">Hidden in this scene</string>
     <string name="add_video_hint">Videos always sit below text &amp; images. Each camera / capture card can be used once per scene. Drag the red handles on stage to resize.</string>
     <string name="sources_colorbar">Color bars</string>
     <string name="colorbar_status">Test pattern</string>
     <string name="colorbar_hint">Colour test pattern, the default background of new scenes. Add Phone camera, Capture card or Wi-Fi with + to replace it.</string>
-    <string name="props_subtitle_move_hint">To move it: select Subtitle live in the list (or tap its text), then drag on the stage.</string>
+    <string name="props_subtitle_move_hint">Select Subtitle in the list, then drag it or pull a corner on screen. Position and size are separate for each scene.</string>
     <string name="props_subtitle_reset_pos">Reset position</string>
     <string name="mixer_music">Music &amp; media</string>
     <string name="music_title">Background music</string>
@@ -576,16 +575,7 @@
     <string name="prompter_slower">Slower</string>
     <string name="prompter_faster">Faster</string>
     <string name="prompter_empty">No script yet. Tap the pencil to write one.</string>
-    <string name="cam_manual">Manual</string>
-    <string name="cam_manual_unsupported">This phone does not support manual ISO/shutter. Manual white balance &amp; focus may still work.</string>
-    <string name="cam_manual_exposure">Manual ISO &amp; shutter</string>
-    <string name="cam_manual_exposure_hint">Lock brightness so it does not shift during the stream.</string>
-    <string name="cam_manual_wb">Manual white balance (Kelvin)</string>
-    <string name="cam_manual_focus">Manual focus</string>
     <string name="cam_shutter">Shutter</string>
-    <string name="cam_kelvin">Color temperature</string>
-    <string name="cam_focus_distance">Focus distance (near →)</string>
-    <string name="cam_manual_reset">Back to auto</string>
     <string name="cam_presets">Camera presets</string>
     <string name="cam_preset_save">Save current settings</string>
     <string name="cam_preset_name_hint">e.g. Outdoor day, Ring light</string>
@@ -666,4 +656,35 @@
     <string name="local_network_denied">Nearby devices permission was denied, so Android blocks the local network. Turn it on in phone settings.</string>
     <string name="record_markers_title">Recording markers</string>
     <string name="record_markers_more">and %1$d more markers</string>
+
+    <!-- Phone screen, NDI, camera controls -->
+    <string name="screen_failed">Android refused screen capture. Try again and choose "Entire screen".</string>
+    <string name="sources_ndi">NDI®</string>
+    <string name="ndi_pick">Choose an NDI source</string>
+    <string name="ndi_sources">Sources on this network</string>
+    <string name="ndi_empty">None yet. Make sure the sender (OBS, vMix, NDI camera) is running on the same Wi-Fi.</string>
+    <string name="ndi_offline">Not visible on the network</string>
+    <string name="ndi_low">Low bandwidth</string>
+    <string name="ndi_low_hint">Smaller picture, much lighter. Turn on if video stutters or the phone gets hot.</string>
+    <string name="ndi_ip">Sender IP (optional)</string>
+    <string name="ndi_ip_hint">Fill in if the source does not show up. Separate several with commas.</string>
+    <string name="ndi_trademark">NDI® is a registered trademark of Vizrt NDI AB. ndi.video</string>
+    <string name="ndi_idle">Not connected</string>
+    <string name="ndi_searching">Looking for NDI sources…</string>
+    <string name="ndi_waiting">Waiting for %1$s…</string>
+    <string name="ndi_connecting">Connecting…</string>
+    <string name="ndi_playing">Connected · %1$d×%2$d · %3$d fps</string>
+    <string name="ndi_lost">NDI signal lost, searching again…</string>
+    <string name="ndi_unsupported">NDI cannot run on this phone.</string>
+    <string name="cam_panel_title">Camera controls</string>
+    <string name="cam_panel_open">Open manual controls</string>
+    <string name="cam_panel_closed">The camera is not running yet.</string>
+    <string name="cam_auto">Auto</string>
+    <string name="cam_focus">Focus</string>
+    <string name="cam_lens">Lens</string>
+    <string name="cam_reset_all">Reset</string>
+    <string name="cam_param_unsupported">This camera does not support manual control here.</string>
+    <string name="cam_ev_needs_auto">EV only applies while ISO and shutter are on Auto.</string>
+    <string name="cam_preset_quick_save">+ Save</string>
+    <string name="subtitle_recognizer">Speech recognition</string>
 </resources>

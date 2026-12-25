@@ -75,7 +75,6 @@ fun MultiviewStage(
     previewScene: Scene,
     noSignal: Set<String>,
     renderer: OverlayRenderer,
-    subtitle: StageSubtitle,
     editor: StageEditor,
     liveStartedAt: Long?,
     isLive: Boolean,
@@ -150,12 +149,12 @@ fun MultiviewStage(
 
             if (studioMode) {
                 PreviewPanel(
-                    outputRatio, previewScene, null, null, renderer, subtitle, editor, liveStartedAt,
+                    outputRatio, previewScene, null, null, renderer, editor, liveStartedAt,
                     onAttachPvw, onDetachPvw, layout.big.first().place(), editable = false,
                 )
             }
             ProgramPanel(
-                outputRatio, programScene, null, null, renderer, subtitle, editor, liveStartedAt,
+                outputRatio, programScene, null, null, renderer, editor, liveStartedAt,
                 editable = false, drawOverlay = studioMode || cleanPreview,
                 label = stringResource(R.string.studio_program_short), isLive = isLive,
                 onAttach, onDetach, onFocus, onZoom, layout.big.last().place(),
@@ -169,7 +168,7 @@ fun MultiviewStage(
                     inPreview = studioMode && scene.id == previewScene.id && !onAir,
                     isLive = isLive,
                     noSignal = scene.id in noSignal,
-                    renderer = renderer, subtitle = subtitle, liveStartedAt = liveStartedAt, now = { now },
+                    renderer = renderer, liveStartedAt = liveStartedAt, now = { now },
                     onClick = { onTile(scene.id) },
                     modifier = rect.place(),
                 )
@@ -211,7 +210,6 @@ private fun SceneTile(
     isLive: Boolean,
     noSignal: Boolean,
     renderer: OverlayRenderer,
-    subtitle: StageSubtitle,
     liveStartedAt: Long?,
     now: () -> Long,
     onClick: () -> Unit,
@@ -236,7 +234,7 @@ private fun SceneTile(
             .semantics { contentDescription = description },
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            drawSceneOverlay(scene, renderer, subtitle, liveStartedAt, now(), videoPlaceholders = false, slot = null)
+            drawSceneOverlay(scene, renderer, liveStartedAt, now(), videoPlaceholders = false, slot = null)
         }
         if (noSignal) {
             Text(

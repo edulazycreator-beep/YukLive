@@ -44,10 +44,12 @@ class StreamService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        val types = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-        } else 0
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(getString(R.string.notif_connecting)), types)
+        val types = captureTypes()
+        // Tanpa izin kamera/mikrofon tipenya kosong dan ditolak Android 14+; permintaan rekam layar
+        // memanggilnya lagi dengan tipe yang benar di onStartCommand.
+        runCatching {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(getString(R.string.notif_connecting)), types)
+        }
         acquireLocks()
 
         scope.launch {
@@ -69,9 +71,8 @@ class StreamService : Service() {
         }
         if (intent?.action == ACTION_PROJECTION) {
             // Android 14+: izin rekam layar hanya boleh dipakai di dalam FGS tipe mediaProjection.
-            val types = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            val types = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                captureTypes() or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
             } else 0
             runCatching {
                 ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(getString(R.string.notif_screen)), types)
@@ -79,9 +80,19 @@ class StreamService : Service() {
             val code = intent.getIntExtra(EXTRA_CODE, 0)
             @Suppress("DEPRECATION")
             val data = intent.getParcelableExtra<Intent>(EXTRA_DATA)
-            if (data != null) screen.create(code, data)
+            if (data == null || !screen.create(code, data)) engine.onScreenCaptureFailed()
         }
         return START_NOT_STICKY
+    }
+
+    /** Hanya tipe yang izinnya sudah diberikan; meminta yang lain membuat service ditolak sistem. */
+    private fun captureTypes(): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return 0
+        fun granted(p: String) = checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        var types = 0
+        if (granted(android.Manifest.permission.CAMERA)) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+        if (granted(android.Manifest.permission.RECORD_AUDIO)) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        return types
     }
 
     override fun onDestroy() {

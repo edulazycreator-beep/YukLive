@@ -113,6 +113,8 @@ data class SessionSummary(
 data class MultiviewSlot(val sceneId: String, val left: Float, val top: Float, val right: Float, val bottom: Float)
 
 data class EngineState(
+    /** Setelan tersimpan sudah dimuat (sebelumnya masih nilai bawaan). */
+    val settingsReady: Boolean = false,
     val phase: StreamPhase = StreamPhase.Idle,
     val source: SourceKind = SourceKind.Camera,
     val previewing: Boolean = false,
@@ -150,6 +152,7 @@ class StreamEngine @Inject constructor(
     private val camera: CameraController,
     private val uvc: UvcVideoSource,
     private val network: NetworkVideoSource,
+    private val ndi: com.yuklive.app.video.ndi.NdiVideoSource,
     private val colorBar: com.yuklive.app.video.ColorBarSource,
     private val compositor: StreamCompositor,
     private val overlayRepo: OverlayRepository,
@@ -239,7 +242,7 @@ class StreamEngine @Inject constructor(
         }
         scope.launch {
             settingsRepo.settings.collect { s ->
-                _state.update { it.copy(settings = s) }
+                _state.update { it.copy(settings = s, settingsReady = true) }
                 replay.seconds = s.replaySeconds
                 if (!isBusy()) reprepareIfNeeded(s)
             }
@@ -288,11 +291,6 @@ class StreamEngine @Inject constructor(
                 if (p == null && !had) return@collect
                 had = p != null
                 if (p != null) mixer.startPlaybackCapture(p) else mixer.stopPlaybackCapture()
-                if (p == null) {
-                    // Source layar dilepas; sumbernya sudah mati.
-                    videoItems.remove(SourceKind.Screen.name)
-                    stream?.let { s -> if (s.getGlInterface().isRunning()) runCatching { installFilters(s) } }
-                }
                 applyVideoLayout()
                 updateService()
             }
@@ -668,6 +666,12 @@ class StreamEngine @Inject constructor(
         serviceRunning = true
     }
 
+    fun onScreenCaptureFailed() {
+        message(R.string.screen_failed, UiMessage.Level.Error)
+        serviceRunning = true // dinyalakan untuk permintaan izin; dimatikan lagi kalau tidak dibutuhkan
+        updateService()
+    }
+
     private fun updateService() {
         val needed = _state.value.isActive || stream?.isRecording == true || screen.projection.value != null
         if (needed && !serviceRunning) {
@@ -864,7 +868,7 @@ class StreamEngine @Inject constructor(
         SourceKind.Usb -> uvc
         SourceKind.Wifi -> network
         SourceKind.ColorBar -> blank
-        SourceKind.Media, SourceKind.Screen, SourceKind.SecondCamera -> blank
+        SourceKind.Media, SourceKind.Screen, SourceKind.SecondCamera, SourceKind.Ndi -> blank
     }
 
     // ---------------------------------------------------------------- Persiapan encoder
@@ -980,6 +984,9 @@ class StreamEngine @Inject constructor(
             item.filter.lut = luts.get(layer.lut)
             item.filter.lutMix = layer.lutMix
         }
+        // Source yang hanya tampil di Preview / multiview tidak boleh terdengar di siaran.
+        network.audible = SourceKind.Wifi.name in programKeys
+        ndi.audible = SourceKind.Ndi.name in programKeys
         updateComposer()
         if (!gl.isRunning()) return
         if (order == null) runCatching { installFilters(s) }
@@ -1037,7 +1044,10 @@ class StreamEngine @Inject constructor(
             SourceKind.Usb -> uvc
             SourceKind.Wifi -> network
             SourceKind.Media -> com.yuklive.app.video.MediaVideoSource(context, mixer).also { it.setUri(layer.mediaUri) }
-            SourceKind.Screen -> com.pedro.encoder.input.sources.video.ScreenSource(context, screen.projection.value!!)
+            SourceKind.Screen -> com.yuklive.app.video.ScreenMirrorSource(
+                screen, portrait = { (preparedSettings ?: _state.value.settings).orientation == StreamOrientation.Portrait },
+            )
+            SourceKind.Ndi -> ndi
             SourceKind.SecondCamera -> com.pedro.encoder.input.sources.video.Camera2Source(context).also {
                 // Kamera kedua = arah berlawanan dari kamera utama.
                 if (camera.source.getCameraFacing() == com.pedro.encoder.input.video.CameraHelper.Facing.FRONT) Unit

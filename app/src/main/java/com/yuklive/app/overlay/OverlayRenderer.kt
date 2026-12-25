@@ -30,6 +30,11 @@ class OverlayRenderer @Inject constructor(
      * Editor UI menyalakan ini untuk menggambar kotak penanda sebagai gantinya.
      */
     var drawVideoPlaceholders = false
+
+    /** Penggambar & isi subtitle live, diisi oleh pemakai (compositor / UI). */
+    var subtitles: com.yuklive.app.subtitle.SubtitleRenderer? = null
+    var subtitleFrame: () -> com.yuklive.app.subtitle.SubtitleFrame = { com.yuklive.app.subtitle.SubtitleFrame() }
+    private var subtitleAnimating = false
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val images = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
@@ -62,6 +67,7 @@ class OverlayRenderer @Inject constructor(
         }
         val vis = slots.getOrPut(slot) { HashMap() }
         var animating = false
+        subtitleAnimating = false
         val ids = HashSet<String>()
         for (layer in layers) {
             ids += layer.id
@@ -84,7 +90,7 @@ class OverlayRenderer @Inject constructor(
             drawLayer(canvas, width, height, layer, if (anim == LayerAnim.None) 1f else progress, anim, liveStartedAt, now)
         }
         vis.keys.retainAll(ids)
-        return animating
+        return animating || subtitleAnimating
     }
 
     /** Kotak batas layer (koordinat piksel) untuk seleksi di editor. */
@@ -94,6 +100,9 @@ class OverlayRenderer @Inject constructor(
                 (layer.x + layer.w / 2) * width, (layer.y + layer.h / 2) * height)
         }
         if (layer.type == LayerType.Music) return RectF()
+        if (layer.type == LayerType.Subtitle) {
+            return subtitles?.area(width, height, subtitleStyle(layer, 1f, subtitleFrame().style)) ?: RectF()
+        }
         val size = contentSize(layer, width, height)
         val cx = if (layer.type == LayerType.Ticker) width / 2 else layer.x * width
         val cy = layer.y * height
@@ -101,6 +110,14 @@ class OverlayRenderer @Inject constructor(
         val hh = size.second * layer.scale / 2
         return RectF(cx - hw, cy - hh, cx + hw, cy + hh)
     }
+
+    /** Gaya subtitle global + posisi, ukuran, dan opacity layer ini. */
+    private fun subtitleStyle(layer: OverlayLayer, alpha: Float, s: com.yuklive.app.subtitle.SubtitleStyle) = s.copy(
+        offsetX = s.offsetX + layer.x - 0.5f,
+        offsetY = s.offsetY + layer.y - 0.5f,
+        size = s.size * layer.scale,
+        opacity = s.opacity * alpha,
+    )
 
     private fun drawLayer(
         canvas: Canvas, w: Float, h: Float, layer: OverlayLayer,
@@ -111,6 +128,14 @@ class OverlayRenderer @Inject constructor(
             LayerAnim.Pop -> progress.coerceAtMost(1f)
             LayerAnim.None -> 1f
         }).coerceIn(0f, 1f)
+        if (layer.type == LayerType.Subtitle) {
+            val frame = subtitleFrame()
+            if (frame.visible) {
+                val styled = frame.copy(style = subtitleStyle(layer, alpha, frame.style))
+                if (subtitles?.draw(canvas, w, h, styled, now) == true) subtitleAnimating = true
+            }
+            return
+        }
         val cx = if (layer.type == LayerType.Ticker) w / 2 else layer.x * w
         val cy = layer.y * h
         val slide = if (anim == LayerAnim.Slide) -(1f - easeOut(progress)) * w * 0.15f else 0f
@@ -131,7 +156,7 @@ class OverlayRenderer @Inject constructor(
             LayerType.LiveBadge -> drawLiveBadge(canvas, layer, h, a, now)
             LayerType.Ticker -> drawTicker(canvas, layer, w, h, a, now)
             LayerType.Video -> if (drawVideoPlaceholders) drawVideoPlaceholder(canvas, layer, w, h, a)
-            LayerType.Music -> Unit
+            LayerType.Music, LayerType.Subtitle -> Unit
             LayerType.Chat -> drawChat(canvas, layer, w, h, a)
         }
         canvas.restore()

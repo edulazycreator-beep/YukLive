@@ -67,8 +67,7 @@ class StudioViewModel @Inject constructor(
     private val screen: com.yuklive.app.video.ScreenCapture,
     private val remote: com.yuklive.app.stream.RemoteControl,
     private val hotkeys: com.yuklive.app.stream.HotkeyController,
-    /** Renderer subtitle khusus UI (panel PREVIEW/PROGRAM Studio Mode). */
-    val subtitleRenderer: com.yuklive.app.subtitle.SubtitleRenderer,
+    private val ndi: com.yuklive.app.video.ndi.NdiVideoSource,
 ) : ViewModel() {
 
     val engineState: StateFlow<EngineState> = engine.state
@@ -235,22 +234,13 @@ class StudioViewModel @Inject constructor(
     fun setReverb(v: Float) = mixer.setMicReverb(v)
     fun setDucking(on: Boolean) = mixer.setDucking(on)
 
-    fun subtitleFrame() = subtitleEngine.frame()
-    fun subtitleStyle() = subtitleEngine.effectiveStyle()
-
-    private var commitJob: kotlinx.coroutines.Job? = null
-
-    /** Geser subtitle di panggung (fraksi layar). Disimpan setelah jari berhenti. */
-    fun moveSubtitle(dx: Float, dy: Float) {
-        subtitleEngine.moveBy(dx, dy)
-        commitJob?.cancel()
-        commitJob = viewModelScope.launch {
-            kotlinx.coroutines.delay(400)
-            subtitleEngine.commitOffset()
-        }
-    }
-
     fun resetSubtitlePosition() = subtitleEngine.resetOffset()
+
+    // NDI
+    val ndiState = ndi.state
+    fun browseNdi(on: Boolean) = ndi.browse(on)
+    fun setNdi(change: (com.yuklive.app.video.ndi.NdiConfig) -> com.yuklive.app.video.ndi.NdiConfig) =
+        ndi.setConfig(change(ndi.state.value.config))
 
     fun attachPvw(surface: android.view.Surface, width: Int, height: Int) = engine.attachPvw(surface, width, height)
     fun detachPvw(surface: android.view.Surface) = engine.detachPvw(surface)

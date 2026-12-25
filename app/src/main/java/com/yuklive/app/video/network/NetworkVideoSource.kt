@@ -110,6 +110,9 @@ class NetworkVideoSource @Inject constructor(
     private var running = false
     private var wanted = false
 
+    /** false = hanya tampil di Preview / multiview; suaranya tidak boleh ikut tayang. */
+    @Volatile var audible: Boolean = true
+
     private val prefs = context.getSharedPreferences("network_input", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(NetworkInputState(config = loadConfig()))
     val state: StateFlow<NetworkInputState> = _state.asStateFlow()
@@ -365,7 +368,7 @@ class NetworkVideoSource @Inject constructor(
                 }
                 else -> return
             }
-            if (count > 0) mixer.pushNetworkPcm(shorts, count, rate, channels)
+            if (count > 0 && audible) mixer.pushNetworkPcm(shorts, count, rate, channels)
         }
     }
 }

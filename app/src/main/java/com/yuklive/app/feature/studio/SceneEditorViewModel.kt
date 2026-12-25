@@ -32,13 +32,9 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 import javax.inject.Inject
 
-/** Item di dock Sources: subtitle (global), layer overlay, atau sumber video scene. */
+/** Item di dock Sources: overlay atau sumber video scene. */
 sealed interface SourceItem {
     val key: String
-
-    data object Subtitle : SourceItem {
-        override val key = "subtitle"
-    }
 
     data class Layer(val layer: OverlayLayer) : SourceItem {
         override val key = layer.id
@@ -62,6 +58,8 @@ class SceneEditorViewModel @Inject constructor(
     liveSession: LiveSessionRepository,
     chat: com.yuklive.app.overlay.chat.YouTubeChat,
     private val luts: com.yuklive.app.stream.gl.LutLibrary,
+    private val subtitles: com.yuklive.app.subtitle.SubtitleEngine,
+    subtitleRenderer: com.yuklive.app.subtitle.SubtitleRenderer,
 ) : ViewModel() {
     val lutFiles = luts.files
 
@@ -81,6 +79,15 @@ class SceneEditorViewModel @Inject constructor(
 
     init {
         renderer.drawVideoPlaceholders = true
+        renderer.subtitles = subtitleRenderer
+        renderer.subtitleFrame = subtitles::frame
+        // Subtitle sekarang overlay biasa: tanpa overlay-nya, pengenal suara tidak perlu jalan.
+        stopSubtitleIfUnused()
+    }
+
+    private fun stopSubtitleIfUnused() {
+        val used = repo.document.value.scenes.any { s -> (s.layers + s.verticalLayers).any { it.type == LayerType.Subtitle } }
+        if (!used) subtitles.setEnabled(false)
     }
 
     val document: StateFlow<OverlayDocument> = repo.document
@@ -170,13 +177,11 @@ class SceneEditorViewModel @Inject constructor(
         selectScene(id)
     }
 
-    /** Tampil/sembunyikan subtitle khusus di scene yang sedang diedit. */
-    fun toggleSceneSubtitle() = repo.updateScene(editingScene.value.id) { it.copy(showSubtitle = !it.showSubtitle) }
-
     fun renameScene(id: String, name: String) = repo.updateScene(id) { it.copy(name = name.ifBlank { it.name }) }
 
     fun deleteScene(id: String) {
         repo.deleteScene(id)
+        stopSubtitleIfUnused()
         if (_previewSceneId.value == id) _previewSceneId.value = repo.document.value.activeScene.id
     }
 
@@ -185,7 +190,7 @@ class SceneEditorViewModel @Inject constructor(
     // ---------------------------------------------------------------- Sources
 
     fun sourceItems(scene: Scene): List<SourceItem> =
-        listOf<SourceItem>(SourceItem.Subtitle) + scene.layers.reversed().map { SourceItem.Layer(it) }
+        scene.layers.reversed().map { SourceItem.Layer(it) }
 
     /** Tambah source video (kamera, capture card, Wi-Fi, file, color bar) layar penuh di atas video lain. */
     fun addVideoLayer(kind: SourceKind, uri: Uri? = null) {
@@ -243,7 +248,9 @@ class SceneEditorViewModel @Inject constructor(
     fun fitToScreen(id: String) = update(id) { l ->
         if (l.type != LayerType.Video) return@update l.copy(x = 0.5f, y = 0.5f, scale = 1f, rotation = 0f)
         val frameRatio = engine.state.value.settings.let { it.outputWidth.toFloat() / it.outputHeight }
-        val src = (16f / 9f) * (1 - l.cropL - l.cropR) / (1 - l.cropT - l.cropB).coerceAtLeast(0.05f)
+        // Layar HP selalu direkam seukuran frame stream; sumber lain dianggap 16:9.
+        val base = if (l.videoSource == SourceKind.Screen) frameRatio else 16f / 9f
+        val src = base * (1 - l.cropL - l.cropR) / (1 - l.cropT - l.cropB).coerceAtLeast(0.05f)
         val (w, h) = if (src >= frameRatio) 1f to (frameRatio / src) else (src / frameRatio) to 1f
         l.copy(x = 0.5f, y = 0.5f, w = w, h = h)
     }
@@ -378,8 +385,18 @@ class SceneEditorViewModel @Inject constructor(
         return c
     }
 
+    /** Subtitle hanya perlu satu per scene. */
+    fun hasLayer(type: LayerType): Boolean = type == LayerType.Subtitle && editingScene.value.layers.any { it.type == type }
+
     fun addLayer(type: LayerType) {
         val scene = editingScene.value
+        if (type == LayerType.Subtitle) {
+            subtitles.setEnabled(true)
+            val layer = LayerDefaults.create(type, context.getString(layerTypeName(type)))
+            repo.updateSceneLayers(scene.id) { it + layer }
+            _selected.value = layer.id
+            return
+        }
         val count = scene.layers.count { it.type == type } + 1
         val name = context.getString(layerTypeName(type)) + " $count"
         val layer = LayerDefaults.create(type, name)
@@ -393,10 +410,12 @@ class SceneEditorViewModel @Inject constructor(
     fun deleteLayer(id: String) {
         repo.updateSceneLayers(editingScene.value.id) { list -> list.filterNot { it.id == id } }
         if (_selected.value == id) _selected.value = null
+        stopSubtitleIfUnused()
     }
 
     fun duplicate(id: String) {
         val src = editingScene.value.layers.firstOrNull { it.id == id } ?: return
+        if (src.type == LayerType.Subtitle) return
         val copy = src.copy(
             id = UUID.randomUUID().toString(),
             name = src.name + " (2)",
@@ -449,6 +468,7 @@ class SceneEditorViewModel @Inject constructor(
             LayerType.Video -> R.string.layer_video
             LayerType.Chat -> R.string.layer_chat
             LayerType.Music -> R.string.layer_music
+            LayerType.Subtitle -> R.string.subtitle_enable
         }
 
         fun sourceName(kind: SourceKind): Int = when (kind) {
@@ -459,6 +479,7 @@ class SceneEditorViewModel @Inject constructor(
             SourceKind.Media -> R.string.sources_media
             SourceKind.Screen -> R.string.sources_screen
             SourceKind.SecondCamera -> R.string.sources_second_camera
+            SourceKind.Ndi -> R.string.sources_ndi
         }
     }
 }

@@ -360,7 +360,7 @@
     <string name="props_not_program">Scene ini belum tayang. Kontrol di bawah berlaku untuk sumber yang sedang dipakai.</string>
     <string name="props_open_sources">Atur di layar Sumber</string>
     <string name="props_open_subtitle">Pengaturan subtitle lengkap</string>
-    <string name="props_subtitle_hint">Subtitle tampil di atas semua scene.</string>
+    <string name="props_subtitle_hint">Menyala untuk semua scene. Teks hanya tampil di scene yang punya overlay Subtitle.</string>
     <string name="props_wifi_summary">Mode %1$s · %2$d kbps · buffer %3$d ms</string>
     <string name="status_not_ready">Belum siap</string>
     <string name="status_ready">Siap</string>
@@ -403,12 +403,11 @@
     <string name="dock_subtitle_off">Mati</string>
     <string name="scene_copy_name">%1$s (salinan)</string>
     <string name="scene_duplicate">Duplikat scene</string>
-    <string name="dock_subtitle_hidden_scene">Disembunyikan di scene ini</string>
     <string name="add_video_hint">Video selalu di bawah teks &amp; gambar. Tiap kamera / capture card hanya bisa dipakai sekali per scene. Tarik titik merah di layar untuk ubah ukuran.</string>
     <string name="sources_colorbar">Color bar</string>
     <string name="colorbar_status">Pola uji</string>
     <string name="colorbar_hint">Pola uji warna. Dipakai sebagai latar default scene baru. Tambahkan Kamera HP, Capture card, atau Wi-Fi lewat tombol + untuk menggantinya.</string>
-    <string name="props_subtitle_move_hint">Geser posisi: pilih Subtitle live di daftar (atau tap teksnya), lalu seret di layar.</string>
+    <string name="props_subtitle_move_hint">Pilih Subtitle di daftar, lalu geser atau tarik sudutnya di layar. Posisi dan ukuran berbeda untuk tiap scene.</string>
     <string name="props_subtitle_reset_pos">Kembalikan posisi</string>
     <string name="mixer_music">Musik &amp; media</string>
     <string name="music_title">Musik latar</string>
@@ -581,16 +580,7 @@
     <string name="prompter_slower">Lebih lambat</string>
     <string name="prompter_faster">Lebih cepat</string>
     <string name="prompter_empty">Belum ada naskah. Tekan ikon pensil untuk menulis.</string>
-    <string name="cam_manual">Manual</string>
-    <string name="cam_manual_unsupported">HP ini tidak mendukung ISO/shutter manual. White balance &amp; fokus manual mungkin tetap bisa.</string>
-    <string name="cam_manual_exposure">ISO &amp; shutter manual</string>
-    <string name="cam_manual_exposure_hint">Kunci kecerahan supaya tidak berubah-ubah saat live.</string>
-    <string name="cam_manual_wb">White balance manual (Kelvin)</string>
-    <string name="cam_manual_focus">Fokus manual</string>
     <string name="cam_shutter">Shutter</string>
-    <string name="cam_kelvin">Suhu warna</string>
-    <string name="cam_focus_distance">Jarak fokus (dekat →)</string>
-    <string name="cam_manual_reset">Kembali ke otomatis</string>
     <string name="cam_presets">Preset kamera</string>
     <string name="cam_preset_save">Simpan pengaturan sekarang</string>
     <string name="cam_preset_name_hint">mis. Siang outdoor, Lampu ring</string>
@@ -671,4 +661,35 @@
     <string name="local_network_denied">Izin perangkat di sekitar ditolak, jadi jaringan lokal diblokir Android. Aktifkan lewat Pengaturan HP.</string>
     <string name="record_markers_title">Marker rekaman</string>
     <string name="record_markers_more">dan %1$d marker lagi</string>
+
+    <!-- Layar HP, NDI, kontrol kamera -->
+    <string name="screen_failed">Android menolak rekam layar. Coba lagi, lalu pilih "Seluruh layar".</string>
+    <string name="sources_ndi">NDI®</string>
+    <string name="ndi_pick">Pilih source NDI</string>
+    <string name="ndi_sources">Source di jaringan ini</string>
+    <string name="ndi_empty">Belum ada. Pastikan pengirim (OBS, vMix, kamera NDI) menyala di Wi-Fi yang sama.</string>
+    <string name="ndi_offline">Tidak terlihat di jaringan</string>
+    <string name="ndi_low">Mode hemat</string>
+    <string name="ndi_low_hint">Gambar lebih kecil, jauh lebih ringan. Nyalakan kalau gambar tersendat atau HP cepat panas.</string>
+    <string name="ndi_ip">IP pengirim (opsional)</string>
+    <string name="ndi_ip_hint">Isi kalau source tidak muncul otomatis. Pisahkan dengan koma kalau lebih dari satu.</string>
+    <string name="ndi_trademark">NDI® adalah merek dagang terdaftar milik Vizrt NDI AB. ndi.video</string>
+    <string name="ndi_idle">Belum tersambung</string>
+    <string name="ndi_searching">Mencari source NDI…</string>
+    <string name="ndi_waiting">Menunggu %1$s…</string>
+    <string name="ndi_connecting">Menyambungkan…</string>
+    <string name="ndi_playing">Tersambung · %1$d×%2$d · %3$d fps</string>
+    <string name="ndi_lost">Sinyal NDI terputus, mencari lagi…</string>
+    <string name="ndi_unsupported">NDI tidak bisa berjalan di HP ini.</string>
+    <string name="cam_panel_title">Kontrol kamera</string>
+    <string name="cam_panel_open">Buka kontrol manual</string>
+    <string name="cam_panel_closed">Kamera belum menyala.</string>
+    <string name="cam_auto">Auto</string>
+    <string name="cam_focus">Fokus</string>
+    <string name="cam_lens">Lensa</string>
+    <string name="cam_reset_all">Reset</string>
+    <string name="cam_param_unsupported">Kamera ini tidak mendukung pengaturan manual untuk bagian ini.</string>
+    <string name="cam_ev_needs_auto">EV hanya berlaku saat ISO dan shutter Auto.</string>
+    <string name="cam_preset_quick_save">+ Simpan</string>
+    <string name="subtitle_recognizer">Pengenal suara</string>
 </resources>
