@@ -345,7 +345,7 @@ class OverlayRenderer @Inject constructor(
                 Pair(if (w > 0f) w else h * 16 / 9, paint.textSize * 1.6f)
             }
             LayerType.Video -> Pair(layer.w * (if (w > 0f) w else h * 16 / 9), layer.h * h)
-            LayerType.Music -> Pair(0f, 0f)
+            LayerType.Music, LayerType.Subtitle -> Pair(0f, 0f)
             LayerType.Chat -> {
                 preparePaint(layer, h)
                 val lineH = paint.textSize * 1.35f
