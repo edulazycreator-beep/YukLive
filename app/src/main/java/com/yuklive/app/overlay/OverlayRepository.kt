@@ -51,7 +51,7 @@ class OverlayRepository @Inject constructor(
     fun exportJson(): JSONObject {
         val doc = _doc.value
         val images = JSONObject()
-        doc.scenes.flatMap { it.layers + it.verticalLayers }.mapNotNull { it.imagePath }.distinct().forEach { path ->
+        doc.scenes.flatMap { it.layers + it.verticalLayers }.flatMap { listOfNotNull(it.imagePath) + it.slides }.distinct().forEach { path ->
             runCatching {
                 val f = File(path)
                 if (f.exists()) images.put(f.name, android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP))
@@ -76,7 +76,8 @@ class OverlayRepository @Inject constructor(
         val scenes = o.getJSONArray("scenes").let { arr -> (0 until arr.length()).map { sceneFrom(arr.getJSONObject(it)) } }
             .map { s ->
                 fun relink(list: List<OverlayLayer>) = list.map { l ->
-                    l.imagePath?.let { p -> l.copy(imagePath = restored[File(p).name] ?: p) } ?: l
+                    fun fix(p: String) = restored[File(p).name] ?: p
+                    l.copy(imagePath = l.imagePath?.let(::fix), slides = l.slides.map(::fix))
                 }
                 s.copy(layers = relink(s.layers), verticalLayers = relink(s.verticalLayers))
             }
@@ -123,7 +124,7 @@ class OverlayRepository @Inject constructor(
         val scene = Scene(
             name = name,
             source = source,
-            layers = copyFrom?.layers?.map { it.copy(id = UUID.randomUUID().toString()) } ?: defaultLayers(),
+            layers = copyFrom?.layers?.map { it.copy(id = UUID.randomUUID().toString()) }.orEmpty(),
             verticalLayers = copyFrom?.verticalLayers?.map { it.copy(id = UUID.randomUUID().toString()) } ?: defaultVerticalLayers(),
         )
         update { doc ->
@@ -145,16 +146,16 @@ class OverlayRepository @Inject constructor(
         doc.copy(scenes = doc.scenes.map { if (it.id == id) transform(it) else it })
     }
 
-    /** Salin gambar PNG dari pemilih file, diperkecil maks 1920px. */
-    fun importImage(uri: Uri): String? = runCatching {
+    /** Salin gambar PNG dari pemilih file, diperkecil maks [maxSize] px. */
+    fun importImage(uri: Uri, maxSize: Int = 1920): String? = runCatching {
         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, opts) }
         var sample = 1
-        while (max(opts.outWidth, opts.outHeight) / sample > 1920) sample *= 2
+        while (max(opts.outWidth, opts.outHeight) / sample > maxSize) sample *= 2
         val bmp = context.contentResolver.openInputStream(uri)!!.use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
         } ?: return null
-        val target = File(imageDir, "img_${System.currentTimeMillis()}.png")
+        val target = File(imageDir, "img_${UUID.randomUUID()}.png")
         target.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         bmp.recycle()
         target.absolutePath
@@ -184,7 +185,7 @@ class OverlayRepository @Inject constructor(
     }
 
     private fun sceneTo(s: Scene) = JSONObject()
-        .put("id", s.id).put("name", s.name).put("source", s.source.name).put("v2", true)
+        .put("id", s.id).put("name", s.name).put("source", s.source.name).put("v2", true).put("v3", true)
         .put("vlayers", JSONArray().apply { s.verticalLayers.forEach { put(layerTo(it)) } })
         .put("media", s.mediaUri ?: "")
         .put("layers", JSONArray().apply { s.layers.forEach { put(layerTo(it)) } })
@@ -197,6 +198,8 @@ class OverlayRepository @Inject constructor(
         if (o.has("source") && !o.optBoolean("v2", false) && layers.none { it.type == LayerType.Video }) {
             layers = listOf(LayerDefaults.video(source, media, nameFor(source))) + layers
         }
+        // Dulu setiap scene baru otomatis berisi color bar. Yang belum pernah diubah dibuang sekali saja.
+        if (!o.optBoolean("v3", false)) layers = layers.filterNot(::isOldDefaultBar)
         return Scene(
             id = o.getString("id"),
             name = o.optString("name", "Scene"),
@@ -218,12 +221,14 @@ class OverlayRepository @Inject constructor(
             SourceKind.Screen -> R.string.sources_screen
             SourceKind.SecondCamera -> R.string.sources_second_camera
             SourceKind.Ndi -> R.string.sources_ndi
+            SourceKind.Color -> R.string.sources_color
+            SourceKind.Web -> R.string.sources_web
+            SourceKind.None -> R.string.no_input
         },
     )
 
-    /** Isi awal scene baru: color bar layar penuh. */
-    fun defaultLayers(): List<OverlayLayer> =
-        listOf(LayerDefaults.video(SourceKind.ColorBar, null, nameFor(SourceKind.ColorBar)))
+    private fun isOldDefaultBar(l: OverlayLayer) =
+        l.type == LayerType.Video && l.videoSource == SourceKind.ColorBar && l.w == 1f && l.h == 1f && l.x == 0.5f && l.y == 0.5f
 
     private fun layerTo(l: OverlayLayer) = JSONObject()
         .put("id", l.id).put("type", l.type.name).put("name", l.name)
@@ -244,6 +249,10 @@ class OverlayRepository @Inject constructor(
         .put("lut", l.lut).put("lutMix", l.lutMix.toDouble())
         .put("keySim", l.keySimilarity.toDouble()).put("keySmooth", l.keySmooth.toDouble())
         .put("cl", l.cropL.toDouble()).put("ct", l.cropT.toDouble()).put("cr", l.cropR.toDouble()).put("cb", l.cropB.toDouble())
+        .put("bw", l.borderWidth.toDouble()).put("bc", l.borderColor).put("corner", l.corner.toDouble())
+        .put("bars", l.barStyle).put("fill", l.fillColor)
+        .put("slides", JSONArray(l.slides)).put("slideSec", l.slideSeconds)
+        .put("scoreA", l.scoreA).put("scoreB", l.scoreB)
         .put("chat", l.chatVideo).put("chatLines", l.chatLines)
 
     private fun layerFrom(o: JSONObject): OverlayLayer {
@@ -297,6 +306,15 @@ class OverlayRepository @Inject constructor(
             cropT = o.optDouble("ct", 0.0).toFloat(),
             cropR = o.optDouble("cr", 0.0).toFloat(),
             cropB = o.optDouble("cb", 0.0).toFloat(),
+            borderWidth = o.optDouble("bw", 0.0).toFloat(),
+            borderColor = o.optInt("bc", d.borderColor),
+            corner = o.optDouble("corner", 0.0).toFloat(),
+            barStyle = o.optInt("bars", 0),
+            fillColor = o.optInt("fill", d.fillColor),
+            slides = o.optJSONArray("slides")?.let { arr -> List(arr.length()) { arr.getString(it) } }.orEmpty(),
+            slideSeconds = o.optInt("slideSec", 5).coerceIn(2, 60),
+            scoreA = o.optInt("scoreA", 0),
+            scoreB = o.optInt("scoreB", 0),
             chatVideo = o.optString("chat"),
             chatLines = o.optInt("chatLines", 5).coerceIn(1, 10),
         )

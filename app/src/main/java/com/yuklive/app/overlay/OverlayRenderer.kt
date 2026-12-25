@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.os.SystemClock
 import android.util.LruCache
@@ -13,6 +14,7 @@ import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 
 /**
@@ -83,7 +85,7 @@ class OverlayRenderer @Inject constructor(
             if (progress <= 0f) continue
             if (t < 1f && anim != LayerAnim.None) animating = true
             if (layer.type == LayerType.Ticker || layer.type == LayerType.Clock || layer.type == LayerType.LiveBadge ||
-                layer.type == LayerType.Chat
+                layer.type == LayerType.Chat || slideFading(layer, now)
             ) {
                 animating = true // teks berjalan / jam berdetak / badge berkedip
             }
@@ -150,7 +152,10 @@ class OverlayRenderer @Inject constructor(
         val a = (alpha * 255).toInt()
         when (layer.type) {
             LayerType.Text -> drawText(canvas, layer, h, layer.text, a)
-            LayerType.Image -> drawImage(canvas, layer, w, a)
+            LayerType.Image -> drawImage(canvas, layer, w, h, a)
+            LayerType.Slideshow -> drawSlideshow(canvas, layer, w, h, a, now)
+            LayerType.QrCode -> drawQr(canvas, layer, w, h, a)
+            LayerType.Scoreboard -> drawScoreboard(canvas, layer, h, a)
             LayerType.LowerThird -> drawLowerThird(canvas, layer, h, a)
             LayerType.Clock -> drawText(canvas, layer, h, clockText(layer, liveStartedAt, now), a)
             LayerType.LiveBadge -> drawLiveBadge(canvas, layer, h, a, now)
@@ -206,14 +211,129 @@ class OverlayRenderer @Inject constructor(
         canvas.drawText(text, x, y, paint)
     }
 
-    private fun drawImage(canvas: Canvas, layer: OverlayLayer, w: Float, alpha: Int) {
+    private val clip = Path()
+
+    /** Gambar isi kotak [box] dengan sudut membulat lalu bingkainya. */
+    private inline fun framed(canvas: Canvas, layer: OverlayLayer, box: RectF, h: Float, alpha: Int, content: () -> Unit) {
+        val radius = layer.corner.coerceIn(0f, 0.5f) * min(box.width(), box.height())
+        canvas.save()
+        if (radius > 0f) {
+            clip.rewind()
+            clip.addRoundRect(box, radius, radius, Path.Direction.CW)
+            canvas.clipPath(clip)
+        }
+        content()
+        canvas.restore()
+        if (layer.borderWidth <= 0f) return
+        // Tebal bingkai tidak ikut membesar saat layer diskalakan.
+        val t = layer.borderWidth * h / if (layer.isBox) 1f else layer.scale.coerceAtLeast(0.01f)
+        bgPaint.reset()
+        bgPaint.isAntiAlias = true
+        bgPaint.style = Paint.Style.STROKE
+        bgPaint.strokeWidth = t
+        bgPaint.color = layer.borderColor
+        bgPaint.alpha = Color.alpha(layer.borderColor) * alpha / 255
+        val inner = RectF(box).apply { inset(t / 2, t / 2) }
+        val r = (radius - t / 2).coerceAtLeast(0f)
+        canvas.drawRoundRect(inner, r, r, bgPaint)
+        bgPaint.reset()
+        bgPaint.isAntiAlias = true
+    }
+
+    private fun drawImage(canvas: Canvas, layer: OverlayLayer, w: Float, h: Float, alpha: Int) {
         val bmp = layer.imagePath?.let { image(it) } ?: return
         val targetW = w * BASE_IMAGE_WIDTH
         val targetH = targetW * bmp.height / bmp.width
+        drawBitmapBox(canvas, layer, bmp, RectF(-targetW / 2, -targetH / 2, targetW / 2, targetH / 2), h, alpha)
+    }
+
+    private fun drawBitmapBox(canvas: Canvas, layer: OverlayLayer, bmp: Bitmap, box: RectF, h: Float, alpha: Int) =
+        framed(canvas, layer, box, h, alpha) {
+            paint.reset()
+            paint.isFilterBitmap = true
+            paint.alpha = alpha
+            canvas.drawBitmap(bmp, null, box, paint)
+        }
+
+    private fun drawQr(canvas: Canvas, layer: OverlayLayer, w: Float, h: Float, alpha: Int) {
+        if (layer.text.isBlank()) return
+        val dark = layer.textColor or 0xFF000000.toInt()
+        val light = layer.bgColor or 0xFF000000.toInt()
+        val key = "qr|$dark|$light|${layer.text}"
+        val bmp = images.get(key) ?: com.yuklive.app.core.device.NetworkUtils
+            .qrBitmap(layer.text, 512, dark, light, margin = 2)?.also { images.put(key, it) } ?: return
+        val half = w * BASE_IMAGE_WIDTH / 2
+        drawBitmapBox(canvas, layer, bmp, RectF(-half, -half, half, half), h, alpha)
+    }
+
+    /** Slideshow sedang berganti gambar (perlu digambar tiap frame). */
+    private fun slideFading(layer: OverlayLayer, now: Long): Boolean =
+        layer.type == LayerType.Slideshow && layer.slides.size > 1 &&
+            now % (layer.slideSeconds * 1000L) > layer.slideSeconds * 1000L - SLIDE_FADE_MS - 1100L
+
+    private fun drawSlideshow(canvas: Canvas, layer: OverlayLayer, w: Float, h: Float, alpha: Int, now: Long) {
+        val slides = layer.slides
+        if (slides.isEmpty()) return
+        val span = layer.slideSeconds * 1000L
+        val i = ((now / span) % slides.size).toInt()
+        val fade = ((now % span) - (span - SLIDE_FADE_MS)).coerceAtLeast(0L) / SLIDE_FADE_MS.toFloat()
+        val box = RectF(-layer.w * w / 2, -layer.h * h / 2, layer.w * w / 2, layer.h * h / 2)
+        framed(canvas, layer, box, h, alpha) {
+            image(slides[i])?.let { cover(canvas, it, box, alpha) }
+            if (slides.size > 1 && fade > 0f) image(slides[(i + 1) % slides.size])?.let { cover(canvas, it, box, (alpha * fade).toInt()) }
+        }
+    }
+
+    /** Gambar memenuhi kotak; bagian yang lebih dipotong rata. */
+    private fun cover(canvas: Canvas, bmp: Bitmap, box: RectF, alpha: Int) {
+        val (cx, cy) = cropToFill(bmp.width.toFloat() / bmp.height, box.width() / box.height())
+        val src = android.graphics.Rect(
+            (cx * bmp.width).toInt(), (cy * bmp.height).toInt(), ((1 - cx) * bmp.width).toInt(), ((1 - cy) * bmp.height).toInt(),
+        )
         paint.reset()
         paint.isFilterBitmap = true
         paint.alpha = alpha
-        canvas.drawBitmap(bmp, null, RectF(-targetW / 2, -targetH / 2, targetW / 2, targetH / 2), paint)
+        canvas.drawBitmap(bmp, src, box, paint)
+    }
+
+    /** Lebar nama A, skor A, skor B, nama B. */
+    private fun scoreWidths(layer: OverlayLayer, h: Float): List<Float> {
+        preparePaint(layer, h)
+        val ts = paint.textSize
+        // Kedua sisi sama lebar supaya skor selalu di tengah.
+        val name = max(max(paint.measureText(layer.text), paint.measureText(layer.subText)) + ts, ts * 3f)
+        val score = max(max(paint.measureText("${layer.scoreA}"), paint.measureText("${layer.scoreB}")) + ts * 0.8f, ts * 1.6f)
+        return listOf(name, score, score, name)
+    }
+
+    private fun drawScoreboard(canvas: Canvas, layer: OverlayLayer, h: Float, alpha: Int) {
+        val widths = scoreWidths(layer, h)
+        val bh = layer.textSize * h * 1.7f
+        val texts = listOf(layer.text, "${layer.scoreA}", "${layer.scoreB}", layer.subText)
+        val fm = paint.fontMetrics
+        val baseline = -(fm.ascent + fm.descent) / 2
+        var x = -widths.sum() / 2
+        widths.forEachIndexed { i, cw ->
+            val score = i == 1 || i == 2
+            if (score || layer.bgEnabled) {
+                val c = if (score) layer.textColor else layer.bgColor
+                bgPaint.color = c
+                bgPaint.alpha = Color.alpha(c) * alpha / 255
+                canvas.drawRect(x, -bh / 2, x + cw, bh / 2, bgPaint)
+            }
+            val tx = x + (cw - paint.measureText(texts[i])) / 2
+            if (score) {
+                paint.style = Paint.Style.FILL
+                paint.color = layer.bgColor or 0xFF000000.toInt()
+                paint.alpha = alpha
+                canvas.drawText(texts[i], tx, baseline, paint)
+            } else strokeFill(canvas, texts[i], tx, baseline, layer, alpha)
+            x += cw
+        }
+        // Garis pemisah tipis di antara kedua skor.
+        bgPaint.color = layer.bgColor or 0xFF000000.toInt()
+        bgPaint.alpha = alpha
+        canvas.drawRect(-h * 0.001f, -bh * 0.3f, h * 0.001f, bh * 0.3f, bgPaint)
     }
 
     private fun drawLowerThird(canvas: Canvas, layer: OverlayLayer, h: Float, alpha: Int) {
@@ -344,7 +464,9 @@ class OverlayRenderer @Inject constructor(
                 preparePaint(layer, h)
                 Pair(if (w > 0f) w else h * 16 / 9, paint.textSize * 1.6f)
             }
-            LayerType.Video -> Pair(layer.w * (if (w > 0f) w else h * 16 / 9), layer.h * h)
+            LayerType.QrCode -> ((if (w > 0f) w else h * 16 / 9) * BASE_IMAGE_WIDTH).let { Pair(it, it) }
+            LayerType.Scoreboard -> Pair(scoreWidths(layer, h).sum(), layer.textSize * h * 1.7f)
+            LayerType.Video, LayerType.Slideshow -> Pair(layer.w * (if (w > 0f) w else h * 16 / 9), layer.h * h)
             LayerType.Music, LayerType.Subtitle -> Pair(0f, 0f)
             LayerType.Chat -> {
                 preparePaint(layer, h)
@@ -458,6 +580,7 @@ class OverlayRenderer @Inject constructor(
 
     companion object {
         const val ANIM_MS = 350L
+        const val SLIDE_FADE_MS = 500L
         const val BASE_IMAGE_WIDTH = 0.25f
         const val PIP_WIDTH = 0.32f
         const val CHAT_WIDTH = 0.34f

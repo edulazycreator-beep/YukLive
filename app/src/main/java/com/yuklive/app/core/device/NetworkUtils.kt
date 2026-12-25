@@ -21,13 +21,13 @@ object NetworkUtils {
     }.getOrNull()
 
     /** QR code hitam-putih (latar putih supaya mudah dipindai). */
-    fun qrBitmap(content: String, size: Int = 512): Bitmap? = runCatching {
+    fun qrBitmap(content: String, size: Int = 512, dark: Int = Color.BLACK, light: Int = Color.WHITE, margin: Int = 1): Bitmap? = runCatching {
         val matrix = QRCodeWriter().encode(
             content, BarcodeFormat.QR_CODE, size, size,
-            mapOf(EncodeHintType.MARGIN to 1),
+            mapOf(EncodeHintType.MARGIN to margin),
         )
         val pixels = IntArray(size * size) { i ->
-            if (matrix.get(i % size, i / size)) Color.BLACK else Color.WHITE
+            if (matrix.get(i % size, i / size)) dark else light
         }
         Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
     }.getOrNull()

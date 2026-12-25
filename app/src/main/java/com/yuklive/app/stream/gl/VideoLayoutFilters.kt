@@ -39,9 +39,26 @@ data class VideoPlacement(
     val keyB: Float = 0f,
     val keySimilarity: Float = 0.35f,
     val keySmooth: Float = 0.08f,
+    /** Bingkai: tebal = pecahan tinggi frame, sudut = pecahan sisi terpendek. */
+    val borderWidth: Float = 0f,
+    val borderColor: Int = 0,
+    val corner: Float = 0f,
     /** Area yang tidak boleh ditimpa (source di atasnya yang sudah tergambar lebih dulu). */
     val masks: List<FloatArray> = emptyList(),
 )
+
+/** Isi uniform bingkai untuk frame berukuran [w] x [h] piksel. Dipakai Program, Preview, dan multiview. */
+internal inline fun VideoPlacement.frameUniforms(w: Int, h: Int, u: (String) -> Int) {
+    val bw = (right - left) * w
+    val bh = (bottom - top) * h
+    GLES20.glUniform2f(u("uBox"), bw, bh)
+    GLES20.glUniform1f(u("uRadius"), corner.coerceIn(0f, 0.5f) * minOf(bw, bh))
+    GLES20.glUniform1f(u("uBorder"), if (borderWidth > 0f) maxOf(1f, borderWidth * h) else 0f)
+    GLES20.glUniform3f(
+        u("uBorderColor"), android.graphics.Color.red(borderColor) / 255f,
+        android.graphics.Color.green(borderColor) / 255f, android.graphics.Color.blue(borderColor) / 255f,
+    )
+}
 
 private const val VERTEX = """
 attribute vec4 aPosition;
@@ -55,7 +72,11 @@ void main() {
 
 private fun fragment(external: Boolean) = """
 ${if (external) "#extension GL_OES_EGL_image_external : require" else ""}
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 uniform sampler2D uSampler;
 ${if (external) "uniform samplerExternalOES uObject;" else "uniform sampler2D uObject;"}
 uniform vec4 uRect;
@@ -79,7 +100,16 @@ uniform float uKeySmooth;
 uniform sampler2D uLut;
 uniform float uLutSize;
 uniform float uLutMix;
+uniform vec2 uBox;
+uniform float uRadius;
+uniform float uBorder;
+uniform vec3 uBorderColor;
 varying vec2 vTextureCoord;
+
+float boxDistance(vec2 uv) {
+  vec2 q = abs((uv - 0.5) * uBox) - uBox * 0.5 + uRadius;
+  return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - uRadius;
+}
 
 vec3 applyLut(vec3 c) {
   float n = uLutSize;
@@ -106,6 +136,7 @@ void main() {
   if ((uMaskCount > 0.5 && inside(uMask0, p)) || (uMaskCount > 1.5 && inside(uMask1, p)) ||
       (uMaskCount > 2.5 && inside(uMask2, p))) { gl_FragColor = texture2D(uSampler, p); return; }
   vec2 uv = (p - uRect.xy) / (uRect.zw - uRect.xy);
+  vec2 boxUv = uv;
   if (uRot > 0.5 && uRot < 1.5) uv = vec2(uv.y, 1.0 - uv.x);
   else if (uRot > 1.5 && uRot < 2.5) uv = vec2(1.0 - uv.x, 1.0 - uv.y);
   else if (uRot > 2.5) uv = vec2(1.0 - uv.y, uv.x);
@@ -122,6 +153,14 @@ void main() {
   float gray = dot(rgb, vec3(0.299, 0.587, 0.114));
   rgb = clamp(mix(vec3(gray), rgb, uSat), 0.0, 1.0);
   if (uLutMix > 0.0) rgb = mix(rgb, applyLut(rgb), uLutMix);
+  // Sudut membulat & bingkai: jarak ke tepi kotak dalam piksel (negatif = di dalam).
+  if (uRadius > 0.0 || uBorder > 0.0) {
+    float d = boxDistance(boxUv);
+    float onBorder = uBorder > 0.0 ? clamp(d + uBorder + 0.5, 0.0, 1.0) : 0.0;
+    rgb = mix(rgb, uBorderColor, onBorder);
+    a = mix(a, uAlpha, onBorder);
+    if (uRadius > 0.0) a *= clamp(0.5 - d, 0.0, 1.0);
+  }
   gl_FragColor = vec4(mix(base.rgb, rgb, a), 1.0);
 }
 """
@@ -203,7 +242,8 @@ open class VideoLayoutFilter(
         aTexCoord = GLES20.glGetAttribLocation(program, "aTextureCoord")
         listOf("uSampler", "uObject", "uRect", "uCrop", "uMask0", "uMask1", "uMask2", "uMaskCount",
             "uTexMatrix", "uAlpha", "uRot", "uReady", "uBright", "uContrast", "uSat", "uMirror",
-            "uKeyOn", "uKeyColor", "uKeySim", "uKeySmooth", "uLut", "uLutSize", "uLutMix").forEach { uniforms[it] = GLES20.glGetUniformLocation(program, it) }
+            "uKeyOn", "uKeyColor", "uKeySim", "uKeySmooth", "uLut", "uLutSize", "uLutMix",
+            "uBox", "uRadius", "uBorder", "uBorderColor").forEach { uniforms[it] = GLES20.glGetUniformLocation(program, it) }
         if (external) {
             GlUtil.createExternalTextures(1, texId, 0)
             val st = SurfaceTexture(texId[0])
@@ -252,6 +292,7 @@ open class VideoLayoutFilter(
         GLES20.glUniform3f(u("uKeyColor"), p.keyR, p.keyG, p.keyB)
         GLES20.glUniform1f(u("uKeySim"), p.keySimilarity)
         GLES20.glUniform1f(u("uKeySmooth"), p.keySmooth)
+        p.frameUniforms(width, height) { u(it) }
         val l = lut
         if (l != null && l.key != lutKey) uploadLut(l)
         GLES20.glUniform1f(u("uLutMix"), if (l != null && lutTex[0] != -1) lutMix else 0f)

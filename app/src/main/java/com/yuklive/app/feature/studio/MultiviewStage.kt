@@ -42,6 +42,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.yuklive.app.R
 import com.yuklive.app.overlay.OverlayRenderer
 import com.yuklive.app.overlay.Scene
+import com.yuklive.app.overlay.hasInput
 import com.yuklive.app.stream.MultiviewSlot
 import com.yuklive.app.ui.components.BlinkingDot
 import com.yuklive.app.ui.components.PillButton
@@ -236,7 +237,12 @@ private fun SceneTile(
         Canvas(Modifier.fillMaxSize()) {
             drawSceneOverlay(scene, renderer, liveStartedAt, now(), videoPlaceholders = false, slot = null)
         }
-        if (noSignal) {
+        if (!scene.hasInput) {
+            Text(
+                "NO INPUT", style = YukType.LabelSmall, color = YukColors.TextSecondary,
+                modifier = Modifier.align(Alignment.Center).padding(bottom = 12.dp),
+            )
+        } else if (noSignal) {
             Text(
                 stringResource(R.string.multiview_no_signal), style = YukType.LabelSmall, color = YukColors.TextSecondary,
                 modifier = Modifier.align(Alignment.Center).padding(bottom = 12.dp),

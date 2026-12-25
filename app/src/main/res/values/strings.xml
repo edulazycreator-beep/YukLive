@@ -341,8 +341,8 @@
     <string name="action_record">Rekam</string>
     <string name="add_current">Dipakai</string>
     <string name="add_section_overlay">Overlay</string>
-    <string name="add_section_video">Video (kamera, capture card, Wi-Fi)</string>
-    <string name="dock_add_source">Tambah source</string>
+    <string name="add_section_video">Input video</string>
+    <string name="dock_add_source">Tambah input</string>
     <string name="dock_audio">Mixer audio</string>
     <string name="dock_master_mute">Bisukan semua</string>
     <string name="dock_properties">Properti</string>
@@ -406,7 +406,7 @@
     <string name="add_video_hint">Video selalu di bawah teks &amp; gambar. Tiap kamera / capture card hanya bisa dipakai sekali per scene. Tarik titik merah di layar untuk ubah ukuran.</string>
     <string name="sources_colorbar">Color bar</string>
     <string name="colorbar_status">Pola uji</string>
-    <string name="colorbar_hint">Pola uji warna. Dipakai sebagai latar default scene baru. Tambahkan Kamera HP, Capture card, atau Wi-Fi lewat tombol + untuk menggantinya.</string>
+    <string name="colorbar_hint">Pola uji warna untuk mengecek gambar sebelum tayang.</string>
     <string name="props_subtitle_move_hint">Pilih Subtitle di daftar, lalu geser atau tarik sudutnya di layar. Posisi dan ukuran berbeda untuk tiap scene.</string>
     <string name="props_subtitle_reset_pos">Kembalikan posisi</string>
     <string name="mixer_music">Musik &amp; media</string>
@@ -692,4 +692,51 @@
     <string name="cam_ev_needs_auto">EV hanya berlaku saat ISO dan shutter Auto.</string>
     <string name="cam_preset_quick_save">+ Simpan</string>
     <string name="subtitle_recognizer">Pengenal suara</string>
+
+    <!-- NO INPUT, split, input baru -->
+    <string name="no_input">Belum ada input</string>
+    <string name="no_input_hint">Kotak ini masih kosong. Pilih input di atas. Penonton melihat hitam sampai input dipilih.</string>
+    <string name="add_input">Tambah input</string>
+    <string name="dock_empty">Scene ini belum punya input.</string>
+    <string name="sources_color">Warna polos</string>
+    <string name="sources_web">Halaman web</string>
+    <string name="layer_slideshow">Slideshow gambar</string>
+    <string name="layer_qr">Kode QR</string>
+    <string name="layer_scoreboard">Papan skor</string>
+    <string name="split_title">Split kamera</string>
+    <string name="split_hint">Input yang sudah ada mengisi kotak lebih dulu. Kotak sisanya diisi lewat tombol Tambah input.</string>
+    <string name="split_slot_name">Kotak %1$d</string>
+    <string name="split_move_here">Pindahkan ke sini</string>
+    <plurals name="split_cameras">
+        <item quantity="other">%1$d kamera</item>
+    </plurals>
+    <string name="frame_title">Bingkai</string>
+    <string name="frame_border">Tebal bingkai</string>
+    <string name="frame_corner">Sudut membulat</string>
+    <string name="menu_fill_box">Penuhi kotak</string>
+    <string name="bars_full">Bar penuh</string>
+    <string name="bars_smpte">SMPTE HD</string>
+    <string name="web_address">Alamat halaman</string>
+    <string name="web_open">Buka</string>
+    <string name="web_reload">Muat ulang</string>
+    <string name="web_pick">Isi alamat halaman</string>
+    <string name="web_transparent">Latar transparan</string>
+    <string name="web_transparent_hint">Untuk halaman notifikasi donasi atau overlay yang latarnya transparan.</string>
+    <string name="web_hint">Halaman hanya ditampilkan, tidak bisa disentuh. Suaranya keluar dari speaker HP dan tidak masuk langsung ke siaran.</string>
+    <string name="slide_number">Gambar %1$d</string>
+    <string name="slide_add">Tambah gambar</string>
+    <string name="slide_seconds">Ganti gambar setiap</string>
+    <string name="seconds_short">%1$d dtk</string>
+    <string name="qr_content">Isi kode QR</string>
+    <string name="qr_hint">Tautan donasi, media sosial, toko, atau teks lain. Coba pindai dulu sebelum tayang.</string>
+    <string name="qr_color">Warna kode</string>
+    <string name="score_team">Nama tim</string>
+    <string name="score_plus">Tambah skor %1$s</string>
+    <string name="score_minus">Kurangi skor %1$s</string>
+    <string name="score_reset">Kembalikan ke 0 - 0</string>
+    <string name="delete_input_title">Hapus %1$s?</string>
+    <string name="delete_input_body">Input ini dan pengaturannya di scene ini akan hilang.</string>
+    <string name="delete_scene_title">Hapus %1$s?</string>
+    <string name="delete_scene_body">Semua input dan overlay di scene ini ikut terhapus.</string>
+    <string name="delete_scene_live_body">Scene ini sedang tayang. Kalau dihapus, siaran langsung pindah ke scene pertama.</string>
 </resources>

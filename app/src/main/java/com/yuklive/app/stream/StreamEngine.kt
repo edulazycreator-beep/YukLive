@@ -383,7 +383,10 @@ class StreamEngine @Inject constructor(
     private val stills = MediaStills(context, scope) { updateComposer() }
 
     private fun videosOf(scene: Scene) =
-        scene.layers.filter { it.type == LayerType.Video && it.visible }.distinctBy { it.videoKey }
+        scene.layers.filter {
+            it.type == LayerType.Video && it.visible && it.videoSource != SourceKind.None &&
+                (it.videoSource != SourceKind.Web || !it.mediaUri.isNullOrBlank())
+        }.distinctBy { it.videoKey }
 
     private fun previewScene(): Scene? {
         if (!_studioMode.value) return null
@@ -868,7 +871,8 @@ class StreamEngine @Inject constructor(
         SourceKind.Usb -> uvc
         SourceKind.Wifi -> network
         SourceKind.ColorBar -> blank
-        SourceKind.Media, SourceKind.Screen, SourceKind.SecondCamera, SourceKind.Ndi -> blank
+        SourceKind.Media, SourceKind.Screen, SourceKind.SecondCamera, SourceKind.Ndi,
+        SourceKind.Color, SourceKind.Web, SourceKind.None -> blank
     }
 
     // ---------------------------------------------------------------- Persiapan encoder
@@ -983,6 +987,7 @@ class StreamEngine @Inject constructor(
             item.filter.placement = if (key in programKeys) placementOf(layer, emptyList()) else HIDDEN
             item.filter.lut = luts.get(layer.lut)
             item.filter.lutMix = layer.lutMix
+            configure(item.source, layer)
         }
         // Source yang hanya tampil di Preview / multiview tidak boleh terdengar di siaran.
         network.audible = SourceKind.Wifi.name in programKeys
@@ -1033,7 +1038,28 @@ class StreamEngine @Inject constructor(
         keyG = android.graphics.Color.green(l.keyColor) / 255f,
         keyB = android.graphics.Color.blue(l.keyColor) / 255f,
         keySimilarity = l.keySimilarity, keySmooth = l.keySmooth,
+        borderWidth = l.borderWidth, borderColor = l.borderColor, corner = l.corner,
     )
+
+    /** Isi input buatan aplikasi (color bar, warna polos, halaman web) mengikuti layer-nya. */
+    private fun configure(source: VideoSource, l: OverlayLayer) {
+        when (source) {
+            is com.yuklive.app.video.ColorBarSource -> {
+                source.style = l.barStyle
+                source.color = if (l.videoSource == SourceKind.Color) l.fillColor else null
+            }
+            is com.yuklive.app.video.WebVideoSource -> {
+                source.background = if (l.chromaKey) l.keyColor else android.graphics.Color.WHITE
+                source.url = l.mediaUri.orEmpty()
+            }
+            else -> Unit
+        }
+    }
+
+    /** Muat ulang halaman web layer [id] yang sedang menyala. */
+    fun reloadWeb(id: String) {
+        videoItems.values.forEach { if (it.key == "${SourceKind.Web.name}|$id") (it.source as? com.yuklive.app.video.WebVideoSource)?.reload() }
+    }
 
     private fun createVideoItem(layer: OverlayLayer): VideoItem {
         if (layer.videoSource == SourceKind.Camera) {
@@ -1053,8 +1079,10 @@ class StreamEngine @Inject constructor(
                 if (camera.source.getCameraFacing() == com.pedro.encoder.input.video.CameraHelper.Facing.FRONT) Unit
                 else it.switchCamera()
             }
-            else -> com.yuklive.app.video.ColorBarSource()
+            SourceKind.Web -> com.yuklive.app.video.WebVideoSource(context)
+            else -> com.yuklive.app.video.ColorBarSource(blank = false)
         }
+        configure(source, layer)
         val key = layer.videoKey
         lateinit var filter: com.yuklive.app.stream.gl.VideoLayoutFilter
         filter = com.yuklive.app.stream.gl.VideoLayoutFilter(camera = null) { tex ->

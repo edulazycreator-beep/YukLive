@@ -45,7 +45,13 @@ import androidx.compose.material.icons.outlined.ViewWeek
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.Lan
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.Scoreboard
+import androidx.compose.material.icons.outlined.Slideshow
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.GraphicEq
@@ -501,6 +507,13 @@ fun SourcesPanel(
                 )
             }
         }
+        if (items.isEmpty() && onAdd != null) {
+            Column(Modifier.fillMaxWidth().padding(Dimens.S2), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(R.string.dock_empty), style = YukType.BodySmall, color = YukColors.TextSecondary)
+                Spacer(Modifier.height(Dimens.S1))
+                com.yuklive.app.ui.components.PillButton(stringResource(R.string.add_input), onClick = onAdd, icon = Icons.Outlined.Add, height = 40.dp)
+            }
+        }
         LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
             items(items, key = { it.key }) { item ->
                 val sel = item.key == selectedKey
@@ -642,6 +655,9 @@ fun layerIcon(type: LayerType): ImageVector = when (type) {
     LayerType.Chat -> Icons.Outlined.Forum
     LayerType.Music -> Icons.Outlined.MusicNote
     LayerType.Subtitle -> Icons.Outlined.Subtitles
+    LayerType.Slideshow -> Icons.Outlined.Slideshow
+    LayerType.QrCode -> Icons.Outlined.QrCode2
+    LayerType.Scoreboard -> Icons.Outlined.Scoreboard
 }
 
 fun videoIcon(kind: SourceKind): ImageVector = when (kind) {
@@ -653,6 +669,9 @@ fun videoIcon(kind: SourceKind): ImageVector = when (kind) {
     SourceKind.Screen -> Icons.Outlined.ScreenShare
     SourceKind.SecondCamera -> Icons.Outlined.Cameraswitch
     SourceKind.Ndi -> Icons.Outlined.Lan
+    SourceKind.Color -> Icons.Outlined.Palette
+    SourceKind.Web -> Icons.Outlined.Language
+    SourceKind.None -> Icons.Outlined.AddBox
 }
 
 // =============================================================== Audio

@@ -162,6 +162,7 @@ class VerticalOutput @Inject constructor(
             left = feed.x - feed.w / 2, top = feed.y - feed.h / 2, right = feed.x + feed.w / 2, bottom = feed.y + feed.h / 2,
             cropL = feed.cropL, cropT = feed.cropT, cropR = feed.cropR, cropB = feed.cropB, alpha = feed.opacity,
             brightness = feed.brightness, contrast = feed.contrast, saturation = feed.saturation, mirror = feed.mirror,
+            borderWidth = feed.borderWidth, borderColor = feed.borderColor, corner = feed.corner,
         )
     }
 

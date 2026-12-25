@@ -1,7 +1,10 @@
 package com.yuklive.app.video
 
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Shader
 import android.graphics.SurfaceTexture
 import android.os.Handler
 import android.os.HandlerThread
@@ -13,14 +16,29 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Input "Color bar": pola uji ala SMPTE yang digambar dengan Canvas ke SurfaceTexture.
- * Jadi sumber default scene baru, dan tidak butuh izin kamera.
+ * Input "Color bar" dan "Warna polos", digambar dengan Canvas ke SurfaceTexture.
  */
 @Singleton
 class ColorBarSource(private val blank: Boolean) : VideoSource() {
 
     /** Instance color bar biasa (Hilt). Pakai `ColorBarSource(blank = true)` untuk latar hitam polos. */
     @Inject constructor() : this(false)
+
+    /** Pola yang digambar: [STYLE_FULL] atau [STYLE_SMPTE_HD]. */
+    @Volatile var style: Int = STYLE_FULL
+        set(value) {
+            if (field == value) return
+            field = value
+            handler?.post { if (running) draw() }
+        }
+
+    /** Tidak null = isi warna polos, bukan color bar. */
+    @Volatile var color: Int? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            handler?.post { if (running) draw() }
+        }
 
     private var barW = 1920
     private var barH = 1080
@@ -64,42 +82,57 @@ class ColorBarSource(private val blank: Boolean) : VideoSource() {
             val h = canvas.height.toFloat()
             canvas.drawColor(Color.BLACK)
             if (blank) return
-            // Baris atas: 7 bar 75%
-            val top = intArrayOf(0xFFBFBFBF.toInt(), 0xFFBFBF00.toInt(), 0xFF00BFBF.toInt(), 0xFF00BF00.toInt(),
-                0xFFBF00BF.toInt(), 0xFFBF0000.toInt(), 0xFF0000BF.toInt())
-            val bw = w / 7f
-            val topH = h * 0.67f
-            top.forEachIndexed { i, c ->
-                paint.color = c
-                canvas.drawRect(i * bw, 0f, (i + 1) * bw, topH, paint)
+            val solid = color
+            when {
+                solid != null -> canvas.drawColor(solid or 0xFF000000.toInt())
+                style == STYLE_SMPTE_HD -> drawSmpteHd(canvas, w, h)
+                else -> drawFullBars(canvas, w, h)
             }
-            // Baris tengah: bar kebalikan
-            val mid = intArrayOf(0xFF0000BF.toInt(), 0xFF131313.toInt(), 0xFFBF00BF.toInt(), 0xFF131313.toInt(),
-                0xFF00BFBF.toInt(), 0xFF131313.toInt(), 0xFFBFBFBF.toInt())
-            val midH = h * 0.08f
-            mid.forEachIndexed { i, c ->
-                paint.color = c
-                canvas.drawRect(i * bw, topH, (i + 1) * bw, topH + midH, paint)
-            }
-            // Baris bawah: -I, putih, +Q, hitam, pluge
-            val y0 = topH + midH
-            val q = w / 7f * 5f / 4f
-            val bottom = intArrayOf(0xFF00214C.toInt(), 0xFFFFFFFF.toInt(), 0xFF32006A.toInt(), 0xFF131313.toInt())
-            bottom.forEachIndexed { i, c ->
-                paint.color = c
-                canvas.drawRect(i * q, y0, (i + 1) * q, h, paint)
-            }
-            val px = w / 7f * 5f
-            val pw = w / 7f / 3f
-            intArrayOf(0xFF090909.toInt(), 0xFF131313.toInt(), 0xFF1D1D1D.toInt()).forEachIndexed { i, c ->
-                paint.color = c
-                canvas.drawRect(px + i * pw, y0, px + (i + 1) * pw, h, paint)
-            }
-            paint.color = 0xFF131313.toInt()
-            canvas.drawRect(w / 7f * 6f, y0, w, h, paint)
         } finally {
             runCatching { s.unlockCanvasAndPost(canvas) }
         }
+    }
+
+    private fun row(canvas: Canvas, y0: Float, y1: Float, cells: List<Pair<Float, Int>>) {
+        var x = 0f
+        cells.forEach { (cw, c) ->
+            paint.color = c
+            canvas.drawRect(x, y0, x + cw, y1, paint)
+            x += cw
+        }
+    }
+
+    /** Bar tegak setinggi layar: putih 100%, lalu warna 75%, hitam di ujung (EBU 100/0/75/0). */
+    private fun drawFullBars(canvas: Canvas, w: Float, h: Float) = row(
+        canvas, 0f, h,
+        listOf(0xFFFFFFFF, 0xFFBFBF00, 0xFF00BFBF, 0xFF00BF00, 0xFFBF00BF, 0xFFBF0000, 0xFF0000BF, 0xFF000000)
+            .map { w / 8 to it.toInt() },
+    )
+
+    /** SMPTE RP 219 (HD): bar 75% diapit abu-abu, dengan baris putih, ramp, dan pluge di bawah. */
+    private fun drawSmpteHd(canvas: Canvas, w: Float, h: Float) {
+        val d = w / 8 // panel samping
+        val c = w * 3 / 4 / 7 // satu bar
+        val y1 = h * 7 / 12
+        val y2 = h * 8 / 12
+        val y3 = h * 9 / 12
+        val gray40 = 0xFF666666.toInt()
+        val gray15 = 0xFF262626.toInt()
+        val white = 0xFFFFFFFF.toInt()
+        val black = 0xFF000000.toInt()
+        val bars = listOf(0xFFBFBFBF, 0xFFBFBF00, 0xFF00BFBF, 0xFF00BF00, 0xFFBF00BF, 0xFFBF0000, 0xFF0000BF).map { c to it.toInt() }
+        row(canvas, 0f, y1, listOf(d to gray40) + bars + (d to gray40))
+        row(canvas, y1, y2, listOf(d to 0xFF00FFFF.toInt(), c to white, c * 6 to 0xFFBFBFBF.toInt(), d to 0xFF0000FF.toInt()))
+        row(canvas, y2, y3, listOf(d to 0xFFFFFF00.toInt(), c to black, c * 5 to black, c to white, d to 0xFFFF0000.toInt()))
+        paint.shader = LinearGradient(d + c, 0f, d + c * 6, 0f, black, white, Shader.TileMode.CLAMP)
+        canvas.drawRect(d + c, y2, d + c * 6, y3, paint)
+        paint.shader = null
+        val p = c / 3
+        row(canvas, y3, h, listOf(
+            d to gray15, c * 1.5f to black, c * 2 to white, c * 5 / 6 to black,
+            p to 0xFF000000.toInt(), p to black, p to 0xFF050505.toInt(), p to black, p to 0xFF0A0A0A.toInt(),
+            c to black, d to gray15,
+        ))
     }
 
     override fun stop() {
@@ -117,4 +150,9 @@ class ColorBarSource(private val blank: Boolean) : VideoSource() {
     override fun isRunning(): Boolean = running
 
     override fun getOrientationConfig() = OrientationConfig(forced = OrientationForced.LANDSCAPE)
+
+    companion object {
+        const val STYLE_FULL = 0
+        const val STYLE_SMPTE_HD = 1
+    }
 }

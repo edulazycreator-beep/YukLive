@@ -245,6 +245,8 @@ class StudioViewModel @Inject constructor(
     fun attachPvw(surface: android.view.Surface, width: Int, height: Int) = engine.attachPvw(surface, width, height)
     fun detachPvw(surface: android.view.Surface) = engine.detachPvw(surface)
 
+    fun reloadWeb(id: String) = engine.reloadWeb(id)
+
     // Multiview
     val noSignalScenes = engine.noSignalScenes
     fun setMultiview(on: Boolean) = engine.setMultiview(on)

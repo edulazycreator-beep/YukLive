@@ -105,7 +105,7 @@ class PreviewComposer : BaseFilterRender() {
             compose(preview, 0L) { t ->
                 clear(0f, 0f, 0f)
                 GLES20.glViewport(0, 0, t.width, t.height)
-                items.forEach { drawItem(it) }
+                items.forEach { drawItem(it, t.width, t.height) }
             }
         }
         runCatching { compose(multiview, MULTIVIEW_INTERVAL_NS) { drawTiles(it) } }
@@ -195,7 +195,7 @@ class PreviewComposer : BaseFilterRender() {
             GLES20.glScissor(x, y, w, h)
             clear(0f, 0f, 0f)
             GLES20.glViewport(x, y, w, h)
-            tile.items.forEach { drawItem(it) }
+            tile.items.forEach { drawItem(it, w, h) }
         }
         GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
     }
@@ -259,7 +259,7 @@ class PreviewComposer : BaseFilterRender() {
         if (prog2d == -1) prog2d = GlUtil.createProgram(VERTEX, fragment(false))
     }
 
-    private fun drawItem(item: PvwItem) {
+    private fun drawItem(item: PvwItem, frameW: Int, frameH: Int) {
         val p = item.placement
         if (p.alpha <= 0f) return
         val f = item.filter
@@ -311,6 +311,7 @@ class PreviewComposer : BaseFilterRender() {
         GLES20.glUniform3f(u("uKeyColor"), p.keyR, p.keyG, p.keyB)
         GLES20.glUniform1f(u("uKeySim"), p.keySimilarity)
         GLES20.glUniform1f(u("uKeySmooth"), p.keySmooth)
+        p.frameUniforms(frameW, frameH) { u(it) }
         GLES20.glUniform1f(u("uLutMix"), if (lutTex > 0) item.lutMix else 0f)
         GLES20.glUniform1f(u("uLutSize"), (item.lut?.size ?: 2).toFloat())
         GLES20.glUniform1i(u("uLut"), 1)
@@ -356,7 +357,11 @@ void main() { gl_Position = aPosition; vUv = aUv; }
 
         fun fragment(external: Boolean) = """
 ${if (external) "#extension GL_OES_EGL_image_external : require" else ""}
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 ${if (external) "uniform samplerExternalOES uObject;" else "uniform sampler2D uObject;"}
 uniform mat4 uTexMatrix;
 uniform vec4 uCrop;
@@ -373,7 +378,15 @@ uniform float uKeySmooth;
 uniform sampler2D uLut;
 uniform float uLutSize;
 uniform float uLutMix;
+uniform vec2 uBox;
+uniform float uRadius;
+uniform float uBorder;
+uniform vec3 uBorderColor;
 varying vec2 vUv;
+float boxDistance(vec2 uv) {
+  vec2 q = abs((uv - 0.5) * uBox) - uBox * 0.5 + uRadius;
+  return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - uRadius;
+}
 vec3 applyLut(vec3 c) {
   float n = uLutSize;
   float bz = c.b * (n - 1.0);
@@ -406,6 +419,14 @@ void main() {
   float gray = dot(rgb, vec3(0.299, 0.587, 0.114));
   rgb = clamp(mix(vec3(gray), rgb, uSat), 0.0, 1.0);
   if (uLutMix > 0.0) rgb = mix(rgb, applyLut(rgb), uLutMix);
+  // Sudut membulat & bingkai: jarak ke tepi kotak dalam piksel (negatif = di dalam).
+  if (uRadius > 0.0 || uBorder > 0.0) {
+    float d = boxDistance(vUv);
+    float onBorder = uBorder > 0.0 ? clamp(d + uBorder + 0.5, 0.0, 1.0) : 0.0;
+    rgb = mix(rgb, uBorderColor, onBorder);
+    a = mix(a, uAlpha, onBorder);
+    if (uRadius > 0.0) a *= clamp(0.5 - d, 0.0, 1.0);
+  }
   gl_FragColor = vec4(rgb, a);
 }
 """

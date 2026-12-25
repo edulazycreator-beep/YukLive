@@ -336,8 +336,8 @@
     <string name="action_record">Record</string>
     <string name="add_current">Current</string>
     <string name="add_section_overlay">Overlay</string>
-    <string name="add_section_video">Video (camera, capture card, Wi-Fi)</string>
-    <string name="dock_add_source">Add source</string>
+    <string name="add_section_video">Video inputs</string>
+    <string name="dock_add_source">Add input</string>
     <string name="dock_audio">Audio mixer</string>
     <string name="dock_master_mute">Mute all</string>
     <string name="dock_properties">Properties</string>
@@ -401,7 +401,7 @@
     <string name="add_video_hint">Videos always sit below text &amp; images. Each camera / capture card can be used once per scene. Drag the red handles on stage to resize.</string>
     <string name="sources_colorbar">Color bars</string>
     <string name="colorbar_status">Test pattern</string>
-    <string name="colorbar_hint">Colour test pattern, the default background of new scenes. Add Phone camera, Capture card or Wi-Fi with + to replace it.</string>
+    <string name="colorbar_hint">Colour test pattern for checking the picture before going live.</string>
     <string name="props_subtitle_move_hint">Select Subtitle in the list, then drag it or pull a corner on screen. Position and size are separate for each scene.</string>
     <string name="props_subtitle_reset_pos">Reset position</string>
     <string name="mixer_music">Music &amp; media</string>
@@ -687,4 +687,52 @@
     <string name="cam_ev_needs_auto">EV only applies while ISO and shutter are on Auto.</string>
     <string name="cam_preset_quick_save">+ Save</string>
     <string name="subtitle_recognizer">Speech recognition</string>
+
+    <!-- NO INPUT, split, new inputs -->
+    <string name="no_input">No input yet</string>
+    <string name="no_input_hint">This box is empty. Choose an input above. Viewers see black until you do.</string>
+    <string name="add_input">Add input</string>
+    <string name="dock_empty">This scene has no inputs yet.</string>
+    <string name="sources_color">Solid colour</string>
+    <string name="sources_web">Web page</string>
+    <string name="layer_slideshow">Image slideshow</string>
+    <string name="layer_qr">QR code</string>
+    <string name="layer_scoreboard">Scoreboard</string>
+    <string name="split_title">Camera split</string>
+    <string name="split_hint">Existing inputs fill the boxes first. Fill the rest with the Add input button.</string>
+    <string name="split_slot_name">Box %1$d</string>
+    <string name="split_move_here">Move here</string>
+    <plurals name="split_cameras">
+        <item quantity="one">%1$d camera</item>
+        <item quantity="other">%1$d cameras</item>
+    </plurals>
+    <string name="frame_title">Frame</string>
+    <string name="frame_border">Border width</string>
+    <string name="frame_corner">Rounded corners</string>
+    <string name="menu_fill_box">Fill box</string>
+    <string name="bars_full">Full bars</string>
+    <string name="bars_smpte">SMPTE HD</string>
+    <string name="web_address">Page address</string>
+    <string name="web_open">Open</string>
+    <string name="web_reload">Reload</string>
+    <string name="web_pick">Enter a page address</string>
+    <string name="web_transparent">Transparent background</string>
+    <string name="web_transparent_hint">For donation alerts or overlay pages with a transparent background.</string>
+    <string name="web_hint">The page is display only and cannot be touched. Its sound plays from the phone speaker and does not go straight into the stream.</string>
+    <string name="slide_number">Image %1$d</string>
+    <string name="slide_add">Add images</string>
+    <string name="slide_seconds">Change image every</string>
+    <string name="seconds_short">%1$d s</string>
+    <string name="qr_content">QR code content</string>
+    <string name="qr_hint">A donation link, social profile, shop or any text. Scan it yourself before going live.</string>
+    <string name="qr_color">Code colour</string>
+    <string name="score_team">Team name</string>
+    <string name="score_plus">Raise score for %1$s</string>
+    <string name="score_minus">Lower score for %1$s</string>
+    <string name="score_reset">Reset to 0 - 0</string>
+    <string name="delete_input_title">Delete %1$s?</string>
+    <string name="delete_input_body">This input and its settings in this scene will be lost.</string>
+    <string name="delete_scene_title">Delete %1$s?</string>
+    <string name="delete_scene_body">All inputs and overlays in this scene will be deleted too.</string>
+    <string name="delete_scene_live_body">This scene is on air. If you delete it, the stream moves to the first scene.</string>
 </resources>

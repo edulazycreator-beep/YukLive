@@ -7,6 +7,7 @@ enum class LayerType {
     Text, Image, LowerThird, Clock, LiveBadge, Ticker, Video, Chat, Music,
     /** Subtitle live. Gayanya global (layar Subtitle); posisi & ukuran per layer. */
     Subtitle,
+    Slideshow, QrCode, Scoreboard,
 }
 
 enum class ClockMode { Clock, Timer, Countdown, Stopwatch }
@@ -79,6 +80,22 @@ data class OverlayLayer(
     /** LUT warna: "preset:<id>" / "file:<nama>" / kosong. */
     val lut: String = "",
     val lutMix: Float = 1f,
+    // Bingkai untuk layer berbentuk kotak (video, gambar, slideshow, QR)
+    /** Tebal bingkai = pecahan tinggi frame; 0 = tanpa bingkai. */
+    val borderWidth: Float = 0f,
+    val borderColor: Int = 0xFFFFFFFF.toInt(),
+    /** Sudut membulat = pecahan sisi terpendek (0..0,5). */
+    val corner: Float = 0f,
+    /** Pola color bar: 0 = bar penuh (EBU), 1 = SMPTE HD. */
+    val barStyle: Int = 0,
+    /** Warna input "Warna polos". */
+    val fillColor: Int = 0xFF0A84FF.toInt(),
+    // Slideshow
+    val slides: List<String> = emptyList(),
+    val slideSeconds: Int = 5,
+    // Papan skor
+    val scoreA: Int = 0,
+    val scoreB: Int = 0,
     // Chat YouTube
     val chatVideo: String = "",
     val chatLines: Int = 5,
@@ -99,9 +116,7 @@ data class Scene(
 )
 
 data class OverlayDocument(
-    val scenes: List<Scene> = listOf(
-        Scene(name = "Scene 1", layers = listOf(LayerDefaults.video(SourceKind.ColorBar, null, "Color bar"))),
-    ),
+    val scenes: List<Scene> = listOf(Scene(name = "Scene 1")),
     val activeSceneId: String? = null,
 ) {
     val activeScene: Scene get() = scenes.firstOrNull { it.id == activeSceneId } ?: scenes.first()
@@ -132,6 +147,15 @@ object LayerDefaults {
         // Titik (0,5 ; 0,5) = posisi dasar dari pengaturan subtitle (atas / tengah / bawah).
         LayerType.Subtitle -> OverlayLayer(type = type, name = name, animIn = LayerAnim.None, animOut = LayerAnim.None)
         LayerType.Music -> OverlayLayer(type = type, name = name, animIn = LayerAnim.None, animOut = LayerAnim.None)
+        LayerType.Slideshow -> OverlayLayer(type = type, name = name, x = 0.8f, y = 0.24f, w = 0.32f, h = 0.32f)
+        LayerType.QrCode -> OverlayLayer(
+            type = type, name = name, x = 0.88f, y = 0.78f, scale = 0.6f,
+            textColor = 0xFF000000.toInt(), bgColor = 0xFFFFFFFF.toInt(), corner = 0.06f,
+        )
+        LayerType.Scoreboard -> OverlayLayer(
+            type = type, name = name, text = "TIM A", subText = "TIM B", y = 0.1f, textSize = 0.05f, bgEnabled = true,
+            bgColor = 0xE614080E.toInt(),
+        )
         LayerType.Chat -> OverlayLayer(
             type = type, name = name, x = 0.2f, y = 0.6f, textSize = 0.032f, bgEnabled = true,
             bgColor = 0x99000000.toInt(), textColor = 0xFFFFFFFF.toInt(), strokeColor = 0xFFFFCC00.toInt(),
@@ -150,7 +174,36 @@ fun List<OverlayLayer>.normalized(): List<OverlayLayer> {
 }
 
 /** Kunci sumber video (satu sumber fisik hanya bisa dipakai sekali dalam satu waktu). */
-val OverlayLayer.videoKey: String get() = if (videoSource == SourceKind.Media) "Media|$mediaUri" else videoSource.name
+val OverlayLayer.videoKey: String get() = when (videoSource) {
+    SourceKind.Media -> "Media|$mediaUri"
+    // Dibuat sendiri oleh aplikasi, jadi boleh dipakai berkali-kali.
+    SourceKind.ColorBar, SourceKind.Color, SourceKind.Web, SourceKind.None -> "${videoSource.name}|$id"
+    else -> videoSource.name
+}
+
+/** Input video yang bisa dipilih pengguna (tanpa kotak kosong). */
+val VideoInputs: List<SourceKind> = SourceKind.entries.filter { it != SourceKind.None }
+
+/** Input fisik / tunggal: hanya bisa tampil sekali per scene. */
+val SourceKind.isSingle: Boolean get() = when (this) {
+    SourceKind.Media, SourceKind.ColorBar, SourceKind.Color, SourceKind.Web, SourceKind.None -> false
+    else -> true
+}
+
+/** Kotak video yang belum diisi input ("NO INPUT"). */
+val OverlayLayer.isEmptySlot: Boolean get() = type == LayerType.Video && videoSource == SourceKind.None
+
+/** Ukuran layer ditentukan lebar & tinggi kotak (bukan skala). */
+val OverlayLayer.isBox: Boolean get() = type == LayerType.Video || type == LayerType.Slideshow
+
+/** Layer berbentuk kotak yang bisa diberi bingkai & sudut membulat. */
+val OverlayLayer.canFrame: Boolean get() = isBox || type == LayerType.Image || type == LayerType.QrCode
+
+/** Belum ada input sama sekali di scene ini. */
+val Scene.isEmpty: Boolean get() = layers.none { it.type != LayerType.Music }
+
+/** Ada sesuatu yang benar-benar tampil di scene. */
+val Scene.hasInput: Boolean get() = layers.any { it.visible && !it.isEmptySlot && it.type != LayerType.Music }
 
 /** Template overlay siap pakai (sekali tap → beberapa layer tersusun). */
 enum class OverlayTemplate { Title, NameTitle, Promo, LiveClock, StartingSoon, BeRightBack, ThankYou }

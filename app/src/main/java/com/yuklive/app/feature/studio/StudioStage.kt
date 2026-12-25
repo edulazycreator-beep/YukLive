@@ -74,6 +74,10 @@ class StageEditor(
     /** Garis bantu snap saat ini & tampilkan safe area. */
     val guides: () -> SceneEditorViewModel.Guides,
     val safeArea: () -> Boolean,
+    /** Layer sedang digeser / diubah ukurannya → tampilkan angka penepat. */
+    val measuring: () -> Boolean = { false },
+    /** Ukuran video keluaran (piksel) untuk angka penepat. */
+    val output: () -> Pair<Int, Int> = { 1920 to 1080 },
 )
 
 /**
@@ -104,12 +108,14 @@ fun StudioStage(
     modifier: Modifier = Modifier,
     /** Preview pipeline tanpa overlay (mode "Keduanya") → overlay digambar di UI. */
     cleanPreview: Boolean = false,
+    /** Tombol di kotak "NO INPUT": null = scene kosong, id = kotak split itu. */
+    onAddInput: ((String?) -> Unit)? = null,
 ) {
     if (!studioMode) {
         ProgramPanel(
             outputRatio, programScene, selectedKey, croppingId, renderer, editor, liveStartedAt,
             editable = true, drawOverlay = cleanPreview, label = null, isLive = isLive,
-            onAttach, onDetach, onFocus, onZoom, modifier,
+            onAttach, onDetach, onFocus, onZoom, modifier, onAddInput,
         )
         return
     }
@@ -121,7 +127,7 @@ fun StudioStage(
             PreviewPanel(
                 outputRatio, previewScene,
                 selectedKey, croppingId, renderer, editor, liveStartedAt,
-                onAttachPvw, onDetachPvw, Modifier.weight(1f).fillMaxHeight(),
+                onAttachPvw, onDetachPvw, Modifier.weight(1f).fillMaxHeight(), onAddInput = onAddInput,
             )
             ProgramPanel(
                 outputRatio, programScene, null, null, renderer, editor, liveStartedAt,
@@ -175,6 +181,7 @@ private fun DrawScope.drawSelection(
     selected: String?,
     croppingId: String?,
     renderer: OverlayRenderer,
+    editor: StageEditor,
 ) {
     val l = scene.layers.firstOrNull { it.id == selected } ?: return
     if (l.type == LayerType.Music) return
@@ -200,6 +207,7 @@ private fun DrawScope.drawSelection(
             drawRect(color, Offset(p.x - hs / 2, p.y - hs / 2), Size(hs, hs), style = Stroke(width = 1.5.dp.toPx()))
         }
     }
+    if (editor.measuring()) drawMeasure(r, editor.output())
 }
 
 /** Source teratas di titik (x, y): overlay, lalu video. */
@@ -328,6 +336,7 @@ internal fun ProgramPanel(
     onFocus: (SurfaceView, Float, Float) -> Unit,
     onZoom: (Float) -> Unit,
     modifier: Modifier,
+    onAddInput: ((String?) -> Unit)? = null,
 ) {
     val currentScene by rememberUpdatedState(scene)
     val selected by rememberUpdatedState(selectedKey)
@@ -377,12 +386,14 @@ internal fun ProgramPanel(
                     ),
             ) {
                 @Suppress("UNUSED_VARIABLE") val tick = now
+                drawNoInput(scene, renderer, withButton = onAddInput != null)
                 if (drawOverlay) drawSceneOverlay(scene, renderer, liveStartedAt, now, videoPlaceholders = false, slot = "program")
                 if (editable) {
-                    drawSelection(scene, selectedKey, croppingId, renderer)
+                    drawSelection(scene, selectedKey, croppingId, renderer, editor)
                     drawGuides(editor)
                 }
             }
+            if (onAddInput != null) AddInputButtons(scene, w, h, onAddInput)
             if (label != null) PanelLabel(label, live = isLive, modifier = Modifier.align(Alignment.TopStart))
         }
     }
@@ -402,6 +413,7 @@ internal fun PreviewPanel(
     onDetachPvw: (android.view.Surface) -> Unit,
     modifier: Modifier,
     editable: Boolean = true,
+    onAddInput: ((String?) -> Unit)? = null,
 ) {
     val now = rememberNow()
     val currentScene by rememberUpdatedState(scene)
@@ -448,12 +460,14 @@ internal fun PreviewPanel(
                         onZoom = {},
                     ),
             ) {
+                drawNoInput(scene, renderer, withButton = onAddInput != null)
                 drawSceneOverlay(scene, renderer, liveStartedAt, now, videoPlaceholders = false, slot = "preview")
                 if (editable) {
-                    drawSelection(scene, selectedKey, croppingId, renderer)
+                    drawSelection(scene, selectedKey, croppingId, renderer, editor)
                     drawGuides(editor)
                 }
             }
+            if (onAddInput != null) AddInputButtons(scene, w, h, onAddInput)
             PanelLabel(stringResource(R.string.studio_preview_label, scene.name), live = false, modifier = Modifier.align(Alignment.TopStart))
         }
     }

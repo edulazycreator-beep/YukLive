@@ -96,6 +96,8 @@ fun StudioScreen(
 private sealed interface Sheet {
     data object AddOverlay : Sheet
     data class Properties(val key: String) : Sheet
+    /** Pilih input untuk kotak split yang masih kosong. */
+    data class PickInput(val layerId: String) : Sheet
 }
 
 @Composable
@@ -127,8 +129,10 @@ private fun StudioContent(
     val liveStartedAt by scenes.liveStartedAt.collectAsStateWithLifecycle()
 
     var sheet by remember { mutableStateOf<Sheet?>(null) }
-    var openNdi by remember { mutableStateOf<String?>(null) }
+    var openProps by remember { mutableStateOf<String?>(null) }
     var cameraPanelOn by rememberSaveable { mutableStateOf(false) }
+    var deletingScene by remember { mutableStateOf<Scene?>(null) }
+    var deletingLayer by remember { mutableStateOf<com.yuklive.app.overlay.OverlayLayer?>(null) }
     var confirmEnd by rememberSaveable { mutableStateOf(false) }
     var pickDestination by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Scene?>(null) }
@@ -189,10 +193,15 @@ private fun StudioContent(
     val guides by scenes.guides.collectAsStateWithLifecycle()
     val currentGuides by androidx.compose.runtime.rememberUpdatedState(guides)
     val safeArea by androidx.compose.runtime.rememberUpdatedState(engine.settings.safeArea)
+    val measuring by scenes.measuring.collectAsStateWithLifecycle()
+    val currentMeasuring by androidx.compose.runtime.rememberUpdatedState(measuring)
+    val outputSize = engine.settings.let { if (verticalEdit) minOf(it.outputWidth, it.outputHeight) to maxOf(it.outputWidth, it.outputHeight) else it.outputWidth to it.outputHeight }
+    val currentOutput by androidx.compose.runtime.rememberUpdatedState(outputSize)
     val stageEditor = remember(scenes) {
         StageEditor(
             onSelect = scenes::select, onMove = scenes::moveBy, onHandle = scenes::dragHandle,
             onDragEnd = scenes::endDrag, guides = { currentGuides }, safeArea = { safeArea },
+            measuring = { currentMeasuring }, output = { currentOutput },
         )
     }
     val outputRatio = engine.settings.outputWidth.toFloat() / engine.settings.outputHeight
@@ -219,6 +228,9 @@ private fun StudioContent(
                 SourceKind.ColorBar -> stringResource(R.string.colorbar_status)
                 SourceKind.Media -> stringResource(R.string.sources_media)
                 SourceKind.Screen -> stringResource(if (screenOn) R.string.status_ready else R.string.screen_need_permission)
+                SourceKind.Color -> stringResource(R.string.sources_color)
+                SourceKind.Web -> l.mediaUri?.substringAfter("://") ?: stringResource(R.string.web_pick)
+                SourceKind.None -> stringResource(R.string.no_input)
                 SourceKind.Ndi -> ndi.config.source.ifEmpty { stringResource(R.string.ndi_pick) }
                 SourceKind.SecondCamera -> stringResource(if (cam.dualSupported) R.string.second_camera_status else R.string.second_camera_unsupported)
             }
@@ -251,10 +263,7 @@ private fun StudioContent(
                 SourceAction.ToBottom -> scenes.moveToEdge(id, top = false)
                 SourceAction.Up -> scenes.moveLayer(id, true)
                 SourceAction.Down -> scenes.moveLayer(id, false)
-                SourceAction.Delete -> {
-                    if (cropping == id) scenes.setCropping(null)
-                    scenes.deleteLayer(id)
-                }
+                SourceAction.Delete -> deletingLayer = (item as SourceItem.Layer).layer
                 else -> Unit
             }
         }
@@ -332,6 +341,20 @@ private fun StudioContent(
         stringResource(transitionName(engine.settings.transition)),
     )
 
+    // Pilih input video: id = isi / ganti kotak itu, null = tambah kotak baru.
+    val pickVideo: (String?, SourceKind) -> Unit = { target, k ->
+        if (k == SourceKind.Media) {
+            mediaTarget = target
+            mediaPicker.launch(arrayOf("image/*", "video/*"))
+        } else {
+            if (target == null) scenes.addVideoLayer(k) else scenes.setLayerSource(target, k)
+            if (k == SourceKind.Screen && !screenOn) vm.requestScreen()
+            // Masih perlu diisi pengguna (pengirim NDI / alamat web): langsung buka propertinya.
+            if (k == SourceKind.Ndi || k == SourceKind.Web) (target ?: scenes.selected.value)?.let { openProps = it }
+        }
+    }
+    val onAddInput: (String?) -> Unit = { target -> sheet = if (target == null) Sheet.AddOverlay else Sheet.PickInput(target) }
+
     // ------------------------------------------------------------ Panel
     val stage: @Composable (Modifier, Boolean) -> Unit = { m, landscape ->
         Box(m) {
@@ -367,7 +390,7 @@ private fun StudioContent(
                 studioMode = studioMode && !verticalEdit,
                 outputRatio = if (verticalEdit) 9f / 16f else outputRatio,
                 cleanPreview = (dual || engine.cleanPreview) && !verticalEdit,
-                programScene = programScene,
+                programScene = if (verticalEdit) editingScene else programScene,
                 previewScene = editingScene,
                 selectedKey = selectedKey,
                 croppingId = cropping,
@@ -384,6 +407,7 @@ private fun StudioContent(
                 onTransition = scenes::transition,
                 transitionLabel = transitionLabel,
                 modifier = Modifier.fillMaxSize(),
+                onAddInput = if (verticalEdit) null else onAddInput,
             )
             if (verticalEdit) {
                 // Pipeline utama tetap jalan (umpan ke vertikal) & tampil kecil sebagai acuan 16:9.
@@ -432,7 +456,7 @@ private fun StudioContent(
         ScenesPanel(
             doc = doc, editingSceneId = editingScene.id, studioMode = studioMode, isLive = isLive,
             onSelect = scenes::selectScene, onAdd = scenes::addScene, onDuplicate = scenes::duplicateScene, onRename = { renaming = it },
-            onDelete = scenes::deleteScene, onMove = scenes::moveScene, modifier = m,
+            onDelete = { id -> deletingScene = doc.scenes.firstOrNull { it.id == id } }, onMove = scenes::moveScene, modifier = m,
         )
     }
     @Composable
@@ -607,10 +631,10 @@ private fun StudioContent(
     }
 
     // Dibuka setelah sheet "tambah" menutup, supaya tidak ikut tertutup.
-    LaunchedEffect(openNdi, sheet) {
-        val id = openNdi ?: return@LaunchedEffect
+    LaunchedEffect(openProps, sheet) {
+        val id = openProps ?: return@LaunchedEffect
         if (sheet == null) {
-            openNdi = null
+            openProps = null
             sheet = Sheet.Properties(id)
         }
     }
@@ -619,23 +643,27 @@ private fun StudioContent(
     when (val sh = sheet) {
         Sheet.AddOverlay -> AddSourceSheet(
             usedVideo = scenes::hasVideo,
-            onAddVideo = { k ->
-                if (k == SourceKind.Media) {
-                    mediaTarget = null
-                    mediaPicker.launch(arrayOf("image/*", "video/*"))
-                } else {
-                    scenes.addVideoLayer(k)
-                    if (k == SourceKind.Screen && !screenOn) vm.requestScreen()
-                    // NDI belum tahu pengirimnya: langsung buka daftar source yang ditemukan.
-                    if (k == SourceKind.Ndi) scenes.selected.value?.let { openNdi = it }
-                }
+            onAddVideo = { k -> pickVideo(null, k) },
+            onAddLayer = { t ->
+                scenes.addLayer(t)
+                // Layer ini kosong sebelum diisi, jadi langsung buka propertinya.
+                if (t in listOf(com.yuklive.app.overlay.LayerType.Image, com.yuklive.app.overlay.LayerType.Slideshow,
+                        com.yuklive.app.overlay.LayerType.QrCode, com.yuklive.app.overlay.LayerType.Scoreboard)
+                ) scenes.selected.value?.let { openProps = it }
             },
-            onAddLayer = scenes::addLayer,
             onAddTemplate = scenes::addTemplate,
             onDismiss = { sheet = null },
             showVideo = !verticalEdit,
             usedLayer = scenes::hasLayer,
+            outputRatio = outputRatio,
+            onSplit = scenes::applySplit,
         )
+        is Sheet.PickInput -> StudioSheet(stringResource(R.string.add_input), onDismiss = { sheet = null }) {
+            VideoInputList(scenes::hasVideo, usedClickable = true, usedNote = stringResource(R.string.split_move_here)) { k ->
+                sheet = null
+                pickVideo(sh.layerId, k)
+            }
+        }
         is Sheet.Properties -> {
             val item = items.firstOrNull { it.key == sh.key }
             if (item == null) {
@@ -653,13 +681,14 @@ private fun StudioContent(
                                 VideoTransformProperties(item.layer, scenes)
                             } else {
                                 VideoSourceProperties(
-                                    kind = item.layer.videoSource, cam = cam, uvc = uvc, net = net,
+                                    layer = item.layer, onUpdate = { t -> scenes.update(item.layer.id, t) }, cam = cam, uvc = uvc, net = net,
                                     isProgram = true,
                                     onChangeSource = { k ->
                                         if (k == SourceKind.Media) {
                                             mediaTarget = item.layer.id
                                             mediaPicker.launch(arrayOf("image/*", "video/*"))
                                         } else {
+                                            // Properti sudah terbuka, jadi NDI / web tinggal diisi di sini.
                                             scenes.setLayerSource(item.layer.id, k)
                                             if (k == SourceKind.Screen && !screenOn) vm.requestScreen()
                                         }
@@ -701,7 +730,7 @@ private fun StudioContent(
                                     onOpenSubtitle()
                                 },
                             )
-                            else -> LayerProperties(item.layer, scenes)
+                            else -> LayerProperties(item.layer, scenes, onDelete = { deletingLayer = item.layer })
                         }
                     }
                 }
@@ -816,6 +845,27 @@ private fun StudioContent(
             dismissButton = {
                 PillButton(stringResource(R.string.action_cancel), onClick = { renaming = null }, variant = PillVariant.Secondary, height = 40.dp)
             },
+        )
+    }
+
+    deletingLayer?.let { layer ->
+        ConfirmDeleteDialog(
+            stringResource(R.string.delete_input_title, layer.name), stringResource(R.string.delete_input_body),
+            onConfirm = {
+                if (cropping == layer.id) scenes.setCropping(null)
+                scenes.deleteLayer(layer.id)
+            },
+            onDismiss = { deletingLayer = null },
+        )
+    }
+
+    deletingScene?.let { scene ->
+        val onAir = isLive && scene.id == programScene.id
+        ConfirmDeleteDialog(
+            stringResource(R.string.delete_scene_title, scene.name),
+            stringResource(if (onAir) R.string.delete_scene_live_body else R.string.delete_scene_body),
+            onConfirm = { scenes.deleteScene(scene.id) },
+            onDismiss = { deletingScene = null },
         )
     }
 
