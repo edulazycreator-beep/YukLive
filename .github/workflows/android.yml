@@ -71,14 +71,14 @@ jobs:
           grep -q "^com.yuklive.app.audio.RnNoise -> com.yuklive.app.audio.RnNoise:" app/build/outputs/mapping/release/mapping.txt
 
       - name: Upload APK debug
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: OPhoneLive-debug-${{ github.run_number }}
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
       - name: Upload APK release
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: OPhoneLive-release-${{ github.run_number }}
           path: app/build/outputs/apk/release/*.apk
