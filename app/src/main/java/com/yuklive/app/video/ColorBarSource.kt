@@ -19,10 +19,7 @@ import javax.inject.Singleton
  * Input "Color bar" dan "Warna polos", digambar dengan Canvas ke SurfaceTexture.
  */
 @Singleton
-class ColorBarSource(private val blank: Boolean) : VideoSource() {
-
-    /** Instance color bar biasa (Hilt). Pakai `ColorBarSource(blank = true)` untuk latar hitam polos. */
-    @Inject constructor() : this(false)
+class ColorBarSource @Inject constructor() : VideoSource() {
 
     /** Pola yang digambar: [STYLE_FULL] atau [STYLE_SMPTE_HD]. */
     @Volatile var style: Int = STYLE_FULL
@@ -69,7 +66,7 @@ class ColorBarSource(private val blank: Boolean) : VideoSource() {
         override fun run() {
             if (!running) return
             draw()
-            // Kirim ulang frame tiap 500 ms agar encoder tetap menerima gambar.
+            // Gambarnya diam; dikirim ulang sesekali supaya permukaan baru tidak kosong.
             handler?.postDelayed(this, 500)
         }
     }
@@ -81,7 +78,6 @@ class ColorBarSource(private val blank: Boolean) : VideoSource() {
             val w = canvas.width.toFloat()
             val h = canvas.height.toFloat()
             canvas.drawColor(Color.BLACK)
-            if (blank) return
             val solid = color
             when {
                 solid != null -> canvas.drawColor(solid or 0xFF000000.toInt())

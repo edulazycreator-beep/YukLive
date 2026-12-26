@@ -809,4 +809,6 @@
     <string name="net_saved">Tersimpan</string>
     <string name="net_save_connect">Simpan &amp; sambungkan</string>
     <string name="quality_open_settings">Ubah di Pengaturan</string>
+    <string name="usb_format_auto">Otomatis</string>
+    <string name="usb_format_hint">Otomatis mengikuti kualitas siaran. Kalau gambar masih tersendat, pilih resolusi yang lebih kecil. MJPEG lebih lancar daripada YUYV.</string>
 </resources>

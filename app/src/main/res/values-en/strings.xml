@@ -805,4 +805,6 @@
     <string name="net_saved">Saved</string>
     <string name="net_save_connect">Save &amp; connect</string>
     <string name="quality_open_settings">Change in Settings</string>
+    <string name="usb_format_auto">Automatic</string>
+    <string name="usb_format_hint">Automatic follows the stream quality. If the picture still stutters, pick a smaller resolution. MJPEG runs smoother than YUYV.</string>
 </resources>

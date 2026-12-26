@@ -6,6 +6,7 @@ import android.graphics.SurfaceTexture
 import android.hardware.usb.UsbDevice
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.view.Surface
 import com.herohan.uvcapp.CameraHelper
 import com.herohan.uvcapp.ICameraHelper
@@ -25,10 +26,6 @@ import kotlinx.coroutines.flow.update
 import javax.inject.Inject
 import javax.inject.Singleton
 
-data class UvcFormat(val width: Int, val height: Int, val fps: Int, val mjpeg: Boolean) {
-    val label: String get() = "${width}×$height · ${if (mjpeg) "MJPEG" else "YUYV"} · ${fps}fps"
-}
-
 enum class UvcStatus { NoOtg, Idle, WaitingPermission, Opening, Ready, Error }
 
 data class UvcState(
@@ -36,6 +33,8 @@ data class UvcState(
     val deviceName: String? = null,
     val formats: List<UvcFormat> = emptyList(),
     val selected: UvcFormat? = null,
+    /** true = format dipilih aplikasi, mengikuti kualitas siaran. */
+    val auto: Boolean = true,
 )
 
 sealed interface UvcEvent {
@@ -47,7 +46,7 @@ sealed interface UvcEvent {
 /**
  * Sumber video capture card USB (UVC) lewat USB OTG, memakai UVCAndroid (libuvc).
  * - Deteksi otomatis saat dicolok + minta izin USB.
- * - Pilih resolusi/format (MJPEG / YUYV).
+ * - Pilih resolusi/format (MJPEG / YUYV), otomatis atau oleh pengguna.
  * - Memberi tahu engine saat dicabut supaya bisa fallback ke kamera HP.
  */
 @Singleton
@@ -82,17 +81,74 @@ class UvcVideoSource @Inject constructor(
         helper?.deviceList?.firstOrNull()?.let { callback.onAttach(it) }
     }
 
-    fun selectFormat(format: UvcFormat) {
-        val size = rawSizes.firstOrNull { it.width == format.width && it.height == format.height && isMjpeg(it) == format.mjpeg }
-            ?: return
+    // ---------------------------------------------------------------- Format
+
+    private val prefs = context.getSharedPreferences("uvc_input", Context.MODE_PRIVATE)
+    private var shortSide = 1080
+    private var wantedFps = 30
+
+    /** Kualitas siaran; menentukan format otomatis. */
+    fun prefer(shortSide: Int, fps: Int) {
+        if (this.shortSide == shortSide && wantedFps == fps) return
+        this.shortSide = shortSide
+        wantedFps = fps
+        if (cameraOpen && _state.value.auto) switchTo(choose(_state.value.formats))
+    }
+
+    /** null = otomatis. Pilihan diingat untuk sesi berikutnya. */
+    fun selectFormat(format: UvcFormat?) {
+        prefs.edit().putString("format", format?.key).apply()
+        _state.update { it.copy(auto = format == null) }
+        switchTo(choose(_state.value.formats))
+    }
+
+    /** Pilihan pengguna kalau capture card ini mendukungnya, selain itu yang paling cocok. */
+    private fun choose(formats: List<UvcFormat>): UvcFormat? {
+        val saved = prefs.getString("format", null)
+        return formats.firstOrNull { it.key == saved } ?: pickUvcFormat(formats, shortSide, wantedFps)
+    }
+
+    private fun sizeOf(f: UvcFormat): Size? = rawSizes
+        .firstOrNull { it.width == f.width && it.height == f.height && isMjpeg(it) == f.mjpeg && f.fps in fpsOf(it) }
+        // Tanpa fps yang disebut, pustaka selalu memakai fps tertinggi.
+        ?.clone()?.also { it.fps = f.fps }
+
+    private fun fpsOf(s: Size): List<Int> = s.fpsList.orEmpty().filter { it > 0 }.ifEmpty { listOf(s.fps.coerceAtLeast(1)) }
+
+    private fun switchTo(format: UvcFormat?) {
+        if (format == null || format == _state.value.selected) return
+        val size = sizeOf(format) ?: return
         _state.update { it.copy(selected = format) }
         val h = helper ?: return
         if (!cameraOpen) return
         runCatching {
+            surface?.let { h.removeSurface(it) }
             h.stopPreview()
             h.setPreviewSize(size)
             h.startPreview()
+            attachSurfaceIfReady()
+            boostDecoder()
         }.onFailure { _events.tryEmit(UvcEvent.Error(it.message.orEmpty())) }
+    }
+
+    /**
+     * Pustaka membuka gambar MJPEG di satu thread dengan prioritas biasa. Dinaikkan supaya tidak kalah
+     * oleh pekerjaan lain; kalau thread ini tertinggal, gambar mengantre dan telat.
+     */
+    private fun boostDecoder() {
+        listOf(500L, 2_000L).forEach { wait ->
+            main.postDelayed({
+                Thread {
+                    java.io.File("/proc/self/task").listFiles().orEmpty().forEach { t ->
+                        runCatching {
+                            if (java.io.File(t, "comm").readText().trim() == "preview_thread") {
+                                Process.setThreadPriority(t.name.toInt(), Process.THREAD_PRIORITY_URGENT_DISPLAY)
+                            }
+                        }
+                    }
+                }.start()
+            }, wait)
+        }
     }
 
     val isReady: Boolean get() = _state.value.status == UvcStatus.Ready
@@ -132,7 +188,10 @@ class UvcVideoSource @Inject constructor(
 
     private fun attachSurfaceIfReady() {
         val s = surface ?: return
-        if (cameraOpen) runCatching { helper?.addSurface(s, false) }
+        if (!cameraOpen) return
+        // Permukaan seukuran gambar capture card, supaya tidak diperkecil dulu.
+        _state.value.selected?.let { f -> runCatching { surfaceTexture?.setDefaultBufferSize(f.width, f.height) } }
+        runCatching { helper?.addSurface(s, false) }
     }
 
     private val callback = object : ICameraHelper.StateCallback {
@@ -153,20 +212,15 @@ class UvcVideoSource @Inject constructor(
             val h = helper ?: return
             rawSizes = runCatching { h.supportedSizeList }.getOrNull().orEmpty()
             val formats = rawSizes
-                .map { UvcFormat(it.width, it.height, it.fps.coerceAtLeast(1), isMjpeg(it)) }
+                .flatMap { z -> usefulFps(fpsOf(z)).map { fps -> UvcFormat(z.width, z.height, fps, isMjpeg(z)) } }
                 .distinct()
-                .sortedWith(compareByDescending<UvcFormat> { it.width * it.height }.thenByDescending { it.mjpeg })
-            val preferred = _state.value.selected?.takeIf { it in formats }
-                ?: formats.firstOrNull { it.width == 1920 && it.height == 1080 && it.mjpeg }
-                ?: formats.firstOrNull { it.mjpeg }
-                ?: formats.firstOrNull()
-            preferred?.let { p ->
-                rawSizes.firstOrNull { it.width == p.width && it.height == p.height && isMjpeg(it) == p.mjpeg }
-                    ?.let { runCatching { h.setPreviewSize(it) } }
-            }
+                .sortedWith(compareByDescending<UvcFormat> { it.width * it.height }.thenByDescending { it.mjpeg }.thenByDescending { it.fps })
+            val chosen = choose(formats)
+            chosen?.let(::sizeOf)?.let { runCatching { h.setPreviewSize(it) } }
             runCatching { h.startPreview() }
-            _state.update { it.copy(status = UvcStatus.Ready, formats = formats, selected = preferred) }
+            _state.update { it.copy(status = UvcStatus.Ready, formats = formats, selected = chosen, auto = chosen?.key != prefs.getString("format", null)) }
             attachSurfaceIfReady()
+            boostDecoder()
         }
 
         override fun onCameraClose(device: UsbDevice) {

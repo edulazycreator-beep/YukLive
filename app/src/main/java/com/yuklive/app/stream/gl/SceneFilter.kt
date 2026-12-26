@@ -5,11 +5,14 @@ import android.graphics.SurfaceTexture
 import android.opengl.GLES20
 import android.opengl.Matrix
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
 import com.pedro.encoder.input.gl.render.RenderMode
 import com.pedro.encoder.input.gl.render.filters.BaseFilterRender
 import com.pedro.encoder.utils.gl.GlUtil
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Tekstur kamera HP: keluaran sumber utama pipeline (sudah tegak, seukuran frame). */
 class CameraTexture : SourceTexture {
@@ -23,10 +26,18 @@ class CameraTexture : SourceTexture {
 /**
  * Satu input video dengan SurfaceTexture sendiri (capture card, NDI, file, …). Teksturnya dibuat di
  * thread GL; tiap kali pipeline dibuat ulang, [onSurfaceReady] dipanggil lagi di main thread.
+ *
+ * @param keep gambar yang boleh menunggu giliran. 0 = selalu pakai yang terbaru (input langsung: jeda
+ * sekecil mungkin); 1 = simpan satu cadangan supaya gerakannya rata (file video).
  */
-class VideoInput(private val onSurfaceReady: (SurfaceTexture) -> Unit) : SourceTexture {
+class VideoInput(private val keep: Int = 0, private val onSurfaceReady: (SurfaceTexture) -> Unit) : SourceTexture {
     private val texId = intArrayOf(-1)
-    private var surfaceTexture: SurfaceTexture? = null
+    @Volatile private var surfaceTexture: SurfaceTexture? = null
+    private val waiting = AtomicInteger()
+
+    /** Dipanggil tiap gambar baru tiba, di thread latar. */
+    @Volatile var onFrame: (() -> Unit)? = null
+
     @Volatile private var hasFrame = false
     private val matrix = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
 
@@ -39,17 +50,29 @@ class VideoInput(private val onSurfaceReady: (SurfaceTexture) -> Unit) : SourceT
         GlUtil.createExternalTextures(1, texId, 0)
         val st = SurfaceTexture(texId[0])
         hasFrame = false
-        st.setOnFrameAvailableListener { hasFrame = true }
+        waiting.set(0)
         surfaceTexture = st
+        // Thread sendiri: main thread yang sibuk menggambar layar tidak boleh menunda gambar.
+        st.setOnFrameAvailableListener({
+            if (surfaceTexture === st) {
+                waiting.incrementAndGet()
+                hasFrame = true
+                onFrame?.invoke()
+            }
+        }, frames)
         main.post { onSurfaceReady(st) }
     }
 
     internal fun updateGl() {
         val st = surfaceTexture ?: return
+        // Satu updateTexImage hanya mengambil satu gambar tertua. Kalau input lebih cepat dari siaran,
+        // antreannya harus dihabiskan; kalau tidak, gambar makin lama makin telat.
+        val n = (waiting.get() - keep).coerceIn(1, MAX_CATCH_UP)
         runCatching {
-            st.updateTexImage()
+            repeat(n) { st.updateTexImage() }
             st.getTransformMatrix(matrix)
         }
+        waiting.updateAndGet { (it - n).coerceAtLeast(0) }
     }
 
     internal fun releaseGl() {
@@ -61,7 +84,9 @@ class VideoInput(private val onSurfaceReady: (SurfaceTexture) -> Unit) : SourceT
     }
 
     private companion object {
+        const val MAX_CATCH_UP = 4
         val main = Handler(Looper.getMainLooper())
+        val frames by lazy { Handler(HandlerThread("InputFrames", Process.THREAD_PRIORITY_DISPLAY).also { it.start() }.looper) }
     }
 }
 

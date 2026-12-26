@@ -283,7 +283,7 @@ class StudioViewModel @Inject constructor(
 
     fun toggleMute() = engine.setMuted(!mixer.state.value.masterMuted)
     fun setMasterMuted(muted: Boolean) = engine.setMuted(muted)
-    fun selectUvcFormat(format: UvcFormat) = uvc.selectFormat(format)
+    fun selectUvcFormat(format: UvcFormat?) = uvc.selectFormat(format)
 
     fun toggleOverlay() {
         val next = !_overlayOn.value

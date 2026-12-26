@@ -16,7 +16,7 @@ import com.yuklive.app.stream.gl.FrameMark
 import com.yuklive.app.stream.gl.SceneFilter
 import com.yuklive.app.stream.gl.VideoInput
 import com.yuklive.app.stream.gl.VideoPlacement
-import com.yuklive.app.video.ColorBarSource
+import com.yuklive.app.video.ClockSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
@@ -46,6 +46,9 @@ class CleanRecorder @Inject constructor(
     }
     private val mark = FrameMark()
     private val scene = SceneFilter(mark).also { it.inputs = listOf(feed) }
+
+    /** Pipeline ini menggambar tiap kali gambar Program tiba. */
+    private val clock = ClockSource().also { c -> feed.onFrame = c::frameArrived }
 
     private val audio = object : AudioSource() {
         private var cb: GetMicrophoneData? = null
@@ -81,7 +84,7 @@ class CleanRecorder @Inject constructor(
 
     fun start(target: File, st: StreamSettings): Boolean {
         if (isRecording) return true
-        val s = stream ?: GenericStream(context, checker, ColorBarSource(blank = true), audio).also { stream = it }
+        val s = stream ?: GenericStream(context, checker, clock, audio).also { stream = it }
         val portrait = st.orientation == StreamOrientation.Portrait
         feedSize = st.outputWidth to st.outputHeight
         s.setVideoCodec(if (st.codec == VideoCodecOption.H265) VideoCodec.H265 else VideoCodec.H264)

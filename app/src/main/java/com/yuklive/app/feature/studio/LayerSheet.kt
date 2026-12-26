@@ -223,12 +223,18 @@ private fun UsbInput(vm: StudioViewModel) {
     YukLabel(stringResource(R.string.usb_format))
     Spacer(Modifier.height(6.dp))
     RowGroup {
-        uvc.formats.take(12).forEachIndexed { i, f ->
-            if (i > 0) HairlineDivider()
-            ListRow(title = f.label, onClick = { vm.selectUvcFormat(f) },
-                trailing = { PillToggle(f == uvc.selected, { vm.selectUvcFormat(f) }) })
+        ListRow(
+            title = stringResource(R.string.usb_format_auto), subtitle = uvc.selected?.takeIf { uvc.auto }?.label,
+            onClick = { vm.selectUvcFormat(null) }, trailing = { PillToggle(uvc.auto, { vm.selectUvcFormat(null) }) },
+        )
+        uvc.formats.take(14).forEach { f ->
+            HairlineDivider()
+            val on = !uvc.auto && f == uvc.selected
+            ListRow(title = f.label, onClick = { vm.selectUvcFormat(f) }, trailing = { PillToggle(on, { vm.selectUvcFormat(f) }) })
         }
     }
+    Spacer(Modifier.height(Dimens.S1))
+    Hint(R.string.usb_format_hint)
 }
 
 @Composable

@@ -39,6 +39,7 @@ import com.yuklive.app.stream.gl.SceneFilter
 import com.yuklive.app.stream.gl.VideoInput
 import com.yuklive.app.stream.gl.VideoPlacement
 import com.yuklive.app.overlay.LayerType
+import com.yuklive.app.overlay.isPattern
 import com.yuklive.app.overlay.needsAddress
 import com.yuklive.app.overlay.videoKey
 import com.yuklive.app.overlay.OverlayLayer
@@ -180,8 +181,8 @@ class StreamEngine @Inject constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    /** Latar hitam polos: sumber utama pipeline kalau scene tidak memakai kamera HP. */
-    private val blank = com.yuklive.app.video.ColorBarSource(blank = true)
+    /** Latar hitam + detak gambar: sumber utama pipeline kalau scene tidak memakai kamera HP. */
+    private val blank = com.yuklive.app.video.ClockSource()
 
     private val _state = MutableStateFlow(EngineState())
     val state: StateFlow<EngineState> = _state.asStateFlow()
@@ -930,7 +931,7 @@ class StreamEngine @Inject constructor(
     /** Tampilkan satu video layar penuh di atas semua kotak (stinger, putar ulang). */
     private fun showOver(source: com.yuklive.app.video.MediaVideoSource, visible: Boolean = true): VideoInput {
         lateinit var input: VideoInput
-        input = VideoInput { tex ->
+        input = VideoInput(keep = 1) { tex ->
             if (overInput !== input) return@VideoInput
             runCatching {
                 if (source.isRunning()) source.stop()
@@ -1272,6 +1273,9 @@ class StreamEngine @Inject constructor(
         }
 
         sceneFilter.inputs = videoItems.values.mapNotNull { it.texture as? VideoInput } + listOfNotNull(overInput)
+        // Tanpa kamera HP, siaran mengikuti irama input bergerak yang paling besar.
+        val lead = programVideos.filter { !it.videoSource.isPattern }.maxByOrNull { it.w * it.h }?.let { videoItems[it.videoKey]?.texture }
+        videoItems.values.forEach { (it.texture as? VideoInput)?.apply { onFrame = if (this === lead) blank::frameArrived else null } }
         val list = programVideos.mapNotNull { l -> videoItems[l.videoKey]?.let { drawItem(l, it) } } + listOfNotNull(overItem)
         // Gerakan dimulai begitu scene tujuan benar-benar menjadi Program.
         val animate = if (moveMs > 0 && scene.id == moveTarget) moveMs.also { moveMs = 0L } else 0L
@@ -1379,12 +1383,12 @@ class StreamEngine @Inject constructor(
             }
             SourceKind.Web -> com.yuklive.app.video.WebVideoSource(context, mixer)
             SourceKind.Phone -> phones.source(layer.mediaUri.orEmpty())
-            else -> com.yuklive.app.video.ColorBarSource(blank = false)
+            else -> com.yuklive.app.video.ColorBarSource()
         }
         configure(source, layer)
         val key = layer.videoKey
         lateinit var input: VideoInput
-        input = VideoInput { tex ->
+        input = VideoInput(keep = if (layer.videoSource == SourceKind.Media) 1 else 0) { tex ->
             // Pipeline GL membuat SurfaceTexture baru → (ulang) mulai sumbernya ke sana.
             if (videoItems[key]?.texture !== input) return@VideoInput
             runCatching { if (source.isRunning()) source.stop() }
@@ -1413,6 +1417,7 @@ class StreamEngine @Inject constructor(
     }
 
     private fun prepare(requested: StreamSettings): Boolean {
+        uvc.prefer(requested.resolution.height, requested.fps)
         val s = ensureStream()
         var settings = requested
         val ok = runCatching { prepareWith(s, settings) }.getOrElse { false }

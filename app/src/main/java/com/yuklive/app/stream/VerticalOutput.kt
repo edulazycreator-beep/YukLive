@@ -20,7 +20,7 @@ import com.yuklive.app.stream.gl.VideoInput
 import com.yuklive.app.stream.gl.VideoPlacement
 import com.yuklive.app.subtitle.SubtitleEngine
 import com.yuklive.app.subtitle.SubtitleRenderer
-import com.yuklive.app.video.ColorBarSource
+import com.yuklive.app.video.ClockSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -72,6 +72,9 @@ class VerticalOutput @Inject constructor(
         onFeedSurface?.invoke(s, FEED_W, FEED_H)
     }
     private val scene = SceneFilter(mark).also { it.inputs = listOf(feed) }
+
+    /** Pipeline ini menggambar tiap kali gambar Program tiba. */
+    private val clock = ClockSource().also { c -> feed.onFrame = c::frameArrived }
 
     private val audio = object : AudioSource() {
         private var cb: GetMicrophoneData? = null
@@ -128,7 +131,7 @@ class VerticalOutput @Inject constructor(
     }
 
     private fun ensure(): GenericStream =
-        stream ?: GenericStream(context, checker, ColorBarSource(blank = true), audio).also { stream = it }
+        stream ?: GenericStream(context, checker, clock, audio).also { stream = it }
 
     private fun prepare(st: StreamSettings): Boolean {
         val s = ensure()
