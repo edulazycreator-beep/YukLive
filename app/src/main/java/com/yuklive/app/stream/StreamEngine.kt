@@ -569,6 +569,8 @@ class StreamEngine @Inject constructor(
         val s = stream ?: return
         runCatching { if (s.isOnPreview) s.stopPreview(true) }
         if (!isBusy()) {
+            // Input lain ikut istirahat; menyala lagi saat pipeline memberi permukaan baru.
+            stopInputs()
             compositor.stop()
             camera.onClosed()
         }
@@ -679,12 +681,17 @@ class StreamEngine @Inject constructor(
         updateService()
         if (!isBusy()) {
             if (previewView == null) {
+                stopInputs()
                 compositor.stop()
                 camera.onClosed()
             }
             // Pengaturan yang diubah selama live/rekam diterapkan sekarang.
             reprepareIfNeeded(_state.value.settings)
         }
+    }
+
+    private fun stopInputs() = videoItems.values.forEach { item ->
+        if (item.source !== camera.source) runCatching { if (item.source.isRunning()) item.source.stop() }
     }
 
     private var serviceRunning = false
@@ -1062,6 +1069,8 @@ class StreamEngine @Inject constructor(
             }
             val before = failover.from
             if (before == null) returnAnnounced = false
+            // Kamera yang direbut aplikasi lain tidak membuka sendiri: dicoba lagi selama menunggu.
+            if (failover.from != null && st.source == SourceKind.Camera && !camera.state.value.isOpen) reopenCamera()
             val action = failover.tick(SystemClock.elapsedRealtime(), programScene.value.id, backup, ::mainInputHealthy)
             if (guardedScene != failover.from) {
                 guardedScene = failover.from
@@ -1074,6 +1083,22 @@ class StreamEngine @Inject constructor(
                 } else if (before == null) message(R.string.msg_fallback_on, UiMessage.Level.Warning)
                 transitionToScene(action.sceneId)
             }
+        }
+    }
+
+    private var lastReopen = 0L
+
+    private fun reopenCamera() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastReopen < 5_000) return
+        lastReopen = now
+        val s = stream ?: return
+        runCatching {
+            s.changeVideoSource(blank)
+            s.changeVideoSource(camera.source)
+            // Kamera yang sudah mati tidak dihitung "berjalan", jadi pustaka tidak menyalakannya lagi.
+            if (!camera.source.isRunning()) camera.source.start(s.getGlInterface().surfaceTexture)
+            applyOrientation(s, SourceKind.Camera)
         }
     }
 

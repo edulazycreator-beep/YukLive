@@ -143,6 +143,7 @@ class CameraController @Inject constructor(
             override fun onCameraError(error: String) {
                 val inUse = error.contains("in use", true) || error.contains("ERROR_CAMERA_IN_USE", true) ||
                     error.contains("max cameras", true) || error.contains("disabled", true)
+                _state.update { it.copy(isOpen = false) }
                 _events.tryEmit(if (inUse) CameraEvent.InUseByOtherApp else CameraEvent.Error(error))
             }
         })

@@ -178,6 +178,9 @@ class SceneFilter(private val mark: FrameMark, private val camera: CameraTexture
         painter.end()
         painter.trim(list)
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        // Filter berikutnya melempar error kalau masih ada sisa galat GL. Satu input yang bermasalah
+        // tidak boleh menghentikan siaran.
+        repeat(8) { if (GLES20.glGetError() == GLES20.GL_NO_ERROR) return }
     }
 
     override fun drawFilter() = Unit
