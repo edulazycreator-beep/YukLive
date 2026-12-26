@@ -102,7 +102,8 @@ class MediaVideoSource(
     fun status(): MediaStatus? {
         val p = player ?: return null
         if (p.playbackState == Player.STATE_IDLE) return null
-        return MediaStatus(p.isPlaying, p.currentPosition.coerceAtLeast(0L), p.duration.coerceAtLeast(0L))
+        // Bukan isPlaying: itu sempat false selama memuat, padahal tombolnya harus tetap "Jeda".
+        return MediaStatus(p.playWhenReady && p.playbackState != Player.STATE_ENDED, p.currentPosition.coerceAtLeast(0L), p.duration.coerceAtLeast(0L))
     }
 
     fun togglePlay() {
