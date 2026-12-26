@@ -2,7 +2,7 @@
 mlkitSegmentation = "16.0.0-beta6"
 mlkitFace = "16.1.7"
 # Build
-agp = "9.5.0"
+agp = "9.5.3"
 kotlin = "2.4.0"
 ksp = "2.3.10"
 
