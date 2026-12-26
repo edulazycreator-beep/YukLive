@@ -18,6 +18,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuklive.app.R
+import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.ui.components.HairlineDivider
 import com.yuklive.app.ui.components.ListRow
 import com.yuklive.app.ui.components.PillToggle
@@ -30,27 +31,37 @@ import com.yuklive.app.ui.theme.Dimens
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
 import com.yuklive.app.ui.util.rememberLocalNetworkAccess
-import com.yuklive.app.video.ndi.NdiState
+import com.yuklive.app.video.ndi.NdiLink
 import com.yuklive.app.video.ndi.NdiStatus
 
-/** Pilih source NDI yang ditemukan di jaringan, kualitas, dan IP manual. */
+/** Pilih source NDI untuk satu input, kualitasnya, dan IP manual (berlaku untuk semua input NDI). */
 @Composable
-fun NdiProperties(viewModel: StudioViewModel) {
+fun NdiProperties(layer: OverlayLayer, scenes: SceneEditorViewModel, viewModel: StudioViewModel) {
     val ndi by viewModel.ndiState.collectAsStateWithLifecycle()
+    val links by viewModel.ndiLinks.collectAsStateWithLifecycle()
     var denied by remember { mutableStateOf(false) }
     val withLocalNetwork = rememberLocalNetworkAccess { denied = true }
     DisposableEffect(Unit) {
-        withLocalNetwork { viewModel.browseNdi(true) }
-        onDispose { viewModel.browseNdi(false) }
+        var on = false
+        withLocalNetwork {
+            on = true
+            viewModel.browseNdi(true)
+        }
+        onDispose { if (on) viewModel.browseNdi(false) }
     }
-    val cfg = ndi.config
-    if (denied) StatusBanner(stringResource(R.string.local_network_denied), YukColors.Warning)
-    else StatusBanner(ndiStatusText(ndi), ndiStatusColor(ndi.status))
+    val source = layer.mediaUri
+    val link = links[source]
+    when {
+        denied -> StatusBanner(stringResource(R.string.local_network_denied), YukColors.Warning)
+        ndi.unsupported -> StatusBanner(stringResource(R.string.ndi_unsupported), YukColors.Live)
+        source == null -> StatusBanner(stringResource(R.string.ndi_pick), YukColors.TextSecondary)
+        else -> StatusBanner(ndiStatusText(source, link), ndiStatusColor(link?.status))
+    }
     Spacer(Modifier.height(Dimens.S2))
     YukLabel(stringResource(R.string.ndi_sources))
     Spacer(Modifier.height(6.dp))
     // Source tersimpan tetap terlihat walau pengirimnya sedang mati.
-    val names = (ndi.sources + cfg.source).filter { it.isNotEmpty() }.distinct()
+    val names = (ndi.sources + listOfNotNull(source)).distinct()
     if (names.isEmpty()) {
         Text(stringResource(R.string.ndi_empty), style = YukType.BodySmall, color = YukColors.TextSecondary)
     } else RowGroup {
@@ -59,21 +70,21 @@ fun NdiProperties(viewModel: StudioViewModel) {
             ListRow(
                 title = n,
                 subtitle = if (n !in ndi.sources) stringResource(R.string.ndi_offline) else null,
-                onClick = { viewModel.setNdi { it.copy(source = n) } },
-                trailing = { PillToggle(n == cfg.source, { viewModel.setNdi { it.copy(source = n) } }) },
+                onClick = { scenes.setNdi(layer.id, n) },
+                trailing = { PillToggle(n == source, { scenes.setNdi(layer.id, n) }) },
             )
         }
     }
     Spacer(Modifier.height(Dimens.S2))
     RowGroup {
         ToggleRow(
-            stringResource(R.string.ndi_low), cfg.lowBandwidth, { on -> viewModel.setNdi { it.copy(lowBandwidth = on) } },
+            stringResource(R.string.ndi_low), layer.ndiLow, { on -> viewModel.editInput(layer.id) { it.copy(ndiLow = on) } },
             subtitle = stringResource(R.string.ndi_low_hint),
         )
     }
     Spacer(Modifier.height(Dimens.S1))
     YukTextField(
-        cfg.manualIp, { v -> viewModel.setNdi { it.copy(manualIp = v.filter { c -> c.isDigit() || c in "., " }.take(80)) } },
+        ndi.manualIp, { v -> viewModel.setNdiIp(v.filter { c -> c.isDigit() || c in "., " }.take(80)) },
         label = stringResource(R.string.ndi_ip), placeholder = "192.168.1.20", keyboardType = KeyboardType.Decimal,
     )
     Text(stringResource(R.string.ndi_ip_hint), style = YukType.BodySmall, color = YukColors.TextSecondary, modifier = Modifier.padding(top = 4.dp))
@@ -86,18 +97,18 @@ fun NdiProperties(viewModel: StudioViewModel) {
 }
 
 @Composable
-fun ndiStatusText(s: NdiState): String = when (s.status) {
-    NdiStatus.Idle -> stringResource(R.string.ndi_idle)
-    NdiStatus.Searching -> stringResource(if (s.config.source.isEmpty()) R.string.ndi_searching else R.string.ndi_waiting, s.config.source)
+fun ndiStatusText(source: String, link: NdiLink?): String = when (link?.status) {
+    null, NdiStatus.Idle -> stringResource(R.string.ndi_idle)
+    NdiStatus.Searching -> stringResource(R.string.ndi_waiting, source)
     NdiStatus.Connecting -> stringResource(R.string.ndi_connecting)
-    NdiStatus.Playing -> stringResource(R.string.ndi_playing, s.width, s.height, s.fps)
+    NdiStatus.Playing -> stringResource(R.string.ndi_playing, link.width, link.height, link.fps)
     NdiStatus.Lost -> stringResource(R.string.ndi_lost)
     NdiStatus.Unsupported -> stringResource(R.string.ndi_unsupported)
 }
 
-private fun ndiStatusColor(s: NdiStatus) = when (s) {
+private fun ndiStatusColor(s: NdiStatus?) = when (s) {
     NdiStatus.Playing -> YukColors.Success
     NdiStatus.Unsupported -> YukColors.Live
-    NdiStatus.Idle -> YukColors.TextSecondary
+    null, NdiStatus.Idle -> YukColors.TextSecondary
     else -> YukColors.Warning
 }

@@ -22,7 +22,7 @@ import androidx.core.content.ContextCompat
 private const val PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
 private const val ANDROID_17 = 37
 
-private fun Context.localNetworkAllowed(): Boolean =
+fun Context.localNetworkAllowed(): Boolean =
     Build.VERSION.SDK_INT < ANDROID_17 ||
         ContextCompat.checkSelfPermission(this, PERMISSION) == PackageManager.PERMISSION_GRANTED
 

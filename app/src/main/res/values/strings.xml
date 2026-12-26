@@ -8,7 +8,6 @@
     <string name="tab_studio">Studio</string>
     <string name="tab_settings">Pengaturan</string>
 
-    <string name="screen_sources">Sumber Video</string>
     <string name="screen_subtitle">Subtitle Live</string>
     <string name="screen_destinations">Tujuan Stream</string>
     <string name="screen_settings">Pengaturan</string>
@@ -36,14 +35,12 @@
     <string name="home_section_scenes">Scene Terakhir</string>
     <string name="home_scenes_open_overlay">Atur scene di Studio</string>
     <string name="home_section_tools">Alat</string>
-    <string name="home_tools_sources_desc">Kamera HP, capture card USB, Wi-Fi</string>
     <string name="home_tools_subtitle_desc">Teks otomatis dari suara siaran</string>
 
     <!-- Studio -->
     <string name="studio_bitrate_value">%1$d kbps</string>
     <string name="studio_temp_value">%1$d°C</string>
     <string name="studio_battery_value">%1$d%%</string>
-    <string name="quick_section_video">Resolusi</string>
 
     <string name="end_live_title">Akhiri siaran?</string>
     <string name="end_live_body">Penonton tidak akan melihat siaranmu lagi setelah ini.</string>
@@ -54,7 +51,6 @@
     <string name="sources_camera">Kamera HP</string>
     <string name="sources_usb">Capture card USB</string>
     <string name="sources_wifi">Jaringan Wi-Fi</string>
-    <string name="sources_audio_mixer">Mixer audio</string>
 
     <!-- Subtitle -->
     <string name="subtitle_sample">halo semua selamat datang di siaran</string>
@@ -63,12 +59,12 @@
     <string name="destinations_stage_note">Server URL dan stream key disimpan terenkripsi di HP.</string>
 
     <!-- Pengaturan -->
-    <string name="settings_section_video">Video default</string>
+    <string name="settings_section_video">Kualitas siaran</string>
     <string name="settings_resolution">Resolusi</string>
     <string name="settings_fps">Frame rate</string>
     <string name="settings_video_bitrate">Bitrate video</string>
     <string name="settings_keyframe">Interval keyframe</string>
-    <string name="settings_section_audio">Audio default</string>
+    <string name="settings_section_audio">Audio siaran</string>
     <string name="settings_audio_bitrate">Bitrate audio</string>
     <string name="settings_sample_rate">Sample rate</string>
     <string name="settings_section_storage">Penyimpanan rekaman</string>
@@ -140,10 +136,7 @@
     <string name="look_karaoke">Karaoke Highlight</string>
     <string name="look_minimal">Rapi Minimalis</string>
     <string name="minutes_value">%1$d menit</string>
-    <string name="mixer_active">Aktif</string>
     <string name="mixer_default_mic">Otomatis</string>
-    <string name="mixer_inactive">Tidak aktif</string>
-    <string name="mixer_level">Level</string>
     <string name="mixer_mic">Mikrofon</string>
     <string name="mixer_mic_device">Perangkat mikrofon</string>
     <string name="mixer_mic_error">Mikrofon tidak bisa dibuka. Pastikan izin mikrofon aktif dan tidak dipakai aplikasi lain.</string>
@@ -180,7 +173,6 @@
     <string name="net_passphrase">Passphrase</string>
     <string name="net_port">Port</string>
     <string name="net_port_invalid">Port harus 1024–65535.</string>
-    <string name="net_save">Simpan</string>
     <string name="net_send_to">Kirim ke</string>
     <string name="net_stat_bitrate">Bitrate masuk</string>
     <string name="net_stat_latency">Buffer</string>
@@ -191,8 +183,6 @@
     <string name="net_status_playing">Tersambung</string>
     <string name="net_status_reconnecting">Menyambung ulang (percobaan %1$d)…</string>
     <string name="net_status_waiting">Menunggu pengirim…</string>
-    <string name="net_stop_test">Hentikan tes</string>
-    <string name="net_test">Tes</string>
     <string name="net_type_flv">HTTP-FLV</string>
     <string name="net_type_rtmp">RTMP pull</string>
     <string name="net_type_rtsp">RTSP</string>
@@ -250,18 +240,15 @@
     <string name="quality_poor">Buruk</string>
     <string name="quick_adaptive">Adaptive bitrate</string>
     <string name="quick_adaptive_hint">Turunkan bitrate otomatis saat jaringan lambat.</string>
-    <string name="quick_exposure">Exposure</string>
     <string name="quick_focus_hint">Ketuk preview untuk fokus ke titik tertentu.</string>
     <string name="quick_focus_lock">Kunci fokus</string>
     <string name="quick_locked_live">Terkunci saat live</string>
     <string name="quick_record">Rekam lokal (MP4)</string>
     <string name="quick_record_hint">Simpan salinan siaran ke galeri.</string>
-    <string name="quick_section_camera">Kamera</string>
     <string name="quick_section_transition">Transisi ganti sumber</string>
     <string name="quick_stabilization">Stabilisasi</string>
     <string name="quick_torch">Lampu (torch)</string>
     <string name="quick_white_balance">White balance</string>
-    <string name="quick_zoom">Zoom</string>
     <string name="reason_closed">koneksi diputus server</string>
     <string name="reason_host">alamat server tidak ditemukan</string>
     <string name="reason_refused">server menolak koneksi, cek URL</string>
@@ -278,7 +265,7 @@
     <string name="rec_starting">Menyiapkan…</string>
     <string name="settings_codec">Codec</string>
     <string name="settings_licenses">Lisensi</string>
-    <string name="settings_licenses_desc">RootEncoder, UVCAndroid, Media3, srtdroid, Vosk, ZXing (Apache 2.0) · Font: OFL 1.1</string>
+    <string name="settings_licenses_desc">RootEncoder, UVCAndroid, Media3, srtdroid, Vosk, ZXing, Devolay (Apache 2.0) · Font: OFL 1.1\nNDI® adalah merek dagang terdaftar milik Vizrt NDI AB. ndi.video</string>
     <string name="settings_locked_live">Sebagian pengaturan dikunci selama live.</string>
     <string name="settings_orientation">Orientasi</string>
     <string name="settings_stereo">Audio stereo</string>
@@ -357,11 +344,8 @@
     <string name="dock_toggle_lock">Kunci posisi</string>
     <string name="dock_toggle_visible">Tampil/sembunyi</string>
     <string name="notif_recording">Merekam ke MP4…</string>
-    <string name="props_not_program">Scene ini belum tayang. Kontrol di bawah berlaku untuk sumber yang sedang dipakai.</string>
-    <string name="props_open_sources">Atur di layar Sumber</string>
     <string name="props_open_subtitle">Pengaturan subtitle lengkap</string>
     <string name="props_subtitle_hint">Menyala untuk semua scene. Teks hanya tampil di scene yang punya overlay Subtitle.</string>
-    <string name="props_wifi_summary">Mode %1$s · %2$d kbps · buffer %3$d ms</string>
     <string name="status_not_ready">Belum siap</string>
     <string name="status_ready">Siap</string>
     <string name="studio_mode">Studio Mode</string>
@@ -456,7 +440,6 @@
     <string name="add_section_pip">Video kecil (picture-in-picture)</string>
     <string name="add_pip_hint">Tampil di atas video utama. Satu per scene, dan sumbernya harus berbeda dari video utama.</string>
     <string name="prop_pip_source">Sumber</string>
-    <string name="prop_pick_media">Pilih gambar / video</string>
     <string name="prop_rotate_90">Putar 90°</string>
     <string name="prop_pip_hint">Kamera HP hanya bisa jadi video kecil kalau video utama bukan kamera HP. Di Studio Mode, video kecil tampil sebagai kotak penanda di panel; hasil aslinya ada di stream.</string>
     <string name="prop_chat_video">Link atau ID video live YouTube</string>
@@ -468,7 +451,6 @@
     <string name="chat_connected">Tersambung · chat tampil di stream</string>
     <string name="chat_not_live">Video ini belum live atau chat-nya mati. Dicoba lagi otomatis.</string>
     <string name="chat_error">Gagal mengambil chat. Periksa API key dan koneksi.</string>
-    <string name="media_hint">File dari galeri sebagai video utama. Video diputar berulang; suaranya masuk kanal Musik &amp; media di Audio.</string>
     <string name="media_status">File</string>
     <string name="msg_usb_unplugged">Capture card dilepas.</string>
     <string name="crop_mode_banner">Mode crop: tarik tepi untuk memotong.</string>
@@ -614,7 +596,6 @@
     <string name="dual_vertical_dest">TUJUAN VERTIKAL (9:16)</string>
     <string name="dual_no_dest">Tambahkan tujuan dulu di menu Tujuan.</string>
     <string name="msg_vertical_no_dest">Output vertikal tidak dikirim: pilih tujuan vertikal di Pengaturan.</string>
-    <string name="vertical_feed_hint">Ini gambar Program 16:9 di dalam frame 9:16. Geser, ubah ukuran, atau crop supaya bagian pentingnya terlihat.</string>
     <string name="destinations_srt_latency">Latency SRT (ms, opsional)</string>
     <string name="destinations_srt_pass">Passphrase enkripsi (opsional)</string>
     <string name="destinations_srt_hint">SRT lebih tahan sinyal naik-turun. Latency lebih besar (mis. 500–2000 ms) = lebih stabil di jaringan seluler, tapi jeda lebih lama. Passphrase harus sama dengan di server.</string>
@@ -672,10 +653,9 @@
     <string name="ndi_low">Mode hemat</string>
     <string name="ndi_low_hint">Gambar lebih kecil, jauh lebih ringan. Nyalakan kalau gambar tersendat atau HP cepat panas.</string>
     <string name="ndi_ip">IP pengirim (opsional)</string>
-    <string name="ndi_ip_hint">Isi kalau source tidak muncul otomatis. Pisahkan dengan koma kalau lebih dari satu.</string>
+    <string name="ndi_ip_hint">Isi kalau source tidak muncul otomatis. Pisahkan dengan koma kalau lebih dari satu. Berlaku untuk semua input NDI.</string>
     <string name="ndi_trademark">NDI® adalah merek dagang terdaftar milik Vizrt NDI AB. ndi.video</string>
     <string name="ndi_idle">Belum tersambung</string>
-    <string name="ndi_searching">Mencari source NDI…</string>
     <string name="ndi_waiting">Menunggu %1$s…</string>
     <string name="ndi_connecting">Menyambungkan…</string>
     <string name="ndi_playing">Tersambung · %1$d×%2$d · %3$d fps</string>
@@ -788,4 +768,45 @@
     <string name="replay_play">Tayangkan putar ulang</string>
     <string name="replay_stop">Hentikan putar ulang</string>
     <string name="replay_badge">REPLAY</string>
+    <string name="tab_input">Input</string>
+    <string name="tab_position">Posisi</string>
+    <string name="tab_look">Tampilan</string>
+    <string name="tab_audio">Audio</string>
+    <string name="prop_input_kind">Jenis input</string>
+    <string name="prop_change_media">Ganti file</string>
+    <string name="media_image_hint">Gambar tampil diam. Pilih file video kalau perlu tombol putar dan suara.</string>
+    <string name="usb_format">Format gambar</string>
+    <string name="screen_active">Layar HP sedang direkam</string>
+    <string name="screen_stop">Hentikan rekam layar</string>
+    <string name="media_not_on_air">Tombol putar muncul saat video ini tampil di Program.</string>
+    <string name="media_position">Posisi</string>
+    <string name="media_play">Putar</string>
+    <string name="media_pause">Jeda</string>
+    <string name="media_restart">Dari awal</string>
+    <string name="media_loop">Ulangi terus</string>
+    <string name="media_loop_hint">Kalau mati, video berhenti di gambar terakhir.</string>
+    <string name="prop_locked">Posisi layer ini terkunci.</string>
+    <string name="prop_unlock">Buka kunci</string>
+    <string name="prop_x">Kiri – kanan</string>
+    <string name="prop_y">Atas – bawah</string>
+    <string name="prop_width">Lebar</string>
+    <string name="prop_height">Tinggi</string>
+    <string name="props_subtitle_look_hint">Font, warna, dan latar subtitle sama untuk semua scene. Ubah di Pengaturan subtitle lengkap, bagian Input.</string>
+    <string name="prop_background_alpha">Kepekatan latar</string>
+    <string name="prop_volume">Volume</string>
+    <string name="prop_sound_on">Suara input ini</string>
+    <string name="prop_sound_channel_hint">Sama dengan volume kanalnya di tab Audio.</string>
+    <string name="prop_sound_network_hint">Terdengar di siaran selama input ini tampil di Program. Volume semua pengirim jaringan sekaligus ada di tab Audio, kanal Audio Wi-Fi.</string>
+    <string name="prop_sound_media_hint">Terdengar di siaran selama input ini tampil di Program. Volume gabungannya ada di tab Audio, kanal Musik &amp; media.</string>
+    <string name="net_hidden">Input ini disembunyikan, jadi belum menyambung.</string>
+    <string name="net_senders">Pengirim</string>
+    <string name="net_sender_new">Tambah pengirim</string>
+    <string name="net_sender_port">Port %1$d</string>
+    <string name="net_sender_empty">Alamat belum diisi</string>
+    <string name="net_mode">Cara menyambung</string>
+    <string name="net_port_taken">Port ini sudah dipakai pengirim lain.</string>
+    <string name="net_passphrase_length">Harus 10–79 huruf.</string>
+    <string name="net_saved">Tersimpan</string>
+    <string name="net_save_connect">Simpan &amp; sambungkan</string>
+    <string name="quality_open_settings">Ubah di Pengaturan</string>
 </resources>

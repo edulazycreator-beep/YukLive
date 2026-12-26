@@ -84,7 +84,7 @@ fun interface PcmListener {
  *
  * - Mic (internal / headset / USB) dibaca langsung dan menjadi "jam" (20 ms per frame).
  * - Audio capture card USB dibaca di thread terpisah ke ring buffer.
- * - Audio stream jaringan didorong dari ExoPlayer lewat [pushNetworkPcm].
+ * - Audio file, halaman web, NDI, dan Wi-Fi masuk lewat [openMediaInput], satu jalur per input.
  * Setiap kanal punya gain, mute, dan meter level. Hasil mix dikirim ke encoder
  * dan ke [PcmListener] (subtitle live memakai audio yang benar-benar distream).
  */
@@ -116,7 +116,6 @@ class AudioMixer @Inject constructor(
     private var workChannels = 2
 
     private val usbRing = PcmRing(48_000 * 2)
-    private val netRing = PcmRing(48_000 * 2)
     private val musicRing = PcmRing(48_000 * 2)
     private val sfxRing = PcmRing(48_000 * 2)
 
@@ -172,6 +171,9 @@ class AudioMixer @Inject constructor(
     inner class MediaInput internal constructor(internal val channel: AudioChannel) {
         internal val ring = PcmRing(48_000 * 2)
 
+        /** Volume input ini saja (0..2), sebelum volume kanalnya. */
+        @Volatile var gain: Float = 1f
+
         fun push(samples: ShortArray, length: Int, sampleRate: Int, channels: Int) {
             if (!loopRunning) return
             ring.write(PcmUtils.convert(samples, length, sampleRate, channels, workRate, workChannels))
@@ -183,7 +185,7 @@ class AudioMixer @Inject constructor(
         fun close() {
             mediaInputs.remove(this)
             ring.clear()
-            if (channel == AudioChannel.Network) markActive(channel, false)
+            if (channel == AudioChannel.Network && mediaInputs.none { it.channel == channel }) markActive(channel, false)
         }
     }
 
@@ -271,14 +273,6 @@ class AudioMixer @Inject constructor(
             val micStillThere = s.micDeviceId == 0 || devices.any { it.id == s.micDeviceId }
             s.copy(inputDevices = devices, micDeviceId = if (micStillThere) s.micDeviceId else 0)
         }
-    }
-
-    /** Dipanggil dari ExoPlayer (thread audio) — PCM 16-bit interleaved. */
-    fun pushNetworkPcm(samples: ShortArray, length: Int, sampleRate: Int, channels: Int) {
-        if (!loopRunning) return
-        val converted = PcmUtils.convert(samples, length, sampleRate, channels, workRate, workChannels)
-        netRing.write(converted)
-        markActive(AudioChannel.Network, true)
     }
 
     /** PCM musik latar (dari [MusicPlayer]). */
@@ -384,11 +378,6 @@ class AudioMixer @Inject constructor(
         saveSoon()
     }
 
-    fun clearNetworkAudio() {
-        netRing.clear()
-        markActive(AudioChannel.Network, false)
-    }
-
     // ---------------------------------------------------------------- Loop
 
     @Synchronized
@@ -409,7 +398,6 @@ class AudioMixer @Inject constructor(
     private fun startLoop() {
         loopRunning = true
         usbRing.clear()
-        netRing.clear()
         musicRing.clear()
         sfxRing.clear()
         screenRing.clear()
@@ -554,12 +542,14 @@ class AudioMixer @Inject constructor(
                 micBuf.fill(0)
             }
             usbRing.read(usbBuf, samples)
-            netRing.read(netBuf, samples)
+            netBuf.fill(0)
             musicRing.read(musicBuf, samples)
             for (input in mediaInputs) {
                 val n = input.ring.read(mediaBuf, samples)
                 val bus = if (input.channel == AudioChannel.Network) netBuf else musicBuf
-                for (i in 0 until n) bus[i] = PcmUtils.clamp(bus[i] + mediaBuf[i])
+                val g = input.gain
+                if (g == 1f) for (i in 0 until n) bus[i] = PcmUtils.clamp(bus[i] + mediaBuf[i])
+                else if (g > 0f) for (i in 0 until n) bus[i] = PcmUtils.clamp(bus[i] + (mediaBuf[i] * g).toInt())
             }
             sfxRing.read(sfxBuf, samples)
             screenRing.read(screenBuf, samples)

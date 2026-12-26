@@ -1,10 +1,8 @@
 package com.yuklive.app.video.ndi
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.SurfaceTexture
-import android.net.wifi.WifiManager
 import android.os.SystemClock
 import android.view.Surface
 import com.pedro.encoder.input.sources.OrientationConfig
@@ -12,71 +10,33 @@ import com.pedro.encoder.input.sources.OrientationForced
 import com.pedro.encoder.input.sources.video.VideoSource
 import com.yuklive.app.audio.AudioChannel
 import com.yuklive.app.audio.AudioMixer
-import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import me.walkerknapp.devolay.Devolay
 import me.walkerknapp.devolay.DevolayAudioFrame
-import me.walkerknapp.devolay.DevolayFinder
 import me.walkerknapp.devolay.DevolayFrameType
 import me.walkerknapp.devolay.DevolayReceiver
 import me.walkerknapp.devolay.DevolayVideoFrame
 import java.nio.ByteOrder
-import javax.inject.Inject
-import javax.inject.Singleton
-
-enum class NdiStatus { Idle, Searching, Connecting, Playing, Lost, Unsupported }
-
-data class NdiConfig(
-    /** Nama source, mis. "LAPTOP (OBS)". */
-    val source: String = "",
-    /** Versi hemat (resolusi kecil) dari pengirim: jauh lebih ringan untuk Wi-Fi dan HP. */
-    val lowBandwidth: Boolean = false,
-    /** IP pengirim bila tidak ditemukan otomatis (beda subnet, router memblokir pencarian). */
-    val manualIp: String = "",
-)
-
-data class NdiState(
-    val config: NdiConfig = NdiConfig(),
-    val status: NdiStatus = NdiStatus.Idle,
-    val sources: List<String> = emptyList(),
-    val width: Int = 0,
-    val height: Int = 0,
-    val fps: Int = 0,
-)
 
 /**
- * Input NDI (OBS, vMix, kamera NDI, HP lain) lewat jaringan lokal.
- *
- * Semua panggilan ke pustaka NDI dilakukan dari satu thread: pencarian source, sambungan, lalu
- * pengambilan frame. Thread hidup selama source dipakai ([start]) atau daftar source dibuka ([browse]).
+ * Input dari satu source NDI (OBS, vMix, kamera NDI, HP lain) lewat jaringan lokal. Menyambung sendiri
+ * begitu [name] terlihat, dan mencari lagi kalau pengirimnya hilang.
  */
-@Singleton
-class NdiVideoSource @Inject constructor(
-    @ApplicationContext private val context: Context,
+class NdiVideoSource internal constructor(
+    private val hub: NdiHub,
     private val mixer: AudioMixer,
+    internal val name: String,
 ) : VideoSource() {
-    private val prefs = context.getSharedPreferences("ndi_input", Context.MODE_PRIVATE)
-    private val _state = MutableStateFlow(
-        NdiState(
-            NdiConfig(
-                source = prefs.getString("source", "").orEmpty(),
-                lowBandwidth = prefs.getBoolean("low", false),
-                manualIp = prefs.getString("ip", "").orEmpty(),
-            ),
-        ),
-    )
-    val state: StateFlow<NdiState> = _state.asStateFlow()
 
     /** false = hanya tampil di Preview / multiview; suaranya tidak boleh ikut tayang. */
-    @Volatile var audible: Boolean = true
+    @Volatile var audible: Boolean = false
 
-    private val lock = Any()
-    @Volatile private var browsing = false
+    /** Versi hemat (resolusi kecil) dari pengirim: jauh lebih ringan untuk Wi-Fi dan HP. */
+    @Volatile var lowBandwidth: Boolean = false
+
+    /** Volume input ini (0..2). */
+    @Volatile var volume: Float = 1f
+
     @Volatile private var running = false
-    private var worker: Thread? = null
+    @Volatile private var thread: Thread? = null
 
     // Permukaan tujuan; hanya disentuh di bawah [surfaceLock].
     private val surfaceLock = Any()
@@ -85,19 +45,7 @@ class NdiVideoSource @Inject constructor(
     private var bufferW = 0
     private var bufferH = 0
 
-    fun setConfig(config: NdiConfig) {
-        prefs.edit().putString("source", config.source).putBoolean("low", config.lowBandwidth)
-            .putString("ip", config.manualIp).apply()
-        _state.update { it.copy(config = config) }
-    }
-
-    /** Cari source selama daftar pilihan NDI terbuka. */
-    fun browse(on: Boolean) {
-        browsing = on
-        if (on) ensureWorker()
-    }
-
-    // ---------------------------------------------------------------- VideoSource
+    // ---------------------------------------------------------------- VideoSource (main thread)
 
     override fun create(width: Int, height: Int, fps: Int, rotation: Int): Boolean = true
 
@@ -109,17 +57,26 @@ class NdiVideoSource @Inject constructor(
             bufferW = 0
             bufferH = 0
         }
+        if (running) return
         running = true
-        ensureWorker()
+        hub.acquire()
+        hub.opened(this)
+        val t = Thread({ work() }, "NDI")
+        thread = t
+        t.start()
     }
 
     override fun stop() {
+        if (!running) return
         running = false
+        thread = null
         synchronized(surfaceLock) {
             surface?.release()
             surface = null
             texture = null
         }
+        hub.closed(this)
+        hub.release()
     }
 
     override fun release() = stop()
@@ -128,52 +85,40 @@ class NdiVideoSource @Inject constructor(
 
     override fun getOrientationConfig() = OrientationConfig(forced = OrientationForced.LANDSCAPE)
 
-    // ---------------------------------------------------------------- Thread NDI
+    // ---------------------------------------------------------------- Thread penerima
 
-    private fun ensureWorker() = synchronized(lock) {
-        if (worker != null) return@synchronized
-        worker = Thread({ work() }, "NDI").apply { start() }
-    }
+    /** Thread lama berhenti sendiri begitu input ini dihentikan atau dinyalakan ulang. */
+    private fun alive() = thread === Thread.currentThread()
 
     private fun work() {
-        while (true) {
+        while (alive()) {
             runCatching { session() }.onFailure {
-                setStatus(NdiStatus.Lost)
-                runCatching { Thread.sleep(1000) }
-            }
-            synchronized(lock) {
-                val again = (running || browsing) && _state.value.status != NdiStatus.Unsupported
-                if (!again) {
-                    worker = null
-                    return
-                }
+                report(NdiLink(NdiStatus.Lost))
+                runCatching { Thread.sleep(1_000) }
             }
         }
+    }
+
+    private fun report(link: NdiLink) {
+        if (alive()) hub.report(this, link)
     }
 
     private fun session() {
-        // runCatching: pustaka native yang gagal dimuat melempar Error, bukan Exception.
-        if (!runCatching { Devolay.loadLibraries() == 0 && Devolay.isSupportedCpu() }.getOrDefault(false)) {
-            setStatus(NdiStatus.Unsupported)
+        if (!hub.supported) {
+            report(NdiLink(NdiStatus.Unsupported))
+            while (alive()) Thread.sleep(500)
             return
         }
-        val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        val multicast = wifi.createMulticastLock("OPhoneLive:ndi").apply { setReferenceCounted(false) }
-        runCatching { multicast.acquire() }
-        val discovery = NdiDiscovery(context)
-        discovery.start()
-
-        var finder: DevolayFinder? = null
-        var finderIps = ""
-        var receiver: DevolayReceiver? = null
-        var connected = NdiConfig()
         val video = DevolayVideoFrame()
         val audio = DevolayAudioFrame()
+        var receiver: DevolayReceiver? = null
         var input: AudioMixer.MediaInput? = null
+        var low = false
+        var lost = false
         var lastFrame = 0L
-        var lastList = 0L
         var frames = 0
         var fpsFrom = 0L
+        var link = NdiLink()
 
         fun disconnect() {
             // Frame dimiliki receiver: dilepas dulu sebelum receiver ditutup.
@@ -186,79 +131,52 @@ class NdiVideoSource @Inject constructor(
         }
 
         try {
-            while (running || browsing) {
-                val cfg = _state.value.config
-                val now = SystemClock.elapsedRealtime()
-
-                // IP yang ditemukan Android + IP manual diberikan langsung ke NDI.
-                val ips = (discovery.addresses() + cfg.manualIp.split(',', ' ')).map { it.trim() }
-                    .filter { it.isNotEmpty() }.distinct().sorted().joinToString(",")
-                if (finder == null || ips != finderIps) {
-                    finder?.close()
-                    finder = DevolayFinder(true, null, ips.ifEmpty { null })
-                    finderIps = ips
-                }
-
-                if (receiver != null && (!running || connected != cfg)) disconnect()
-
-                if (receiver == null || (browsing && now - lastList > LIST_MS)) {
-                    lastList = now
-                    val found = finder.getCurrentSources()
-                    val names = found.map { it.sourceName }
-                    _state.update { it.copy(sources = names.sorted()) }
-                    if (running && receiver == null && cfg.source.isNotEmpty()) {
-                        val match = found.firstOrNull { it.sourceName == cfg.source }
-                        if (match != null) {
-                            receiver = DevolayReceiver(
-                                match, DevolayReceiver.ColorFormat.RGBX_RGBA,
-                                if (cfg.lowBandwidth) DevolayReceiver.RECEIVE_BANDWIDTH_LOWEST else DevolayReceiver.RECEIVE_BANDWIDTH_HIGHEST,
-                                false, "OPhoneLive",
-                            )
-                            input = mixer.openMediaInput(AudioChannel.Network)
-                            connected = cfg
-                            lastFrame = now
-                            fpsFrom = now
-                            frames = 0
-                            setStatus(NdiStatus.Connecting)
-                        }
-                    }
-                }
-
+            while (alive()) {
+                if (receiver != null && low != lowBandwidth) disconnect()
                 val r = receiver
                 if (r == null) {
-                    setStatus(
-                        when {
-                            !running || cfg.source.isEmpty() -> if (browsing) NdiStatus.Searching else NdiStatus.Idle
-                            _state.value.status == NdiStatus.Lost -> NdiStatus.Lost
-                            else -> NdiStatus.Searching
-                        },
-                    )
-                    finder.waitForSources(500)
+                    low = lowBandwidth
+                    val next = hub.connect(name, low)
+                    if (next == null) {
+                        report(NdiLink(if (lost) NdiStatus.Lost else NdiStatus.Searching))
+                        Thread.sleep(400)
+                        continue
+                    }
+                    receiver = next
+                    input = mixer.openMediaInput(AudioChannel.Network)
+                    lastFrame = SystemClock.elapsedRealtime()
+                    fpsFrom = lastFrame
+                    frames = 0
+                    link = NdiLink(NdiStatus.Connecting)
+                    report(link)
                     continue
                 }
-
                 when (r.receiveCapture(video, audio, null, 200)) {
                     DevolayFrameType.VIDEO -> {
                         lastFrame = SystemClock.elapsedRealtime()
+                        lost = false
                         frames++
                         draw(video)
                         val span = lastFrame - fpsFrom
-                        if (span >= 1000 || _state.value.status != NdiStatus.Playing) {
-                            val fps = if (span >= 1000) Math.round(frames * 1000f / span) else _state.value.fps
-                            _state.update {
-                                it.copy(status = NdiStatus.Playing, width = video.xResolution, height = video.yResolution, fps = fps)
-                            }
+                        if (span >= 1000 || link.status != NdiStatus.Playing) {
+                            val fps = if (span >= 1000) Math.round(frames * 1000f / span) else link.fps
+                            link = NdiLink(NdiStatus.Playing, video.xResolution, video.yResolution, fps)
+                            report(link)
                             if (span >= 1000) {
                                 fpsFrom = lastFrame
                                 frames = 0
                             }
                         }
                     }
-                    DevolayFrameType.AUDIO -> if (audible) input?.let { push(audio, it) }
+                    DevolayFrameType.AUDIO -> input?.let {
+                        it.gain = volume
+                        if (audible) push(audio, it)
+                    }
                     else -> if (SystemClock.elapsedRealtime() - lastFrame > LOST_MS) {
                         // Pengirim mati atau IP-nya berubah: cari lagi dari awal.
                         disconnect()
-                        setStatus(NdiStatus.Lost)
+                        lost = true
+                        report(NdiLink(NdiStatus.Lost))
                     }
                 }
             }
@@ -266,17 +184,7 @@ class NdiVideoSource @Inject constructor(
             disconnect()
             video.close()
             audio.close()
-            finder?.close()
-            discovery.stop()
-            runCatching { multicast.release() }
-            if (_state.value.status != NdiStatus.Unsupported) {
-                _state.update { it.copy(status = NdiStatus.Idle, sources = emptyList(), width = 0, height = 0, fps = 0) }
-            }
         }
-    }
-
-    private fun setStatus(s: NdiStatus) {
-        if (_state.value.status != s) _state.update { it.copy(status = s) }
     }
 
     // ---------------------------------------------------------------- Frame
@@ -300,6 +208,7 @@ class NdiVideoSource @Inject constructor(
         if (data.remaining() < bmp.byteCount) return
         bmp.copyPixelsFromBuffer(data)
         synchronized(surfaceLock) {
+            if (!alive()) return
             val s = surface ?: return
             if (bufferW != w || bufferH != h) {
                 texture?.setDefaultBufferSize(w, h)
@@ -338,7 +247,6 @@ class NdiVideoSource @Inject constructor(
     }
 
     private companion object {
-        const val LIST_MS = 2_000L
         const val LOST_MS = 5_000L
     }
 }

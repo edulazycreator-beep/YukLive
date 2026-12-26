@@ -47,6 +47,13 @@ class WebVideoSource(private val context: Context, private val mixer: com.yukliv
             sound?.audible = value
         }
 
+    /** Volume input ini (0..2). */
+    var volume: Float = 1f
+        set(value) {
+            field = value
+            sound?.level = value
+        }
+
     /** Dipanggil di main thread. */
     var url: String = ""
         set(value) {
@@ -139,7 +146,10 @@ class WebVideoSource(private val context: Context, private val mixer: com.yukliv
             v.isVerticalScrollBarEnabled = false
             v.isHorizontalScrollBarEnabled = false
             v.setBackgroundColor(background)
-            val bridge = com.yuklive.app.video.web.WebAudioBridge(context.applicationContext, mixer).also { it.audible = audible }
+            val bridge = com.yuklive.app.video.web.WebAudioBridge(context.applicationContext, mixer).also {
+                it.audible = audible
+                it.level = volume
+            }
             sound = bridge
             v.addJavascriptInterface(bridge, com.yuklive.app.video.web.WebAudioBridge.NAME)
             // Dipasang sebelum skrip halaman mana pun, termasuk di dalam iframe.

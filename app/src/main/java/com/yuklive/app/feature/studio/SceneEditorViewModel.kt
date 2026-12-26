@@ -18,6 +18,7 @@ import com.yuklive.app.overlay.OverlayRepository
 import com.yuklive.app.overlay.Scene
 import com.yuklive.app.overlay.isBox
 import com.yuklive.app.overlay.isEmptySlot
+import com.yuklive.app.overlay.videoKey
 import com.yuklive.app.stream.StreamEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -60,6 +61,7 @@ class SceneEditorViewModel @Inject constructor(
     liveSession: LiveSessionRepository,
     chat: com.yuklive.app.overlay.chat.YouTubeChat,
     private val luts: com.yuklive.app.stream.gl.LutLibrary,
+    private val network: com.yuklive.app.video.network.NetworkInputHub,
     private val subtitles: com.yuklive.app.subtitle.SubtitleEngine,
     subtitleRenderer: com.yuklive.app.subtitle.SubtitleRenderer,
 ) : ViewModel() {
@@ -199,9 +201,23 @@ class SceneEditorViewModel @Inject constructor(
         uri?.let(::keepPermission)
         val scene = editingScene.value
         val name = if (kind == SourceKind.Media && uri != null) displayName(uri) else context.getString(sourceName(kind))
-        val layer = LayerDefaults.video(kind, uri?.toString(), name)
+        val layer = inherit(LayerDefaults.video(kind, uri?.toString() ?: firstAddress(kind), name))
         repo.updateSceneLayers(scene.id) { it + layer }
         _selected.value = layer.id
+    }
+
+    /** Pengirim Wi-Fi yang dipakai layer mana pun, di scene mana pun. */
+    fun usedSenders(except: String? = null): Set<String> = repo.document.value.scenes.flatMap { it.layers }
+        .filter { it.type == LayerType.Video && it.videoSource == SourceKind.Wifi && it.id != except }.mapNotNull { it.mediaUri }.toSet()
+
+    /** Input Wi-Fi baru langsung punya pengirimnya sendiri. */
+    private fun firstAddress(kind: SourceKind): String? = if (kind == SourceKind.Wifi) network.pick(usedSenders()) else null
+
+    /** Kotak baru untuk input yang sudah dipakai mengikuti volume & setelan input itu. */
+    private fun inherit(l: OverlayLayer): OverlayLayer {
+        val same = repo.document.value.scenes.flatMap { it.layers }
+            .firstOrNull { it.id != l.id && it.type == LayerType.Video && it.videoKey == l.videoKey } ?: return l
+        return l.copy(volume = same.volume, muted = same.muted, loop = same.loop, ndiLow = same.ndiLow)
     }
 
     /** Tambah template overlay (beberapa layer sekaligus). */
@@ -213,27 +229,38 @@ class SceneEditorViewModel @Inject constructor(
 
     /** Input ini sudah tampil di scene; boleh dipakai lagi di kotak lain (mis. diperbesar ke wajah). */
     fun hasVideo(kind: SourceKind): Boolean =
-        kind !in listOf(SourceKind.Media, SourceKind.ColorBar, SourceKind.Color, SourceKind.Web, SourceKind.Phone) && editingScene.value.layers.any { it.type == LayerType.Video && it.videoSource == kind }
+        kind !in listOf(SourceKind.Media, SourceKind.ColorBar, SourceKind.Color, SourceKind.Web, SourceKind.Phone, SourceKind.Ndi, SourceKind.Wifi) && editingScene.value.layers.any { it.type == LayerType.Video && it.videoSource == kind }
 
     fun setLayerMedia(id: String, uri: Uri) {
         keepPermission(uri)
         update(id) {
-            val l = it.copy(videoSource = SourceKind.Media, mediaUri = uri.toString(), name = displayName(uri))
+            val l = inherit(it.copy(videoSource = SourceKind.Media, mediaUri = uri.toString(), name = displayName(uri)))
             if (it.isEmptySlot) filled(l) else l
         }
     }
 
     /** Ganti input satu kotak. Input yang sama boleh tampil di beberapa kotak sekaligus. */
-    fun setLayerSource(id: String, kind: SourceKind) = update(id) { l ->
-        if (l.videoSource == kind) return@update l
-        val c = l.copy(videoSource = kind, mediaUri = null, name = context.getString(sourceName(kind)))
-        if (l.isEmptySlot) filled(c) else c
+    fun setLayerSource(id: String, kind: SourceKind) {
+        if (editingScene.value.layers.firstOrNull { it.id == id }?.videoSource == kind) return
+        val address = firstAddress(kind)
+        update(id) { l ->
+            val c = inherit(l.copy(videoSource = kind, mediaUri = address, name = context.getString(sourceName(kind))))
+            if (l.isEmptySlot) filled(c) else c
+        }
     }
 
     /** Pilih HP kamera untuk layer [id]. */
     fun setPhone(id: String, phoneId: String, name: String) = update(id) {
         it.copy(videoSource = SourceKind.Phone, mediaUri = phoneId, name = name.ifBlank { it.name })
     }
+
+    /** Pilih source NDI. Nama layer ikut berganti selama belum diberi nama sendiri. */
+    fun setNdi(id: String, source: String) = update(id) { l ->
+        val auto = l.name == l.mediaUri || l.name == context.getString(sourceName(SourceKind.Ndi))
+        inherit(l.copy(mediaUri = source, name = if (auto) source else l.name))
+    }
+
+    fun setSender(id: String, sender: String) = update(id) { inherit(it.copy(mediaUri = sender)) }
 
     private fun boxRatio(l: OverlayLayer) = l.w * frameRatio / l.h.coerceAtLeast(0.01f)
 
@@ -348,8 +375,11 @@ class SceneEditorViewModel @Inject constructor(
     fun centerLayer(id: String) = update(id) { it.copy(x = 0.5f, y = 0.5f) }
 
     fun resetTransform(id: String) = update(id) { l ->
-        if (l.type == LayerType.Video) l.copy(x = 0.5f, y = 0.5f, w = 1f, h = 1f, rotation = 0f, cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f)
-        else l.copy(scale = 1f, rotation = 0f)
+        when (l.type) {
+            LayerType.Video -> l.copy(x = 0.5f, y = 0.5f, w = 1f, h = 1f, rotation = 0f, cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f)
+            LayerType.Slideshow -> l.copy(w = LayerDefaults.SLIDE_BOX, h = LayerDefaults.SLIDE_BOX, scale = 1f, rotation = 0f)
+            else -> l.copy(scale = 1f, rotation = 0f)
+        }
     }
 
     fun resetCrop(id: String) = update(id) { it.copy(cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f) }

@@ -206,7 +206,7 @@ class OverlayRepository @Inject constructor(
     }
 
     private fun sceneTo(s: Scene) = JSONObject()
-        .put("id", s.id).put("name", s.name).put("source", s.source.name).put("v2", true).put("v3", true)
+        .put("id", s.id).put("name", s.name).put("source", s.source.name).put("v2", true).put("v3", true).put("v4", true)
         .put("vlayers", JSONArray().apply { s.verticalLayers.forEach { put(layerTo(it)) } })
         .put("media", s.mediaUri ?: "")
         .put("layers", JSONArray().apply { s.layers.forEach { put(layerTo(it)) } })
@@ -221,6 +221,9 @@ class OverlayRepository @Inject constructor(
         }
         // Dulu setiap scene baru otomatis berisi color bar. Yang belum pernah diubah dibuang sekali saja.
         if (!o.optBoolean("v3", false)) layers = layers.filterNot(::isOldDefaultBar)
+        // Dulu pengaturan NDI & Wi-Fi satu untuk semua, dan warna badge / tebal huruf chat tidak berpengaruh.
+        val old = !o.optBoolean("v4", false)
+        if (old) layers = layers.map(::upgrade)
         return Scene(
             id = o.getString("id"),
             name = o.optString("name", "Scene"),
@@ -228,9 +231,24 @@ class OverlayRepository @Inject constructor(
             mediaUri = media,
             layers = layers.normalized(),
             verticalLayers = o.optJSONArray("vlayers")?.let { arr -> (0 until arr.length()).map { layerFrom(arr.getJSONObject(it)) } }
-                ?.normalized() ?: defaultVerticalLayers(),
+                ?.let { list -> if (old) list.map(::upgrade) else list }?.normalized() ?: defaultVerticalLayers(),
         )
     }
+
+    /** Sesuaikan layer dari versi lama supaya tampilannya tetap sama. */
+    private fun upgrade(l: OverlayLayer): OverlayLayer = when {
+        l.type == LayerType.LiveBadge -> with(LayerDefaults) { l.badgeLook() }
+        l.type == LayerType.Chat -> l.copy(fontWeight = 400)
+        l.type != LayerType.Video -> l
+        l.videoSource == SourceKind.Ndi && l.mediaUri == null -> oldNdi.let { p ->
+            l.copy(mediaUri = p.getString("source", null)?.ifBlank { null }, ndiLow = p.getBoolean("low", false))
+        }
+        l.videoSource == SourceKind.Wifi && l.mediaUri == null ->
+            l.copy(mediaUri = com.yuklive.app.video.network.NetworkInputHub.FIRST)
+        else -> l
+    }
+
+    private val oldNdi get() = context.getSharedPreferences("ndi_input", Context.MODE_PRIVATE)
 
     private fun nameFor(kind: SourceKind): String = context.getString(
         when (kind) {
@@ -266,6 +284,7 @@ class OverlayRepository @Inject constructor(
         .put("tPaused", l.timerPaused).put("tAccum", l.timerAccumMs).put("tEnd", l.timerEndText)
         .put("vsrc", l.videoSource.name).put("vmedia", l.mediaUri ?: "")
         .put("w", l.w.toDouble()).put("h", l.h.toDouble())
+        .put("vol", l.volume.toDouble()).put("muted", l.muted).put("loop", l.loop).put("ndiLow", l.ndiLow)
         .put("fb", l.brightness.toDouble()).put("fc", l.contrast.toDouble()).put("fs", l.saturation.toDouble())
         .put("mirror", l.mirror).put("key", l.chromaKey).put("keyColor", l.keyColor)
         .put("lut", l.lut).put("lutMix", l.lutMix.toDouble())
@@ -314,6 +333,10 @@ class OverlayRepository @Inject constructor(
             mediaUri = o.optString("vmedia").ifBlank { null },
             w = o.optDouble("w", 1.0).toFloat(),
             h = o.optDouble("h", 1.0).toFloat(),
+            volume = o.optDouble("vol", 1.0).toFloat().coerceIn(0f, 2f),
+            muted = o.optBoolean("muted", false),
+            loop = o.optBoolean("loop", true),
+            ndiLow = o.optBoolean("ndiLow", false),
             brightness = o.optDouble("fb", 0.0).toFloat(),
             contrast = o.optDouble("fc", 1.0).toFloat(),
             saturation = o.optDouble("fs", 1.0).toFloat(),

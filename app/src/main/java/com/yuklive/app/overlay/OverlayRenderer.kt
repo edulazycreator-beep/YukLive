@@ -365,24 +365,24 @@ class OverlayRenderer @Inject constructor(
     }
 
     private fun drawLiveBadge(canvas: Canvas, layer: OverlayLayer, h: Float, alpha: Int, now: Long) {
-        preparePaint(layer, h, weight = 800)
+        preparePaint(layer, h)
         val text = layer.text.ifBlank { "LIVE" }
         val tw = paint.measureText(text)
         val dot = paint.textSize * 0.42f
         val pad = paint.textSize * 0.4f
         val bw = tw + dot + pad * 3
         val bh = paint.textSize * 1.5f
-        bgPaint.color = LIVE_RED
-        bgPaint.alpha = alpha
-        canvas.drawRect(-bw / 2, -bh / 2, bw / 2, bh / 2, bgPaint)
+        if (layer.bgEnabled) {
+            bgPaint.color = layer.bgColor
+            bgPaint.alpha = Color.alpha(layer.bgColor) * alpha / 255
+            canvas.drawRect(-bw / 2, -bh / 2, bw / 2, bh / 2, bgPaint)
+        }
         val blink = 0.55f + 0.45f * ((sin(now / 300.0) + 1) / 2).toFloat()
-        bgPaint.color = Color.WHITE
+        bgPaint.color = layer.textColor
         bgPaint.alpha = (alpha * blink).toInt()
         canvas.drawCircle(-bw / 2 + pad + dot / 2, 0f, dot / 2, bgPaint)
         val fm = paint.fontMetrics
-        paint.color = Color.WHITE
-        paint.alpha = alpha
-        canvas.drawText(text, -bw / 2 + pad * 2 + dot, -(fm.ascent + fm.descent) / 2, paint)
+        strokeFill(canvas, text, -bw / 2 + pad * 2 + dot, -(fm.ascent + fm.descent) / 2, layer, alpha)
     }
 
     private fun drawTicker(canvas: Canvas, layer: OverlayLayer, w: Float, h: Float, alpha: Int, now: Long) {
@@ -456,7 +456,7 @@ class OverlayRenderer @Inject constructor(
                 Pair(max(w1, w2) + pad * 2.2f, l1 + l2 + pad * 1.6f)
             }
             LayerType.LiveBadge -> {
-                preparePaint(layer, h, weight = 800)
+                preparePaint(layer, h)
                 val tw = paint.measureText(layer.text.ifBlank { "LIVE" })
                 Pair(tw + paint.textSize * 1.6f, paint.textSize * 1.5f)
             }
@@ -533,13 +533,13 @@ class OverlayRenderer @Inject constructor(
         for (m in msgs.asReversed()) {
             if (y < top + paint.textSize) break
             val name = m.author + "  "
-            preparePaint(layer, h, weight = 800)
+            preparePaint(layer, h, weight = max(800, layer.fontWeight))
             paint.color = layer.strokeColor
             paint.alpha = Color.alpha(layer.strokeColor) * alpha / 255
             val nameW = paint.measureText(name).coerceAtMost(maxW * 0.45f)
             val nameFit = paint.breakText(name, true, maxW * 0.45f, null)
             canvas.drawText(name, 0, nameFit, left + pad, y, paint)
-            preparePaint(layer, h, weight = 400)
+            preparePaint(layer, h)
             paint.color = layer.textColor
             paint.alpha = Color.alpha(layer.textColor) * alpha / 255
             val room = maxW - nameW
@@ -584,6 +584,5 @@ class OverlayRenderer @Inject constructor(
         const val BASE_IMAGE_WIDTH = 0.25f
         const val PIP_WIDTH = 0.32f
         const val CHAT_WIDTH = 0.34f
-        val LIVE_RED = Color.rgb(0xFF, 0x3B, 0x30)
     }
 }

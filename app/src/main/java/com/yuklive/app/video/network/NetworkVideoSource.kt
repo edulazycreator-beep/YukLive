@@ -29,16 +29,10 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import com.pedro.encoder.input.sources.OrientationConfig
 import com.pedro.encoder.input.sources.OrientationForced
 import com.pedro.encoder.input.sources.video.VideoSource
+import com.yuklive.app.audio.AudioChannel
 import com.yuklive.app.audio.AudioMixer
-import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlin.math.min
 
 enum class NetworkInputType { Rtsp, SrtCaller, SrtListener, Rtmp, HttpFlv }
@@ -80,95 +74,49 @@ data class NetworkInputConfig(
 enum class NetworkStatus { Idle, Connecting, WaitingSender, Playing, Reconnecting, Error }
 
 data class NetworkInputState(
-    val config: NetworkInputConfig = NetworkInputConfig(),
     val status: NetworkStatus = NetworkStatus.Idle,
     val bitrateKbps: Int = 0,
     val bufferMs: Long = 0,
     val videoWidth: Int = 0,
     val videoHeight: Int = 0,
     val attempt: Int = 0,
-    val error: String? = null,
 )
 
 /**
  * Sumber video dari jaringan: RTSP (kamera IP / HP lain), SRT caller/listener,
  * RTMP pull, dan HTTP-FLV. Video dirender ExoPlayer langsung ke SurfaceTexture
  * pipeline OpenGL; audio diambil lewat TeeAudioProcessor lalu dikirim ke mixer.
- * Auto-reconnect dengan jeda bertahap.
+ * Auto-reconnect dengan jeda bertahap. Satu objek = satu pengirim di [NetworkInputHub].
+ * Dipakai dari main thread.
  */
-@Singleton
-class NetworkVideoSource @Inject constructor(
-    @ApplicationContext private val context: Context,
+class NetworkVideoSource internal constructor(
+    private val context: Context,
     private val mixer: AudioMixer,
-    private val crypto: com.yuklive.app.core.security.CryptoManager,
+    private val hub: NetworkInputHub,
+    internal val id: String,
 ) : VideoSource() {
 
     private val main = Handler(Looper.getMainLooper())
     private var player: ExoPlayer? = null
-    private var streamSurface: Surface? = null
-    private var testSurface: Surface? = null
+    private var surface: Surface? = null
     private var running = false
-    private var wanted = false
+    private var attempt = 0
+    private var srt: SrtDataSource.Factory? = null
+    @Volatile private var audio: AudioMixer.MediaInput? = null
 
     /** false = hanya tampil di Preview / multiview; suaranya tidak boleh ikut tayang. */
-    @Volatile var audible: Boolean = true
+    @Volatile var audible: Boolean = false
 
-    private val prefs = context.getSharedPreferences("network_input", Context.MODE_PRIVATE)
-    private val _state = MutableStateFlow(NetworkInputState(config = loadConfig()))
-    val state: StateFlow<NetworkInputState> = _state.asStateFlow()
-
-    fun setConfig(config: NetworkInputConfig) {
-        val changed = config != _state.value.config
-        _state.update { it.copy(config = config) }
-        if (changed) saveConfig(config)
-        if (changed && wanted) main.post { restartPlayer(resetAttempts = true) }
-    }
-
-    /** Disimpan terenkripsi: alamat RTSP bisa memuat nama pengguna & kata sandi kamera. */
-    private fun saveConfig(c: NetworkInputConfig) {
-        runCatching {
-            val o = org.json.JSONObject().put("type", c.type.name).put("url", c.url).put("port", c.port)
-                .put("latency", c.latencyMs).put("pass", c.passphrase).put("tcp", c.rtspOverTcp)
-            prefs.edit().putString("config", crypto.encrypt(o.toString())).apply()
+    /** Volume input ini (0..2). */
+    var volume: Float = 1f
+        set(value) {
+            field = value
+            audio?.gain = value
         }
-    }
 
-    private fun loadConfig(): NetworkInputConfig {
-        val d = NetworkInputConfig()
-        return runCatching {
-            val text = crypto.decrypt(prefs.getString("config", null) ?: return d)
-            if (text.isEmpty()) return d
-            val o = org.json.JSONObject(text)
-            NetworkInputConfig(
-                type = NetworkInputType.entries.firstOrNull { it.name == o.optString("type") } ?: d.type,
-                url = o.optString("url"),
-                port = o.optInt("port", d.port),
-                latencyMs = o.optInt("latency", d.latencyMs),
-                passphrase = o.optString("pass"),
-                rtspOverTcp = o.optBoolean("tcp", d.rtspOverTcp),
-            )
-        }.getOrDefault(d)
-    }
-
-    // ---------------------------------------------------------------- Tes tanpa stream
-
-    /** Menjalankan input untuk tes di layar Sumber (tanpa ikut stream). */
-    fun startTest(surface: Surface?) {
-        testSurface = surface
-        wanted = true
-        main.post {
-            if (player == null) restartPlayer(resetAttempts = true) else player?.setVideoSurface(currentSurface())
-        }
-    }
-
-    fun stopTest() {
-        testSurface = null
-        if (!running) {
-            wanted = false
-            main.post { releasePlayer() }
-        } else {
-            main.post { player?.setVideoSurface(currentSurface()) }
-        }
+    /** Pengaturan berubah: sambungkan ulang. */
+    internal fun restart() {
+        if (running) restartPlayer(resetAttempts = true)
     }
 
     // ---------------------------------------------------------------- VideoSource
@@ -177,32 +125,37 @@ class NetworkVideoSource @Inject constructor(
 
     override fun start(surfaceTexture: SurfaceTexture) {
         this.surfaceTexture = surfaceTexture
-        if (running) return
         surfaceTexture.setDefaultBufferSize(width, height)
-        streamSurface = Surface(surfaceTexture)
+        val old = surface
+        val s = Surface(surfaceTexture)
+        surface = s
         running = true
-        wanted = true
-        main.post {
-            if (player == null) restartPlayer(resetAttempts = true) else player?.setVideoSurface(currentSurface())
-        }
+        hub.opened(this)
+        if (audio == null) audio = mixer.openMediaInput(AudioChannel.Network).also { it.gain = volume }
+        val p = player
+        if (p == null) restartPlayer(resetAttempts = true) else p.setVideoSurface(s)
+        old?.release()
     }
 
+    /**
+     * Pipeline video sering berhenti lalu langsung menyala lagi. Pemutar baru dilepas setelah giliran
+     * berikutnya di main thread, supaya pengirim tidak perlu menyambung ulang tiap kali.
+     */
     override fun stop() {
         running = false
-        val s = streamSurface
-        streamSurface = null
         main.post {
-            if (testSurface == null) {
-                wanted = false
-                releasePlayer()
-            } else {
-                player?.setVideoSurface(currentSurface())
-            }
-            s?.release()
+            if (running) return@post
+            main.removeCallbacks(reconnectRunnable)
+            releasePlayer()
+            audio?.close()
+            audio = null
+            surface?.release()
+            surface = null
+            hub.closed(this)
         }
     }
 
-    override fun release() {}
+    override fun release() = stop()
 
     override fun isRunning(): Boolean = running
 
@@ -210,31 +163,31 @@ class NetworkVideoSource @Inject constructor(
 
     // ---------------------------------------------------------------- Player
 
-    private fun currentSurface(): Surface? = streamSurface ?: testSurface
-
     private val reconnectRunnable = Runnable { restartPlayer(resetAttempts = false) }
     private val statsRunnable = object : Runnable {
         override fun run() {
             val p = player ?: return
-            _state.update { it.copy(bufferMs = p.totalBufferedDuration) }
+            report { it.copy(bufferMs = p.totalBufferedDuration) }
             main.postDelayed(this, 1000)
         }
     }
 
+    private fun report(change: (NetworkInputState) -> NetworkInputState) = hub.report(this, change)
+
     private fun restartPlayer(resetAttempts: Boolean) {
         main.removeCallbacks(reconnectRunnable)
         releasePlayer()
-        if (!wanted) return
-        val config = _state.value.config
-        if (!config.isValid()) {
-            _state.update { it.copy(status = NetworkStatus.Error, error = "config") }
+        if (!running) return
+        if (resetAttempts) attempt = 0
+        val config = hub.config(id)
+        if (config == null || !config.isValid()) {
+            report { NetworkInputState(status = NetworkStatus.Error) }
             return
         }
-        if (resetAttempts) _state.update { it.copy(attempt = 0) }
-        _state.update {
+        report {
             it.copy(
                 status = if (config.type == NetworkInputType.SrtListener) NetworkStatus.WaitingSender else NetworkStatus.Connecting,
-                error = null,
+                attempt = attempt, bitrateKbps = 0, bufferMs = 0,
             )
         }
 
@@ -256,7 +209,7 @@ class NetworkVideoSource @Inject constructor(
             .setLoadControl(loadControl)
             .build()
         p.volume = 0f // audio tidak diputar ke speaker; tetap masuk mixer lewat tee
-        p.setVideoSurface(currentSurface())
+        p.setVideoSurface(surface)
         p.addListener(playerListener)
         p.addAnalyticsListener(analytics)
         p.setMediaSource(buildMediaSource(config))
@@ -279,37 +232,40 @@ class NetworkVideoSource @Inject constructor(
                 DefaultHttpDataSource.Factory().setConnectTimeoutMs(8000).setReadTimeoutMs(8000),
             ).createMediaSource(item)
             NetworkInputType.SrtCaller, NetworkInputType.SrtListener ->
-                ProgressiveMediaSource.Factory(SrtDataSource.Factory(), DefaultExtractorsFactory())
+                ProgressiveMediaSource.Factory(SrtDataSource.Factory().also { srt = it }, DefaultExtractorsFactory())
                     .createMediaSource(item)
         }
     }
 
     private fun releasePlayer() {
         main.removeCallbacks(statsRunnable)
+        // Penerima SRT yang masih menunggu tidak berhenti sendiri dan akan terus memegang port-nya.
+        srt?.cancel()
+        srt = null
         player?.let {
             it.removeListener(playerListener)
             it.release()
         }
         player = null
-        mixer.clearNetworkAudio()
-        if (!wanted) _state.update { it.copy(status = NetworkStatus.Idle, bitrateKbps = 0, bufferMs = 0) }
+        audio?.clear()
     }
 
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_READY) {
-                _state.update { it.copy(status = NetworkStatus.Playing, attempt = 0, error = null) }
+                attempt = 0
+                report { it.copy(status = NetworkStatus.Playing, attempt = 0) }
             } else if (playbackState == Player.STATE_ENDED) {
-                scheduleReconnect("ended")
+                scheduleReconnect()
             }
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            scheduleReconnect(error.errorCodeName)
+            scheduleReconnect()
         }
 
         override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
-            _state.update { it.copy(videoWidth = videoSize.width, videoHeight = videoSize.height) }
+            report { it.copy(videoWidth = videoSize.width, videoHeight = videoSize.height) }
         }
     }
 
@@ -322,17 +278,17 @@ class NetworkVideoSource @Inject constructor(
         ) {
             if (totalLoadTimeMs > 0) {
                 val kbps = (totalBytesLoaded * 8 / totalLoadTimeMs).toInt()
-                _state.update { it.copy(bitrateKbps = kbps) }
+                report { it.copy(bitrateKbps = kbps) }
             }
         }
     }
 
-    private fun scheduleReconnect(reason: String) {
-        if (!wanted) return
-        val attempt = _state.value.attempt + 1
+    private fun scheduleReconnect() {
+        if (!running) return
+        attempt++
         val delay = min(10_000L, 1000L * (1 shl min(attempt - 1, 4)))
-        _state.update { it.copy(status = NetworkStatus.Reconnecting, attempt = attempt, error = reason, bitrateKbps = 0) }
-        mixer.clearNetworkAudio()
+        report { it.copy(status = NetworkStatus.Reconnecting, attempt = attempt, bitrateKbps = 0) }
+        audio?.clear()
         main.removeCallbacks(reconnectRunnable)
         main.postDelayed(reconnectRunnable, delay)
     }
@@ -368,7 +324,7 @@ class NetworkVideoSource @Inject constructor(
                 }
                 else -> return
             }
-            if (count > 0 && audible) mixer.pushNetworkPcm(shorts, count, rate, channels)
+            if (count > 0 && audible) audio?.push(shorts, count, rate, channels)
         }
     }
 }

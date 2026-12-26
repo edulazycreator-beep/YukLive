@@ -27,17 +27,19 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.max
 
+/** Keadaan pemutar file video, untuk tombol putar di properti. */
+data class MediaStatus(val playing: Boolean, val positionMs: Long, val durationMs: Long)
+
 /**
  * Sumber "Gambar / Video": file dari galeri dipakai sebagai video.
  * - Gambar: digambar (memenuhi frame) ke surface tiap 500 ms.
- * - Video: diputar berulang lewat ExoPlayer; suaranya masuk kanal Musik & media di mixer.
+ * - Video: diputar lewat ExoPlayer (berulang kecuali [loop] dimatikan); suaranya masuk kanal Musik & media di mixer.
  * Bukan singleton: sumber utama dan picture-in-picture punya instance masing-masing.
  */
 class MediaVideoSource(
     private val context: Context,
     private val mixer: AudioMixer,
-    /** false = diputar sekali (stinger). */
-    private val loop: Boolean = true,
+    loop: Boolean = true,
     /** Putar ulang gerak lambat: kecepatan, posisi awal, dan tanpa suara. */
     private val speed: Float = 1f,
     private val startMs: Long = 0L,
@@ -52,6 +54,20 @@ class MediaVideoSource(
     private var player: ExoPlayer? = null
     @Volatile private var audio: AudioMixer.MediaInput? = null
     private var bitmap: Bitmap? = null
+
+    /** false = diputar sekali lalu berhenti di gambar terakhir. */
+    var loop: Boolean = loop
+        set(value) {
+            field = value
+            player?.repeatMode = if (value) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        }
+
+    /** Volume file ini (0..2). */
+    var volume: Float = 1f
+        set(value) {
+            field = value
+            audio?.gain = value
+        }
     @Volatile private var running = false
     @Volatile var uri: String? = null
         private set
@@ -75,16 +91,38 @@ class MediaVideoSource(
         val old = surface
         surface = Surface(surfaceTexture)
         running = true
-        if (audio == null && !silent) audio = mixer.openMediaInput()
+        if (audio == null && !silent) audio = mixer.openMediaInput().also { it.gain = volume }
         main.post {
             restartContent()
             old?.release()
         }
     }
 
-    private fun isVideo(u: String): Boolean {
-        val type = runCatching { context.contentResolver.getType(Uri.parse(u)) }.getOrNull().orEmpty()
-        return type.startsWith("video/") || u.endsWith(".mp4", true) || u.endsWith(".mov", true)
+    /** null = gambar, atau videonya belum siap. */
+    fun status(): MediaStatus? {
+        val p = player ?: return null
+        if (p.playbackState == Player.STATE_IDLE) return null
+        return MediaStatus(p.isPlaying, p.currentPosition.coerceAtLeast(0L), p.duration.coerceAtLeast(0L))
+    }
+
+    fun togglePlay() {
+        val p = player ?: return
+        when {
+            p.playbackState == Player.STATE_ENDED -> {
+                p.seekTo(0)
+                p.play()
+            }
+            p.playWhenReady -> {
+                p.pause()
+                audio?.clear()
+            }
+            else -> p.play()
+        }
+    }
+
+    fun seekTo(ms: Long) {
+        player?.seekTo(ms.coerceAtLeast(0L))
+        audio?.clear()
     }
 
     private fun restartContent() {
@@ -96,7 +134,7 @@ class MediaVideoSource(
         val u = uri
         when {
             u == null -> drawImage.run()
-            isVideo(u) -> playVideo(u)
+            isVideo(context, u) -> playVideo(u)
             else -> {
                 bitmap = decode(u)
                 drawImage.run()
@@ -149,7 +187,7 @@ class MediaVideoSource(
                 .build()
         }
         player = ExoPlayer.Builder(context, renderers).build().apply {
-            volume = 0f
+            this.volume = 0f
             repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             setVideoSurface(surface)
             setMediaItem(MediaItem.fromUri(u), startMs)
@@ -195,6 +233,13 @@ class MediaVideoSource(
     override fun isRunning(): Boolean = running
 
     override fun getOrientationConfig() = OrientationConfig(forced = OrientationForced.LANDSCAPE)
+
+    companion object {
+        fun isVideo(context: Context, u: String): Boolean {
+            val type = runCatching { context.contentResolver.getType(Uri.parse(u)) }.getOrNull().orEmpty()
+            return type.startsWith("video/") || u.endsWith(".mp4", true) || u.endsWith(".mov", true)
+        }
+    }
 
     private val tap = object : TeeAudioProcessor.AudioBufferSink {
         private var rate = 48_000

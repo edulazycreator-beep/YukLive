@@ -24,7 +24,6 @@ import com.yuklive.app.stream.StreamEngine
 import com.yuklive.app.feature.destinations.DestinationsScreen
 import com.yuklive.app.feature.home.HomeScreen
 import com.yuklive.app.feature.settings.SettingsScreen
-import com.yuklive.app.feature.sources.SourcesScreen
 import com.yuklive.app.feature.studio.StudioScreen
 import com.yuklive.app.feature.subtitle.SubtitleScreen
 import com.yuklive.app.ui.theme.Motion
@@ -98,7 +97,6 @@ private fun YukNavHost(navController: NavHostController, modifier: Modifier) {
             HomeScreen(
                 onOpenStudio = { navController.navigateToTab(TopTab.Studio) },
                 onOpenDestinations = { navController.navigate(Routes.DESTINATIONS) },
-                onOpenSources = { navController.navigate(Routes.SOURCES) },
                 onOpenSubtitle = { navController.navigate(Routes.SUBTITLE) },
                 onOpenOverlay = { navController.navigateToTab(TopTab.Studio) },
                 onOpenCameraMode = { navController.navigate(Routes.CAMERA_MODE) },
@@ -108,19 +106,16 @@ private fun YukNavHost(navController: NavHostController, modifier: Modifier) {
             StudioScreen(
                 onExit = { navController.navigateToTab(TopTab.Home) },
                 onOpenDestinations = { navController.navigate(Routes.DESTINATIONS) },
-                onOpenSources = { navController.navigate(Routes.SOURCES) },
                 onOpenSubtitle = { navController.navigate(Routes.SUBTITLE) },
                 onOpenSettings = { navController.navigateToTab(TopTab.Settings) },
             )
         }
         composable(Routes.SETTINGS) {
             SettingsScreen(
-                onOpenSources = { navController.navigate(Routes.SOURCES) },
                 onOpenSubtitle = { navController.navigate(Routes.SUBTITLE) },
                 onOpenDestinations = { navController.navigate(Routes.DESTINATIONS) },
             )
         }
-        composable(Routes.SOURCES) { SourcesScreen(onBack = back) }
         composable(Routes.SUBTITLE) { SubtitleScreen(onBack = back) }
         composable(Routes.CAMERA_MODE) { com.yuklive.app.feature.camera.CameraModeScreen(onBack = back) }
         composable(Routes.DESTINATIONS) { DestinationsScreen(onBack = back) }

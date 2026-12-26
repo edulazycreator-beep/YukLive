@@ -29,8 +29,8 @@ import com.yuklive.app.video.UvcFormat
 import com.yuklive.app.video.UvcState
 import com.yuklive.app.video.UvcVideoSource
 import com.yuklive.app.video.WhiteBalance
-import com.yuklive.app.video.network.NetworkInputState
-import com.yuklive.app.video.network.NetworkVideoSource
+import com.yuklive.app.video.network.NetworkInputConfig
+import com.yuklive.app.video.network.NetworkInputHub
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -59,7 +59,7 @@ class StudioViewModel @Inject constructor(
     private val subtitleRepo: SubtitleRepository,
     private val settingsRepo: SettingsRepository,
     private val uvc: UvcVideoSource,
-    network: NetworkVideoSource,
+    private val network: NetworkInputHub,
     liveSession: LiveSessionRepository,
     private val subtitleEngine: SubtitleEngine,
     val music: com.yuklive.app.audio.MusicPlayer,
@@ -67,7 +67,7 @@ class StudioViewModel @Inject constructor(
     private val screen: com.yuklive.app.video.ScreenCapture,
     private val remote: com.yuklive.app.stream.RemoteControl,
     private val hotkeys: com.yuklive.app.stream.HotkeyController,
-    private val ndi: com.yuklive.app.video.ndi.NdiVideoSource,
+    private val ndi: com.yuklive.app.video.ndi.NdiHub,
     private val phones: com.yuklive.app.video.phone.PhoneCameraHub,
 ) : ViewModel() {
 
@@ -79,7 +79,16 @@ class StudioViewModel @Inject constructor(
     val overlay: StateFlow<OverlayDocument> = overlayRepo.document
     val recognizer = subtitleEngine.recognizer
     val uvcState: StateFlow<UvcState> = uvc.state
-    val networkState: StateFlow<NetworkInputState> = network.state
+
+    // Pengirim Wi-Fi
+    val networkSenders = network.senders
+    val networkStates = network.states
+    val localIp: String? get() = com.yuklive.app.core.device.NetworkUtils.localIpv4()
+    fun saveSender(id: String, config: NetworkInputConfig) = network.save(id, config)
+    fun restartSender(id: String) = network.restart(id)
+    fun createSender(): String = network.create()
+    fun removeSender(id: String) = network.remove(id)
+    fun portTaken(id: String, port: Int) = network.portTaken(id, port)
 
     val destinationState: StateFlow<DestinationState> = destinations.state
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DestinationState())
@@ -194,8 +203,6 @@ class StudioViewModel @Inject constructor(
 
     // ---------------------------------------------------------------- Kontrol
 
-    fun switchSource(kind: SourceKind) = engine.switchSource(kind)
-
     fun setStudioVisible(visible: Boolean) {
         hotkeys.studioVisible = visible
     }
@@ -224,6 +231,7 @@ class StudioViewModel @Inject constructor(
         if (resultCode == android.app.Activity.RESULT_OK && data != null) engine.startScreenCapture(resultCode, data)
     }
     fun screenIntent() = screen.permissionIntent()
+    fun stopScreen() = screen.stop()
 
     // Kamera manual & preset
     fun setManual(f: (com.yuklive.app.video.ManualCamera) -> com.yuklive.app.video.ManualCamera) = camera.setManual(f)
@@ -245,9 +253,17 @@ class StudioViewModel @Inject constructor(
 
     // NDI
     val ndiState = ndi.state
-    fun browseNdi(on: Boolean) = ndi.browse(on)
-    fun setNdi(change: (com.yuklive.app.video.ndi.NdiConfig) -> com.yuklive.app.video.ndi.NdiConfig) =
-        ndi.setConfig(change(ndi.state.value.config))
+    val ndiLinks = ndi.links
+    fun browseNdi(on: Boolean) = if (on) ndi.acquire() else ndi.release()
+    fun setNdiIp(ip: String) = ndi.setManualIp(ip)
+
+    // Setelan per input: berlaku langsung, juga untuk scene yang sedang tayang
+    fun editInput(id: String, change: (com.yuklive.app.overlay.OverlayLayer) -> com.yuklive.app.overlay.OverlayLayer) =
+        engine.editInput(id, change)
+    fun mediaStatus(id: String) = engine.mediaStatus(id)
+    fun toggleMedia(id: String) = engine.toggleMedia(id)
+    fun seekMedia(id: String, ms: Long) = engine.seekMedia(id, ms)
+    fun isVideoFile(uri: String?) = uri != null && com.yuklive.app.video.MediaVideoSource.isVideo(context, uri)
 
     fun attachPvw(surface: android.view.Surface, width: Int, height: Int) = engine.attachPvw(surface, width, height)
     fun detachPvw(surface: android.view.Surface) = engine.detachPvw(surface)
@@ -295,4 +311,7 @@ class StudioViewModel @Inject constructor(
     // Audio
     fun setGain(ch: AudioChannel, g: Float) = mixer.setGain(ch, g)
     fun setChannelMuted(ch: AudioChannel, m: Boolean) = mixer.setMuted(ch, m)
+    fun setUsbAudio(on: Boolean) = mixer.setUsbAudioEnabled(on)
+    fun selectMic(id: Int) = mixer.selectMicDevice(id)
+    fun refreshMics() = mixer.refreshDevices()
 }

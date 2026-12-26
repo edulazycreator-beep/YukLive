@@ -36,8 +36,15 @@ class WebAudioBridge(private val context: Context, private val mixer: AudioMixer
     /** false = halaman hanya tampil di Preview / multiview; suaranya tidak boleh ikut tayang. */
     @Volatile var audible = false
 
+    /** Volume seluruh halaman (0..2). */
+    var level = 1f
+        set(value) {
+            field = value
+            synchronized(lanes) { lanes.values.forEach { it.gain = value } }
+        }
+
     private fun lane(id: String): AudioMixer.MediaInput? = synchronized(lanes) {
-        if (closed) null else lanes.getOrPut(id) { mixer.openMediaInput() }
+        if (closed) null else lanes.getOrPut(id) { mixer.openMediaInput().also { it.gain = level } }
     }
 
     // ---- dipanggil dari halaman (thread JavaScript)

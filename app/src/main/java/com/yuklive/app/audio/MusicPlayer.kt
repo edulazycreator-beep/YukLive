@@ -29,6 +29,8 @@ data class MusicState(
     val tracks: List<MusicTrack> = emptyList(),
     val index: Int = 0,
     val playing: Boolean = false,
+    /** Volume musik latar (0..2), terpisah dari file video di kanal yang sama. */
+    val volume: Float = 1f,
 ) {
     val current: MusicTrack? get() = tracks.getOrNull(index)
 }
@@ -43,7 +45,7 @@ class MusicPlayer @Inject constructor(
     private val mixer: AudioMixer,
 ) {
     private val prefs = context.getSharedPreferences("music", Context.MODE_PRIVATE)
-    private val _state = MutableStateFlow(MusicState(tracks = load()))
+    private val _state = MutableStateFlow(MusicState(tracks = load(), volume = prefs.getFloat("volume", 1f).coerceIn(0f, 2f)))
     val state: StateFlow<MusicState> = _state.asStateFlow()
     private var player: ExoPlayer? = null
 
@@ -84,6 +86,11 @@ class MusicPlayer @Inject constructor(
         player?.pause()
         mixer.clearMusicAudio()
         _state.update { it.copy(playing = false) }
+    }
+
+    fun setVolume(v: Float) {
+        _state.update { it.copy(volume = v.coerceIn(0f, 2f)) }
+        prefs.edit().putFloat("volume", _state.value.volume).apply()
     }
 
     fun next() {
@@ -166,6 +173,8 @@ class MusicPlayer @Inject constructor(
                 }
                 else -> return
             }
+            val g = _state.value.volume
+            if (g != 1f) for (i in 0 until count) shorts[i] = PcmUtils.clamp((shorts[i] * g).toInt())
             if (count > 0) mixer.pushMusicPcm(shorts, count, rate, channels)
         }
     }

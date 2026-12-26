@@ -14,7 +14,6 @@ object Routes {
     const val SETTINGS = "settings"
 
     // Layar sekunder (dibuka dari Beranda / Pengaturan)
-    const val SOURCES = "sources"
     const val SUBTITLE = "subtitle"
     const val DESTINATIONS = "destinations"
     const val CAMERA_MODE = "camera_mode"

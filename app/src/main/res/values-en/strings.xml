@@ -5,7 +5,6 @@
     <string name="tab_studio">Studio</string>
     <string name="tab_settings">Settings</string>
 
-    <string name="screen_sources">Video Sources</string>
     <string name="screen_subtitle">Live Subtitles</string>
     <string name="screen_destinations">Stream Destinations</string>
     <string name="screen_settings">Settings</string>
@@ -33,14 +32,12 @@
     <string name="home_section_scenes">Recent Scenes</string>
     <string name="home_scenes_open_overlay">Manage scenes in Studio</string>
     <string name="home_section_tools">Tools</string>
-    <string name="home_tools_sources_desc">Phone camera, USB capture card, Wi-Fi</string>
     <string name="home_tools_subtitle_desc">Automatic captions from the broadcast audio</string>
 
     <!-- Studio -->
     <string name="studio_bitrate_value">%1$d kbps</string>
     <string name="studio_temp_value">%1$d°C</string>
     <string name="studio_battery_value">%1$d%%</string>
-    <string name="quick_section_video">Resolution</string>
 
     <string name="end_live_title">End the broadcast?</string>
     <string name="end_live_body">Viewers will no longer see your stream after this.</string>
@@ -51,7 +48,6 @@
     <string name="sources_camera">Phone camera</string>
     <string name="sources_usb">USB capture card</string>
     <string name="sources_wifi">Wi-Fi network</string>
-    <string name="sources_audio_mixer">Audio mixer</string>
 
     <!-- Subtitle -->
     <string name="subtitle_sample">hello everyone welcome to the stream</string>
@@ -60,12 +56,12 @@
     <string name="destinations_stage_note">Server URLs and stream keys are stored encrypted on the phone.</string>
 
     <!-- Settings -->
-    <string name="settings_section_video">Default video</string>
+    <string name="settings_section_video">Stream quality</string>
     <string name="settings_resolution">Resolution</string>
     <string name="settings_fps">Frame rate</string>
     <string name="settings_video_bitrate">Video bitrate</string>
     <string name="settings_keyframe">Keyframe interval</string>
-    <string name="settings_section_audio">Default audio</string>
+    <string name="settings_section_audio">Stream audio</string>
     <string name="settings_audio_bitrate">Audio bitrate</string>
     <string name="settings_sample_rate">Sample rate</string>
     <string name="settings_section_storage">Recording storage</string>
@@ -135,10 +131,7 @@
     <string name="look_karaoke">Karaoke Highlight</string>
     <string name="look_minimal">Clean Minimal</string>
     <string name="minutes_value">%1$d min</string>
-    <string name="mixer_active">Active</string>
     <string name="mixer_default_mic">Automatic</string>
-    <string name="mixer_inactive">Inactive</string>
-    <string name="mixer_level">Level</string>
     <string name="mixer_mic">Microphone</string>
     <string name="mixer_mic_device">Microphone device</string>
     <string name="mixer_mic_error">The microphone can\'t be opened. Make sure microphone permission is on and no other app is using it.</string>
@@ -175,7 +168,6 @@
     <string name="net_passphrase">Passphrase</string>
     <string name="net_port">Port</string>
     <string name="net_port_invalid">Port must be 1024–65535.</string>
-    <string name="net_save">Save</string>
     <string name="net_send_to">Send to</string>
     <string name="net_stat_bitrate">Incoming bitrate</string>
     <string name="net_stat_latency">Buffer</string>
@@ -186,8 +178,6 @@
     <string name="net_status_playing">Connected</string>
     <string name="net_status_reconnecting">Reconnecting (attempt %1$d)…</string>
     <string name="net_status_waiting">Waiting for sender…</string>
-    <string name="net_stop_test">Stop test</string>
-    <string name="net_test">Test</string>
     <string name="net_type_flv">HTTP-FLV</string>
     <string name="net_type_rtmp">RTMP pull</string>
     <string name="net_type_rtsp">RTSP</string>
@@ -245,18 +235,15 @@
     <string name="quality_poor">Poor</string>
     <string name="quick_adaptive">Adaptive bitrate</string>
     <string name="quick_adaptive_hint">Lowers bitrate automatically on slow networks.</string>
-    <string name="quick_exposure">Exposure</string>
     <string name="quick_focus_hint">Tap the preview to focus on a point.</string>
     <string name="quick_focus_lock">Lock focus</string>
     <string name="quick_locked_live">Locked while live</string>
     <string name="quick_record">Record locally (MP4)</string>
     <string name="quick_record_hint">Save a copy of the stream to the gallery.</string>
-    <string name="quick_section_camera">Camera</string>
     <string name="quick_section_transition">Source transition</string>
     <string name="quick_stabilization">Stabilization</string>
     <string name="quick_torch">Torch</string>
     <string name="quick_white_balance">White balance</string>
-    <string name="quick_zoom">Zoom</string>
     <string name="reason_closed">the server closed the connection</string>
     <string name="reason_host">server address not found</string>
     <string name="reason_refused">the server refused the connection, check the URL</string>
@@ -273,7 +260,7 @@
     <string name="rec_starting">Starting…</string>
     <string name="settings_codec">Codec</string>
     <string name="settings_licenses">Licenses</string>
-    <string name="settings_licenses_desc">RootEncoder, UVCAndroid, Media3, srtdroid, Vosk, ZXing (Apache 2.0) · Fonts: OFL 1.1</string>
+    <string name="settings_licenses_desc">RootEncoder, UVCAndroid, Media3, srtdroid, Vosk, ZXing, Devolay (Apache 2.0) · Fonts: OFL 1.1\nNDI® is a registered trademark of Vizrt NDI AB. ndi.video</string>
     <string name="settings_locked_live">Some settings are locked while live.</string>
     <string name="settings_orientation">Orientation</string>
     <string name="settings_stereo">Stereo audio</string>
@@ -352,11 +339,8 @@
     <string name="dock_toggle_lock">Lock position</string>
     <string name="dock_toggle_visible">Show/hide</string>
     <string name="notif_recording">Recording to MP4…</string>
-    <string name="props_not_program">This scene isn\'t on air yet. The controls below apply to the source currently in use.</string>
-    <string name="props_open_sources">Configure in Sources</string>
     <string name="props_open_subtitle">All subtitle settings</string>
     <string name="props_subtitle_hint">Runs for all scenes. Text only shows in scenes that have a Subtitle overlay.</string>
-    <string name="props_wifi_summary">Mode %1$s · %2$d kbps · buffer %3$d ms</string>
     <string name="status_not_ready">Not ready</string>
     <string name="status_ready">Ready</string>
     <string name="studio_mode">Studio Mode</string>
@@ -451,7 +435,6 @@
     <string name="add_section_pip">Small video (picture-in-picture)</string>
     <string name="add_pip_hint">Shown on top of the main video. One per scene, and its source must differ from the main video.</string>
     <string name="prop_pip_source">Source</string>
-    <string name="prop_pick_media">Pick image / video</string>
     <string name="prop_rotate_90">Rotate 90°</string>
     <string name="prop_pip_hint">The phone camera can only be the small video when the main video is not the phone camera. In Studio Mode it shows as a placeholder box in the panels; the real picture is in the stream.</string>
     <string name="prop_chat_video">YouTube live video link or ID</string>
@@ -463,7 +446,6 @@
     <string name="chat_connected">Connected · chat shows on stream</string>
     <string name="chat_not_live">This video is not live yet or chat is off. Retrying automatically.</string>
     <string name="chat_error">Failed to load chat. Check the API key and connection.</string>
-    <string name="media_hint">A gallery file as the main video. Videos loop; their sound goes to the Music &amp; media channel in Audio.</string>
     <string name="media_status">File</string>
     <string name="msg_usb_unplugged">Capture card unplugged.</string>
     <string name="crop_mode_banner">Crop mode: drag the edges to crop.</string>
@@ -609,7 +591,6 @@
     <string name="dual_vertical_dest">VERTICAL DESTINATION (9:16)</string>
     <string name="dual_no_dest">Add a destination first in Destinations.</string>
     <string name="msg_vertical_no_dest">Vertical output not sent: choose a vertical destination in Settings.</string>
-    <string name="vertical_feed_hint">This is the 16:9 Program picture inside the 9:16 frame. Move, resize or crop it so the important part is visible.</string>
     <string name="destinations_srt_latency">SRT latency (ms, optional)</string>
     <string name="destinations_srt_pass">Encryption passphrase (optional)</string>
     <string name="destinations_srt_hint">SRT copes better with unstable signal. Higher latency (e.g. 500–2000 ms) = more stable on mobile networks, but more delay. The passphrase must match the server.</string>
@@ -667,10 +648,9 @@
     <string name="ndi_low">Low bandwidth</string>
     <string name="ndi_low_hint">Smaller picture, much lighter. Turn on if video stutters or the phone gets hot.</string>
     <string name="ndi_ip">Sender IP (optional)</string>
-    <string name="ndi_ip_hint">Fill in if the source does not show up. Separate several with commas.</string>
+    <string name="ndi_ip_hint">Fill in if the source does not appear by itself. Separate several with commas. Applies to every NDI input.</string>
     <string name="ndi_trademark">NDI® is a registered trademark of Vizrt NDI AB. ndi.video</string>
     <string name="ndi_idle">Not connected</string>
-    <string name="ndi_searching">Looking for NDI sources…</string>
     <string name="ndi_waiting">Waiting for %1$s…</string>
     <string name="ndi_connecting">Connecting…</string>
     <string name="ndi_playing">Connected · %1$d×%2$d · %3$d fps</string>
@@ -784,4 +764,45 @@
     <string name="replay_play">Show replay on stream</string>
     <string name="replay_stop">Stop replay</string>
     <string name="replay_badge">REPLAY</string>
+    <string name="tab_input">Input</string>
+    <string name="tab_position">Position</string>
+    <string name="tab_look">Look</string>
+    <string name="tab_audio">Audio</string>
+    <string name="prop_input_kind">Input type</string>
+    <string name="prop_change_media">Change file</string>
+    <string name="media_image_hint">Images stay still. Pick a video file for playback controls and sound.</string>
+    <string name="usb_format">Video format</string>
+    <string name="screen_active">Phone screen is being captured</string>
+    <string name="screen_stop">Stop screen capture</string>
+    <string name="media_not_on_air">Playback controls appear while this video is in Program.</string>
+    <string name="media_position">Position</string>
+    <string name="media_play">Play</string>
+    <string name="media_pause">Pause</string>
+    <string name="media_restart">Restart</string>
+    <string name="media_loop">Loop</string>
+    <string name="media_loop_hint">When off, the video stops on its last frame.</string>
+    <string name="prop_locked">This layer\'s position is locked.</string>
+    <string name="prop_unlock">Unlock</string>
+    <string name="prop_x">Left – right</string>
+    <string name="prop_y">Up – down</string>
+    <string name="prop_width">Width</string>
+    <string name="prop_height">Height</string>
+    <string name="props_subtitle_look_hint">Subtitle font, colors, and background are shared by all scenes. Change them in Full subtitle settings, under Input.</string>
+    <string name="prop_background_alpha">Background opacity</string>
+    <string name="prop_volume">Volume</string>
+    <string name="prop_sound_on">This input\'s sound</string>
+    <string name="prop_sound_channel_hint">Same as this channel\'s volume in the Audio tab.</string>
+    <string name="prop_sound_network_hint">Heard on stream while this input is in Program. The combined volume of all network senders is in the Audio tab, Wi-Fi audio channel.</string>
+    <string name="prop_sound_media_hint">Heard on stream while this input is in Program. The combined volume is in the Audio tab, Music &amp; media channel.</string>
+    <string name="net_hidden">This input is hidden, so it is not connecting.</string>
+    <string name="net_senders">Senders</string>
+    <string name="net_sender_new">Add sender</string>
+    <string name="net_sender_port">Port %1$d</string>
+    <string name="net_sender_empty">No address yet</string>
+    <string name="net_mode">Connection type</string>
+    <string name="net_port_taken">Another sender already uses this port.</string>
+    <string name="net_passphrase_length">Must be 10–79 characters.</string>
+    <string name="net_saved">Saved</string>
+    <string name="net_save_connect">Save &amp; connect</string>
+    <string name="quality_open_settings">Change in Settings</string>
 </resources>

@@ -59,10 +59,21 @@ data class OverlayLayer(
     val animOut: LayerAnim = LayerAnim.Fade,
     // Video (kamera, capture card, Wi-Fi, file, color bar): kotak bebas seperti OBS.
     val videoSource: SourceKind = SourceKind.Camera,
+    /**
+     * Alamat input: URI file, alamat web, nama source NDI, tanda pengenal HP kamera, atau tanda
+     * pengenal pengirim Wi-Fi (pengaturannya disimpan terenkripsi, tidak di sini).
+     */
     val mediaUri: String? = null,
     /** Lebar & tinggi kotak video sebagai pecahan frame (1 = selebar/setinggi layar). */
     val w: Float = 1f,
     val h: Float = 1f,
+    /** Suara input ini saja (0..2), sebelum volume kanalnya di mixer. */
+    val volume: Float = 1f,
+    val muted: Boolean = false,
+    /** File video diputar berulang. */
+    val loop: Boolean = true,
+    /** NDI: minta versi gambar kecil dari pengirim. */
+    val ndiLow: Boolean = false,
     /** Potongan tepi sumber video (pecahan 0..0,45). */
     val cropL: Float = 0f,
     val cropT: Float = 0f,
@@ -136,7 +147,7 @@ object LayerDefaults {
             animIn = LayerAnim.Slide, animOut = LayerAnim.Slide,
         )
         LayerType.Clock -> OverlayLayer(type = type, name = name, x = 0.9f, y = 0.08f, textSize = 0.045f, bgEnabled = true)
-        LayerType.LiveBadge -> OverlayLayer(type = type, name = name, x = 0.08f, y = 0.08f, textSize = 0.04f, animIn = LayerAnim.Pop)
+        LayerType.LiveBadge -> OverlayLayer(type = type, name = name, x = 0.08f, y = 0.08f, textSize = 0.04f, animIn = LayerAnim.Pop).badgeLook()
         LayerType.Ticker -> OverlayLayer(
             type = type, name = name, text = "Selamat datang di siaran langsung kami",
             y = 0.95f, textSize = 0.04f, bgEnabled = true,
@@ -147,7 +158,7 @@ object LayerDefaults {
         // Titik (0,5 ; 0,5) = posisi dasar dari pengaturan subtitle (atas / tengah / bawah).
         LayerType.Subtitle -> OverlayLayer(type = type, name = name, animIn = LayerAnim.None, animOut = LayerAnim.None)
         LayerType.Music -> OverlayLayer(type = type, name = name, animIn = LayerAnim.None, animOut = LayerAnim.None)
-        LayerType.Slideshow -> OverlayLayer(type = type, name = name, x = 0.8f, y = 0.24f, w = 0.32f, h = 0.32f)
+        LayerType.Slideshow -> OverlayLayer(type = type, name = name, x = 0.8f, y = 0.24f, w = SLIDE_BOX, h = SLIDE_BOX)
         LayerType.QrCode -> OverlayLayer(
             type = type, name = name, x = 0.88f, y = 0.78f, scale = 0.6f,
             textColor = 0xFF000000.toInt(), bgColor = 0xFFFFFFFF.toInt(), corner = 0.06f,
@@ -158,9 +169,17 @@ object LayerDefaults {
         )
         LayerType.Chat -> OverlayLayer(
             type = type, name = name, x = 0.2f, y = 0.6f, textSize = 0.032f, bgEnabled = true,
-            bgColor = 0x99000000.toInt(), textColor = 0xFFFFFFFF.toInt(), strokeColor = 0xFFFFCC00.toInt(),
+            bgColor = 0x99000000.toInt(), textColor = 0xFFFFFFFF.toInt(), strokeColor = 0xFFFFCC00.toInt(), fontWeight = 400,
         )
     }
+
+    /** Ukuran awal kotak slideshow. */
+    const val SLIDE_BOX = 0.32f
+
+    /** Tampilan bawaan badge LIVE: teks putih tebal di atas merah. */
+    fun OverlayLayer.badgeLook() = copy(
+        bgEnabled = true, bgColor = 0xFFFF3B30.toInt(), textColor = 0xFFFFFFFF.toInt(), fontWeight = 800, strokeWidth = 0f,
+    )
 
     /** Source video layar penuh. */
     fun video(kind: SourceKind, mediaUri: String?, name: String): OverlayLayer =
@@ -173,17 +192,64 @@ fun List<OverlayLayer>.normalized(): List<OverlayLayer> {
     return if (videos.isEmpty() || take(videos.size) == videos) this else videos + filter { it.type != LayerType.Video }
 }
 
-/** Kunci sumber video (satu sumber fisik hanya bisa dipakai sekali dalam satu waktu). */
+/** Kunci sumber video: layer dengan kunci yang sama memakai satu input bersama. */
 val OverlayLayer.videoKey: String get() = when (videoSource) {
-    SourceKind.Media -> "Media|$mediaUri"
+    SourceKind.Media, SourceKind.Ndi, SourceKind.Wifi, SourceKind.Phone -> "${videoSource.name}|$mediaUri"
     // Dibuat sendiri oleh aplikasi, jadi boleh dipakai berkali-kali.
     SourceKind.ColorBar, SourceKind.Color, SourceKind.Web, SourceKind.None -> "${videoSource.name}|$id"
-    SourceKind.Phone -> "Phone|$mediaUri"
     else -> videoSource.name
 }
 
 /** Input video yang bisa dipilih pengguna (tanpa kotak kosong). */
 val VideoInputs: List<SourceKind> = SourceKind.entries.filter { it != SourceKind.None }
+
+/** Input yang belum bisa menyala sebelum alamat atau pengirimnya dipilih. */
+val OverlayLayer.needsAddress: Boolean get() = mediaUri.isNullOrBlank() &&
+    (videoSource == SourceKind.Web || videoSource == SourceKind.Phone || videoSource == SourceKind.Ndi || videoSource == SourceKind.Wifi)
+
+/** Input dengan volume sendiri per input. */
+val SourceKind.hasOwnVolume: Boolean get() =
+    this == SourceKind.Wifi || this == SourceKind.Ndi || this == SourceKind.Media || this == SourceKind.Web
+
+/** Bagian properti sebuah layer. */
+enum class PropTab { Input, Position, Look, Audio }
+
+/**
+ * Bagian properti yang ada gunanya untuk layer ini.
+ * @param verticalFeed layer Video di tata letak 9:16 = gambar Program, jadi inputnya tidak bisa diganti.
+ * @param isVideoFile file yang dipilih adalah video (gambar tidak punya suara).
+ */
+fun OverlayLayer.propTabs(verticalFeed: Boolean = false, isVideoFile: Boolean = false): List<PropTab> = when {
+    type == LayerType.Music -> listOf(PropTab.Input, PropTab.Audio)
+    type != LayerType.Video -> listOf(PropTab.Input, PropTab.Position, PropTab.Look)
+    verticalFeed -> listOf(PropTab.Position, PropTab.Look)
+    videoSource == SourceKind.None -> listOf(PropTab.Input, PropTab.Position)
+    else -> {
+        val sound = when (videoSource) {
+            SourceKind.Media -> isVideoFile
+            SourceKind.Usb, SourceKind.Screen -> true
+            else -> videoSource.hasOwnVolume
+        }
+        listOf(PropTab.Input, PropTab.Position, PropTab.Look) + if (sound) listOf(PropTab.Audio) else emptyList()
+    }
+}
+
+/** Ganti warna latar tanpa mengubah kepekatannya. */
+fun OverlayLayer.withBgColor(color: Int): OverlayLayer = copy(bgColor = (color and 0x00FFFFFF) or (bgColor and 0xFF000000.toInt()))
+
+/** Kepekatan latar (0..1). */
+val OverlayLayer.bgAlpha: Float get() = (bgColor ushr 24) / 255f
+fun OverlayLayer.withBgAlpha(a: Float): OverlayLayer =
+    copy(bgColor = (bgColor and 0x00FFFFFF) or (Math.round(a.coerceIn(0f, 1f) * 255) shl 24))
+
+/** Kembalikan filter gambar ke awal. Latar transparan halaman web bukan filter, jadi dibiarkan. */
+fun OverlayLayer.withoutFilters(): OverlayLayer = copy(
+    brightness = 0f, contrast = 1f, saturation = 1f, mirror = false,
+    chromaKey = chromaKey && videoSource == SourceKind.Web,
+)
+
+/** Gambar buatan aplikasi yang tidak perlu dipotong, diperbesar, atau diberi filter warna. */
+val SourceKind.isPattern: Boolean get() = this == SourceKind.ColorBar || this == SourceKind.Color || this == SourceKind.None
 
 /** Kotak video yang belum diisi input ("NO INPUT"). */
 val OverlayLayer.isEmptySlot: Boolean get() = type == LayerType.Video && videoSource == SourceKind.None

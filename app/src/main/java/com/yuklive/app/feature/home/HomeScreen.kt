@@ -13,7 +13,6 @@ import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Videocam
-import androidx.compose.material.icons.outlined.VideoSettings
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,7 +39,6 @@ import com.yuklive.app.ui.components.EmptyState
 import com.yuklive.app.ui.components.HairlineDivider
 import com.yuklive.app.ui.components.ListRow
 import com.yuklive.app.ui.components.PillButton
-import com.yuklive.app.ui.components.PillToggle
 import com.yuklive.app.ui.components.RowGroup
 import com.yuklive.app.ui.components.SectionHeader
 import com.yuklive.app.ui.components.StatusBadge
@@ -107,7 +105,6 @@ class HomeViewModel @Inject constructor(
 fun HomeScreen(
     onOpenStudio: () -> Unit,
     onOpenDestinations: () -> Unit,
-    onOpenSources: () -> Unit,
     onOpenSubtitle: () -> Unit,
     onOpenOverlay: () -> Unit,
     onOpenCameraMode: () -> Unit,
@@ -305,14 +302,6 @@ fun HomeScreen(
                     icon = Icons.Outlined.PhoneAndroid,
                     showChevron = true,
                     onClick = onOpenCameraMode,
-                )
-                HairlineDivider()
-                ListRow(
-                    title = stringResource(R.string.screen_sources),
-                    subtitle = stringResource(R.string.home_tools_sources_desc),
-                    icon = Icons.Outlined.VideoSettings,
-                    showChevron = true,
-                    onClick = onOpenSources,
                 )
                 HairlineDivider()
                 ListRow(

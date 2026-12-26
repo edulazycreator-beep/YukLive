@@ -14,7 +14,6 @@ import androidx.compose.material.icons.outlined.Cast
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Subtitles
-import androidx.compose.material.icons.outlined.VideoSettings
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,7 +31,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.yuklive.app.BuildConfig
 import com.yuklive.app.R
-import com.yuklive.app.core.settings.Resolution
 import com.yuklive.app.core.settings.SettingsRepository
 import com.yuklive.app.core.settings.StreamOrientation
 import com.yuklive.app.core.settings.StreamSettings
@@ -57,7 +55,6 @@ import com.yuklive.app.ui.components.ListRow
 import com.yuklive.app.ui.components.RowGroup
 import com.yuklive.app.ui.components.ScreenHeader
 import com.yuklive.app.ui.components.ScrollPills
-import com.yuklive.app.ui.components.SectionHeader
 import com.yuklive.app.ui.components.SegmentedPills
 import com.yuklive.app.ui.components.ToggleRow
 import com.yuklive.app.ui.components.YukLabel
@@ -132,7 +129,6 @@ private val LanguageTags = listOf("id", "en")
 
 @Composable
 fun SettingsScreen(
-    onOpenSources: () -> Unit,
     onOpenSubtitle: () -> Unit,
     onOpenDestinations: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
@@ -367,8 +363,6 @@ fun SettingsScreen(
             // ---------------- Kelola
             SettingsSection(stringResource(R.string.settings_section_manage))
             RowGroup {
-                ListRow(stringResource(R.string.screen_sources), icon = Icons.Outlined.VideoSettings, showChevron = true, onClick = onOpenSources)
-                HairlineDivider()
                 ListRow(stringResource(R.string.screen_subtitle), icon = Icons.Outlined.Subtitles, showChevron = true, onClick = onOpenSubtitle)
                 HairlineDivider()
                 ListRow(stringResource(R.string.screen_destinations), icon = Icons.Outlined.Cast, showChevron = true, onClick = onOpenDestinations)

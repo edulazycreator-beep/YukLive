@@ -71,7 +71,6 @@ import com.yuklive.app.ui.util.isLocalAddress
 import com.yuklive.app.ui.util.rememberLocalNetworkAccess
 import com.yuklive.app.core.settings.StreamOrientation
 import com.yuklive.app.video.UvcStatus
-import com.yuklive.app.video.network.NetworkStatus
 import kotlinx.coroutines.delay
 
 /**
@@ -84,12 +83,11 @@ import kotlinx.coroutines.delay
 fun StudioScreen(
     onExit: () -> Unit,
     onOpenDestinations: () -> Unit,
-    onOpenSources: () -> Unit,
     onOpenSubtitle: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     PermissionGate {
-        StudioContent(onExit, onOpenDestinations, onOpenSources, onOpenSubtitle, onOpenSettings)
+        StudioContent(onExit, onOpenDestinations, onOpenSubtitle, onOpenSettings)
     }
 }
 
@@ -104,7 +102,6 @@ private sealed interface Sheet {
 private fun StudioContent(
     onExit: () -> Unit,
     onOpenDestinations: () -> Unit,
-    onOpenSources: () -> Unit,
     onOpenSubtitle: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -120,7 +117,8 @@ private fun StudioContent(
     val subtitleOn by vm.subtitleEnabled.collectAsStateWithLifecycle()
     val cam by vm.cameraState.collectAsStateWithLifecycle()
     val uvc by vm.uvcState.collectAsStateWithLifecycle()
-    val net by vm.networkState.collectAsStateWithLifecycle()
+    val senders by vm.networkSenders.collectAsStateWithLifecycle()
+    val netStates by vm.networkStates.collectAsStateWithLifecycle()
 
     val doc by scenes.document.collectAsStateWithLifecycle()
     val studioMode by scenes.studioMode.collectAsStateWithLifecycle()
@@ -218,7 +216,7 @@ private fun StudioContent(
     }
     val cropping by scenes.cropping.collectAsStateWithLifecycle()
     // Status singkat tiap source di daftar.
-    val ndi by vm.ndiState.collectAsStateWithLifecycle()
+    val ndiLinks by vm.ndiLinks.collectAsStateWithLifecycle()
     val phoneLinks by vm.phoneLinks.collectAsStateWithLifecycle()
     val undoState by scenes.undoState.collectAsStateWithLifecycle()
     val sourceStatus: @Composable (com.yuklive.app.overlay.OverlayLayer) -> String? = { l ->
@@ -226,7 +224,8 @@ private fun StudioContent(
             com.yuklive.app.overlay.LayerType.Video -> when (l.videoSource) {
                 SourceKind.Camera -> listOfNotNull(lensName, engine.settings.resolution.label, "${engine.settings.fps} fps").joinToString(" · ")
                 SourceKind.Usb -> stringResource(if (uvc.status == UvcStatus.Ready) R.string.status_ready else R.string.status_not_ready)
-                SourceKind.Wifi -> stringResource(if (net.status == NetworkStatus.Playing) R.string.status_ready else R.string.status_not_ready)
+                SourceKind.Wifi -> senders.firstOrNull { it.id == l.mediaUri }?.let { senderName(it.config) + " · " + networkStatusText(netStates[it.id]) }
+                    ?: stringResource(R.string.net_sender_empty)
                 SourceKind.ColorBar -> stringResource(R.string.colorbar_status)
                 SourceKind.Media -> stringResource(R.string.sources_media)
                 SourceKind.Screen -> stringResource(if (screenOn) R.string.status_ready else R.string.screen_need_permission)
@@ -234,7 +233,7 @@ private fun StudioContent(
                 SourceKind.Web -> l.mediaUri?.substringAfter("://") ?: stringResource(R.string.web_pick)
                 SourceKind.Phone -> if (l.mediaUri == null) stringResource(R.string.phone_pick) else phoneStatusText(phoneLinks[l.mediaUri])
                 SourceKind.None -> stringResource(R.string.no_input)
-                SourceKind.Ndi -> ndi.config.source.ifEmpty { stringResource(R.string.ndi_pick) }
+                SourceKind.Ndi -> l.mediaUri?.let { ndiStatusText(it, ndiLinks[it]) } ?: stringResource(R.string.ndi_pick)
                 SourceKind.SecondCamera -> stringResource(if (cam.dualSupported) R.string.second_camera_status else R.string.second_camera_unsupported)
             }
             com.yuklive.app.overlay.LayerType.Music -> music.current?.title?.let {
@@ -352,8 +351,8 @@ private fun StudioContent(
         } else {
             if (target == null) scenes.addVideoLayer(k) else scenes.setLayerSource(target, k)
             if (k == SourceKind.Screen && !screenOn) vm.requestScreen()
-            // Masih perlu diisi pengguna (pengirim NDI / alamat web): langsung buka propertinya.
-            if (k == SourceKind.Ndi || k == SourceKind.Web || k == SourceKind.Phone) (target ?: scenes.selected.value)?.let { openProps = it }
+            // Masih perlu diisi pengguna (pengirim NDI / Wi-Fi, alamat web): langsung buka propertinya.
+            if (k == SourceKind.Ndi || k == SourceKind.Wifi || k == SourceKind.Web || k == SourceKind.Phone) (target ?: scenes.selected.value)?.let { openProps = it }
         }
     }
     val onAddInput: (String?) -> Unit = { target -> sheet = if (target == null) Sheet.AddOverlay else Sheet.PickInput(target) }
@@ -484,7 +483,8 @@ private fun StudioContent(
     }
     val audioPanel: @Composable (Modifier) -> Unit = { m ->
         AudioPanel(
-            mixer, vm::setMasterMuted, vm::setChannelMuted, vm::setGain, onOpenSources,
+            mixer, vm::setMasterMuted, vm::setChannelMuted, vm::setGain,
+            onSelectMic = vm::selectMic, onRefreshMics = vm::refreshMics,
             onNoiseSuppression = vm::setNoiseSuppression, onLimiter = vm::setLimiter,
             sounds = sounds,
             onPlaySound = vm.soundBoard::play,
@@ -510,7 +510,7 @@ private fun StudioContent(
             onUpdateSettings = vm::updateSettings,
             onBitrate = vm::setLiveBitrate,
             onRecordWithLive = vm::setRecordWithLive,
-            onOpenSubtitle = onOpenSubtitle, onOpenSources = onOpenSources, onOpenSettings = onOpenSettings,
+            onOpenSubtitle = onOpenSubtitle, onOpenSettings = onOpenSettings,
             onPickStinger = { stingerPicker.launch(arrayOf("video/*")) },
             multiview = multiview,
             onMultiview = setMultiview,
@@ -686,67 +686,36 @@ private fun StudioContent(
                     is SourceItem.Layer -> stringResource(R.string.overlay_section_properties, item.layer.name)
                 }
                 StudioSheet(title, onDismiss = { sheet = null }) {
-                    when (item) {
-                        is SourceItem.Layer -> when (item.layer.type) {
-                            com.yuklive.app.overlay.LayerType.Video -> if (verticalEdit) {
-                                Text(stringResource(R.string.vertical_feed_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
-                                Spacer(Modifier.height(Dimens.S1))
-                                VideoTransformProperties(item.layer, scenes)
-                            } else {
-                                VideoSourceProperties(
-                                    layer = item.layer, onUpdate = { t -> scenes.update(item.layer.id, t) }, cam = cam, uvc = uvc, net = net,
-                                    isProgram = true,
-                                    onChangeSource = { k ->
-                                        if (k == SourceKind.Media) {
-                                            mediaTarget = item.layer.id
-                                            mediaPicker.launch(arrayOf("image/*", "video/*"))
-                                        } else {
-                                            // Properti sudah terbuka, jadi NDI / web tinggal diisi di sini.
-                                            scenes.setLayerSource(item.layer.id, k)
-                                            if (k == SourceKind.Screen && !screenOn) vm.requestScreen()
-                                        }
-                                    },
-                                    viewModel = vm,
-                                    onOpenSources = {
-                                        sheet = null
-                                        onOpenSources()
-                                    },
-                                    onPickUvcFormat = vm::selectUvcFormat,
-                                    onPickPhone = { phone, name -> scenes.setPhone(item.layer.id, phone, name) },
-                                    onOpenCameraPanel = {
-                                        sheet = null
-                                        cameraPanelOn = true
-                                    },
-                                    onPickMedia = {
-                                        mediaTarget = item.layer.id
-                                        mediaPicker.launch(arrayOf("image/*", "video/*"))
-                                    },
-                                )
-                                Spacer(Modifier.height(Dimens.S2))
-                                VideoTransformProperties(item.layer, scenes)
-                            }
-                            com.yuklive.app.overlay.LayerType.Music -> MusicProperties(
-                                music = music, mixer = mixer,
-                                onToggle = vm.music::toggle, onNext = vm.music::next, onPrev = vm.music::previous,
-                                onAdd = { musicPicker.launch(arrayOf("audio/*")) },
-                                onRemove = vm.music::removeTrack,
-                                onDucking = vm::setDucking,
-                            )
-                            com.yuklive.app.overlay.LayerType.Subtitle -> SubtitleLayerProperties(
-                                layer = item.layer, enabled = subtitleOn, onToggle = vm::toggleSubtitle,
-                                onUpdate = { t -> scenes.update(item.layer.id, t) },
-                                onResetPosition = {
-                                    vm.resetSubtitlePosition()
-                                    scenes.update(item.layer.id) { it.copy(x = 0.5f, y = 0.5f, scale = 1f) }
-                                },
-                                onOpenSubtitle = {
-                                    sheet = null
-                                    onOpenSubtitle()
-                                },
-                            )
-                            else -> LayerProperties(item.layer, scenes, onDelete = { deletingLayer = item.layer })
-                        }
-                    }
+                    val layer = (item as SourceItem.Layer).layer
+                    LayerSheet(
+                        layer = layer, verticalFeed = verticalEdit, scenes = scenes, vm = vm,
+                        actions = LayerSheetActions(
+                            onChangeSource = { k ->
+                                if (k == SourceKind.Media) {
+                                    mediaTarget = layer.id
+                                    mediaPicker.launch(arrayOf("image/*", "video/*"))
+                                } else {
+                                    // Properti sudah terbuka, jadi NDI / web tinggal diisi di sini.
+                                    scenes.setLayerSource(layer.id, k)
+                                    if (k == SourceKind.Screen && !screenOn) vm.requestScreen()
+                                }
+                            },
+                            onPickMedia = {
+                                mediaTarget = layer.id
+                                mediaPicker.launch(arrayOf("image/*", "video/*"))
+                            },
+                            onPickMusic = { musicPicker.launch(arrayOf("audio/*")) },
+                            onOpenCameraPanel = {
+                                sheet = null
+                                cameraPanelOn = true
+                            },
+                            onOpenSubtitle = {
+                                sheet = null
+                                onOpenSubtitle()
+                            },
+                            onDelete = { deletingLayer = layer },
+                        ),
+                    )
                 }
             }
         }

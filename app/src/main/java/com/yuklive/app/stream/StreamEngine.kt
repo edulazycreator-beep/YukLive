@@ -38,8 +38,8 @@ import com.yuklive.app.stream.gl.FrameMark
 import com.yuklive.app.stream.gl.SceneFilter
 import com.yuklive.app.stream.gl.VideoInput
 import com.yuklive.app.stream.gl.VideoPlacement
-import com.yuklive.app.overlay.OverlayRenderer
 import com.yuklive.app.overlay.LayerType
+import com.yuklive.app.overlay.needsAddress
 import com.yuklive.app.overlay.videoKey
 import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.Scene
@@ -48,6 +48,7 @@ import com.yuklive.app.video.CameraController
 import com.yuklive.app.video.CameraEvent
 import com.yuklive.app.video.UvcEvent
 import com.yuklive.app.video.UvcVideoSource
+import com.yuklive.app.video.network.NetworkInputHub
 import com.yuklive.app.video.network.NetworkVideoSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -159,8 +160,8 @@ class StreamEngine @Inject constructor(
     private val mixer: AudioMixer,
     private val camera: CameraController,
     private val uvc: UvcVideoSource,
-    private val network: NetworkVideoSource,
-    private val ndi: com.yuklive.app.video.ndi.NdiVideoSource,
+    private val network: NetworkInputHub,
+    private val ndi: com.yuklive.app.video.ndi.NdiHub,
     private val colorBar: com.yuklive.app.video.ColorBarSource,
     private val compositor: StreamCompositor,
     private val overlayRepo: OverlayRepository,
@@ -412,8 +413,7 @@ class StreamEngine @Inject constructor(
 
     private fun videosOf(scene: Scene) =
         scene.layers.filter {
-            it.type == LayerType.Video && it.visible && it.videoSource != SourceKind.None &&
-                (it.videoSource != SourceKind.Web && it.videoSource != SourceKind.Phone || !it.mediaUri.isNullOrBlank())
+            it.type == LayerType.Video && it.visible && it.videoSource != SourceKind.None && !it.needsAddress
         }
 
     private fun previewScene(): Scene? {
@@ -1040,8 +1040,8 @@ class StreamEngine @Inject constructor(
     private fun healthy(l: OverlayLayer): Boolean? = when (l.videoSource) {
         SourceKind.Camera -> camera.state.value.isOpen || _state.value.switching
         SourceKind.Usb -> uvc.isReady
-        SourceKind.Wifi -> network.state.value.status == com.yuklive.app.video.network.NetworkStatus.Playing
-        SourceKind.Ndi -> ndi.state.value.status == com.yuklive.app.video.ndi.NdiStatus.Playing
+        SourceKind.Wifi -> l.mediaUri?.let { network.isPlaying(it) } ?: false
+        SourceKind.Ndi -> l.mediaUri?.let { ndi.isPlaying(it) } ?: false
         SourceKind.Screen -> screen.projection.value != null
         SourceKind.Phone -> l.mediaUri?.let { phones.isPlaying(it) } ?: false
         else -> null
@@ -1051,7 +1051,7 @@ class StreamEngine @Inject constructor(
     private fun mainInputHealthy(sceneId: String): Boolean? {
         val scene = if (sceneId == programScene.value.id) programScene.value
         else overlayRepo.document.value.scenes.firstOrNull { it.id == sceneId } ?: return null
-        return scene.layers.filter { it.type == LayerType.Video && it.visible && it.videoSource != SourceKind.None }
+        return videosOf(scene)
             .maxByOrNull { it.w * it.h }?.let(::healthy)
     }
 
@@ -1154,10 +1154,7 @@ class StreamEngine @Inject constructor(
     private fun sourceFor(kind: SourceKind): VideoSource = when (kind) {
         SourceKind.Camera -> camera.source
         SourceKind.Usb -> uvc
-        SourceKind.Wifi -> network
-        SourceKind.ColorBar -> blank
-        SourceKind.Media, SourceKind.Screen, SourceKind.SecondCamera, SourceKind.Ndi,
-        SourceKind.Color, SourceKind.Web, SourceKind.Phone, SourceKind.None -> blank
+        else -> blank
     }
 
     // ---------------------------------------------------------------- Persiapan encoder
@@ -1264,9 +1261,15 @@ class StreamEngine @Inject constructor(
             configure(item.source, layer)
         }
         // Source yang hanya tampil di Preview / multiview tidak boleh terdengar di siaran.
-        network.audible = SourceKind.Wifi.name in programKeys
-        ndi.audible = SourceKind.Ndi.name in programKeys
-        videoItems.values.forEach { (it.source as? com.yuklive.app.video.WebVideoSource)?.audible = it.key in programKeys }
+        videoItems.values.forEach { item ->
+            val on = item.key in programKeys
+            when (val src = item.source) {
+                is NetworkVideoSource -> src.audible = on
+                is com.yuklive.app.video.ndi.NdiVideoSource -> src.audible = on
+                is com.yuklive.app.video.WebVideoSource -> src.audible = on
+                else -> Unit
+            }
+        }
 
         sceneFilter.inputs = videoItems.values.mapNotNull { it.texture as? VideoInput } + listOfNotNull(overInput)
         val list = programVideos.mapNotNull { l -> videoItems[l.videoKey]?.let { drawItem(l, it) } } + listOfNotNull(overItem)
@@ -1303,20 +1306,53 @@ class StreamEngine @Inject constructor(
         borderWidth = l.borderWidth, borderColor = l.borderColor, corner = l.corner,
     )
 
-    /** Isi input buatan aplikasi (color bar, warna polos, halaman web) mengikuti layer-nya. */
+    /** Setelan input (isi color bar, volume, ulangi, mode hemat, …) mengikuti layer-nya. */
     private fun configure(source: VideoSource, l: OverlayLayer) {
+        val volume = if (l.muted) 0f else l.volume
         when (source) {
+            is NetworkVideoSource -> source.volume = volume
+            is com.yuklive.app.video.ndi.NdiVideoSource -> {
+                source.volume = volume
+                source.lowBandwidth = l.ndiLow
+            }
+            is com.yuklive.app.video.MediaVideoSource -> {
+                source.volume = volume
+                source.loop = l.loop
+            }
             is com.yuklive.app.video.ColorBarSource -> {
                 source.style = l.barStyle
                 source.color = if (l.videoSource == SourceKind.Color) l.fillColor else null
             }
             is com.yuklive.app.video.WebVideoSource -> {
                 source.background = if (l.chromaKey) l.keyColor else android.graphics.Color.WHITE
+                source.volume = volume
                 source.url = l.mediaUri.orEmpty()
             }
             else -> Unit
         }
     }
+
+    private fun findLayer(id: String): OverlayLayer? =
+        (overlayRepo.document.value.scenes + programScene.value).firstNotNullOfOrNull { s -> s.layers.firstOrNull { it.id == id } }
+
+    /**
+     * Ubah setelan input milik layer [id] (volume, bisu, ulangi, mode hemat). Semua kotak yang memakai
+     * input yang sama ikut berubah, dan langsung berlaku di siaran walau sedang di Studio Mode.
+     */
+    fun editInput(id: String, change: (OverlayLayer) -> OverlayLayer) {
+        val key = findLayer(id)?.videoKey ?: return
+        fun fix(s: Scene) = s.copy(layers = s.layers.map { if (it.type == LayerType.Video && it.videoKey == key) change(it) else it })
+        programSnapshot.update { it?.let(::fix) }
+        overlayRepo.update(track = false) { doc -> doc.copy(scenes = doc.scenes.map(::fix)) }
+    }
+
+    private fun mediaOf(id: String) =
+        findLayer(id)?.let { videoItems[it.videoKey]?.source } as? com.yuklive.app.video.MediaVideoSource
+
+    /** Pemutar file video layer [id]; null = bukan video atau belum tayang. */
+    fun mediaStatus(id: String): com.yuklive.app.video.MediaStatus? = mediaOf(id)?.status()
+    fun toggleMedia(id: String) = mediaOf(id)?.togglePlay() ?: Unit
+    fun seekMedia(id: String, ms: Long) = mediaOf(id)?.seekTo(ms) ?: Unit
 
     /** Muat ulang halaman web layer [id] yang sedang menyala. */
     fun reloadWeb(id: String) {
@@ -1330,12 +1366,12 @@ class StreamEngine @Inject constructor(
         }
         val source: VideoSource = when (layer.videoSource) {
             SourceKind.Usb -> uvc
-            SourceKind.Wifi -> network
+            SourceKind.Wifi -> network.source(layer.mediaUri.orEmpty())
             SourceKind.Media -> com.yuklive.app.video.MediaVideoSource(context, mixer).also { it.setUri(layer.mediaUri) }
             SourceKind.Screen -> com.yuklive.app.video.ScreenMirrorSource(
                 screen, portrait = { (preparedSettings ?: _state.value.settings).orientation == StreamOrientation.Portrait },
             )
-            SourceKind.Ndi -> ndi
+            SourceKind.Ndi -> ndi.source(layer.mediaUri.orEmpty())
             SourceKind.SecondCamera -> com.pedro.encoder.input.sources.video.Camera2Source(context).also {
                 // Kamera kedua = arah berlawanan dari kamera utama.
                 if (camera.source.getCameraFacing() == com.pedro.encoder.input.video.CameraHelper.Facing.FRONT) Unit

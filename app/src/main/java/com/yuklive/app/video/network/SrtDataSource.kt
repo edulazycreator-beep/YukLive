@@ -24,8 +24,11 @@ import java.net.InetSocketAddress
  */
 class SrtDataSource : BaseDataSource(/* isNetwork = */ true) {
 
-    private var server: SrtSocket? = null
-    private var socket: SrtSocket? = null
+    @Volatile private var server: SrtSocket? = null
+    @Volatile private var socket: SrtSocket? = null
+
+    /** Dibatalkan dari luar; tidak bisa dibuka lagi. */
+    @Volatile private var cancelled = false
     private var uri: Uri? = null
 
     private val packet = ByteArray(PACKET_SIZE)
@@ -51,15 +54,17 @@ class SrtDataSource : BaseDataSource(/* isNetwork = */ true) {
             if (mode.equals("listener", ignoreCase = true)) {
                 val srv = SrtSocket()
                 server = srv
+                if (cancelled) throw IOException("cancelled")
                 srv.configure(latency, passphrase, null)
                 srv.bind(InetSocketAddress("0.0.0.0", port))
                 srv.listen(1)
                 val client = srv.accept().first // menunggu HP lain menyambung
-                if (closed) throw IOException("closed")
                 socket = client
+                if (closed || cancelled) throw IOException("closed")
             } else {
                 val s = SrtSocket()
                 socket = s
+                if (cancelled) throw IOException("cancelled")
                 s.configure(latency, passphrase, streamId)
                 s.connect(InetSocketAddress(u.host ?: throw IOException("host kosong"), port))
             }
@@ -117,7 +122,15 @@ class SrtDataSource : BaseDataSource(/* isNetwork = */ true) {
     }
 
     class Factory : DataSource.Factory {
-        override fun createDataSource(): DataSource = SrtDataSource()
+        private val made = java.util.concurrent.CopyOnWriteArrayList<SrtDataSource>()
+
+        override fun createDataSource(): DataSource = SrtDataSource().also { made.add(it) }
+
+        /** Hentikan yang masih menunggu pengirim. Menutup soket membangunkan panggilan yang sedang menunggu. */
+        fun cancel() {
+            made.forEach { it.cancelled = true }
+            Thread({ made.forEach { it.closeSockets() } }, "SrtCancel").start()
+        }
     }
 
     private companion object {

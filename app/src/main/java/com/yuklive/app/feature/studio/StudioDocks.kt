@@ -36,11 +36,6 @@ import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.PictureInPicture
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.PermMedia
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.SkipNext
-import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material.icons.outlined.ViewWeek
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Dashboard
@@ -61,7 +56,6 @@ import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.BatteryStd
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Edit
@@ -102,12 +96,10 @@ import com.yuklive.app.R
 import com.yuklive.app.audio.AudioChannel
 import com.yuklive.app.audio.MixerState
 import com.yuklive.app.core.destination.DestinationState
-import com.yuklive.app.core.settings.Resolution
 import com.yuklive.app.core.settings.SourceKind
 import com.yuklive.app.core.settings.StreamOrientation
 import com.yuklive.app.core.settings.StreamSettings
 import com.yuklive.app.core.settings.TransitionType
-import com.yuklive.app.core.settings.VideoCodecOption
 import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.OverlayDocument
 import com.yuklive.app.overlay.Scene
@@ -126,8 +118,8 @@ import com.yuklive.app.ui.components.PillVariant
 import com.yuklive.app.ui.components.ScrollPills
 import com.yuklive.app.ui.components.SectionHeader
 import com.yuklive.app.ui.components.StatusBadge
+import com.yuklive.app.ui.components.StatusBanner
 import com.yuklive.app.ui.components.ToggleRow
-import com.yuklive.app.ui.components.VuMeter
 import com.yuklive.app.ui.components.YukLabel
 import com.yuklive.app.ui.theme.Dimens
 import com.yuklive.app.ui.theme.PillShape
@@ -711,7 +703,8 @@ fun AudioPanel(
     onMasterMute: (Boolean) -> Unit,
     onChannelMute: (AudioChannel, Boolean) -> Unit,
     onGain: (AudioChannel, Float) -> Unit,
-    onOpenSources: () -> Unit,
+    onSelectMic: (Int) -> Unit,
+    onRefreshMics: () -> Unit,
     onNoiseSuppression: (Boolean) -> Unit,
     onLimiter: (Boolean) -> Unit,
     sounds: com.yuklive.app.audio.SoundBoardState,
@@ -729,10 +722,10 @@ fun AudioPanel(
     modifier: Modifier = Modifier,
 ) {
     var fxOpen by remember { mutableStateOf<AudioChannel?>(null) }
+    // Mikrofon bisa baru dicolok sejak terakhir dibuka.
+    LaunchedEffect(Unit) { onRefreshMics() }
     Column(modifier) {
-        DockHeader(stringResource(R.string.dock_audio)) {
-            DockIcon(Icons.Outlined.Settings, stringResource(R.string.screen_sources), onClick = onOpenSources)
-        }
+        DockHeader(stringResource(R.string.dock_audio))
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
             ToggleRow(stringResource(R.string.dock_master_mute), mixer.masterMuted, onMasterMute)
             HairlineDivider()
@@ -761,6 +754,16 @@ fun AudioPanel(
                         )
                         Text(panLabel(cs.pan), style = YukType.Mono, color = YukColors.TextSecondary,
                             modifier = Modifier.width(36.dp).combinedClickable(onClick = {}, onLongClick = { onPan(ch, 0f) }))
+                    }
+                    if (ch == AudioChannel.Mic) {
+                        val mics = listOf(0 to stringResource(R.string.mixer_default_mic)) + mixer.inputDevices.map { it.id to it.name }
+                        Text(stringResource(R.string.mixer_mic_device), style = YukType.LabelSmall, color = YukColors.TextSecondary)
+                        Spacer(Modifier.height(6.dp))
+                        ScrollPills(mics.map { it.second }, mics.indexOfFirst { it.first == mixer.micDeviceId }.coerceAtLeast(0), { onSelectMic(mics[it].first) })
+                        if (mixer.micError) {
+                            Spacer(Modifier.height(6.dp))
+                            StatusBanner(stringResource(R.string.mixer_mic_error), YukColors.Live)
+                        }
                     }
                     // Efek kanal: delay sinkron A/V + EQ 3 pita (+ reverb untuk mic).
                     val fxActive = cs.delayMs > 0 || cs.eqLow != 0f || cs.eqMid != 0f || cs.eqHigh != 0f ||
@@ -859,7 +862,6 @@ fun ControlsPanel(
     onBitrate: (Int) -> Unit,
     onRecordWithLive: (Boolean) -> Unit,
     onOpenSubtitle: () -> Unit,
-    onOpenSources: () -> Unit,
     onOpenSettings: () -> Unit,
     onPickStinger: () -> Unit = {},
     multiview: Boolean = false,
@@ -986,25 +988,26 @@ fun ControlsPanel(
                 ListRow(stringResource(R.string.home_manage_destinations), showChevron = true, onClick = onManageDestinations)
             }
 
-            SectionHeader(stringResource(R.string.quick_section_video), trailing = if (locked) stringResource(R.string.quick_locked_live) else null)
-            val resolutions = com.yuklive.app.core.device.EncoderSupport.supportedResolutions()
-            ScrollPills(resolutions.map { it.label }, resolutions.indexOf(s.resolution).coerceAtLeast(0), { i ->
-                val r = resolutions[i]
-                onUpdateSettings { it.copy(resolution = r, videoBitrateKbps = StreamSettings.recommendedBitrate(r, it.fps)) }
-            }, enabled = !locked)
+            // Resolusi, orientasi, fps, dan codec hanya diatur di Pengaturan; di sini cukup ringkasannya.
+            SectionHeader(stringResource(R.string.settings_section_video))
+            Group {
+                ListRow(
+                    title = listOf(
+                        s.resolution.label, "${s.fps} fps",
+                        stringResource(
+                            when {
+                                s.dualOutput -> R.string.orientation_both
+                                s.orientation == StreamOrientation.Portrait -> R.string.orientation_portrait
+                                else -> R.string.orientation_landscape
+                            },
+                        ),
+                        s.codec.label,
+                    ).joinToString(" · "),
+                    subtitle = stringResource(if (locked) R.string.quick_locked_live else R.string.quality_open_settings),
+                    showChevron = true, onClick = onOpenSettings,
+                )
+            }
             Spacer(Modifier.height(Dimens.S1))
-            ScrollPills(StreamSettings.FpsOptions.map { "$it fps" }, StreamSettings.FpsOptions.indexOf(s.fps).coerceAtLeast(0), { i ->
-                onUpdateSettings { it.copy(fps = StreamSettings.FpsOptions[i]) }
-            }, enabled = !locked)
-            Spacer(Modifier.height(Dimens.S1))
-            ScrollPills(
-                listOf(stringResource(R.string.orientation_landscape), stringResource(R.string.orientation_portrait)),
-                s.orientation.ordinal, { i -> onUpdateSettings { it.copy(orientation = StreamOrientation.entries[i]) } }, enabled = !locked,
-            )
-            Spacer(Modifier.height(Dimens.S1))
-            ScrollPills(VideoCodecOption.entries.map { it.label }, s.codec.ordinal, { i ->
-                onUpdateSettings { it.copy(codec = VideoCodecOption.entries[i]) }
-            }, enabled = !locked)
             var bitrate by remember(s.videoBitrateKbps) { mutableFloatStateOf(s.videoBitrateKbps.toFloat()) }
             LabeledSlider(
                 stringResource(R.string.settings_video_bitrate),
@@ -1017,9 +1020,6 @@ fun ControlsPanel(
                 if (bitrate.roundToInt() != s.videoBitrateKbps) onBitrate(bitrate.roundToInt())
             }
             Group {
-                ToggleRow(stringResource(R.string.quick_adaptive), s.adaptiveBitrate,
-                    { on -> onUpdateSettings { it.copy(adaptiveBitrate = on) } }, subtitle = stringResource(R.string.quick_adaptive_hint))
-                HairlineDivider()
                 ToggleRow(stringResource(R.string.dock_record_with_live), s.recordLocally, onRecordWithLive,
                     subtitle = stringResource(R.string.quick_record_hint))
             }
@@ -1027,8 +1027,6 @@ fun ControlsPanel(
             SectionHeader(stringResource(R.string.settings_section_manage))
             Group {
                 ListRow(stringResource(R.string.screen_subtitle), icon = Icons.Outlined.Subtitles, showChevron = true, onClick = onOpenSubtitle)
-                HairlineDivider()
-                ListRow(stringResource(R.string.screen_sources), icon = Icons.Outlined.Usb, showChevron = true, onClick = onOpenSources)
                 HairlineDivider()
                 ListRow(stringResource(R.string.screen_settings), icon = Icons.Outlined.Settings, showChevron = true, onClick = onOpenSettings)
             }
