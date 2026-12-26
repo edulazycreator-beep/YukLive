@@ -237,10 +237,11 @@ vec3 blurred(vec2 uv) {
   for (int i = 0; i < 8; i++) {
     float a = float(i) * 0.7854;
     vec2 d = vec2(cos(a) * 0.5625, sin(a));
-    sum += texture2D(uBack, uv + d * 0.018).rgb;
-    sum += texture2D(uBack, uv + vec2(-d.y * 0.5625, d.x) * 0.036).rgb;
+    sum += texture2D(uBack, uv + d * 0.022).rgb;
+    sum += texture2D(uBack, uv + vec2(cos(a + 0.39) * 0.5625, sin(a + 0.39)) * 0.045).rgb;
+    sum += texture2D(uBack, uv + d * 0.07).rgb;
   }
-  return sum / 17.0;
+  return sum / 25.0;
 }
 vec2 chromaUV(vec3 c) {
   return vec2(c.r * -0.169 + c.g * -0.331 + c.b * 0.5 + 0.5, c.r * 0.5 + c.g * -0.419 + c.b * -0.081 + 0.5);

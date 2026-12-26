@@ -60,6 +60,16 @@ jobs:
           chmod +x ./gradlew
           ./gradlew assembleDebug assembleRelease --stacktrace
 
+      # Pustaka AI dan JNI yang hilang baru ketahuan saat aplikasi dijalankan, jadi diperiksa di sini.
+      - name: Periksa isi APK
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          unzip -l "$APK" | grep -E "ophone_denoise|mlkit|tflite|face" || true
+          for ABI in arm64-v8a armeabi-v7a; do
+            unzip -l "$APK" | grep -q "lib/$ABI/libophone_denoise.so"
+          done
+          grep -q "^com.yuklive.app.audio.RnNoise -> com.yuklive.app.audio.RnNoise:" app/build/outputs/mapping/release/mapping.txt
+
       - name: Upload APK debug
         uses: actions/upload-artifact@v4
         with:

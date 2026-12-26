@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -68,6 +69,12 @@ class SubtitleEngine @Inject constructor(
     private val _voiceCommands = kotlinx.coroutines.flow.MutableSharedFlow<VoiceCommand>(extraBufferCapacity = 4)
     val voiceCommands: kotlinx.coroutines.flow.SharedFlow<VoiceCommand> = _voiceCommands
 
+    /** Studio sedang dibuka, live, atau merekam. Di luar itu perintah suara tidak menyalakan mikrofon. */
+    private val studioOn = MutableStateFlow(false)
+    fun setStudioOn(on: Boolean) {
+        studioOn.value = on
+    }
+
     /** Nama scene yang bisa disebut (diisi StreamEngine). */
     @Volatile var voiceScenes: () -> List<String> = { emptyList() }
 
@@ -88,11 +95,11 @@ class SubtitleEngine @Inject constructor(
     init {
         scope.launch {
             var lastKey: Any? = null
-            repository.config.collect { c ->
+            combine(repository.config, studioOn) { c, on -> c to on }.collect { (c, on) ->
                 config = c
                 offsetOverride?.let { o -> if (o.first == c.style.offsetX && o.second == c.style.offsetY) offsetOverride = null }
                 synchronized(lock) { version++ }
-                val listen = c.enabled || c.voiceCommands
+                val listen = c.enabled || c.voiceCommands && on
                 val key = listOf(listen, c.engine, c.language, c.voskModel)
                 if (key != lastKey) {
                     lastKey = key

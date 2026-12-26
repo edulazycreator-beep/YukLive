@@ -356,6 +356,7 @@ class StreamEngine @Inject constructor(
         }
         scope.launch { watchSignal() }
         scope.launch { direct() }
+        scope.launch { state.collect { subtitles.setStudioOn(it.previewing || it.isActive || it.recording) } }
         subtitles.voiceScenes = { overlayRepo.document.value.scenes.map { it.name } }
         scope.launch { subtitles.voiceCommands.collect { onVoiceCommand(it) } }
         // Studio Mode: scene Preview diedit → susun ulang panel PREVIEW (video langsung).
