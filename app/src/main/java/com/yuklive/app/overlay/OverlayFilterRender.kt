@@ -27,6 +27,13 @@ class OverlayFilterRender(
     private var texWidth = 0
     private var texHeight = 0
 
+    /** Diisi bila hasil untuk encoder boleh dipakai lagi untuk layar HP di frame yang sama. */
+    var reuse: com.yuklive.app.stream.gl.FrameMark.Reuse? = null
+
+    override fun draw() {
+        if (reuse?.skip() != true) super.draw()
+    }
+
     /** Dipanggil dari thread compositor. Bitmap tidak boleh diubah sampai dikembalikan. */
     fun submit(bitmap: Bitmap) {
         pending.getAndSet(bitmap)?.let(onRelease)

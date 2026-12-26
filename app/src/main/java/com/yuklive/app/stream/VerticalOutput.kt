@@ -13,7 +13,10 @@ import com.pedro.common.VideoCodec
 import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.OverlayRenderer
 import com.yuklive.app.overlay.OverlayRepository
-import com.yuklive.app.stream.gl.VideoLayoutFilter
+import com.yuklive.app.stream.gl.DrawItem
+import com.yuklive.app.stream.gl.FrameMark
+import com.yuklive.app.stream.gl.SceneFilter
+import com.yuklive.app.stream.gl.VideoInput
 import com.yuklive.app.stream.gl.VideoPlacement
 import com.yuklive.app.subtitle.SubtitleEngine
 import com.yuklive.app.subtitle.SubtitleRenderer
@@ -53,20 +56,22 @@ class VerticalOutput @Inject constructor(
     private val _state = MutableStateFlow(VerticalState())
     val state: StateFlow<VerticalState> = _state.asStateFlow()
 
+    private val mark = FrameMark()
     val compositor = StreamCompositor(overlayRepo, rendererProvider.get(), subtitleEngine, subtitleRendererProvider.get())
-        .apply { vertical = true }
+        .apply { vertical = true }.also { it.filter.reuse = mark.Reuse() }
 
     /** Dihubungkan oleh StreamEngine: daftarkan/lepaskan permukaan umpan di pipeline utama. */
     var onFeedSurface: ((android.view.Surface?, Int, Int) -> Unit)? = null
 
     private var feedSurface: android.view.Surface? = null
-    private val feedFilter = VideoLayoutFilter(camera = null) { tex ->
+    private val feed = VideoInput { tex ->
         tex.setDefaultBufferSize(FEED_W, FEED_H)
         feedSurface?.release()
         val s = android.view.Surface(tex)
         feedSurface = s
         onFeedSurface?.invoke(s, FEED_W, FEED_H)
     }
+    private val scene = SceneFilter(mark).also { it.inputs = listOf(feed) }
 
     private val audio = object : AudioSource() {
         private var cb: GetMicrophoneData? = null
@@ -147,7 +152,8 @@ class VerticalOutput @Inject constructor(
     private fun installFilters(s: GenericStream) {
         val gl = s.getGlInterface()
         gl.clearFilters()
-        gl.addFilter(feedFilter)
+        gl.addFilter(mark)
+        gl.addFilter(scene)
         gl.addFilter(compositor.filter)
         compositor.invalidate()
         applyLayout()
@@ -156,13 +162,20 @@ class VerticalOutput @Inject constructor(
     /** Posisi gambar Program di frame 9:16 = layer Video pertama di tata letak vertikal. */
     fun applyLayout() {
         val doc = overlayRepo.document.value
-        val scene = compositor.programOverride ?: doc.activeScene
-        val feed = scene.verticalLayers.firstOrNull { it.type == LayerType.Video && it.visible }
-        feedFilter.placement = if (feed == null) VideoPlacement(left = 0f, top = 0f, right = 0f, bottom = 0f) else VideoPlacement(
-            left = feed.x - feed.w / 2, top = feed.y - feed.h / 2, right = feed.x + feed.w / 2, bottom = feed.y + feed.h / 2,
-            cropL = feed.cropL, cropT = feed.cropT, cropR = feed.cropR, cropB = feed.cropB, alpha = feed.opacity,
-            brightness = feed.brightness, contrast = feed.contrast, saturation = feed.saturation, mirror = feed.mirror,
-            borderWidth = feed.borderWidth, borderColor = feed.borderColor, corner = feed.corner,
+        val program = compositor.programOverride ?: doc.activeScene
+        val l = program.verticalLayers.firstOrNull { it.type == LayerType.Video && it.visible }
+        scene.setItems(
+            if (l == null) emptyList() else listOf(
+                DrawItem(
+                    "feed", feed,
+                    VideoPlacement(
+                        left = l.x - l.w / 2, top = l.y - l.h / 2, right = l.x + l.w / 2, bottom = l.y + l.h / 2,
+                        cropL = l.cropL, cropT = l.cropT, cropR = l.cropR, cropB = l.cropB, alpha = l.opacity,
+                        brightness = l.brightness, contrast = l.contrast, saturation = l.saturation, mirror = l.mirror,
+                        borderWidth = l.borderWidth, borderColor = l.borderColor, corner = l.corner,
+                    ),
+                ),
+            ),
         )
     }
 

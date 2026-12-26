@@ -135,6 +135,8 @@ class RemoteControl @Inject constructor(
             "/api/rec" -> engine.toggleRecording()
             "/api/mute" -> mixer.setMasterMuted(!mixer.state.value.masterMuted)
             "/api/marker" -> engine.addMarker()
+            "/api/replay" -> engine.playReplay()
+            "/api/score" -> q["id"]?.let { engine.changeScore(it, q["team"] == "b", if (q["d"] == "-1") -1 else 1) }
             "/api/state" -> Unit
         }
         return snapshot()
@@ -153,6 +155,13 @@ class RemoteControl @Inject constructor(
             .put("muted", mixer.state.value.masterMuted)
             .put("markers", engine.markers.value.size)
             .put("program", program.id)
+            .put("replaying", st.replaying)
+            .put("scores", JSONArray().apply {
+                (program.layers + overlay.document.value.scenes.flatMap { it.layers })
+                    .filter { it.type == com.yuklive.app.overlay.LayerType.Scoreboard }
+                    .distinctBy { it.text to it.subText }
+                    .forEach { put(JSONObject().put("id", it.id).put("a", it.text).put("b", it.subText).put("sa", it.scoreA).put("sb", it.scoreB)) }
+            })
             .put("scenes", JSONArray().apply {
                 overlay.document.value.scenes.forEach { put(JSONObject().put("id", it.id).put("name", it.name)) }
             })
@@ -190,7 +199,9 @@ input{background:#20131A;color:#fff;border:1px solid #34242C;padding:12px;font-s
 <button id="bRec" onclick="call('rec')">REKAM</button>
 <button id="bMute" onclick="call('mute')">MUTE</button>
 <button onclick="call('marker')">+ MARKER</button>
+<button id="bReplay" onclick="call('replay')">PUTAR ULANG</button>
 </div>
+<div id="scores"></div>
 <label>SCENE</label><div id="scenes" class="grid"></div>
 </div>
 <script>
@@ -209,6 +220,17 @@ function render(s){show(true);
  document.getElementById('bRec').className=s.recording?'red':'';
  document.getElementById('bMute').className=s.muted?'red':'';
  document.getElementById('bMute').textContent=s.muted?'UNMUTE':'MUTE';
+ const br=document.getElementById('bReplay');br.className=s.replaying?'red':'';br.textContent=s.replaying?'STOP REPLAY':'PUTAR ULANG';
+ const sb=document.getElementById('scores');sb.innerHTML='';
+ (s.scores||[]).forEach(x=>{const l=document.createElement('label');l.textContent='SKOR';sb.appendChild(l);
+  const g=document.createElement('div');g.className='grid';
+  [['a',x.a,x.sa],['b',x.b,x.sb]].forEach(([t,n,v])=>{const d=document.createElement('div');
+   const h=document.createElement('div');h.textContent=n+' '+v;h.style.cssText='text-align:center;font-size:20px;font-weight:700;margin-bottom:6px';d.appendChild(h);
+   const w=document.createElement('div');w.className='grid';w.style.marginBottom='0';
+   [['-1','−1'],['1','+1']].forEach(([k,c])=>{const b=document.createElement('button');b.textContent=c;if(k==='1')b.className='on';
+    b.onclick=()=>call('score','&id='+encodeURIComponent(x.id)+'&team='+t+'&d='+k);w.appendChild(b)});
+   d.appendChild(w);g.appendChild(d)});
+  sb.appendChild(g)});
  const sc=document.getElementById('scenes');sc.innerHTML='';
  s.scenes.forEach(x=>{const b=document.createElement('button');b.textContent=x.name;if(x.id===s.program)b.className='on';
   b.onclick=()=>call('scene','&id='+encodeURIComponent(x.id));sc.appendChild(b)});

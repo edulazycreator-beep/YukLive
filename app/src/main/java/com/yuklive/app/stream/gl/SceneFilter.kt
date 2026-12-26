@@ -1,0 +1,194 @@
+package com.yuklive.app.stream.gl
+
+import android.content.Context
+import android.graphics.SurfaceTexture
+import android.opengl.GLES20
+import android.opengl.Matrix
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import com.pedro.encoder.input.gl.render.RenderMode
+import com.pedro.encoder.input.gl.render.filters.BaseFilterRender
+import com.pedro.encoder.utils.gl.GlUtil
+
+/** Tekstur kamera HP: keluaran sumber utama pipeline (sudah tegak, seukuran frame). */
+class CameraTexture : SourceTexture {
+    @Volatile var id: Int = -1
+    override val isExternal = false
+    override fun ready() = id != -1
+    override fun textureId() = id
+    override fun copyMatrix(out: FloatArray) = Matrix.setIdentityM(out, 0)
+}
+
+/**
+ * Satu input video dengan SurfaceTexture sendiri (capture card, NDI, file, …). Teksturnya dibuat di
+ * thread GL; tiap kali pipeline dibuat ulang, [onSurfaceReady] dipanggil lagi di main thread.
+ */
+class VideoInput(private val onSurfaceReady: (SurfaceTexture) -> Unit) : SourceTexture {
+    private val texId = intArrayOf(-1)
+    private var surfaceTexture: SurfaceTexture? = null
+    @Volatile private var hasFrame = false
+    private val matrix = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
+
+    override val isExternal = true
+    override fun ready() = hasFrame
+    override fun textureId() = texId[0]
+    override fun copyMatrix(out: FloatArray) = System.arraycopy(matrix, 0, out, 0, 16)
+
+    internal fun createGl() {
+        GlUtil.createExternalTextures(1, texId, 0)
+        val st = SurfaceTexture(texId[0])
+        hasFrame = false
+        st.setOnFrameAvailableListener { hasFrame = true }
+        surfaceTexture = st
+        main.post { onSurfaceReady(st) }
+    }
+
+    internal fun updateGl() {
+        val st = surfaceTexture ?: return
+        runCatching {
+            st.updateTexImage()
+            st.getTransformMatrix(matrix)
+        }
+    }
+
+    internal fun releaseGl() {
+        surfaceTexture?.release()
+        surfaceTexture = null
+        if (texId[0] != -1) GLES20.glDeleteTextures(1, texId, 0)
+        texId[0] = -1
+        hasFrame = false
+    }
+
+    private companion object {
+        val main = Handler(Looper.getMainLooper())
+    }
+}
+
+/**
+ * Penanda awal gambar untuk encoder. RootEncoder menjalankan semua filter dua kali per frame saat
+ * live atau rekam: sekali untuk encoder, sekali untuk layar HP. Dengan penanda ini hasil yang pertama
+ * dipakai lagi untuk yang kedua. Filter ini sendiri tidak menggambar apa pun.
+ */
+class FrameMark : BaseFilterRender() {
+    var frame = 0
+        private set
+
+    init {
+        renderMode = RenderMode.OUTPUT
+    }
+
+    override fun draw() {
+        frame++
+    }
+
+    override fun getTexId(): Int = previousTexId
+    override fun initGlFilter(context: Context) = Unit
+    override fun initFBOLink() = Unit
+    override fun releaseFilter() = Unit
+    override fun drawFilter() = Unit
+    override fun disableResources() = Unit
+    override fun release() = Unit
+
+    /** Satu filter yang boleh memakai ulang gambarnya di frame yang sama. */
+    inner class Reuse {
+        private var drawn = -1
+        private var reused = true
+
+        /** true = hasil untuk frame ini sudah ada, tidak perlu digambar lagi. */
+        fun skip(): Boolean {
+            val fresh = frame != drawn
+            if (!fresh && !reused) {
+                reused = true
+                return true
+            }
+            drawn = frame
+            reused = !fresh
+            return false
+        }
+    }
+}
+
+/**
+ * Menyusun semua input video satu scene dalam SEKALI jalan: frame dikosongkan, lalu tiap kotak
+ * digambar langsung di tempatnya. Biaya hampir tidak bertambah oleh jumlah input, karena yang
+ * digambar hanya luas kotaknya.
+ *
+ * Input yang terdaftar di [inputs] tetap diperbarui walau tidak tampil di Program, supaya PREVIEW dan
+ * multiview punya gambarnya.
+ */
+class SceneFilter(private val mark: FrameMark, private val camera: CameraTexture? = null) : BaseFilterRender() {
+
+    @Volatile var inputs: List<VideoInput> = emptyList()
+
+    private class Move(val from: List<DrawItem>, val start: Long, val duration: Long)
+
+    @Volatile private var items: List<DrawItem> = emptyList()
+    @Volatile private var move: Move? = null
+    /** Susunan yang terakhir digambar; titik awal transisi berikutnya. */
+    @Volatile private var shown: List<DrawItem> = emptyList()
+
+    /**
+     * Susunan yang tampil di Program, urut dari paling bawah. [moveMs] > 0 = bergerak dari susunan
+     * sekarang. Perubahan tanpa [moveMs] saat sedang bergerak hanya mengganti tujuannya.
+     */
+    fun setItems(list: List<DrawItem>, moveMs: Long = 0) {
+        if (moveMs > 0) move = Move(shown, SystemClock.elapsedRealtime(), moveMs)
+        items = list
+    }
+
+    private val live = LinkedHashSet<VideoInput>()
+    private val painter = ItemPainter()
+    private val reuse = mark.Reuse()
+
+    override fun initGlFilter(context: Context) {
+        painter.reset()
+        live.clear()
+    }
+
+    private fun current(): List<DrawItem> {
+        val m = move ?: return items
+        val t = (SystemClock.elapsedRealtime() - m.start) / m.duration.toFloat()
+        if (t >= 1f) {
+            move = null
+            return items
+        }
+        return blendScenes(m.from, items, t, { it.key }, { it.placement }, { i, p -> i.at(p) })
+    }
+
+    override fun draw() {
+        if (reuse.skip()) return
+        camera?.id = previousTexId
+        val wanted = inputs
+        live.filter { it !in wanted }.forEach {
+            live.remove(it)
+            it.releaseGl()
+        }
+        wanted.forEach { if (live.add(it)) it.createGl() }
+        live.forEach { it.updateGl() }
+
+        val list = current()
+        shown = list
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, renderHandler.fboId[0])
+        GLES20.glViewport(0, 0, width, height)
+        GLES20.glClearColor(0f, 0f, 0f, 1f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+        painter.begin()
+        list.forEach { painter.draw(it, width, height) }
+        painter.end()
+        painter.trim(list)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+    }
+
+    override fun drawFilter() = Unit
+    override fun disableResources() = Unit
+
+    override fun release() {
+        live.forEach { it.releaseGl() }
+        live.clear()
+        painter.release()
+        camera?.id = -1
+        move = null
+        shown = emptyList()
+    }
+}

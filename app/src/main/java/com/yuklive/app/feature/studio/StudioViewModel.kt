@@ -68,6 +68,7 @@ class StudioViewModel @Inject constructor(
     private val remote: com.yuklive.app.stream.RemoteControl,
     private val hotkeys: com.yuklive.app.stream.HotkeyController,
     private val ndi: com.yuklive.app.video.ndi.NdiVideoSource,
+    private val phones: com.yuklive.app.video.phone.PhoneCameraHub,
 ) : ViewModel() {
 
     val engineState: StateFlow<EngineState> = engine.state
@@ -157,6 +158,12 @@ class StudioViewModel @Inject constructor(
     val recordMarkers = engine.recordMarkers
     fun dismissRecordMarkers() = engine.dismissRecordMarkers()
     fun saveReplay() = engine.saveReplay()
+    fun playReplay() = engine.playReplay()
+
+    // HP lain jadi kamera
+    val phonePeers = phones.peers
+    val phoneLinks = phones.links
+    fun browsePhones(on: Boolean) = if (on) phones.acquire() else phones.release()
     fun dismissSession() = engine.dismissSession()
 
     fun saveSrt(uri: android.net.Uri) {

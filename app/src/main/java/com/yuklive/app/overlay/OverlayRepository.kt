@@ -45,7 +45,28 @@ class OverlayRepository @Inject constructor(
         _doc.drop(1).debounce(400).onEach { save(it) }.launchIn(scope)
     }
 
-    fun update(transform: (OverlayDocument) -> OverlayDocument) = _doc.update(transform)
+    private val history = EditHistory()
+    private val _undoState = MutableStateFlow(false to false)
+    /** (bisa undo, bisa redo). */
+    val undoState: StateFlow<Pair<Boolean, Boolean>> = _undoState.asStateFlow()
+
+    /** @param track false = tidak masuk riwayat Undo (ganti scene aktif, skor). */
+    fun update(track: Boolean = true, transform: (OverlayDocument) -> OverlayDocument) {
+        val before = _doc.value
+        _doc.update(transform)
+        if (track && _doc.value != before) synchronized(history) {
+            history.record(before, android.os.SystemClock.elapsedRealtime())
+            _undoState.value = history.canUndo to history.canRedo
+        }
+    }
+
+    fun undo() = step(history::undo)
+    fun redo() = step(history::redo)
+
+    private fun step(move: (OverlayDocument) -> OverlayDocument?) = synchronized(history) {
+        move(_doc.value)?.let { _doc.value = it }
+        _undoState.value = history.canUndo to history.canRedo
+    }
 
     /** Cadangan: semua scene + gambar overlay (base64). */
     fun exportJson(): JSONObject {
@@ -116,7 +137,7 @@ class OverlayRepository @Inject constructor(
     fun updateLayer(id: String, transform: (OverlayLayer) -> OverlayLayer) =
         updateActiveLayers { layers -> layers.map { if (it.id == id) transform(it) else it } }
 
-    fun setActiveScene(id: String) = update { it.copy(activeSceneId = id) }
+    fun setActiveScene(id: String) = update(track = false) { it.copy(activeSceneId = id) }
 
     /** @return id scene baru, atau null kalau sudah 8 scene. */
     fun addScene(name: String, source: SourceKind, copyFrom: Scene?, activate: Boolean = false): String? {
@@ -223,6 +244,7 @@ class OverlayRepository @Inject constructor(
             SourceKind.Ndi -> R.string.sources_ndi
             SourceKind.Color -> R.string.sources_color
             SourceKind.Web -> R.string.sources_web
+            SourceKind.Phone -> R.string.sources_phone
             SourceKind.None -> R.string.no_input
         },
     )

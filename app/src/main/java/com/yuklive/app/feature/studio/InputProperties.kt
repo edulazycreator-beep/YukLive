@@ -3,6 +3,7 @@ package com.yuklive.app.feature.studio
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -26,12 +27,14 @@ import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -41,6 +44,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuklive.app.R
 import com.yuklive.app.core.settings.SourceKind
 import com.yuklive.app.overlay.OverlayLayer
@@ -52,29 +56,35 @@ import com.yuklive.app.ui.components.LabeledSlider
 import com.yuklive.app.ui.components.ListRow
 import com.yuklive.app.ui.components.PillButton
 import com.yuklive.app.ui.components.PillVariant
+import com.yuklive.app.ui.components.PillToggle
 import com.yuklive.app.ui.components.RowGroup
+import com.yuklive.app.ui.components.StatusBanner
 import com.yuklive.app.ui.components.ScrollPills
 import com.yuklive.app.ui.components.ToggleRow
 import com.yuklive.app.ui.components.YukLabel
 import com.yuklive.app.ui.components.YukTextField
 import com.yuklive.app.ui.theme.Dimens
+import com.yuklive.app.ui.theme.PillShape
 import com.yuklive.app.ui.theme.SharpShape
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
+import com.yuklive.app.ui.util.rememberLocalNetworkAccess
+import com.yuklive.app.video.phone.PhoneCameraHub
+import com.yuklive.app.video.phone.PhoneLink
+import com.yuklive.app.video.phone.PhoneStatus
 import kotlin.math.roundToInt
 
-/** Daftar input video. [usedNote] = catatan untuk input tunggal yang sudah dipakai di scene ini. */
+/** Daftar input video. Input yang sudah tampil di scene ini boleh dipakai lagi di kotak lain. */
 @Composable
-fun VideoInputList(used: (SourceKind) -> Boolean, usedClickable: Boolean, usedNote: String, onPick: (SourceKind) -> Unit) {
+fun VideoInputList(used: (SourceKind) -> Boolean, onPick: (SourceKind) -> Unit) {
     RowGroup {
         VideoInputs.forEachIndexed { i, k ->
             if (i > 0) HairlineDivider()
-            val inUse = used(k)
             ListRow(
                 title = stringResource(SceneEditorViewModel.sourceName(k)),
                 icon = videoIcon(k),
-                value = if (inUse) usedNote else null,
-                onClick = if (inUse && !usedClickable) null else ({ onPick(k) }),
+                value = if (used(k)) stringResource(R.string.input_used_note) else null,
+                onClick = { onPick(k) },
             )
         }
     }
@@ -186,10 +196,113 @@ fun SlideshowProperties(layer: OverlayLayer, viewModel: SceneEditorViewModel) {
 }
 
 @Composable
-fun ScoreboardProperties(layer: OverlayLayer, onUpdate: ((OverlayLayer) -> OverlayLayer) -> Unit) {
-    ScoreRow(layer.text, layer.scoreA, { v -> onUpdate { it.copy(text = v.take(16)) } }) { d -> onUpdate { it.copy(scoreA = (it.scoreA + d).coerceIn(0, 999)) } }
-    ScoreRow(layer.subText, layer.scoreB, { v -> onUpdate { it.copy(subText = v.take(16)) } }) { d -> onUpdate { it.copy(scoreB = (it.scoreB + d).coerceIn(0, 999)) } }
-    PillButton(stringResource(R.string.score_reset), onClick = { onUpdate { it.copy(scoreA = 0, scoreB = 0) } }, variant = PillVariant.Secondary, height = 36.dp)
+fun ScoreboardProperties(layer: OverlayLayer, onScore: (Boolean, Int) -> Unit, onReset: () -> Unit, onUpdate: ((OverlayLayer) -> OverlayLayer) -> Unit) {
+    ScoreRow(layer.text, layer.scoreA, { v -> onUpdate { it.copy(text = v.take(16)) } }) { d -> onScore(false, d) }
+    ScoreRow(layer.subText, layer.scoreB, { v -> onUpdate { it.copy(subText = v.take(16)) } }) { d -> onScore(true, d) }
+    PillButton(stringResource(R.string.score_reset), onClick = onReset, variant = PillVariant.Secondary, height = 36.dp)
+    Text(stringResource(R.string.score_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+}
+
+/** Tombol skor besar di tab Kontrol, supaya bisa ditekan tanpa membuka properti. */
+@Composable
+fun QuickScore(layer: OverlayLayer, onScore: (Boolean, Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(Dimens.S1), horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+        listOf(layer.text to layer.scoreA, layer.subText to layer.scoreB).forEachIndexed { i, (name, score) ->
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                YukLabel(name.ifBlank { stringResource(R.string.score_team) })
+                Text("$score", style = YukType.Headline, color = YukColors.TextPrimary, modifier = Modifier.padding(vertical = 4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ScoreButton("−1", stringResource(R.string.score_minus, name), Modifier.weight(1f), false) { onScore(i == 1, -1) }
+                    ScoreButton("+1", stringResource(R.string.score_plus, name), Modifier.weight(1.6f), true) { onScore(i == 1, 1) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScoreButton(text: String, label: String, modifier: Modifier, primary: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier.height(48.dp)
+            .clip(PillShape)
+            .background(if (primary) YukColors.Accent else YukColors.Border)
+            .clickable(onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, style = YukType.Title, color = if (primary) YukColors.OnAccent else YukColors.TextPrimary) }
+}
+
+/** Pilih HP kamera yang ditemukan di Wi-Fi yang sama, atau isi alamatnya. */
+@Composable
+fun PhoneProperties(layer: OverlayLayer, viewModel: StudioViewModel, onPick: (String, String) -> Unit) {
+    val peers by viewModel.phonePeers.collectAsStateWithLifecycle()
+    val links by viewModel.phoneLinks.collectAsStateWithLifecycle()
+    var denied by remember { mutableStateOf(false) }
+    val withLocalNetwork = rememberLocalNetworkAccess { denied = true }
+    DisposableEffect(Unit) {
+        var on = false
+        withLocalNetwork {
+            on = true
+            viewModel.browsePhones(true)
+        }
+        onDispose { if (on) viewModel.browsePhones(false) }
+    }
+    val id = layer.mediaUri
+    val link = links[id]
+    if (denied) StatusBanner(stringResource(R.string.local_network_denied), YukColors.Warning)
+    else if (id != null) StatusBanner(phoneStatusText(link), if (link?.status == PhoneStatus.Playing) YukColors.Success else YukColors.Warning)
+    Spacer(Modifier.height(Dimens.S2))
+    YukLabel(stringResource(R.string.phone_found))
+    Spacer(Modifier.height(6.dp))
+    if (peers.isEmpty()) {
+        Text(stringResource(R.string.phone_empty), style = YukType.BodySmall, color = YukColors.TextSecondary)
+    } else RowGroup {
+        peers.forEachIndexed { i, p ->
+            if (i > 0) HairlineDivider()
+            ListRow(
+                title = p.name, subtitle = p.host, onClick = { onPick(p.id, p.name) },
+                trailing = { PillToggle(p.id == id, { onPick(p.id, p.name) }) },
+            )
+        }
+    }
+    Spacer(Modifier.height(Dimens.S2))
+    var ip by remember(layer.id) { mutableStateOf(id?.takeIf { it.startsWith(PhoneCameraHub.MANUAL) }?.removePrefix(PhoneCameraHub.MANUAL).orEmpty()) }
+    YukTextField(
+        ip, { v -> ip = v.filter { it.isDigit() || it == '.' }.take(15) },
+        label = stringResource(R.string.phone_ip), placeholder = "192.168.1.20", keyboardType = KeyboardType.Decimal,
+    )
+    Spacer(Modifier.height(6.dp))
+    PillButton(
+        stringResource(R.string.phone_connect), enabled = ip.count { it == '.' } == 3, height = 36.dp, variant = PillVariant.Secondary,
+        onClick = { onPick(PhoneCameraHub.MANUAL + ip, "") },
+    )
+    Text(stringResource(R.string.phone_hint), style = YukType.BodySmall, color = YukColors.TextSecondary, modifier = Modifier.padding(top = 6.dp))
+}
+
+@Composable
+fun phoneStatusText(link: PhoneLink?): String = when (link?.status) {
+    null, PhoneStatus.Searching -> stringResource(R.string.phone_searching)
+    PhoneStatus.Connecting -> stringResource(R.string.ndi_connecting)
+    PhoneStatus.WaitingApproval -> stringResource(R.string.phone_waiting)
+    PhoneStatus.Denied -> stringResource(R.string.phone_denied)
+    PhoneStatus.Playing -> stringResource(R.string.ndi_playing, link.width, link.height, link.fps)
+    PhoneStatus.Lost -> stringResource(R.string.phone_lost)
+}
+
+/** Perbesar gambar di dalam kotaknya dan geser bagian yang terlihat. */
+@Composable
+fun ZoomProperties(layer: OverlayLayer, viewModel: SceneEditorViewModel) {
+    val z = viewModel.zoomOf(layer)
+    YukLabel(stringResource(R.string.zoom_title))
+    LabeledSlider(stringResource(R.string.zoom_amount), String.format(java.util.Locale.US, "%.1fx", z.zoom), z.zoom,
+        { v -> viewModel.setZoom(layer.id) { it.copy(zoom = v) } }, valueRange = 1f..com.yuklive.app.overlay.ImageZoom.MAX)
+    if (layer.cropL + layer.cropR > 0.01f) {
+        LabeledSlider(stringResource(R.string.zoom_x), "${(z.centerX * 100).roundToInt()}%", z.centerX,
+            { v -> viewModel.setZoom(layer.id) { it.copy(centerX = v) } })
+    }
+    if (layer.cropT + layer.cropB > 0.01f) {
+        LabeledSlider(stringResource(R.string.zoom_y), "${(z.centerY * 100).roundToInt()}%", z.centerY,
+            { v -> viewModel.setZoom(layer.id) { it.copy(centerY = v) } })
+    }
 }
 
 @Composable

@@ -403,7 +403,7 @@
     <string name="dock_subtitle_off">Mati</string>
     <string name="scene_copy_name">%1$s (salinan)</string>
     <string name="scene_duplicate">Duplikat scene</string>
-    <string name="add_video_hint">Video selalu di bawah teks &amp; gambar. Tiap kamera / capture card hanya bisa dipakai sekali per scene. Tarik titik merah di layar untuk ubah ukuran.</string>
+    <string name="add_video_hint">Video selalu di bawah teks &amp; gambar. Input yang sama boleh ditambahkan lagi, misalnya untuk kotak yang diperbesar ke wajah.</string>
     <string name="sources_colorbar">Color bar</string>
     <string name="colorbar_status">Pola uji</string>
     <string name="colorbar_hint">Pola uji warna untuk mengecek gambar sebelum tayang.</string>
@@ -706,7 +706,6 @@
     <string name="split_title">Split kamera</string>
     <string name="split_hint">Input yang sudah ada mengisi kotak lebih dulu. Kotak sisanya diisi lewat tombol Tambah input.</string>
     <string name="split_slot_name">Kotak %1$d</string>
-    <string name="split_move_here">Pindahkan ke sini</string>
     <plurals name="split_cameras">
         <item quantity="other">%1$d kamera</item>
     </plurals>
@@ -722,7 +721,7 @@
     <string name="web_pick">Isi alamat halaman</string>
     <string name="web_transparent">Latar transparan</string>
     <string name="web_transparent_hint">Untuk halaman notifikasi donasi atau overlay yang latarnya transparan.</string>
-    <string name="web_hint">Halaman hanya ditampilkan, tidak bisa disentuh. Suaranya keluar dari speaker HP dan tidak masuk langsung ke siaran.</string>
+    <string name="web_hint">Halaman hanya ditampilkan, tidak bisa disentuh. Suaranya masuk ke siaran lewat kanal Musik &amp; media saat scene-nya tayang, dan tidak keluar dari speaker HP.</string>
     <string name="slide_number">Gambar %1$d</string>
     <string name="slide_add">Tambah gambar</string>
     <string name="slide_seconds">Ganti gambar setiap</string>
@@ -739,4 +738,54 @@
     <string name="delete_scene_title">Hapus %1$s?</string>
     <string name="delete_scene_body">Semua input dan overlay di scene ini ikut terhapus.</string>
     <string name="delete_scene_live_body">Scene ini sedang tayang. Kalau dihapus, siaran langsung pindah ke scene pertama.</string>
+
+    <!-- Undo, scene cadangan, replay, HP kamera, zoom -->
+    <string name="action_undo">Urungkan</string>
+    <string name="action_redo">Ulangi</string>
+    <string name="transition_move">Gerak</string>
+    <string name="sources_phone">HP lain sebagai kamera</string>
+    <string name="phone_pick">Pilih HP kamera</string>
+    <string name="phone_found">HP kamera di Wi-Fi ini</string>
+    <string name="phone_empty">Belum ada. Di HP lain, buka OPhoneLive lalu pilih Jadikan HP ini kamera di Beranda.</string>
+    <string name="phone_ip">Alamat IP HP kamera (opsional)</string>
+    <string name="phone_connect">Sambungkan</string>
+    <string name="phone_hint">Kedua HP harus di Wi-Fi yang sama. Alamat IP tampil di layar HP kamera. Suara HP kamera tidak ikut dikirim.</string>
+    <string name="phone_searching">Mencari HP kamera…</string>
+    <string name="phone_waiting">Tekan Izinkan di HP kamera.</string>
+    <string name="phone_denied">HP kamera menolak sambungan. Mencoba lagi…</string>
+    <string name="phone_lost">Sambungan ke HP kamera terputus, menyambung lagi…</string>
+    <string name="camera_mode_title">Jadikan HP ini kamera</string>
+    <string name="camera_mode_desc">Kirim gambar kamera ke OPhoneLive di HP lain lewat Wi-Fi</string>
+    <string name="camera_mode_busy">HP ini sedang live atau merekam. Hentikan dulu untuk memakainya sebagai kamera.</string>
+    <string name="camera_mode_connected">Tersambung ke</string>
+    <string name="camera_mode_waiting">Menunggu studio</string>
+    <string name="camera_mode_how">Di HP studio: Tambah input, pilih HP lain sebagai kamera.</string>
+    <string name="camera_mode_slow">Wi-Fi lemah, kualitas gambar diturunkan.</string>
+    <string name="camera_mode_flip">Ganti kamera depan / belakang</string>
+    <string name="camera_mode_torch">Senter</string>
+    <string name="camera_mode_name">Nama kamera</string>
+    <string name="camera_mode_request">Izinkan %1$s melihat kamera ini?</string>
+    <string name="camera_mode_request_body">HP itu ingin memakai gambar kamera ini untuk siaran. Izin diingat untuk sambungan berikutnya.</string>
+    <string name="camera_mode_allow">Izinkan</string>
+    <string name="camera_mode_deny">Tolak</string>
+    <string name="tally_live">Tayang</string>
+    <string name="tally_program">Program</string>
+    <string name="tally_preview">Preview</string>
+    <string name="input_used_note">Dipakai juga di scene ini</string>
+    <string name="zoom_title">Perbesar gambar</string>
+    <string name="zoom_amount">Perbesaran</string>
+    <string name="zoom_x">Geser kiri / kanan</string>
+    <string name="zoom_y">Geser atas / bawah</string>
+    <string name="score_hint">Papan skor lain dengan nama tim yang sama ikut berubah. Skor juga bisa diubah dari tab Kontrol dan remote.</string>
+    <string name="fallback_title">Scene cadangan</string>
+    <string name="fallback_hint">Saat live atau merekam, siaran pindah ke scene ini kalau input terbesar terputus 3 detik, lalu kembali setelah pulih.</string>
+    <string name="fallback_off">Mati</string>
+    <string name="msg_fallback_on">Input terputus. Siaran pindah ke scene cadangan.</string>
+    <string name="msg_fallback_back">Input pulih. Kembali ke scene semula.</string>
+    <string name="replay_play_title">Putar ulang di siaran</string>
+    <string name="replay_play_hint">Tombol gerak lambat ada di bar atas saat live atau merekam. Tekan lagi untuk menghentikannya.</string>
+    <string name="replay_last">%1$d dtk terakhir</string>
+    <string name="replay_play">Tayangkan putar ulang</string>
+    <string name="replay_stop">Hentikan putar ulang</string>
+    <string name="replay_badge">REPLAY</string>
 </resources>

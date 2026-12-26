@@ -125,6 +125,8 @@ dependencies {
     // Subtitle offline
     implementation("com.alphacephei:vosk-android:${libs.versions.vosk.get()}@aar")
     implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
+    // Input halaman web: skrip penyadap suara dipasang sebelum halaman berjalan
+    implementation(libs.androidx.webkit)
     // Input NDI (sudah membawa pustaka NDI untuk ARM; lihat ketentuan lisensi di README)
     implementation("me.walkerknapp:devolay:${libs.versions.devolay.get()}@aar")
     // QR code mode "Terima dari HP lain"

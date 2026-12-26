@@ -31,12 +31,21 @@ import com.pedro.encoder.input.sources.video.VideoSource
  * Layar virtual tidak punya transparansi. Untuk halaman berlatar transparan, latarnya diberi warna
  * [background] yang kemudian dihapus oleh chroma key layer.
  */
-class WebVideoSource(private val context: Context) : VideoSource() {
+class WebVideoSource(private val context: Context, private val mixer: com.yuklive.app.audio.AudioMixer) : VideoSource() {
     private val main = Handler(Looper.getMainLooper())
     private var display: VirtualDisplay? = null
     private var surface: Surface? = null
     private var page: Page? = null
     @Volatile private var running = false
+
+    private var sound: com.yuklive.app.video.web.WebAudioBridge? = null
+
+    /** false = hanya tampil di Preview / multiview; suaranya tidak boleh ikut tayang. */
+    @Volatile var audible: Boolean = false
+        set(value) {
+            field = value
+            sound?.audible = value
+        }
 
     /** Dipanggil di main thread. */
     var url: String = ""
@@ -130,7 +139,18 @@ class WebVideoSource(private val context: Context) : VideoSource() {
             v.isVerticalScrollBarEnabled = false
             v.isHorizontalScrollBarEnabled = false
             v.setBackgroundColor(background)
+            val bridge = com.yuklive.app.video.web.WebAudioBridge(context.applicationContext, mixer).also { it.audible = audible }
+            sound = bridge
+            v.addJavascriptInterface(bridge, com.yuklive.app.video.web.WebAudioBridge.NAME)
+            // Dipasang sebelum skrip halaman mana pun, termasuk di dalam iframe.
+            val early = androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)
+            if (early) androidx.webkit.WebViewCompat.addDocumentStartJavaScript(v, com.yuklive.app.video.web.WebAudioBridge.SCRIPT, setOf("*"))
             v.webViewClient = object : WebViewClient() {
+                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                    bridge.reset()
+                    if (!early) view.evaluateJavascript(com.yuklive.app.video.web.WebAudioBridge.SCRIPT, null)
+                }
+
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                     request.url.scheme != "http" && request.url.scheme != "https"
 
@@ -155,6 +175,8 @@ class WebVideoSource(private val context: Context) : VideoSource() {
         fun close() {
             val v = web
             web = null
+            sound?.close()
+            sound = null
             runCatching { dismiss() }
             runCatching { v?.destroy() }
         }

@@ -49,6 +49,10 @@ import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.SlowMotionVideo
+import androidx.compose.material.icons.automirrored.outlined.Redo
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Scoreboard
 import androidx.compose.material.icons.outlined.Slideshow
@@ -180,6 +184,11 @@ fun StudioStatusBar(
     /** Panel kontrol kamera; null = scene ini tidak memakai kamera HP. */
     cameraPanel: Boolean? = null,
     onCameraPanel: (Boolean) -> Unit = {},
+    /** (bisa undo, bisa redo); null = tombolnya tidak ditampilkan. */
+    undo: Pair<Boolean, Boolean>? = null,
+    onUndo: () -> Unit = {},
+    onRedo: () -> Unit = {},
+    onPlayReplay: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -194,6 +203,10 @@ fun StudioStatusBar(
         }
         if (onMultiview != null) BarToggle(Icons.Outlined.GridView, stringResource(R.string.multiview_title), multiview, onMultiview)
         if (cameraPanel != null) BarToggle(Icons.Outlined.Tune, stringResource(R.string.cam_panel_title), cameraPanel, onCameraPanel)
+        if (undo != null) {
+            DockIcon(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.action_undo), enabled = undo.first, onClick = onUndo)
+            DockIcon(Icons.AutoMirrored.Outlined.Redo, stringResource(R.string.action_redo), enabled = undo.second, onClick = onRedo)
+        }
         Spacer(Modifier.width(4.dp))
         Row(
             Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(end = Dimens.S2),
@@ -231,6 +244,21 @@ fun StudioStatusBar(
                     Icon(Icons.Outlined.Replay, stringResource(R.string.replay_save), tint = YukColors.TextPrimary, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.replay_short, engine.settings.replaySeconds), style = YukType.Mono, color = YukColors.TextPrimary)
+                }
+            }
+            if (onPlayReplay != null && engine.settings.replaySeconds > 0 && (engine.isActive || engine.recording)) {
+                // Tayangkan putar ulang gerak lambat; merah = sedang tayang, tekan lagi untuk berhenti.
+                val on = engine.replaying
+                Row(
+                    Modifier.border(1.dp, if (on) YukColors.Live else YukColors.BorderStrong, PillShape).clip(PillShape)
+                        .background(if (on) YukColors.Live else YukColors.Black).clickable(onClick = onPlayReplay)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.SlowMotionVideo, stringResource(if (on) R.string.replay_stop else R.string.replay_play),
+                        tint = YukColors.TextPrimary, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("${engine.settings.replaySpeed}%", style = YukType.Mono, color = YukColors.TextPrimary)
                 }
             }
             if (engine.isActive) {
@@ -671,6 +699,7 @@ fun videoIcon(kind: SourceKind): ImageVector = when (kind) {
     SourceKind.Ndi -> Icons.Outlined.Lan
     SourceKind.Color -> Icons.Outlined.Palette
     SourceKind.Web -> Icons.Outlined.Language
+    SourceKind.Phone -> Icons.Outlined.PhoneAndroid
     SourceKind.None -> Icons.Outlined.AddBox
 }
 
@@ -840,6 +869,10 @@ fun ControlsPanel(
     onEditPrompter: () -> Unit = {},
     remote: com.yuklive.app.stream.RemoteState = com.yuklive.app.stream.RemoteState(),
     onRemote: (Boolean) -> Unit = {},
+    scenes: List<Scene> = emptyList(),
+    /** Papan skor yang bisa diubah langsung dari sini. */
+    scoreboards: List<OverlayLayer> = emptyList(),
+    onScore: (String, Boolean, Int) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val s = engine.settings
@@ -848,6 +881,16 @@ fun ControlsPanel(
         Column(
             Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Dimens.S2),
         ) {
+            if (scoreboards.isNotEmpty()) {
+                SectionHeader(stringResource(R.string.layer_scoreboard))
+                Group {
+                    scoreboards.forEachIndexed { i, l ->
+                        if (i > 0) HairlineDivider()
+                        QuickScore(l) { teamB, d -> onScore(l.id, teamB, d) }
+                    }
+                }
+                Spacer(Modifier.height(Dimens.S1))
+            }
             Group {
                 ToggleRow(stringResource(R.string.studio_mode), studioMode, onStudioMode, subtitle = stringResource(R.string.studio_mode_hint))
                 HairlineDivider()
@@ -904,6 +947,29 @@ fun ControlsPanel(
                         }
                     }
                 }
+            }
+
+            SectionHeader(stringResource(R.string.fallback_title))
+            Text(stringResource(R.string.fallback_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+            Spacer(Modifier.height(6.dp))
+            val backupIds = listOf("") + scenes.map { it.id }
+            ScrollPills(
+                listOf(stringResource(R.string.fallback_off)) + scenes.map { it.name }, backupIds.indexOf(s.fallbackSceneId).coerceAtLeast(0),
+                { i -> onUpdateSettings { it.copy(fallbackSceneId = backupIds[i]) } },
+            )
+
+            SectionHeader(stringResource(R.string.replay_play_title))
+            if (s.replaySeconds <= 0) {
+                Text(stringResource(R.string.msg_replay_off), style = YukType.BodySmall, color = YukColors.TextSecondary)
+            } else {
+                Text(stringResource(R.string.replay_play_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+                Spacer(Modifier.height(6.dp))
+                ScrollPills(StreamSettings.ReplaySpeedOptions.map { "$it%" }, StreamSettings.ReplaySpeedOptions.indexOf(s.replaySpeed).coerceAtLeast(0),
+                    { i -> onUpdateSettings { it.copy(replaySpeed = StreamSettings.ReplaySpeedOptions[i]) } })
+                Spacer(Modifier.height(Dimens.S1))
+                ScrollPills(StreamSettings.ReplayPlayOptions.map { stringResource(R.string.replay_last, it) },
+                    StreamSettings.ReplayPlayOptions.indexOf(s.replayPlaySeconds).coerceAtLeast(0),
+                    { i -> onUpdateSettings { it.copy(replayPlaySeconds = StreamSettings.ReplayPlayOptions[i]) } })
             }
 
             SectionHeader(stringResource(R.string.home_section_destinations))
@@ -1073,6 +1139,7 @@ fun transitionName(t: TransitionType): Int = when (t) {
     TransitionType.Slide -> R.string.transition_slide
     TransitionType.Wipe -> R.string.transition_wipe
     TransitionType.Stinger -> R.string.transition_stinger
+    TransitionType.Move -> R.string.transition_move
 }
 
 /** Grafik kecil bitrate 60 detik terakhir; garis putus = target. */

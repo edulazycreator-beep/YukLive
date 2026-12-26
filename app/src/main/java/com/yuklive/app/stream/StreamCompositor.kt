@@ -52,6 +52,25 @@ class StreamCompositor @Inject constructor(
     /** Studio Mode: scene Program yang "dibekukan" saat transisi; null = ikut scene aktif. */
     @Volatile var programOverride: com.yuklive.app.overlay.Scene? = null
 
+    /** Sedang menayangkan putar ulang: overlay diganti label kecil (rekamannya sudah berisi overlay). */
+    @Volatile var replayLabel: String? = null
+    private val badgeText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+        letterSpacing = 0.1f
+    }
+    private val badgeBack = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFF3B30.toInt() }
+
+    private fun drawReplayBadge(canvas: Canvas, label: String, w: Float, h: Float) {
+        val m = min(w, h) * 0.05f
+        badgeText.textSize = min(w, h) * 0.045f
+        val pad = badgeText.textSize * 0.6f
+        val tw = badgeText.measureText(label)
+        val fm = badgeText.fontMetrics
+        canvas.drawRect(m, m, m + tw + pad * 2, m + (fm.descent - fm.ascent) + pad, badgeBack)
+        canvas.drawText(label, m + pad, m + pad / 2 - fm.ascent, badgeText)
+    }
+
     // Transisi: 0 = video terlihat, 1 = layar hitam penuh.
     /** Gaya transisi untuk efek penutup (Fade / Slide / Wipe). */
     @Volatile var transitionStyle: com.yuklive.app.core.settings.TransitionType = com.yuklive.app.core.settings.TransitionType.Fade
@@ -127,11 +146,12 @@ class StreamCompositor @Inject constructor(
             val now = frameStart
             val doc = overlayRepo.document.value
             val program = programOverride ?: doc.activeScene
-            val layers = if (!overlayEnabled) emptyList() else if (vertical) program.verticalLayers else program.layers
+            val replay = replayLabel
+            val layers = if (!overlayEnabled || replay != null) emptyList() else if (vertical) program.verticalLayers else program.layers
             val subtitle = subtitleEngine.frame()
             val fade = currentFade(now)
             subtitleNow = subtitle
-            val docHash = layers.hashCode() + (if (overlayEnabled) 1 else 0)
+            val docHash = layers.hashCode() + (if (overlayEnabled) 1 else 0) + replay.hashCode()
             val second = now / 1000
 
             val dirty = forceRedraw || wasAnimating || docHash != lastDocHash ||
@@ -146,6 +166,7 @@ class StreamCompositor @Inject constructor(
                     val w = bmp.width.toFloat()
                     val h = bmp.height.toFloat()
                     var animating = overlayRenderer.draw(canvas, w, h, layers, liveStartedAt, now)
+                    if (replay != null) drawReplayBadge(canvas, replay, w, h)
                     if (fade > 0f) {
                         val covering = fadeTo >= fadeFrom
                         when (transitionStyle) {

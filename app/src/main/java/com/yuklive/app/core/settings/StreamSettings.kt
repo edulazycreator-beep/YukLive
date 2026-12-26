@@ -10,10 +10,14 @@ enum class StreamOrientation { Landscape, Portrait }
 
 enum class VideoCodecOption(val label: String) { H264("H.264"), H265("H.265") }
 
-enum class TransitionType { Cut, Fade, Slide, Wipe, Stinger }
+enum class TransitionType {
+    Cut, Fade, Slide, Wipe, Stinger,
+    /** Kotak video bergerak dari susunan lama ke susunan baru. */
+    Move,
+}
 
 /** Sumber video yang bisa dipilih di Studio. */
-enum class SourceKind { Camera, Usb, Wifi, ColorBar, Media, Screen, SecondCamera, Ndi, Color, Web, None }
+enum class SourceKind { Camera, Usb, Wifi, ColorBar, Media, Screen, SecondCamera, Ndi, Color, Web, Phone, None }
 
 data class StreamSettings(
     val resolution: Resolution = Resolution.FHD1080,
@@ -50,6 +54,11 @@ data class StreamSettings(
     val cleanRecord: Boolean = false,
     /** Bitrate rekaman bersih (kbps). */
     val cleanBitrateKbps: Int = 12_000,
+    /** Scene cadangan kalau input utama terputus saat live / rekam (id scene; kosong = mati). */
+    val fallbackSceneId: String = "",
+    /** Kecepatan (persen) & panjang (detik asli) putar ulang yang ditayangkan. */
+    val replaySpeed: Int = 50,
+    val replayPlaySeconds: Int = 8,
 ) {
     /** Bagian pengaturan yang mempengaruhi encoder (perubahan lain tidak perlu menyiapkan ulang). */
     val encoderKey: List<Any> get() = listOf(resolution, orientation, fps, videoBitrateKbps, audioBitrateKbps, sampleRate, stereo, keyframeSec, codec)
@@ -64,6 +73,8 @@ data class StreamSettings(
         val SampleRateOptions = listOf(44_100, 48_000)
         val KeyframeOptions = listOf(1, 2, 3, 4)
         val ReplayOptions = listOf(0, 15, 30, 60)
+        val ReplaySpeedOptions = listOf(25, 50, 100)
+        val ReplayPlayOptions = listOf(5, 8, 15)
         val CleanBitrateOptions = listOf(8_000, 12_000, 20_000, 30_000)
         const val MinVideoBitrate = 800
         const val MaxVideoBitrate = 20_000

@@ -178,17 +178,12 @@ val OverlayLayer.videoKey: String get() = when (videoSource) {
     SourceKind.Media -> "Media|$mediaUri"
     // Dibuat sendiri oleh aplikasi, jadi boleh dipakai berkali-kali.
     SourceKind.ColorBar, SourceKind.Color, SourceKind.Web, SourceKind.None -> "${videoSource.name}|$id"
+    SourceKind.Phone -> "Phone|$mediaUri"
     else -> videoSource.name
 }
 
 /** Input video yang bisa dipilih pengguna (tanpa kotak kosong). */
 val VideoInputs: List<SourceKind> = SourceKind.entries.filter { it != SourceKind.None }
-
-/** Input fisik / tunggal: hanya bisa tampil sekali per scene. */
-val SourceKind.isSingle: Boolean get() = when (this) {
-    SourceKind.Media, SourceKind.ColorBar, SourceKind.Color, SourceKind.Web, SourceKind.None -> false
-    else -> true
-}
 
 /** Kotak video yang belum diisi input ("NO INPUT"). */
 val OverlayLayer.isEmptySlot: Boolean get() = type == LayerType.Video && videoSource == SourceKind.None

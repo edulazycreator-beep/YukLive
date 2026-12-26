@@ -101,6 +101,7 @@ private fun YukNavHost(navController: NavHostController, modifier: Modifier) {
                 onOpenSources = { navController.navigate(Routes.SOURCES) },
                 onOpenSubtitle = { navController.navigate(Routes.SUBTITLE) },
                 onOpenOverlay = { navController.navigateToTab(TopTab.Studio) },
+                onOpenCameraMode = { navController.navigate(Routes.CAMERA_MODE) },
             )
         }
         composable(Routes.STUDIO) {
@@ -121,6 +122,7 @@ private fun YukNavHost(navController: NavHostController, modifier: Modifier) {
         }
         composable(Routes.SOURCES) { SourcesScreen(onBack = back) }
         composable(Routes.SUBTITLE) { SubtitleScreen(onBack = back) }
+        composable(Routes.CAMERA_MODE) { com.yuklive.app.feature.camera.CameraModeScreen(onBack = back) }
         composable(Routes.DESTINATIONS) { DestinationsScreen(onBack = back) }
     }
 }

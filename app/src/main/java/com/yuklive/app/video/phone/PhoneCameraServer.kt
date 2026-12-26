@@ -1,0 +1,541 @@
+package com.yuklive.app.video.phone
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Rect
+import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraDevice
+import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CaptureRequest
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.SystemClock
+import android.util.Range
+import android.util.Size
+import android.view.Surface
+import com.yuklive.app.core.device.NetworkUtils
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.math.abs
+
+/** Studio yang meminta gambar dan belum pernah diizinkan. */
+data class StudioRequest(val id: String, val name: String)
+
+data class PhoneCameraState(
+    val name: String = "",
+    val ip: String? = null,
+    val port: Int = PhoneProtocol.PORT,
+    val studios: List<String> = emptyList(),
+    val tally: Tally = Tally.Off,
+    val request: StudioRequest? = null,
+    val front: Boolean = false,
+    val canFlip: Boolean = false,
+    val torch: Boolean = false,
+    val torchAvailable: Boolean = false,
+    val zoom: Float = 1f,
+    val zoomRange: ClosedFloatingPointRange<Float> = 1f..1f,
+    val fullHd: Boolean = true,
+    /** Ukuran gambar yang benar-benar dipakai. */
+    val width: Int = 0,
+    val height: Int = 0,
+    val cameraError: Boolean = false,
+    /** Wi-Fi tidak sanggup: sebagian gambar dibuang. */
+    val slow: Boolean = false,
+)
+
+/**
+ * HP ini sebagai kamera: kamera → encoder H.264 → semua studio yang tersambung.
+ * Hanya hidup selama layar Mode Kamera terbuka. Semua fungsi publik dipanggil dari main thread.
+ */
+@Singleton
+class PhoneCameraServer @Inject constructor(@ApplicationContext private val context: Context) {
+    private val prefs = context.getSharedPreferences("phone_camera", Context.MODE_PRIVATE)
+    private val cameraId: String = prefs.getString("camera_id", null) ?: UUID.randomUUID().toString().also {
+        prefs.edit().putString("camera_id", it).apply()
+    }
+    private val nsd = context.getSystemService(Context.NSD_SERVICE) as NsdManager
+    private val cameras = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+
+    private val _state = MutableStateFlow(
+        PhoneCameraState(
+            name = prefs.getString("camera_name", null) ?: Build.MODEL ?: "Kamera",
+            fullHd = prefs.getBoolean("full_hd", true),
+        ),
+    )
+    val state: StateFlow<PhoneCameraState> = _state.asStateFlow()
+
+    // ================================================================ Jaringan
+
+    private var server: ServerSocket? = null
+    private val clients = CopyOnWriteArrayList<Client>()
+    private var registration: NsdManager.RegistrationListener? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+
+    private class Client(val socket: Socket) {
+        val queue = FrameQueue()
+        @Volatile var name = ""
+        @Volatile var tally = Tally.Off
+        @Volatile var accepted = false
+    }
+
+    /** Mulai menerima sambungan studio. */
+    fun startServer() {
+        if (server != null) return
+        val s = runCatching { ServerSocket(PhoneProtocol.PORT) }.getOrElse { runCatching { ServerSocket(0) }.getOrNull() } ?: return
+        server = s
+        refreshAddress()
+        _state.update { it.copy(port = s.localPort) }
+        Thread({
+            while (!s.isClosed) {
+                val c = runCatching { s.accept() }.getOrNull() ?: break
+                Thread({ serve(Client(c)) }, "PhoneCamClient").start()
+            }
+        }, "PhoneCamServer").start()
+        register(s.localPort)
+        val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        @Suppress("DEPRECATION")
+        wifiLock = wifi.createWifiLock(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF,
+            "OPhoneLive:camera",
+        ).apply { setReferenceCounted(false) }.also { runCatching { it.acquire() } }
+    }
+
+    fun stopServer() {
+        val s = server ?: return
+        server = null
+        unregister()
+        val open = clients.toList()
+        clients.clear()
+        pending?.complete(false)
+        Thread {
+            runCatching { s.close() }
+            open.forEach { c ->
+                c.queue.close()
+                runCatching { c.socket.close() }
+            }
+        }.start()
+        runCatching { wifiLock?.release() }
+        wifiLock = null
+        _state.update { it.copy(studios = emptyList(), tally = Tally.Off, request = null, slow = false) }
+    }
+
+    /** Alamat berubah saat pindah Wi-Fi. */
+    fun refreshAddress() = _state.update { it.copy(ip = NetworkUtils.localIpv4()) }
+
+    fun setName(name: String) {
+        val n = name.trim().take(24).ifEmpty { return }
+        prefs.edit().putString("camera_name", n).apply()
+        _state.update { it.copy(name = n) }
+        server?.let {
+            unregister()
+            register(it.localPort)
+        }
+    }
+
+    private fun register(port: Int) {
+        val info = NsdServiceInfo().apply {
+            serviceName = "OPhoneCam-${cameraId.take(8)}"
+            serviceType = PhoneProtocol.SERVICE
+            setPort(port)
+            setAttribute("id", cameraId)
+            setAttribute("name", _state.value.name)
+        }
+        val l = object : NsdManager.RegistrationListener {
+            override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) = Unit
+            override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) = Unit
+            override fun onServiceRegistered(serviceInfo: NsdServiceInfo) = Unit
+            override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) = Unit
+        }
+        registration = l
+        runCatching { nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, l) }
+    }
+
+    private fun unregister() {
+        registration?.let { runCatching { nsd.unregisterService(it) } }
+        registration = null
+    }
+
+    // ---- izin studio
+
+    private var pending: CompletableFuture<Boolean>? = null
+    private val approvalLock = Any()
+
+    fun answer(allow: Boolean) {
+        val r = _state.value.request ?: return
+        if (allow) prefs.edit().putStringSet("trusted", trusted() + r.id).apply()
+        _state.update { it.copy(request = null) }
+        pending?.complete(allow)
+    }
+
+    private fun trusted(): Set<String> = prefs.getStringSet("trusted", emptySet()).orEmpty()
+
+    /** Studio baru harus diizinkan sekali di layar HP ini. */
+    private fun approve(id: String, name: String): Boolean {
+        if (id in trusted()) return true
+        return synchronized(approvalLock) {
+            if (id in trusted()) return true
+            if (server == null) return false
+            val f = CompletableFuture<Boolean>()
+            pending = f
+            _state.update { it.copy(request = StudioRequest(id, name)) }
+            val ok = runCatching { f.get(APPROVAL_SEC, TimeUnit.SECONDS) }.getOrDefault(false)
+            _state.update { it.copy(request = null) }
+            pending = null
+            ok
+        }
+    }
+
+    private fun serve(c: Client) {
+        val s = c.socket
+        runCatching {
+            s.tcpNoDelay = true
+            s.soTimeout = 5_000
+            val input = DataInputStream(BufferedInputStream(s.getInputStream()))
+            val out = DataOutputStream(BufferedOutputStream(s.getOutputStream(), 128 * 1024))
+            if (input.readInt() != PhoneProtocol.MAGIC) return@runCatching drop(c)
+            val hello = PhoneProtocol.read(input)
+            if (hello.type != PhoneProtocol.HELLO) return@runCatching drop(c)
+            val o = JSONObject(String(hello.data))
+            c.name = o.optString("name").take(40).ifEmpty { "Studio" }
+            val id = o.optString("id").take(64)
+            if (id.isEmpty()) return@runCatching drop(c)
+
+            Thread({ send(c, out) }, "PhoneCamSend").start()
+            // Dibaca terpisah: tanda hidup dari studio tetap datang selama menunggu izin.
+            Thread({
+                runCatching {
+                    while (true) {
+                        val m = PhoneProtocol.read(input)
+                        if (m.type == PhoneProtocol.TALLY && m.data.isNotEmpty()) {
+                            c.tally = Tally.entries.getOrElse(m.data[0].toInt()) { Tally.Off }
+                            refreshClients()
+                        } else if (m.type == PhoneProtocol.NEED_KEY) requestKey()
+                    }
+                }
+                drop(c)
+            }, "PhoneCamRead").start()
+
+            c.queue.offer(PhoneMessage(PhoneProtocol.WAITING, 0, 0, PhoneProtocol.EMPTY))
+            if (!approve(id, c.name)) {
+                c.queue.offer(PhoneMessage(PhoneProtocol.DENIED, 0, 0, PhoneProtocol.EMPTY))
+                Thread.sleep(500)
+                return@runCatching drop(c)
+            }
+            if (server == null || s.isClosed) return@runCatching drop(c)
+            synchronized(streamLock) {
+                config?.let { c.queue.offer(it) }
+                codecData?.let { c.queue.offer(it) }
+                c.accepted = true
+                clients.add(c)
+            }
+            refreshClients()
+            suspendEncoder()
+            requestKey()
+        }.onFailure { drop(c) }
+    }
+
+    private fun send(c: Client, out: DataOutputStream) {
+        runCatching {
+            while (!c.socket.isClosed) {
+                val m = c.queue.take(1_000) ?: PhoneMessage(PhoneProtocol.PING, 0, 0, PhoneProtocol.EMPTY)
+                PhoneProtocol.write(out, m)
+                out.flush()
+            }
+        }
+        drop(c)
+    }
+
+    private fun drop(c: Client) {
+        c.queue.close()
+        runCatching { c.socket.close() }
+        if (clients.remove(c)) {
+            refreshClients()
+            suspendEncoder()
+        }
+    }
+
+    private fun refreshClients() {
+        val list = clients.toList()
+        _state.update { st -> st.copy(studios = list.map { it.name }, tally = list.maxOfOrNull { it.tally } ?: Tally.Off) }
+    }
+
+    // ================================================================ Kamera & encoder
+
+    private val streamLock = Any()
+    private var config: PhoneMessage? = null
+    private var codecData: PhoneMessage? = null
+
+    private var thread: HandlerThread? = null
+    private var handler: Handler? = null
+    private var device: CameraDevice? = null
+    private var session: CameraCaptureSession? = null
+    private var request: CaptureRequest.Builder? = null
+    private var encoder: MediaCodec? = null
+    private var encoderSurface: Surface? = null
+    private var preview: Surface? = null
+    private var activeArea: Rect? = null
+    private var opening = 0
+
+    /** Permukaan pratinjau siap (null = hilang). Kamera menyala selama permukaannya ada. */
+    fun setPreview(surface: Surface?) {
+        preview = surface
+        if (surface == null) closeCamera() else openCamera()
+    }
+
+    fun flip() {
+        if (!_state.value.canFlip) return
+        _state.update { it.copy(front = !it.front, zoom = 1f, torch = false) }
+        if (preview != null) openCamera()
+    }
+
+    fun setFullHd(on: Boolean) {
+        prefs.edit().putBoolean("full_hd", on).apply()
+        _state.update { it.copy(fullHd = on) }
+        if (preview != null) openCamera()
+    }
+
+    fun setZoom(z: Float) {
+        val r = _state.value.zoomRange
+        _state.update { it.copy(zoom = z.coerceIn(r.start, r.endInclusive)) }
+        applyControls()
+    }
+
+    fun setTorch(on: Boolean) {
+        _state.update { it.copy(torch = on && it.torchAvailable) }
+        applyControls()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun openCamera() {
+        closeCamera()
+        val token = opening
+        _state.update { it.copy(cameraError = false) }
+        runCatching {
+            val all = cameras.cameraIdList.toList()
+            fun facing(id: String) = cameras.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING)
+            val back = all.firstOrNull { facing(it) == CameraCharacteristics.LENS_FACING_BACK }
+            val front = all.firstOrNull { facing(it) == CameraCharacteristics.LENS_FACING_FRONT }
+            val useFront = (_state.value.front && front != null) || back == null
+            val id = (if (useFront) front else back) ?: error("tidak ada kamera")
+            val ch = cameras.getCameraCharacteristics(id)
+            val sizes = ch.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)!!.getOutputSizes(MediaCodec::class.java).orEmpty()
+            val wanted = if (_state.value.fullHd) listOf(Size(1920, 1080), Size(1280, 720)) else listOf(Size(1280, 720), Size(1920, 1080))
+            val size = wanted.firstOrNull { it in sizes }
+                ?: sizes.filter { it.width <= 1920 && it.width % 16 == 0 }.maxByOrNull { it.width * it.height } ?: Size(1280, 720)
+            activeArea = ch.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
+            val zoom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ch.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) else null
+            _state.update {
+                it.copy(
+                    front = useFront, canFlip = back != null && front != null,
+                    torchAvailable = ch.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true,
+                    zoomRange = zoom?.let { r -> r.lower..r.upper.coerceAtMost(10f) }
+                        ?: 1f..(ch.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM) ?: 1f).coerceIn(1f, 10f),
+                    width = size.width, height = size.height,
+                )
+            }
+            val fps = (ch.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES).orEmpty())
+                .minByOrNull { abs(it.upper - FPS) * 100 + abs(it.lower - FPS) } ?: Range(FPS, FPS)
+            // Layar dikunci mendatar (rotasi 90). Sensor yang dipasang terbalik diputar oleh studio.
+            val sensor = ch.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+            val rotation = if (useFront) (sensor + 90) % 360 else (sensor - 90 + 360) % 360
+
+            val t = HandlerThread("PhoneCamera").also { it.start() }
+            val h = Handler(t.looper)
+            thread = t
+            handler = h
+            startEncoder(size, rotation, h)
+            cameras.openCamera(id, object : CameraDevice.StateCallback() {
+                override fun onOpened(camera: CameraDevice) {
+                    if (token != opening) return camera.close()
+                    device = camera
+                    runCatching { startSession(camera, fps) }.onFailure { failed(camera) }
+                }
+                override fun onDisconnected(camera: CameraDevice) = failed(camera)
+                override fun onError(camera: CameraDevice, error: Int) = failed(camera)
+                private fun failed(camera: CameraDevice) {
+                    camera.close()
+                    if (token == opening) _state.update { it.copy(cameraError = true) }
+                }
+            }, h)
+        }.onFailure { _state.update { it.copy(cameraError = true) } }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun startSession(camera: CameraDevice, fps: Range<Int>) {
+        val targets = listOfNotNull(preview?.takeIf { it.isValid }, encoderSurface)
+        val b = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
+            targets.forEach(::addTarget)
+            set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+            set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fps)
+        }
+        request = b
+        camera.createCaptureSession(targets, object : CameraCaptureSession.StateCallback() {
+            override fun onConfigured(s: CameraCaptureSession) {
+                if (device !== camera) return
+                session = s
+                applyControls()
+            }
+            override fun onConfigureFailed(s: CameraCaptureSession) = _state.update { it.copy(cameraError = true) }
+        }, handler)
+    }
+
+    /** Terapkan zoom & senter ke sesi yang sedang berjalan. */
+    private fun applyControls() {
+        val b = request ?: return
+        val s = session ?: return
+        val st = _state.value
+        b.set(CaptureRequest.FLASH_MODE, if (st.torch) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) b.set(CaptureRequest.CONTROL_ZOOM_RATIO, st.zoom)
+        else activeArea?.let { a ->
+            val w = (a.width() / st.zoom).toInt()
+            val h = (a.height() / st.zoom).toInt()
+            val x = (a.width() - w) / 2
+            val y = (a.height() - h) / 2
+            b.set(CaptureRequest.SCALER_CROP_REGION, Rect(x, y, x + w, y + h))
+        }
+        runCatching { s.setRepeatingRequest(b.build(), null, handler) }
+    }
+
+    private fun closeCamera() {
+        opening++
+        runCatching { session?.close() }
+        session = null
+        request = null
+        runCatching { device?.close() }
+        device = null
+        val e = encoder
+        encoder = null
+        runCatching { e?.stop() }
+        runCatching { e?.release() }
+        encoderSurface?.release()
+        encoderSurface = null
+        thread?.quitSafely()
+        thread = null
+        handler = null
+        synchronized(streamLock) {
+            config = null
+            codecData = null
+        }
+    }
+
+    private var maxBitrate = 0
+    private var bitrate = 0
+    private var lastDrop = 0L
+
+    private fun startEncoder(size: Size, rotation: Int, h: Handler) {
+        maxBitrate = if (size.height > 720) 8_000_000 else 4_000_000
+        bitrate = maxBitrate
+        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.width, size.height).apply {
+            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+            setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
+            setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+            setInteger(MediaFormat.KEY_PRIORITY, 0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
+        }
+        val e = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        encoder = e
+        synchronized(streamLock) {
+            config = PhoneMessage(
+                PhoneProtocol.CONFIG, 0, 0,
+                JSONObject().put("w", size.width).put("h", size.height).put("rot", rotation).toString().toByteArray(),
+            )
+        }
+        e.setCallback(object : MediaCodec.Callback() {
+            override fun onInputBufferAvailable(codec: MediaCodec, index: Int) = Unit
+            override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) = _state.update { it.copy(cameraError = true) }
+            override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) = Unit
+            override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
+                runCatching {
+                    val buf = codec.getOutputBuffer(index)
+                    if (buf != null && info.size > 0) {
+                        val data = ByteArray(info.size)
+                        buf.position(info.offset)
+                        buf.get(data)
+                        deliver(data, info)
+                    }
+                    codec.releaseOutputBuffer(index, false)
+                }
+            }
+        }, h)
+        e.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        encoderSurface = e.createInputSurface()
+        e.start()
+        suspendEncoder()
+    }
+
+    private fun deliver(data: ByteArray, info: MediaCodec.BufferInfo) {
+        if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) {
+            synchronized(streamLock) {
+                val m = PhoneMessage(PhoneProtocol.CODEC, 0, 0, data)
+                codecData = m
+                clients.forEach { c ->
+                    config?.let { c.queue.offer(it) }
+                    c.queue.offer(m)
+                }
+            }
+            return
+        }
+        val key = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
+        val m = PhoneMessage(PhoneProtocol.FRAME, if (key) PhoneProtocol.FLAG_KEY else 0, info.presentationTimeUs, data)
+        var dropped = false
+        synchronized(streamLock) { clients.forEach { if (!it.queue.offer(m)) dropped = true } }
+        adapt(dropped)
+    }
+
+    /** Wi-Fi tidak sanggup → kecilkan bitrate; lancar lagi → naikkan pelan-pelan. */
+    private fun adapt(dropped: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        if (dropped) {
+            lastDrop = now
+            bitrate = (bitrate * 0.65f).toInt().coerceAtLeast(MIN_BITRATE)
+            _state.update { it.copy(slow = true) }
+            requestKey()
+        } else if (bitrate < maxBitrate && now - lastDrop > 10_000) {
+            lastDrop = now - 5_000
+            bitrate = (bitrate * 1.15f).toInt().coerceAtMost(maxBitrate)
+            if (bitrate >= maxBitrate * 0.7f) _state.update { it.copy(slow = false) }
+        } else return
+        parameters { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, bitrate) }
+    }
+
+    private fun requestKey() = parameters { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }
+
+    /** Tanpa studio yang tersambung encoder diistirahatkan supaya HP tidak panas. */
+    private fun suspendEncoder() = parameters { putInt(MediaCodec.PARAMETER_KEY_SUSPEND, if (clients.isEmpty()) 1 else 0) }
+
+    private fun parameters(fill: Bundle.() -> Unit) {
+        runCatching { encoder?.setParameters(Bundle().apply(fill)) }
+    }
+
+    private companion object {
+        const val FPS = 30
+        const val MIN_BITRATE = 1_000_000
+        const val APPROVAL_SEC = 60L
+    }
+}

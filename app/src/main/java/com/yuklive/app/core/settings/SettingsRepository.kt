@@ -46,6 +46,9 @@ class SettingsRepository @Inject constructor(
         val Replay = intPreferencesKey("replay_seconds")
         val CleanRecord = booleanPreferencesKey("clean_record")
         val CleanBitrate = intPreferencesKey("clean_bitrate")
+        val FallbackScene = stringPreferencesKey("fallback_scene")
+        val ReplaySpeed = intPreferencesKey("replay_speed")
+        val ReplayPlay = intPreferencesKey("replay_play_seconds")
     }
 
     val settings: Flow<StreamSettings> = context.settingsStore.data.map { it.toSettings() }
@@ -79,6 +82,9 @@ class SettingsRepository @Inject constructor(
             prefs[Keys.Replay] = next.replaySeconds
             prefs[Keys.CleanRecord] = next.cleanRecord
             prefs[Keys.CleanBitrate] = next.cleanBitrateKbps
+            prefs[Keys.FallbackScene] = next.fallbackSceneId
+            prefs[Keys.ReplaySpeed] = next.replaySpeed
+            prefs[Keys.ReplayPlay] = next.replayPlaySeconds
         }
     }
 
@@ -130,6 +136,9 @@ class SettingsRepository @Inject constructor(
             replaySeconds = this[Keys.Replay] ?: d.replaySeconds,
             cleanRecord = this[Keys.CleanRecord] ?: d.cleanRecord,
             cleanBitrateKbps = this[Keys.CleanBitrate] ?: d.cleanBitrateKbps,
+            fallbackSceneId = this[Keys.FallbackScene] ?: d.fallbackSceneId,
+            replaySpeed = this[Keys.ReplaySpeed] ?: d.replaySpeed,
+            replayPlaySeconds = this[Keys.ReplayPlay] ?: d.replayPlaySeconds,
         )
     }
 }

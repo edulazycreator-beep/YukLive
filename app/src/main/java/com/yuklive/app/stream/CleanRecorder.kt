@@ -11,7 +11,11 @@ import com.yuklive.app.audio.AudioMixer
 import com.yuklive.app.core.settings.StreamOrientation
 import com.yuklive.app.core.settings.StreamSettings
 import com.yuklive.app.core.settings.VideoCodecOption
-import com.yuklive.app.stream.gl.VideoLayoutFilter
+import com.yuklive.app.stream.gl.DrawItem
+import com.yuklive.app.stream.gl.FrameMark
+import com.yuklive.app.stream.gl.SceneFilter
+import com.yuklive.app.stream.gl.VideoInput
+import com.yuklive.app.stream.gl.VideoPlacement
 import com.yuklive.app.video.ColorBarSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -33,13 +37,15 @@ class CleanRecorder @Inject constructor(
 
     private var feedSize = 1920 to 1080
     private var feedSurface: android.view.Surface? = null
-    private val feedFilter = VideoLayoutFilter(camera = null) { tex ->
+    private val feed = VideoInput { tex ->
         tex.setDefaultBufferSize(feedSize.first, feedSize.second)
         feedSurface?.release()
         val s = android.view.Surface(tex)
         feedSurface = s
         onFeedSurface?.invoke(s, feedSize.first, feedSize.second)
     }
+    private val mark = FrameMark()
+    private val scene = SceneFilter(mark).also { it.inputs = listOf(feed) }
 
     private val audio = object : AudioSource() {
         private var cb: GetMicrophoneData? = null
@@ -90,7 +96,9 @@ class CleanRecorder @Inject constructor(
         return runCatching {
             val gl = s.getGlInterface()
             gl.clearFilters()
-            gl.addFilter(feedFilter)
+            gl.addFilter(mark)
+            gl.addFilter(scene)
+            scene.setItems(listOf(DrawItem("feed", feed, VideoPlacement())))
             s.startRecord(target.absolutePath) { _: RecordController.Status -> }
             file = target
             true

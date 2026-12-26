@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.VideoSettings
@@ -109,6 +110,7 @@ fun HomeScreen(
     onOpenSources: () -> Unit,
     onOpenSubtitle: () -> Unit,
     onOpenOverlay: () -> Unit,
+    onOpenCameraMode: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val isLive by viewModel.isLive.collectAsStateWithLifecycle()
@@ -297,6 +299,14 @@ fun HomeScreen(
         item {
             SectionHeader(stringResource(R.string.home_section_tools))
             RowGroup {
+                ListRow(
+                    title = stringResource(R.string.camera_mode_title),
+                    subtitle = stringResource(R.string.camera_mode_desc),
+                    icon = Icons.Outlined.PhoneAndroid,
+                    showChevron = true,
+                    onClick = onOpenCameraMode,
+                )
+                HairlineDivider()
                 ListRow(
                     title = stringResource(R.string.screen_sources),
                     subtitle = stringResource(R.string.home_tools_sources_desc),

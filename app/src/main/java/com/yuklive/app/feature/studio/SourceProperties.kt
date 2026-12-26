@@ -121,7 +121,7 @@ fun AddSourceSheet(
             Spacer(Modifier.height(4.dp))
             Text(stringResource(R.string.add_video_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
             Spacer(Modifier.height(Dimens.S1))
-            VideoInputList(usedVideo, usedClickable = false, usedNote = stringResource(R.string.add_in_use)) {
+            VideoInputList(usedVideo) {
                 onAddVideo(it)
                 onDismiss()
             }
@@ -191,6 +191,7 @@ fun VideoSourceProperties(
     onPickUvcFormat: (com.yuklive.app.video.UvcFormat) -> Unit,
     onPickMedia: () -> Unit = {},
     onOpenCameraPanel: () -> Unit = {},
+    onPickPhone: (String, String) -> Unit = { _, _ -> },
 ) {
     val kind = layer.videoSource
     YukLabel(stringResource(R.string.add_section_video))
@@ -271,6 +272,7 @@ fun VideoSourceProperties(
         SourceKind.ColorBar -> ColorBarProperties(layer, onUpdate)
         SourceKind.Color -> ColorSwatches(layer.fillColor, { c -> onUpdate { it.copy(fillColor = c) } })
         SourceKind.Web -> WebProperties(layer, onReload = { viewModel.reloadWeb(layer.id) }, onUpdate = onUpdate)
+        SourceKind.Phone -> PhoneProperties(layer, viewModel, onPickPhone)
         SourceKind.None -> Text(stringResource(R.string.no_input_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
         SourceKind.Screen -> {
             Text(stringResource(R.string.screen_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
@@ -381,7 +383,9 @@ fun LayerProperties(layer: OverlayLayer, viewModel: SceneEditorViewModel, onDele
             LayerType.LiveBadge ->
                 YukTextField(layer.text, { v -> upd { it.copy(text = v) } }, label = stringResource(R.string.prop_badge_text), placeholder = "LIVE")
             LayerType.Slideshow -> SlideshowProperties(layer, viewModel)
-            LayerType.Scoreboard -> ScoreboardProperties(layer) { upd(it) }
+            LayerType.Scoreboard -> ScoreboardProperties(
+                layer, { teamB, d -> viewModel.changeScore(id, teamB, d) }, { viewModel.resetScore(id) },
+            ) { upd(it) }
             LayerType.QrCode -> {
                 YukTextField(layer.text, { v -> upd { it.copy(text = v.take(500)) } }, label = stringResource(R.string.qr_content),
                     placeholder = "https://", singleLine = false)
@@ -581,6 +585,8 @@ fun MusicProperties(
 @Composable
 fun VideoTransformProperties(layer: OverlayLayer, viewModel: SceneEditorViewModel) {
     val id = layer.id
+    ZoomProperties(layer, viewModel)
+    Spacer(Modifier.height(Dimens.S2))
     FrameProperties(layer) { viewModel.update(id, it) }
     Spacer(Modifier.height(Dimens.S2))
     YukLabel(stringResource(R.string.menu_transform))

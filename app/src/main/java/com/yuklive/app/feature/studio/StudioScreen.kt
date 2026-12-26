@@ -219,6 +219,8 @@ private fun StudioContent(
     val cropping by scenes.cropping.collectAsStateWithLifecycle()
     // Status singkat tiap source di daftar.
     val ndi by vm.ndiState.collectAsStateWithLifecycle()
+    val phoneLinks by vm.phoneLinks.collectAsStateWithLifecycle()
+    val undoState by scenes.undoState.collectAsStateWithLifecycle()
     val sourceStatus: @Composable (com.yuklive.app.overlay.OverlayLayer) -> String? = { l ->
         when (l.type) {
             com.yuklive.app.overlay.LayerType.Video -> when (l.videoSource) {
@@ -230,6 +232,7 @@ private fun StudioContent(
                 SourceKind.Screen -> stringResource(if (screenOn) R.string.status_ready else R.string.screen_need_permission)
                 SourceKind.Color -> stringResource(R.string.sources_color)
                 SourceKind.Web -> l.mediaUri?.substringAfter("://") ?: stringResource(R.string.web_pick)
+                SourceKind.Phone -> if (l.mediaUri == null) stringResource(R.string.phone_pick) else phoneStatusText(phoneLinks[l.mediaUri])
                 SourceKind.None -> stringResource(R.string.no_input)
                 SourceKind.Ndi -> ndi.config.source.ifEmpty { stringResource(R.string.ndi_pick) }
                 SourceKind.SecondCamera -> stringResource(if (cam.dualSupported) R.string.second_camera_status else R.string.second_camera_unsupported)
@@ -350,7 +353,7 @@ private fun StudioContent(
             if (target == null) scenes.addVideoLayer(k) else scenes.setLayerSource(target, k)
             if (k == SourceKind.Screen && !screenOn) vm.requestScreen()
             // Masih perlu diisi pengguna (pengirim NDI / alamat web): langsung buka propertinya.
-            if (k == SourceKind.Ndi || k == SourceKind.Web) (target ?: scenes.selected.value)?.let { openProps = it }
+            if (k == SourceKind.Ndi || k == SourceKind.Web || k == SourceKind.Phone) (target ?: scenes.selected.value)?.let { openProps = it }
         }
     }
     val onAddInput: (String?) -> Unit = { target -> sheet = if (target == null) Sheet.AddOverlay else Sheet.PickInput(target) }
@@ -373,6 +376,7 @@ private fun StudioContent(
                 liveStartedAt = liveStartedAt,
                 isLive = isLive,
                 cleanPreview = dual || engine.cleanPreview,
+                hideOverlay = engine.replaying,
                 host = multiviewHost,
                 onSelectScene = scenes::selectScene,
                 onAttach = vm::attachPreview,
@@ -408,6 +412,7 @@ private fun StudioContent(
                 transitionLabel = transitionLabel,
                 modifier = Modifier.fillMaxSize(),
                 onAddInput = if (verticalEdit) null else onAddInput,
+                hideOverlay = engine.replaying,
             )
             if (verticalEdit) {
                 // Pipeline utama tetap jalan (umpan ke vertikal) & tampil kecil sebagai acuan 16:9.
@@ -514,6 +519,12 @@ private fun StudioContent(
             onEditPrompter = { editingScript = true },
             remote = remoteState,
             onRemote = { on -> if (on) withLocalNetwork { vm.setRemote(true) } else vm.setRemote(false) },
+            scenes = doc.scenes,
+            // Papan dengan nama tim yang sama berubah bersamaan, jadi cukup ditampilkan sekali.
+            scoreboards = (editingScene.layers + programScene.layers + doc.scenes.flatMap { it.layers })
+                .filter { it.type == com.yuklive.app.overlay.LayerType.Scoreboard }.distinctBy { it.id }
+                .distinctBy { it.text to it.subText },
+            onScore = scenes::changeScore,
             modifier = m,
         )
     }
@@ -546,7 +557,8 @@ private fun StudioContent(
         if (landscape) {
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    StudioStatusBar(engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay, multiview, setMultiview, cameraPanel, setCameraPanel)
+                    StudioStatusBar(engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay, multiview, setMultiview, cameraPanel, setCameraPanel,
+                        undoState, scenes::undo, scenes::redo, vm::playReplay)
                     stage(Modifier.weight(1f).fillMaxWidth(), true)
                     if (collapsed && !multiview) {
                         SceneChips(
@@ -581,7 +593,8 @@ private fun StudioContent(
             }
         } else {
             Column(Modifier.fillMaxSize()) {
-                StudioStatusBar(engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay, multiview, setMultiview, cameraPanel, setCameraPanel)
+                StudioStatusBar(engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay, multiview, setMultiview, cameraPanel, setCameraPanel,
+                        undoState, scenes::undo, scenes::redo, vm::playReplay)
                 val stageModifier = if (collapsed) {
                     Modifier.fillMaxWidth().weight(1f)
                 } else {
@@ -659,7 +672,7 @@ private fun StudioContent(
             onSplit = scenes::applySplit,
         )
         is Sheet.PickInput -> StudioSheet(stringResource(R.string.add_input), onDismiss = { sheet = null }) {
-            VideoInputList(scenes::hasVideo, usedClickable = true, usedNote = stringResource(R.string.split_move_here)) { k ->
+            VideoInputList(scenes::hasVideo) { k ->
                 sheet = null
                 pickVideo(sh.layerId, k)
             }
@@ -699,6 +712,7 @@ private fun StudioContent(
                                         onOpenSources()
                                     },
                                     onPickUvcFormat = vm::selectUvcFormat,
+                                    onPickPhone = { phone, name -> scenes.setPhone(item.layer.id, phone, name) },
                                     onOpenCameraPanel = {
                                         sheet = null
                                         cameraPanelOn = true

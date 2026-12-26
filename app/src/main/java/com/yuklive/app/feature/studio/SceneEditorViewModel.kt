@@ -18,7 +18,6 @@ import com.yuklive.app.overlay.OverlayRepository
 import com.yuklive.app.overlay.Scene
 import com.yuklive.app.overlay.isBox
 import com.yuklive.app.overlay.isEmptySlot
-import com.yuklive.app.overlay.isSingle
 import com.yuklive.app.stream.StreamEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -212,9 +211,9 @@ class SceneEditorViewModel @Inject constructor(
         _selected.value = layers.lastOrNull()?.id
     }
 
-    /** Source video yang sama sudah ada di scene (satu sumber fisik hanya bisa tampil sekali). */
+    /** Input ini sudah tampil di scene; boleh dipakai lagi di kotak lain (mis. diperbesar ke wajah). */
     fun hasVideo(kind: SourceKind): Boolean =
-        kind.isSingle && editingScene.value.layers.any { it.type == LayerType.Video && it.videoSource == kind }
+        kind !in listOf(SourceKind.Media, SourceKind.ColorBar, SourceKind.Color, SourceKind.Web, SourceKind.Phone) && editingScene.value.layers.any { it.type == LayerType.Video && it.videoSource == kind }
 
     fun setLayerMedia(id: String, uri: Uri) {
         keepPermission(uri)
@@ -224,33 +223,47 @@ class SceneEditorViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Ganti input satu kotak. Kalau input tunggal (mis. Kamera HP) sudah dipakai kotak lain di scene
-     * ini, keduanya bertukar tempat.
-     */
-    fun setLayerSource(id: String, kind: SourceKind) {
-        val target = editingScene.value.layers.firstOrNull { it.id == id } ?: return
-        if (target.videoSource == kind) return
-        val name = context.getString(sourceName(kind))
-        val other = if (kind.isSingle) {
-            editingScene.value.layers.firstOrNull { it.id != id && it.type == LayerType.Video && it.videoSource == kind }
-        } else null
-        repo.updateSceneLayers(editingScene.value.id) { list ->
-            list.map { l ->
-                when (l.id) {
-                    id -> {
-                        val c = l.copy(videoSource = kind, mediaUri = null, name = other?.name ?: name)
-                        if (l.isEmptySlot || other != null) filled(c) else c
-                    }
-                    other?.id -> {
-                        val c = l.copy(videoSource = target.videoSource, mediaUri = target.mediaUri, name = target.name)
-                        if (c.isEmptySlot) c.copy(cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f) else filled(c)
-                    }
-                    else -> l
-                }
-            }
-        }
+    /** Ganti input satu kotak. Input yang sama boleh tampil di beberapa kotak sekaligus. */
+    fun setLayerSource(id: String, kind: SourceKind) = update(id) { l ->
+        if (l.videoSource == kind) return@update l
+        val c = l.copy(videoSource = kind, mediaUri = null, name = context.getString(sourceName(kind)))
+        if (l.isEmptySlot) filled(c) else c
     }
+
+    /** Pilih HP kamera untuk layer [id]. */
+    fun setPhone(id: String, phoneId: String, name: String) = update(id) {
+        it.copy(videoSource = SourceKind.Phone, mediaUri = phoneId, name = name.ifBlank { it.name })
+    }
+
+    private fun boxRatio(l: OverlayLayer) = l.w * frameRatio / l.h.coerceAtLeast(0.01f)
+
+    /** Perbesaran gambar di dalam kotaknya. */
+    fun zoomOf(l: OverlayLayer) = com.yuklive.app.overlay.ImageZoom.of(l, sourceRatio(l.videoSource), boxRatio(l))
+    fun setZoom(id: String, change: (com.yuklive.app.overlay.ImageZoom) -> com.yuklive.app.overlay.ImageZoom) =
+        update(id) { l -> change(zoomOf(l)).applyTo(l, sourceRatio(l.videoSource), boxRatio(l)) }
+
+    // ---------------------------------------------------------------- Undo / skor
+
+    val undoState = repo.undoState
+    fun undo() {
+        repo.undo()
+        afterHistory()
+    }
+    fun redo() {
+        repo.redo()
+        afterHistory()
+    }
+
+    /** Scene atau layer yang tadinya dipilih bisa saja sudah tidak ada. */
+    private fun afterHistory() {
+        val doc = repo.document.value
+        if (doc.scenes.none { it.id == _previewSceneId.value }) _previewSceneId.value = doc.activeScene.id
+        if (editingScene.value.layers.none { it.id == _selected.value }) _selected.value = null
+        _cropping.value = null
+    }
+
+    fun changeScore(id: String, teamB: Boolean, delta: Int) = engine.changeScore(id, teamB, delta)
+    fun resetScore(id: String) = engine.resetScore(id)
 
     private val frameRatio: Float get() = engine.state.value.settings.let { it.outputWidth.toFloat() / it.outputHeight }
 
@@ -587,6 +600,7 @@ class SceneEditorViewModel @Inject constructor(
             SourceKind.Ndi -> R.string.sources_ndi
             SourceKind.Color -> R.string.sources_color
             SourceKind.Web -> R.string.sources_web
+            SourceKind.Phone -> R.string.sources_phone
             SourceKind.None -> R.string.no_input
         }
     }

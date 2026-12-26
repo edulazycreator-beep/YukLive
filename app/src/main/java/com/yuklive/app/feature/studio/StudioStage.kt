@@ -108,13 +108,15 @@ fun StudioStage(
     modifier: Modifier = Modifier,
     /** Preview pipeline tanpa overlay (mode "Keduanya") → overlay digambar di UI. */
     cleanPreview: Boolean = false,
+    /** Putar ulang sedang tayang: overlay sudah ada di dalam rekamannya. */
+    hideOverlay: Boolean = false,
     /** Tombol di kotak "NO INPUT": null = scene kosong, id = kotak split itu. */
     onAddInput: ((String?) -> Unit)? = null,
 ) {
     if (!studioMode) {
         ProgramPanel(
             outputRatio, programScene, selectedKey, croppingId, renderer, editor, liveStartedAt,
-            editable = true, drawOverlay = cleanPreview, label = null, isLive = isLive,
+            editable = true, drawOverlay = cleanPreview && !hideOverlay, label = null, isLive = isLive,
             onAttach, onDetach, onFocus, onZoom, modifier, onAddInput,
         )
         return
@@ -131,7 +133,7 @@ fun StudioStage(
             )
             ProgramPanel(
                 outputRatio, programScene, null, null, renderer, editor, liveStartedAt,
-                editable = false, drawOverlay = true,
+                editable = false, drawOverlay = !hideOverlay,
                 label = stringResource(R.string.studio_program_short), isLive = isLive,
                 onAttach, onDetach, onFocus, onZoom,
                 Modifier.weight(1f).fillMaxHeight(),

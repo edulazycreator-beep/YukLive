@@ -38,6 +38,11 @@ class MediaVideoSource(
     private val mixer: AudioMixer,
     /** false = diputar sekali (stinger). */
     private val loop: Boolean = true,
+    /** Putar ulang gerak lambat: kecepatan, posisi awal, dan tanpa suara. */
+    private val speed: Float = 1f,
+    private val startMs: Long = 0L,
+    private val silent: Boolean = false,
+    private val onEnded: () -> Unit = {},
 ) : VideoSource() {
 
     private val main = Handler(Looper.getMainLooper())
@@ -70,7 +75,7 @@ class MediaVideoSource(
         val old = surface
         surface = Surface(surfaceTexture)
         running = true
-        if (audio == null) audio = mixer.openMediaInput()
+        if (audio == null && !silent) audio = mixer.openMediaInput()
         main.post {
             restartContent()
             old?.release()
@@ -147,7 +152,18 @@ class MediaVideoSource(
             volume = 0f
             repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             setVideoSurface(surface)
-            setMediaItem(MediaItem.fromUri(u))
+            setMediaItem(MediaItem.fromUri(u), startMs)
+            if (speed != 1f) setPlaybackSpeed(speed)
+            if (silent) {
+                trackSelectionParameters = trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
+            }
+            addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(state: Int) {
+                    if (state == Player.STATE_ENDED) onEnded()
+                }
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) = onEnded()
+            })
             playWhenReady = true
             prepare()
         }

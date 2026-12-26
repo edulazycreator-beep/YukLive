@@ -19,3 +19,7 @@
 -dontwarn java.awt.**
 -dontwarn com.sun.jna.**
 -dontwarn org.vosk.**
+# Dipanggil dari JavaScript halaman web
+-keepclassmembers class com.yuklive.app.video.web.WebAudioBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}

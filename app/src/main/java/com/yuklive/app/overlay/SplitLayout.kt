@@ -76,3 +76,34 @@ fun cropToFill(source: Float, box: Float): Pair<Float, Float> = when {
     source < box * 0.99f -> 0f to ((1 - source / box) / 2).coerceAtMost(0.45f)
     else -> 0f to 0f
 }
+
+/** Bagian gambar yang terlihat: perbesaran dan titik tengahnya (pecahan gambar asli). */
+data class ImageZoom(val zoom: Float, val centerX: Float, val centerY: Float) {
+    companion object {
+        const val MAX = 4f
+        /** Bagian terkecil yang boleh tersisa di tiap arah. */
+        private const val MIN_VISIBLE = 0.1f
+
+        /** Baca perbesaran dari potongan tepi sebuah kotak video. */
+        fun of(l: OverlayLayer, source: Float, box: Float): ImageZoom {
+            val (cx, _) = cropToFill(source, box)
+            val visW = (1 - l.cropL - l.cropR).coerceAtLeast(MIN_VISIBLE)
+            val visH = (1 - l.cropT - l.cropB).coerceAtLeast(MIN_VISIBLE)
+            return ImageZoom(((1 - 2 * cx) / visW).coerceIn(1f, MAX), l.cropL + visW / 2, l.cropT + visH / 2)
+        }
+    }
+
+    /** Terapkan ke [l]: gambar tetap memenuhi kotaknya tanpa gepeng. */
+    fun applyTo(l: OverlayLayer, source: Float, box: Float): OverlayLayer {
+        val (cx, cy) = cropToFill(source, box)
+        val baseW = 1 - 2 * cx
+        val baseH = 1 - 2 * cy
+        val z = zoom.coerceIn(1f, MAX).coerceAtMost(minOf(baseW, baseH) / MIN_VISIBLE)
+        val w = baseW / z
+        val h = baseH / z
+        val x = centerX.coerceIn(w / 2, 1 - w / 2)
+        val y = centerY.coerceIn(h / 2, 1 - h / 2)
+        fun edge(v: Float) = v.coerceIn(0f, 1f)
+        return l.copy(cropL = edge(x - w / 2), cropR = edge(1 - x - w / 2), cropT = edge(y - h / 2), cropB = edge(1 - y - h / 2))
+    }
+}
