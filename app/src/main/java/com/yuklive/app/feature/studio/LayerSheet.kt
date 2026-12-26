@@ -38,12 +38,14 @@ import com.yuklive.app.overlay.PropTab
 import com.yuklive.app.overlay.VideoInputs
 import com.yuklive.app.overlay.bgAlpha
 import com.yuklive.app.overlay.canFrame
+import com.yuklive.app.overlay.canSeePeople
 import com.yuklive.app.overlay.isBox
 import com.yuklive.app.overlay.isPattern
 import com.yuklive.app.overlay.propTabs
 import com.yuklive.app.overlay.withBgAlpha
 import com.yuklive.app.overlay.withBgColor
 import com.yuklive.app.overlay.withoutFilters
+import com.yuklive.app.stream.gl.Cutout
 import com.yuklive.app.stream.gl.LutPreset
 import com.yuklive.app.ui.components.ColorSwatches
 import com.yuklive.app.ui.components.HairlineDivider
@@ -100,7 +102,7 @@ fun LayerSheet(layer: OverlayLayer, verticalFeed: Boolean, scenes: SceneEditorVi
         when (tab) {
             PropTab.Input -> if (video) VideoInputTab(layer, videoFile, upd, scenes, vm, actions) else LayerInputTab(layer, upd, scenes, vm, actions)
             PropTab.Position -> PositionTab(layer, verticalFeed, upd, scenes, vm)
-            PropTab.Look -> if (video) VideoLookTab(layer, upd, scenes) else LayerLookTab(layer, upd, scenes)
+            PropTab.Look -> if (video) VideoLookTab(layer, verticalFeed, upd, scenes) else LayerLookTab(layer, upd, scenes)
             PropTab.Audio -> AudioTab(layer, vm)
         }
         Spacer(Modifier.height(Dimens.S1))
@@ -471,7 +473,12 @@ private fun PositionTab(layer: OverlayLayer, verticalFeed: Boolean, upd: Edit, s
     if (subtitle) Hint(R.string.props_subtitle_move_hint)
     if (!video || pattern) return
 
+    if (verticalFeed || layer.videoSource.canSeePeople) RowGroup {
+        ToggleRow(stringResource(R.string.follow_title), layer.followFace, { on -> scenes.setFollowFace(id, on, verticalFeed) },
+            subtitle = stringResource(if (verticalFeed) R.string.follow_vertical_hint else R.string.follow_hint))
+    }
     ZoomProperties(layer, scenes)
+    if (layer.followFace) return
     YukLabel(stringResource(R.string.menu_crop))
     val labels = listOf(R.string.crop_left, R.string.crop_top, R.string.crop_right, R.string.crop_bottom)
     val values = listOf(layer.cropL, layer.cropT, layer.cropR, layer.cropB)
@@ -500,8 +507,17 @@ private fun OpacitySlider(layer: OverlayLayer, upd: Edit) =
     LabeledSlider(stringResource(R.string.prop_opacity), percent(layer.opacity), layer.opacity, { v -> upd { it.copy(opacity = v) } })
 
 @Composable
-private fun VideoLookTab(layer: OverlayLayer, upd: Edit, scenes: SceneEditorViewModel) {
+private fun VideoLookTab(layer: OverlayLayer, verticalFeed: Boolean, upd: Edit, scenes: SceneEditorViewModel) {
     val id = layer.id
+    // ---------------- AI: latar di belakang orang
+    if (!verticalFeed && layer.videoSource.canSeePeople) {
+        YukLabel(stringResource(R.string.cutout_title))
+        ScrollPills(
+            listOf(stringResource(R.string.cutout_off), stringResource(R.string.cutout_remove), stringResource(R.string.cutout_blur)),
+            layer.cutout.ordinal, { i -> upd { it.copy(cutout = Cutout.entries[i]) } },
+        )
+        Hint(if (layer.cutout == Cutout.Remove) R.string.cutout_remove_hint else R.string.cutout_hint)
+    }
     Column { FrameProperties(layer, upd) }
     OpacitySlider(layer, upd)
     // Warnanya sudah ditentukan sendiri, jadi LUT dan filter tidak ada gunanya.

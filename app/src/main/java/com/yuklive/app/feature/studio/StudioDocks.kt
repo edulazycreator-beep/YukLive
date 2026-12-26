@@ -705,7 +705,8 @@ fun AudioPanel(
     onGain: (AudioChannel, Float) -> Unit,
     onSelectMic: (Int) -> Unit,
     onRefreshMics: () -> Unit,
-    onNoiseSuppression: (Boolean) -> Unit,
+    onNoiseMode: (Boolean, Boolean) -> Unit,
+    noiseAiAvailable: Boolean,
     onLimiter: (Boolean) -> Unit,
     sounds: com.yuklive.app.audio.SoundBoardState,
     onPlaySound: (Int) -> Unit,
@@ -823,11 +824,24 @@ fun AudioPanel(
 
             // ---------------- Proses suara
             DockHeader(stringResource(R.string.audio_processing)) {}
-            ToggleRow(
-                stringResource(R.string.audio_noise), mixer.noiseSuppression && mixer.noiseSuppressionAvailable, onNoiseSuppression,
-                subtitle = stringResource(if (mixer.noiseSuppressionAvailable) R.string.audio_noise_hint else R.string.audio_noise_unavailable),
-                enabled = mixer.noiseSuppressionAvailable,
-            )
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Text(stringResource(R.string.audio_noise), style = YukType.Body, color = YukColors.TextPrimary)
+                Spacer(Modifier.height(6.dp))
+                // Pasangan (bawaan HP, AI); yang tidak didukung HP ini tidak ditawarkan.
+                val modes = listOfNotNull(
+                    Triple(false, false, R.string.settings_off),
+                    if (mixer.noiseSuppressionAvailable) Triple(true, false, R.string.audio_noise_phone) else null,
+                    if (noiseAiAvailable) Triple(false, true, R.string.audio_noise_ai) else null,
+                )
+                ScrollPills(
+                    modes.map { stringResource(it.third) },
+                    modes.indexOfFirst { it.first == (mixer.noiseSuppression && !mixer.noiseAi) && it.second == mixer.noiseAi }.coerceAtLeast(0),
+                    { i -> onNoiseMode(modes[i].first, modes[i].second) },
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(stringResource(if (mixer.noiseAi) R.string.audio_noise_ai_hint else R.string.audio_noise_hint),
+                    style = YukType.BodySmall, color = YukColors.TextSecondary)
+            }
             ToggleRow(stringResource(R.string.audio_limiter), mixer.limiter, onLimiter, subtitle = stringResource(R.string.audio_limiter_hint))
             ToggleRow(stringResource(R.string.audio_monitor), mixer.monitor, onMonitor, subtitle = stringResource(R.string.audio_monitor_hint))
             ToggleRow(
@@ -875,6 +889,8 @@ fun ControlsPanel(
     /** Papan skor yang bisa diubah langsung dari sini. */
     scoreboards: List<OverlayLayer> = emptyList(),
     onScore: (String, Boolean, Int) -> Unit = { _, _, _ -> },
+    /** Bagian Otomatis & AI. */
+    automation: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val s = engine.settings
@@ -950,6 +966,8 @@ fun ControlsPanel(
                     }
                 }
             }
+
+            automation()
 
             SectionHeader(stringResource(R.string.fallback_title))
             Text(stringResource(R.string.fallback_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)

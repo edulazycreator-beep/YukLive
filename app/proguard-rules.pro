@@ -23,3 +23,6 @@
 -keepclassmembers class com.yuklive.app.video.web.WebAudioBridge {
     @android.webkit.JavascriptInterface <methods>;
 }
+
+# Peredam bising AI: nama fungsinya dipanggil dari kode C
+-keep class com.yuklive.app.audio.RnNoise { *; }

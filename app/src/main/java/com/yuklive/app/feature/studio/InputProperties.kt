@@ -295,6 +295,8 @@ fun ZoomProperties(layer: OverlayLayer, viewModel: SceneEditorViewModel) {
     YukLabel(stringResource(R.string.zoom_title))
     LabeledSlider(stringResource(R.string.zoom_amount), String.format(java.util.Locale.US, "%.1fx", z.zoom), z.zoom,
         { v -> viewModel.setZoom(layer.id) { it.copy(zoom = v) } }, valueRange = 1f..com.yuklive.app.overlay.ImageZoom.MAX)
+    // Posisinya ditentukan wajah.
+    if (layer.followFace) return
     if (layer.cropL + layer.cropR > 0.01f) {
         LabeledSlider(stringResource(R.string.zoom_x), "${(z.centerX * 100).roundToInt()}%", z.centerX,
             { v -> viewModel.setZoom(layer.id) { it.copy(centerX = v) } })

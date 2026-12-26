@@ -59,6 +59,11 @@ data class StreamSettings(
     /** Kecepatan (persen) & panjang (detik asli) putar ulang yang ditayangkan. */
     val replaySpeed: Int = 50,
     val replayPlaySeconds: Int = 8,
+    /** Pindah scene otomatis dari suara mikrofon (id scene). */
+    val autoScene: Boolean = false,
+    val autoTalkScene: String = "",
+    val autoQuietScene: String = "",
+    val autoQuietSec: Int = 5,
 ) {
     /** Bagian pengaturan yang mempengaruhi encoder (perubahan lain tidak perlu menyiapkan ulang). */
     val encoderKey: List<Any> get() = listOf(resolution, orientation, fps, videoBitrateKbps, audioBitrateKbps, sampleRate, stereo, keyframeSec, codec)
@@ -75,6 +80,7 @@ data class StreamSettings(
         val ReplayOptions = listOf(0, 15, 30, 60)
         val ReplaySpeedOptions = listOf(25, 50, 100)
         val ReplayPlayOptions = listOf(5, 8, 15)
+        val AutoQuietOptions = listOf(3, 5, 10, 20)
         val CleanBitrateOptions = listOf(8_000, 12_000, 20_000, 30_000)
         const val MinVideoBitrate = 800
         const val MaxVideoBitrate = 20_000

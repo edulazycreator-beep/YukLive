@@ -20,7 +20,7 @@ internal object MixerPrefs {
             )
         }
         val o = JSONObject().put("channels", channels)
-            .put("usb", s.usbAudioEnabled).put("ns", s.noiseSuppression).put("limiter", s.limiter)
+            .put("usb", s.usbAudioEnabled).put("ns", s.noiseSuppression).put("nsAi", s.noiseAi).put("limiter", s.limiter)
             .put("ducking", s.ducking).put("comp", s.compressor).put("compDb", s.compThresholdDb.toDouble())
             .put("compRatio", s.compRatio.toDouble()).put("reverb", s.micReverb.toDouble())
         prefs.edit().putString(KEY, o.toString()).apply()
@@ -45,6 +45,7 @@ internal object MixerPrefs {
                 },
                 usbAudioEnabled = o.optBoolean("usb", d.usbAudioEnabled),
                 noiseSuppression = o.optBoolean("ns", d.noiseSuppression),
+                noiseAi = o.optBoolean("nsAi", d.noiseAi),
                 limiter = o.optBoolean("limiter", d.limiter),
                 ducking = o.optBoolean("ducking", d.ducking),
                 compressor = o.optBoolean("comp", d.compressor),

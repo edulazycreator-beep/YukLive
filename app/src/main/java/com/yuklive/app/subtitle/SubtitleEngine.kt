@@ -21,7 +21,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -64,6 +63,14 @@ class SubtitleEngine @Inject constructor(
     private val _recognizer = MutableStateFlow(RecognizerState())
     val recognizer: StateFlow<RecognizerState> = _recognizer.asStateFlow()
 
+    // ---- Perintah suara
+    private val detector = VoiceCommandDetector()
+    private val _voiceCommands = kotlinx.coroutines.flow.MutableSharedFlow<VoiceCommand>(extraBufferCapacity = 4)
+    val voiceCommands: kotlinx.coroutines.flow.SharedFlow<VoiceCommand> = _voiceCommands
+
+    /** Nama scene yang bisa disebut (diisi StreamEngine). */
+    @Volatile var voiceScenes: () -> List<String> = { emptyList() }
+
     private val _transcriptCount = MutableStateFlow(0)
     val transcriptCount: StateFlow<Int> = _transcriptCount.asStateFlow()
 
@@ -85,10 +92,11 @@ class SubtitleEngine @Inject constructor(
                 config = c
                 offsetOverride?.let { o -> if (o.first == c.style.offsetX && o.second == c.style.offsetY) offsetOverride = null }
                 synchronized(lock) { version++ }
-                val key = listOf(c.enabled, c.engine, c.language, c.voskModel)
+                val listen = c.enabled || c.voiceCommands
+                val key = listOf(listen, c.engine, c.language, c.voskModel)
                 if (key != lastKey) {
                     lastKey = key
-                    if (c.enabled) startRecognition() else stopRecognition()
+                    if (listen) startRecognition() else stopRecognition()
                 }
             }
         }
@@ -96,6 +104,7 @@ class SubtitleEngine @Inject constructor(
         scope.launch {
             while (isActive) {
                 delay(100)
+                detector.tick(SystemClock.elapsedRealtime())?.let(_voiceCommands::tryEmit)
                 synchronized(lock) {
                     val clearMs = (config.style.clearAfterSec * 1000).toLong()
                     if (display.isNotEmpty() && SystemClock.elapsedRealtime() - lastSpeechAt > clearMs) {
@@ -220,7 +229,13 @@ class SubtitleEngine @Inject constructor(
     }
 
     private fun onUpdate(rawText: String, final: Boolean, record: Boolean) {
-        val text = applyCorrections(rawText).trim()
+        val heard = applyCorrections(rawText).trim()
+        val c = config
+        val text = if (record && c.voiceCommands) {
+            val match = VoiceCommands.parse(heard, c.voiceWake, voiceScenes())
+            detector.onSpeech(SystemClock.elapsedRealtime(), match?.command, final)?.let(_voiceCommands::tryEmit)
+            VoiceCommands.visible(heard, c.voiceWake, match, final)
+        } else heard
         val words = text.split(Regex("\\s+")).filter { it.isNotBlank() }
         val now = SystemClock.elapsedRealtime()
         synchronized(lock) {
@@ -273,7 +288,7 @@ class SubtitleEngine @Inject constructor(
             }
             if (words.isNotEmpty()) lastSpeechAt = now
             if (changed) version++
-            _recognizer.update { it.copy(partial = if (final) "" else text) }
+            _recognizer.update { it.copy(partial = if (final) "" else heard) }
 
             if (final) {
                 if (record && text.isNotEmpty()) {
@@ -302,21 +317,6 @@ class SubtitleEngine @Inject constructor(
 
     // ---------------------------------------------------------------- Ekspor
 
-    fun exportSrt(): String = buildString {
-        transcriptSnapshot().forEachIndexed { i, e ->
-            append(i + 1).append('\n')
-            append(srtTime(e.startMs)).append(" --> ").append(srtTime(maxOf(e.endMs, e.startMs + 500))).append('\n')
-            append(e.text).append("\n\n")
-        }
-    }
-
-    fun exportTxt(): String = buildString {
-        transcriptSnapshot().forEach { e -> append('[').append(hms(e.startMs)).append("] ").append(e.text).append('\n') }
-    }
-
-    private fun srtTime(ms: Long): String =
-        String.format(Locale.US, "%02d:%02d:%02d,%03d", ms / 3_600_000, (ms / 60_000) % 60, (ms / 1000) % 60, ms % 1000)
-
-    private fun hms(ms: Long): String =
-        String.format(Locale.US, "%02d:%02d:%02d", ms / 3_600_000, (ms / 60_000) % 60, (ms / 1000) % 60)
+    fun exportSrt(): String = TranscriptFormat.srt(transcriptSnapshot())
+    fun exportTxt(): String = TranscriptFormat.txt(transcriptSnapshot())
 }

@@ -42,6 +42,11 @@ android {
         }
     }
 
+    // Peredam bising AI (RNNoise)
+    externalNativeBuild {
+        cmake { path = file("src/main/cpp/CMakeLists.txt") }
+    }
+
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {
@@ -129,6 +134,9 @@ dependencies {
     implementation(libs.androidx.webkit)
     // Input NDI (sudah membawa pustaka NDI untuk ARM; lihat ketentuan lisensi di README)
     implementation("me.walkerknapp:devolay:${libs.versions.devolay.get()}@aar")
+    // AI di HP: memisahkan orang dari latar dan mencari wajah (modelnya ikut di dalam aplikasi)
+    implementation(libs.mlkit.segmentation)
+    implementation(libs.mlkit.face)
     // QR code mode "Terima dari HP lain"
     implementation(libs.zxing.core)
 

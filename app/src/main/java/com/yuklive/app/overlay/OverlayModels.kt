@@ -1,6 +1,7 @@
 package com.yuklive.app.overlay
 
 import com.yuklive.app.core.settings.SourceKind
+import com.yuklive.app.stream.gl.Cutout
 import java.util.UUID
 
 enum class LayerType {
@@ -91,6 +92,10 @@ data class OverlayLayer(
     /** LUT warna: "preset:<id>" / "file:<nama>" / kosong. */
     val lut: String = "",
     val lutMix: Float = 1f,
+    /** AI: latar di belakang orang dihapus atau diburamkan. */
+    val cutout: Cutout = Cutout.Off,
+    /** AI: potongan gambar bergeser mengikuti wajah. */
+    val followFace: Boolean = false,
     // Bingkai untuk layer berbentuk kotak (video, gambar, slideshow, QR)
     /** Tebal bingkai = pecahan tinggi frame; 0 = tanpa bingkai. */
     val borderWidth: Float = 0f,
@@ -245,8 +250,14 @@ fun OverlayLayer.withBgAlpha(a: Float): OverlayLayer =
 /** Kembalikan filter gambar ke awal. Latar transparan halaman web bukan filter, jadi dibiarkan. */
 fun OverlayLayer.withoutFilters(): OverlayLayer = copy(
     brightness = 0f, contrast = 1f, saturation = 1f, mirror = false,
-    chromaKey = chromaKey && videoSource == SourceKind.Web,
+    chromaKey = chromaKey && videoSource == SourceKind.Web, cutout = Cutout.Off,
 )
+
+/** Input yang biasanya berisi orang: boleh memakai AI hapus latar dan ikut wajah. */
+val SourceKind.canSeePeople: Boolean get() = when (this) {
+    SourceKind.Camera, SourceKind.SecondCamera, SourceKind.Usb, SourceKind.Wifi, SourceKind.Ndi, SourceKind.Phone, SourceKind.Media -> true
+    else -> false
+}
 
 /** Gambar buatan aplikasi yang tidak perlu dipotong, diperbesar, atau diberi filter warna. */
 val SourceKind.isPattern: Boolean get() = this == SourceKind.ColorBar || this == SourceKind.Color || this == SourceKind.None

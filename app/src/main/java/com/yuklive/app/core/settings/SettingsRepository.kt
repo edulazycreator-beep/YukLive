@@ -49,6 +49,10 @@ class SettingsRepository @Inject constructor(
         val FallbackScene = stringPreferencesKey("fallback_scene")
         val ReplaySpeed = intPreferencesKey("replay_speed")
         val ReplayPlay = intPreferencesKey("replay_play_seconds")
+        val AutoScene = booleanPreferencesKey("auto_scene")
+        val AutoTalk = stringPreferencesKey("auto_talk_scene")
+        val AutoQuiet = stringPreferencesKey("auto_quiet_scene")
+        val AutoQuietSec = intPreferencesKey("auto_quiet_seconds")
     }
 
     val settings: Flow<StreamSettings> = context.settingsStore.data.map { it.toSettings() }
@@ -85,6 +89,10 @@ class SettingsRepository @Inject constructor(
             prefs[Keys.FallbackScene] = next.fallbackSceneId
             prefs[Keys.ReplaySpeed] = next.replaySpeed
             prefs[Keys.ReplayPlay] = next.replayPlaySeconds
+            prefs[Keys.AutoScene] = next.autoScene
+            prefs[Keys.AutoTalk] = next.autoTalkScene
+            prefs[Keys.AutoQuiet] = next.autoQuietScene
+            prefs[Keys.AutoQuietSec] = next.autoQuietSec
         }
     }
 
@@ -139,6 +147,10 @@ class SettingsRepository @Inject constructor(
             fallbackSceneId = this[Keys.FallbackScene] ?: d.fallbackSceneId,
             replaySpeed = this[Keys.ReplaySpeed] ?: d.replaySpeed,
             replayPlaySeconds = this[Keys.ReplayPlay] ?: d.replayPlaySeconds,
+            autoScene = this[Keys.AutoScene] ?: d.autoScene,
+            autoTalkScene = this[Keys.AutoTalk] ?: d.autoTalkScene,
+            autoQuietScene = this[Keys.AutoQuiet] ?: d.autoQuietScene,
+            autoQuietSec = this[Keys.AutoQuietSec] ?: d.autoQuietSec,
         )
     }
 }

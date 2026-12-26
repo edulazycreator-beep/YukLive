@@ -1,4 +1,6 @@
 [versions]
+mlkitSegmentation = "16.0.0-beta6"
+mlkitFace = "16.1.7"
 # Build
 agp = "9.5.0"
 kotlin = "2.4.0"
@@ -37,6 +39,8 @@ coroutines = "1.10.2"
 junit = "4.13.2"
 
 [libraries]
+mlkit-segmentation = { module = "com.google.mlkit:segmentation-selfie", version.ref = "mlkitSegmentation" }
+mlkit-face = { module = "com.google.mlkit:face-detection", version.ref = "mlkitFace" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }

@@ -56,6 +56,8 @@ data class MixerState(
     /** Peredam noise bawaan HP pada mic (kalau didukung). */
     val noiseSuppression: Boolean = false,
     val noiseSuppressionAvailable: Boolean = NoiseSuppressor.isAvailable(),
+    /** Peredam bising AI pada mic. Menggantikan yang bawaan HP. */
+    val noiseAi: Boolean = false,
     /** Limiter: mencegah suara pecah saat terlalu keras. */
     val limiter: Boolean = true,
     /** Musik otomatis mengecil saat ada suara di mic. */
@@ -363,11 +365,23 @@ class AudioMixer @Inject constructor(
         markActive(AudioChannel.Music, false)
     }
 
-    fun setNoiseSuppression(on: Boolean) {
-        _state.update { it.copy(noiseSuppression = on) }
+    /** @param ai peredam bising AI; menggantikan yang bawaan HP. */
+    fun setNoiseMode(native: Boolean, ai: Boolean) {
+        val before = _state.value.noiseSuppression
+        _state.update { it.copy(noiseAi = ai, noiseSuppression = native && !ai) }
         saveSoon()
-        restartIfRunning()
+        // Yang bawaan HP melekat ke perekam, jadi perlu dibuka ulang. Yang AI bisa langsung berganti.
+        if (_state.value.noiseSuppression != before) restartIfRunning()
     }
+
+    val noiseAiAvailable: Boolean get() = RnNoise.available
+
+    /** Minta mixer memantau ada tidaknya orang bicara (untuk pindah scene otomatis). */
+    @Volatile var watchVoice = false
+
+    /** Ada yang bicara di mic. Mic yang dibisukan dianggap diam. */
+    @Volatile var speaking = false
+        private set
 
     fun setLimiter(on: Boolean) {
         _state.update { it.copy(limiter = on) }
@@ -506,7 +520,7 @@ class AudioMixer @Inject constructor(
             audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS).firstOrNull { it.id == id }
         }
         val mic = createRecord(micDevice)
-        val ns = if (mic != null && _state.value.noiseSuppression && NoiseSuppressor.isAvailable()) {
+        val ns = if (mic != null && _state.value.noiseSuppression && !_state.value.noiseAi && NoiseSuppressor.isAvailable()) {
             runCatching { NoiseSuppressor.create(mic.audioSessionId)?.apply { enabled = true } }.getOrNull()
         } else null
         if (mic != null) runCatching { mic.startRecording() }
@@ -518,6 +532,11 @@ class AudioMixer @Inject constructor(
         val delays = Array(bufs.size) { DelayLine(workRate * workChannels + samples) }
         val eqs = Array(bufs.size) { ChannelEq(workRate, workChannels) }
         val reverb = SimpleReverb(workRate)
+
+        // Peredam bising AI; juga dipakai untuk mengenali suara orang.
+        var remover: NoiseRemover? = null
+        val aiAvailable = RnNoise.available
+        var talkHold = 0
 
         var levelCounter = 0
         val peaks = FloatArray(AudioChannel.entries.size)
@@ -556,6 +575,19 @@ class AudioMixer @Inject constructor(
 
             // 2. Efek & mix
             val s = _state.value
+            val useAi = aiAvailable && mic != null && (s.noiseAi || watchVoice)
+            if (useAi && remover == null) remover = NoiseRemover(workRate, workChannels)
+            else if (!useAi && remover != null) {
+                remover?.close()
+                remover = null
+            }
+            val voice = remover?.process(micBuf, samples, clean = s.noiseAi) ?: 0f
+            if (watchVoice) {
+                val loud = PcmUtils.peak(micBuf) * s.gainOf(AudioChannel.Mic)
+                val talks = if (remover != null) voice > 0.6f && loud > 0.01f else loud > 0.06f
+                if (talks) talkHold = 10 else if (talkHold > 0) talkHold--
+                speaking = talkHold > 0
+            } else speaking = false
             AudioChannel.entries.forEachIndexed { idx, ch ->
                 val cs = s.channels[ch] ?: return@forEachIndexed
                 val d = cs.delayMs * workRate / 1000 * workChannels
@@ -665,6 +697,8 @@ class AudioMixer @Inject constructor(
         }
 
         runCatching { ns?.release() }
+        remover?.close()
+        speaking = false
         monitorTrack?.let { runCatching { it.stop() }; it.release() }
         mic?.let {
             runCatching { it.stop() }

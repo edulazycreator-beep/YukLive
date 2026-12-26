@@ -227,6 +227,22 @@ class SceneEditorViewModel @Inject constructor(
         _selected.value = layers.lastOrNull()?.id
     }
 
+    /** Pasang layer siap pakai (dari Asisten AI). Satu langkah Undo untuk semuanya. */
+    fun addLayers(layers: List<com.yuklive.app.overlay.OverlayLayer>) {
+        if (layers.isEmpty()) return
+        val fresh = layers.map { it.copy(id = java.util.UUID.randomUUID().toString(), timerStartedAt = System.currentTimeMillis()) }
+        repo.updateSceneLayers(editingScene.value.id) { it + fresh }
+        _selected.value = fresh.last().id
+    }
+
+    /** Ikut wajah butuh ruang untuk bergeser, jadi gambar yang masih utuh diperbesar sedikit. */
+    fun setFollowFace(id: String, on: Boolean, verticalFeed: Boolean) {
+        update(id) { it.copy(followFace = on) }
+        if (!on || verticalFeed) return
+        val l = editingScene.value.layers.firstOrNull { it.id == id } ?: return
+        if (zoomOf(l).zoom < 1.2f) setZoom(id) { it.copy(zoom = 1.5f) }
+    }
+
     /** Input ini sudah tampil di scene; boleh dipakai lagi di kotak lain (mis. diperbesar ke wajah). */
     fun hasVideo(kind: SourceKind): Boolean =
         kind !in listOf(SourceKind.Media, SourceKind.ColorBar, SourceKind.Color, SourceKind.Web, SourceKind.Phone, SourceKind.Ndi, SourceKind.Wifi) && editingScene.value.layers.any { it.type == LayerType.Video && it.videoSource == kind }

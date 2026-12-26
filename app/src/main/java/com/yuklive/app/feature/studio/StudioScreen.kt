@@ -127,6 +127,9 @@ private fun StudioContent(
     val liveStartedAt by scenes.liveStartedAt.collectAsStateWithLifecycle()
 
     var sheet by remember { mutableStateOf<Sheet?>(null) }
+    var aiOpen by remember { mutableStateOf(false) }
+    var aiSession by remember { mutableStateOf<Long?>(null) }
+    val ai: com.yuklive.app.feature.ai.AiViewModel = hiltViewModel()
     var openProps by remember { mutableStateOf<String?>(null) }
     var cameraPanelOn by rememberSaveable { mutableStateOf(false) }
     var deletingScene by remember { mutableStateOf<Scene?>(null) }
@@ -485,7 +488,7 @@ private fun StudioContent(
         AudioPanel(
             mixer, vm::setMasterMuted, vm::setChannelMuted, vm::setGain,
             onSelectMic = vm::selectMic, onRefreshMics = vm::refreshMics,
-            onNoiseSuppression = vm::setNoiseSuppression, onLimiter = vm::setLimiter,
+            onNoiseMode = vm::setNoiseMode, noiseAiAvailable = vm.noiseAiAvailable, onLimiter = vm::setLimiter,
             sounds = sounds,
             onPlaySound = vm.soundBoard::play,
             onRemoveSound = vm.soundBoard::remove,
@@ -525,6 +528,7 @@ private fun StudioContent(
                 .filter { it.type == com.yuklive.app.overlay.LayerType.Scoreboard }.distinctBy { it.id }
                 .distinctBy { it.text to it.subText },
             onScore = scenes::changeScore,
+            automation = { AutomationSection(vm, engine.settings, doc.scenes, onOpenAi = { aiOpen = true }) },
             modifier = m,
         )
     }
@@ -723,9 +727,6 @@ private fun StudioContent(
     }
 
     val session by vm.lastSession.collectAsStateWithLifecycle()
-    val srtSaver = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/x-subrip"),
-    ) { uri -> uri?.let(vm::saveSrt) }
     session?.let { sum ->
         AlertDialog(
             onDismissRequest = vm::dismissSession,
@@ -743,12 +744,31 @@ private fun StudioContent(
                             clipboard.setText(androidx.compose.ui.text.AnnotatedString(sum.markers.joinToString("\n")))
                         }, variant = PillVariant.Secondary, height = 40.dp)
                     }
-                    if (sum.hasTranscript) PillButton(stringResource(R.string.session_save_srt), onClick = {
-                        srtSaver.launch("ophonelive-subtitle.srt")
+                    // Judul, klip, dan simpan transkrip ada di satu tempat; bisa dibuka lagi dari Pengaturan.
+                    if (sum.hasTranscript) PillButton(stringResource(R.string.session_transcript), onClick = {
+                        vm.dismissSession()
+                        aiSession = sum.startedAt
                     }, variant = PillVariant.Secondary, height = 40.dp)
                 }
             },
         )
+    }
+
+    if (aiOpen) {
+        StudioSheet(stringResource(R.string.ai_title), onDismiss = { aiOpen = false }) {
+            com.yuklive.app.feature.ai.AiStudioContent(
+                ai, ratio = if (verticalEdit) 9f / 16f else outputRatio, sceneName = editingScene.name, current = editingScene.layers,
+                onAdd = { layers ->
+                    scenes.addLayers(layers)
+                    aiOpen = false
+                },
+            )
+        }
+    }
+    aiSession?.let { startedAt ->
+        StudioSheet(stringResource(R.string.ai_session_title), onDismiss = { aiSession = null }) {
+            com.yuklive.app.feature.ai.SessionContent(startedAt, ai)
+        }
     }
 
     val recordMarkers by vm.recordMarkers.collectAsStateWithLifecycle()

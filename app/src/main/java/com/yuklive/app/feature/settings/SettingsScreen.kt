@@ -136,6 +136,13 @@ fun SettingsScreen(
     val s by viewModel.settings.collectAsStateWithLifecycle()
     val live by viewModel.live.collectAsStateWithLifecycle()
     val locked = live
+    val ai: com.yuklive.app.feature.ai.AiViewModel = hiltViewModel()
+    var openSession by remember { mutableStateOf<Long?>(null) }
+    openSession?.let { startedAt ->
+        com.yuklive.app.feature.studio.StudioSheet(stringResource(R.string.ai_session_title), onDismiss = { openSession = null }) {
+            com.yuklive.app.feature.ai.SessionContent(startedAt, ai)
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(title = stringResource(R.string.screen_settings))
@@ -329,6 +336,12 @@ fun SettingsScreen(
                 )
             }
 
+            // ---------------- AI
+            SettingsSection(stringResource(R.string.ai_settings_section))
+            SettingsCard {
+                Column(Modifier.padding(horizontal = Dimens.S2, vertical = 12.dp)) { com.yuklive.app.feature.ai.AiProviderForm(ai) }
+            }
+
             // ---------------- Integrasi
             SettingsSection(stringResource(R.string.settings_section_integration))
             SettingsCard {
@@ -350,7 +363,7 @@ fun SettingsScreen(
             SettingsSection(stringResource(R.string.settings_section_diagnostics))
             CrashCard()
             Spacer(Modifier.height(Dimens.S2))
-            SessionsCard(viewModel)
+            SessionsCard(viewModel) { openSession = it }
 
             // ---------------- Cadangan
             SettingsSection(stringResource(R.string.settings_section_backup))
@@ -512,7 +525,7 @@ private fun CrashCard() {
 }
 
 @Composable
-private fun SessionsCard(viewModel: SettingsViewModel) {
+private fun SessionsCard(viewModel: SettingsViewModel, onOpen: (Long) -> Unit) {
     val items by viewModel.sessions.collectAsStateWithLifecycle()
     val fmt = remember { java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault()) }
     SettingsCard {
@@ -521,15 +534,12 @@ private fun SessionsCard(viewModel: SettingsViewModel) {
             if (items.isEmpty()) {
                 Text(stringResource(R.string.session_history_empty), style = YukType.BodySmall, color = YukColors.TextSecondary)
             }
-            items.take(10).forEach { s ->
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "${fmt.format(java.util.Date(s.startedAt))} · ${com.yuklive.app.ui.util.formatDuration(s.durationMs)} · ${s.destination}",
-                    style = YukType.BodySmall, color = YukColors.TextPrimary,
-                )
-                Text(
-                    stringResource(R.string.session_history_line, s.avgKbps, s.reconnects, s.droppedFrames),
-                    style = YukType.BodySmall, color = YukColors.TextSecondary,
+            items.forEach { s ->
+                HairlineDivider(Modifier.padding(vertical = 6.dp))
+                ListRow(
+                    title = "${fmt.format(java.util.Date(s.startedAt))} · ${com.yuklive.app.ui.util.formatDuration(s.durationMs)}",
+                    subtitle = s.destination + if (s.hasTranscript) " · " + stringResource(R.string.session_has_transcript) else "",
+                    showChevron = true, onClick = { onOpen(s.startedAt) },
                 )
             }
             if (items.isNotEmpty()) {

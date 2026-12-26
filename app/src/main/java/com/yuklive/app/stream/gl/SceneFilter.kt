@@ -12,6 +12,7 @@ import android.os.SystemClock
 import com.pedro.encoder.input.gl.render.RenderMode
 import com.pedro.encoder.input.gl.render.filters.BaseFilterRender
 import com.pedro.encoder.utils.gl.GlUtil
+import com.yuklive.app.stream.vision.VisionInput
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Tekstur kamera HP: keluaran sumber utama pipeline (sudah tegak, seukuran frame). */
@@ -146,6 +147,9 @@ class SceneFilter(private val mark: FrameMark, private val camera: CameraTexture
 
     @Volatile var inputs: List<VideoInput> = emptyList()
 
+    /** Penglihatan AI input yang memerlukannya (hapus latar, ikut wajah). */
+    @Volatile var visions: List<VisionInput> = emptyList()
+
     private class Move(val from: List<DrawItem>, val start: Long, val duration: Long)
 
     @Volatile private var items: List<DrawItem> = emptyList()
@@ -163,12 +167,14 @@ class SceneFilter(private val mark: FrameMark, private val camera: CameraTexture
     }
 
     private val live = LinkedHashSet<VideoInput>()
+    private val seeing = LinkedHashSet<VisionInput>()
     private val painter = ItemPainter()
     private val reuse = mark.Reuse()
 
     override fun initGlFilter(context: Context) {
         painter.reset()
         live.clear()
+        seeing.clear()
     }
 
     private fun current(): List<DrawItem> {
@@ -191,6 +197,17 @@ class SceneFilter(private val mark: FrameMark, private val camera: CameraTexture
         }
         wanted.forEach { if (live.add(it)) it.createGl() }
         live.forEach { it.updateGl() }
+        val eyes = visions
+        if (seeing.isNotEmpty() || eyes.isNotEmpty()) {
+            seeing.filter { it !in eyes }.forEach {
+                seeing.remove(it)
+                it.releaseGl(forever = true)
+            }
+            eyes.forEach {
+                if (seeing.add(it)) it.createGl()
+                it.updateGl(painter)
+            }
+        }
 
         val list = current()
         shown = list
@@ -214,6 +231,8 @@ class SceneFilter(private val mark: FrameMark, private val camera: CameraTexture
     override fun release() {
         live.forEach { it.releaseGl() }
         live.clear()
+        seeing.forEach { it.releaseGl(forever = it !in visions) }
+        seeing.clear()
         painter.release()
         camera?.id = -1
         move = null

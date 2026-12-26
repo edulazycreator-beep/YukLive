@@ -31,6 +31,8 @@ data class ChatState(
     val status: ChatStatus = ChatStatus.Idle,
     val messages: List<ChatMessage> = emptyList(),
     val videoId: String? = null,
+    /** Pesan yang lebih panjang ke belakang, untuk dirangkum AI. */
+    val log: List<ChatMessage> = emptyList(),
 )
 
 /**
@@ -126,6 +128,7 @@ class YouTubeChat @Inject constructor(
                 _state.value = _state.value.copy(
                     status = ChatStatus.Connected,
                     messages = (_state.value.messages + fresh).distinctBy { it.id }.takeLast(30),
+                    log = (_state.value.log + fresh).distinctBy { it.id }.takeLast(300),
                 )
                 errors = 0
                 // Hemat kuota API: minimal 6 detik.

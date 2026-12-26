@@ -47,6 +47,7 @@ class SubtitleRepository @Inject constructor(
         .put("engine", c.engine.name)
         .put("language", c.language)
         .put("voskModel", c.voskModel ?: "")
+        .put("voice", c.voiceCommands).put("wake", c.voiceWake)
         .put("style", styleTo(c.style))
         .put("presets", JSONArray().apply { c.presets.forEach { put(it?.let(this@SubtitleRepository::styleTo) ?: JSONObject.NULL) } })
         .put("corrections", JSONArray().apply { c.corrections.forEach { put(JSONObject().put("w", it.wrong).put("r", it.right)) } })
@@ -71,6 +72,8 @@ class SubtitleRepository @Inject constructor(
                 style = o.optJSONObject("style")?.let(this@SubtitleRepository::styleFrom) ?: SubtitleStyle(),
                 presets = presets,
                 corrections = corr,
+                voiceCommands = o.optBoolean("voice", false),
+                voiceWake = o.optString("wake").ifBlank { "studio" },
             )
         }.getOrDefault(SubtitleConfig())
     }

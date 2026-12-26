@@ -175,14 +175,6 @@ class StudioViewModel @Inject constructor(
     fun browsePhones(on: Boolean) = if (on) phones.acquire() else phones.release()
     fun dismissSession() = engine.dismissSession()
 
-    fun saveSrt(uri: android.net.Uri) {
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { it.write(subtitleEngine.exportSrt().toByteArray()) }
-            }
-        }
-    }
-
     fun setStinger(uri: android.net.Uri) {
         runCatching {
             context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -207,7 +199,8 @@ class StudioViewModel @Inject constructor(
         hotkeys.studioVisible = visible
     }
 
-    fun setNoiseSuppression(on: Boolean) = mixer.setNoiseSuppression(on)
+    fun setNoiseMode(native: Boolean, ai: Boolean) = mixer.setNoiseMode(native, ai)
+    val noiseAiAvailable: Boolean by lazy { mixer.noiseAiAvailable }
     fun setLimiter(on: Boolean) = mixer.setLimiter(on)
     fun setMonitor(on: Boolean): Boolean = mixer.setMonitor(on)
 
@@ -276,6 +269,16 @@ class StudioViewModel @Inject constructor(
     fun setMultiviewSlots(slots: List<com.yuklive.app.stream.MultiviewSlot>) = engine.setMultiviewSlots(slots)
     fun attachMultiview(surface: android.view.Surface, width: Int, height: Int) = engine.attachMultiview(surface, width, height)
     fun detachMultiview(surface: android.view.Surface) = engine.detachMultiview(surface)
+
+    // Perintah suara (memakai pengenal suara yang sama dengan subtitle)
+    val voice: StateFlow<Pair<Boolean, String>> = subtitleRepo.config.map { it.voiceCommands to it.voiceWake }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false to "studio")
+    fun setVoiceCommands(on: Boolean) {
+        viewModelScope.launch { subtitleRepo.update { it.copy(voiceCommands = on) } }
+    }
+    fun setVoiceWake(word: String) {
+        viewModelScope.launch { subtitleRepo.update { it.copy(voiceWake = word.trim().ifEmpty { "studio" }) } }
+    }
 
     fun toggleSubtitle() {
         viewModelScope.launch { subtitleRepo.update { it.copy(enabled = !it.enabled) } }

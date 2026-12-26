@@ -33,11 +33,15 @@ import com.yuklive.app.core.settings.TransitionType
 import com.yuklive.app.core.settings.VideoCodecOption
 import com.yuklive.app.overlay.OverlayRepository
 import com.yuklive.app.stream.gl.CameraTexture
+import com.yuklive.app.stream.gl.Cutout
 import com.yuklive.app.stream.gl.DrawItem
 import com.yuklive.app.stream.gl.FrameMark
 import com.yuklive.app.stream.gl.SceneFilter
 import com.yuklive.app.stream.gl.VideoInput
 import com.yuklive.app.stream.gl.VideoPlacement
+import com.yuklive.app.stream.vision.VisionInput
+import com.yuklive.app.subtitle.VoiceCommand
+import com.yuklive.app.overlay.canSeePeople
 import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.isPattern
 import com.yuklive.app.overlay.needsAddress
@@ -115,6 +119,9 @@ data class SessionSummary(
     val hasTranscript: Boolean,
     /** Marker: "HH:MM:SS Marker n" (format chapter YouTube). */
     val markers: List<String> = emptyList(),
+    /** File rekaman yang memuat live ini, dan posisi awal live di dalamnya. */
+    val recordUri: String = "",
+    val recordOffsetMs: Long = 0,
 )
 
 /** Letak kotak satu scene di permukaan multiview (pecahan 0..1, kiri atas = 0,0). */
@@ -348,6 +355,9 @@ class StreamEngine @Inject constructor(
             }
         }
         scope.launch { watchSignal() }
+        scope.launch { direct() }
+        subtitles.voiceScenes = { overlayRepo.document.value.scenes.map { it.name } }
+        scope.launch { subtitles.voiceCommands.collect { onVoiceCommand(it) } }
         // Studio Mode: scene Preview diedit → susun ulang panel PREVIEW (video langsung).
         scope.launch {
             overlayRepo.document.collect { if (_studioMode.value || multiviewOn) applyVideoLayout() }
@@ -447,7 +457,34 @@ class StreamEngine @Inject constructor(
     }
 
     private fun drawItem(l: OverlayLayer, item: VideoItem?, still: com.yuklive.app.stream.gl.StillFrame? = null) =
-        DrawItem(l.videoKey, item?.texture, placementOf(l), still, luts.get(l.lut), l.lutMix)
+        DrawItem(
+            l.videoKey, item?.texture, placementOf(l), still, luts.get(l.lut), l.lutMix,
+            vision = if (item != null && (l.cutout != Cutout.Off || l.followFace)) visions[l.videoKey] else null,
+            cutout = l.cutout, follow = l.followFace,
+        )
+
+    /** Nyalakan AI hanya untuk input yang memakainya, dan hanya bagian yang diperlukan. */
+    private fun updateVisions(layers: List<OverlayLayer>) {
+        val wanted = layers.filter { it.videoSource.canSeePeople && it.videoKey in videoItems && (it.cutout != Cutout.Off || it.followFace) }
+            .groupBy { it.videoKey }
+        visions.keys.retainAll(wanted.keys)
+        wanted.forEach { (key, list) ->
+            val source = videoItems.getValue(key).texture
+            val portrait = key == SourceKind.Camera.name &&
+                (preparedSettings ?: _state.value.settings).orientation == StreamOrientation.Portrait
+            var v = visions[key]
+            if (v == null || visionShape[key] != (source to portrait)) {
+                v = VisionInput(source, portrait) { message(R.string.msg_vision_failed, UiMessage.Level.Warning) }
+                visions[key] = v
+                visionShape[key] = source to portrait
+            }
+            v.needMask = list.any { it.cutout != Cutout.Off }
+            v.needBlur = list.any { it.cutout == Cutout.Blur }
+            v.needFaces = list.any { it.followFace }
+        }
+        visionShape.keys.retainAll(wanted.keys)
+        sceneFilter.visions = visions.values.toList()
+    }
 
     /** Panel PREVIEW Studio Mode: disusun sendiri dari tekstur semua source (video langsung). */
     private val composer = com.yuklive.app.stream.gl.PreviewComposer().apply {
@@ -650,6 +687,7 @@ class StreamEngine @Inject constructor(
 
     private fun cleanupAfterEnd() {
         severeThrottle = false
+        VisionInput.slow = false
         // Output 9:16 selalu ikut berhenti, termasuk saat siaran utama gagal.
         vertical.stopStream()
         finishSession()
@@ -670,8 +708,7 @@ class StreamEngine @Inject constructor(
         }
         _stats.value = StreamStats()
         if (!stillRecording) {
-            recordFile?.let { f -> scope.launch { publishRecording(f) } }
-            recordFile = null
+            publishMainRecording()
             stopCleanRecording()
         }
         afterSessionChange()
@@ -753,9 +790,9 @@ class StreamEngine @Inject constructor(
             runCatching { s.stopRecord() }
             stopCleanRecording()
             finishRecordMarkers()
+            if (session.active) noteRecordedSession()
             _state.update { it.copy(recording = false, recordStartedAt = null) }
-            recordFile?.let { f -> scope.launch { publishRecording(f) } }
-            recordFile = null
+            publishMainRecording()
             afterSessionChange()
             return
         }
@@ -1087,6 +1124,72 @@ class StreamEngine @Inject constructor(
         }
     }
 
+    /** Pindah scene otomatis: ada yang bicara → scene orang, diam lama → scene lain. */
+    private suspend fun direct() {
+        val director = AutoDirector()
+        var asked = 0L
+        while (true) {
+            delay(100)
+            val st = _state.value
+            val c = st.settings
+            val ids = overlayRepo.document.value.scenes.map { it.id }
+            val ready = c.autoScene && c.autoTalkScene in ids && c.autoQuietScene in ids && (st.previewing || st.isActive || st.recording)
+            mixer.watchVoice = ready
+            // Selama pindah scene, putar ulang, atau scene cadangan tayang, biarkan dulu.
+            if (!ready || st.switching || moving || st.replaying || failover.from != null) {
+                if (!ready) director.reset()
+                continue
+            }
+            val now = SystemClock.elapsedRealtime()
+            val to = director.tick(
+                now, programScene.value.id, mixer.speaking,
+                AutoDirector.Config(c.autoTalkScene, c.autoQuietScene, c.autoQuietSec * 1000L),
+            )
+            if (to != null && now - asked > 1_500) {
+                asked = now
+                transitionToScene(to)
+            }
+        }
+    }
+
+    private fun onVoiceCommand(c: VoiceCommand) {
+        val st = _state.value
+        // Tidak ada yang tayang atau dibuka: jangan bertindak dari ucapan yang kebetulan terdengar.
+        if (!st.previewing && !st.isActive && !st.recording) return
+        val scenes = overlayRepo.document.value.scenes
+        val at = scenes.indexOfFirst { it.id == programScene.value.id }.coerceAtLeast(0)
+        fun go(i: Int) {
+            val s = scenes.getOrNull(i) ?: return
+            message(UiText.res(R.string.voice_done_scene, s.name), UiMessage.Level.Info)
+            transitionToScene(s.id)
+        }
+        fun done(what: Int) = message(UiText.res(R.string.voice_done, context.getString(what)), UiMessage.Level.Info)
+        when (c) {
+            is VoiceCommand.Scene -> go(c.index)
+            VoiceCommand.NextScene -> go((at + 1) % scenes.size)
+            VoiceCommand.PreviousScene -> go((at - 1 + scenes.size) % scenes.size)
+            VoiceCommand.StartRecording -> if (!st.recording) {
+                toggleRecording()
+                done(R.string.voice_record_on)
+            }
+            VoiceCommand.StopRecording -> if (st.recording) {
+                toggleRecording()
+                done(R.string.voice_record_off)
+            }
+            VoiceCommand.Replay -> playReplay()
+            VoiceCommand.Marker -> addMarker()
+            VoiceCommand.Mute -> {
+                setMuted(true)
+                done(R.string.voice_muted)
+            }
+            VoiceCommand.Unmute -> {
+                setMuted(false)
+                done(R.string.voice_unmuted)
+            }
+            VoiceCommand.Take -> previewScene()?.let { p -> go(scenes.indexOfFirst { it.id == p.id }) }
+        }
+    }
+
     private var lastReopen = 0L
 
     private fun reopenCamera() {
@@ -1206,6 +1309,8 @@ class StreamEngine @Inject constructor(
     private class VideoItem(val key: String, val source: VideoSource, val texture: com.yuklive.app.stream.gl.SourceTexture)
 
     private val videoItems = LinkedHashMap<String, VideoItem>()
+    private val visions = HashMap<String, VisionInput>()
+    private val visionShape = HashMap<String, Pair<com.yuklive.app.stream.gl.SourceTexture, Boolean>>()
     private val cameraTexture = CameraTexture()
     private val mark = FrameMark()
     private val sceneFilter = SceneFilter(mark, cameraTexture)
@@ -1273,6 +1378,7 @@ class StreamEngine @Inject constructor(
         }
 
         sceneFilter.inputs = videoItems.values.mapNotNull { it.texture as? VideoInput } + listOfNotNull(overInput)
+        updateVisions(videos)
         // Tanpa kamera HP, siaran mengikuti irama input bergerak yang paling besar.
         val lead = programVideos.filter { !it.videoSource.isPattern }.maxByOrNull { it.w * it.h }?.let { videoItems[it.videoKey]?.texture }
         videoItems.values.forEach { (it.texture as? VideoInput)?.apply { onFrame = if (this === lead) blank::frameArrived else null } }
@@ -1525,10 +1631,30 @@ class StreamEngine @Inject constructor(
         f?.let { scope.launch { publishRecording(it) } }
     }
 
-    /** Pindahkan rekaman ke galeri (Movies/OPhoneLive). */
-    private suspend fun publishRecording(file: File) = withContext(Dispatchers.IO) {
+    /** Sesi live yang ada di rekaman yang sedang berjalan: waktu mulai → posisinya di rekaman. */
+    private val recordedSessions = LinkedHashMap<Long, Long>()
+
+    private fun noteRecordedSession() {
+        val since = _state.value.recordStartedAt ?: return
+        recordedSessions[session.startedAt] = session.startedElapsed - since
+    }
+
+    private fun publishMainRecording() {
+        val f = recordFile ?: return
+        recordFile = null
+        val sessions = recordedSessions.toMap()
+        recordedSessions.clear()
+        scope.launch {
+            val uri = publishRecording(f) ?: return@launch
+            sessions.forEach { (startedAt, offset) -> sessionHistory.attachRecording(startedAt, uri, offset) }
+        }
+    }
+
+    /** Pindahkan rekaman ke galeri (Movies/OPhoneLive). @return alamat file akhirnya. */
+    private suspend fun publishRecording(file: File): String? = withContext(Dispatchers.IO) {
         delay(800) // tunggu muxer selesai menulis
-        if (!file.exists() || file.length() == 0L) return@withContext
+        if (!file.exists() || file.length() == 0L) return@withContext null
+        var saved = android.net.Uri.fromFile(file).toString()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
@@ -1539,12 +1665,14 @@ class StreamEngine @Inject constructor(
                 val uri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)!!
                 context.contentResolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
                 file.delete()
+                saved = uri.toString()
             }.isSuccess
             message(if (ok) R.string.msg_record_saved_gallery else R.string.msg_record_saved_app,
                 UiMessage.Level.Success)
         } else {
             message(R.string.msg_record_saved_app, UiMessage.Level.Success)
         }
+        saved
     }
 
     // ---------------------------------------------------------------- Kesehatan HP
@@ -1583,6 +1711,7 @@ class StreamEngine @Inject constructor(
             bitrateAdapter.setMaxBitrate(reduced * 1000)
             runCatching { s.getGlInterface().forceFpsLimit(min(st.settings.fps, 24)) }
             _state.update { it.copy(throttled = true) }
+            VisionInput.slow = true
             _stats.update { it.copy(targetBitrateKbps = reduced) }
             message(R.string.msg_device_hot, UiMessage.Level.Warning)
         } else if (st.throttled && !severeThrottle && d.thermalStatus >= 4) {
@@ -1600,6 +1729,7 @@ class StreamEngine @Inject constructor(
             bitrateAdapter.setMaxBitrate(st.settings.videoBitrateKbps * 1000)
             runCatching { s.getGlInterface().forceFpsLimit(st.settings.fps) }
             _state.update { it.copy(throttled = false) }
+            VisionInput.slow = false
             _stats.update { it.copy(targetBitrateKbps = st.settings.videoBitrateKbps) }
             message(R.string.msg_device_cooled, UiMessage.Level.Success)
         }
@@ -1808,6 +1938,8 @@ class StreamEngine @Inject constructor(
     private fun finishSession() {
         if (!session.active) return
         session.active = false
+        if (_state.value.recording) noteRecordedSession()
+        val words = subtitles.transcriptSnapshot()
         val summary = SessionSummary(
             startedAt = session.startedAt,
             durationMs = SystemClock.elapsedRealtime() - session.startedElapsed,
@@ -1817,11 +1949,11 @@ class StreamEngine @Inject constructor(
             reconnects = session.reconnects,
             droppedFrames = session.dropped,
             recorded = _state.value.settings.recordLocally || _state.value.recording,
-            hasTranscript = subtitles.transcriptSnapshot().isNotEmpty(),
+            hasTranscript = words.isNotEmpty(),
             markers = _markers.value,
         )
         _lastSession.value = summary
-        sessionHistory.add(summary)
+        sessionHistory.add(summary, words)
     }
 
     private fun startStatsLoop() {

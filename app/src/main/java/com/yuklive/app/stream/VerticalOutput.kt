@@ -18,6 +18,7 @@ import com.yuklive.app.stream.gl.FrameMark
 import com.yuklive.app.stream.gl.SceneFilter
 import com.yuklive.app.stream.gl.VideoInput
 import com.yuklive.app.stream.gl.VideoPlacement
+import com.yuklive.app.stream.vision.VisionInput
 import com.yuklive.app.subtitle.SubtitleEngine
 import com.yuklive.app.subtitle.SubtitleRenderer
 import com.yuklive.app.video.ClockSource
@@ -72,6 +73,9 @@ class VerticalOutput @Inject constructor(
         onFeedSurface?.invoke(s, FEED_W, FEED_H)
     }
     private val scene = SceneFilter(mark).also { it.inputs = listOf(feed) }
+
+    /** Mencari wajah di gambar Program, supaya potongan 9:16 bisa mengikutinya. */
+    private var vision: VisionInput? = null
 
     /** Pipeline ini menggambar tiap kali gambar Program tiba. */
     private val clock = ClockSource().also { c -> feed.onFrame = c::frameArrived }
@@ -167,6 +171,10 @@ class VerticalOutput @Inject constructor(
         val doc = overlayRepo.document.value
         val program = compositor.programOverride ?: doc.activeScene
         val l = program.verticalLayers.firstOrNull { it.type == LayerType.Video && it.visible }
+        val follow = l?.followFace == true
+        if (follow && vision == null) vision = VisionInput(feed, portrait = false) {}.apply { needFaces = true }
+        if (!follow) vision = null
+        scene.visions = listOfNotNull(vision)
         scene.setItems(
             if (l == null) emptyList() else listOf(
                 DrawItem(
@@ -177,6 +185,7 @@ class VerticalOutput @Inject constructor(
                         brightness = l.brightness, contrast = l.contrast, saturation = l.saturation, mirror = l.mirror,
                         borderWidth = l.borderWidth, borderColor = l.borderColor, corner = l.corner,
                     ),
+                    vision = vision, follow = follow,
                 ),
             ),
         )

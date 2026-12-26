@@ -49,6 +49,10 @@ data class SubtitleConfig(
     val style: SubtitleStyle = SubtitleStyle(),
     val presets: List<SubtitleStyle?> = List(PRESET_SLOTS) { null },
     val corrections: List<Correction> = emptyList(),
+    /** Perintah suara: jalan juga saat subtitle mati. */
+    val voiceCommands: Boolean = false,
+    /** Kata pembuka perintah. */
+    val voiceWake: String = "studio",
 ) {
     companion object {
         const val PRESET_SLOTS = 5

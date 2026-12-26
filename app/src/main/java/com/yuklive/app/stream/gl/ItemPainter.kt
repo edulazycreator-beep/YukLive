@@ -28,8 +28,13 @@ class DrawItem(
     val still: StillFrame? = null,
     val lut: LutData? = null,
     val lutMix: Float = 1f,
+    /** Hasil AI untuk input ini; dipakai [cutout] dan [follow]. */
+    val vision: com.yuklive.app.stream.vision.VisionInput? = null,
+    val cutout: Cutout = Cutout.Off,
+    /** Potongan gambar bergeser mengikuti wajah. */
+    val follow: Boolean = false,
 ) {
-    fun at(p: VideoPlacement) = DrawItem(key, source, p, still, lut, lutMix)
+    fun at(p: VideoPlacement) = DrawItem(key, source, p, still, lut, lutMix, vision, cutout, follow)
 }
 
 /**
@@ -85,7 +90,8 @@ class ItemPainter {
     }
 
     fun draw(item: DrawItem, frameW: Int, frameH: Int) {
-        val p = item.placement
+        val vision = item.vision?.takeIf { !it.failed }
+        val p = if (item.follow && vision != null) item.placement.following(vision.faces) else item.placement
         if (p.alpha <= 0f || p.right <= p.left || p.bottom <= p.top) return
         val s = item.source
         val still = item.still
@@ -136,6 +142,16 @@ class ItemPainter {
         GLES20.glUniform1i(prog.u("uLut"), 1)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTex)
+        val cut = if (vision != null) item.cutout else Cutout.Off
+        GLES20.glUniform1f(prog.u("uCut"), cut.ordinal.toFloat())
+        GLES20.glUniform1i(prog.u("uMask"), 2)
+        GLES20.glUniform1i(prog.u("uBack"), 3)
+        if (cut != Cutout.Off) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, vision!!.maskTexture)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, vision.blurTexture)
+        }
         GLES20.glUniform1i(prog.u("uObject"), 0)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(if (external) GLES11Ext.GL_TEXTURE_EXTERNAL_OES else GLES20.GL_TEXTURE_2D, texId)
@@ -196,6 +212,9 @@ uniform vec2 uBox;
 uniform float uRadius;
 uniform float uBorder;
 uniform vec3 uBorderColor;
+uniform sampler2D uMask;
+uniform sampler2D uBack;
+uniform float uCut;
 varying vec2 vUv;
 float boxDistance(vec2 uv) {
   vec2 q = abs((uv - 0.5) * uBox) - uBox * 0.5 + uRadius;
@@ -212,6 +231,17 @@ vec3 applyLut(vec3 c) {
   vec3 b = texture2D(uLut, vec2((b1 * n + x) / (n * n), y)).rgb;
   return mix(a, b, bz - b0);
 }
+vec3 blurred(vec2 uv) {
+  // Tiga lingkaran titik di gambar yang sudah kecil: cukup untuk blur yang lembut.
+  vec3 sum = texture2D(uBack, uv).rgb;
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.7854;
+    vec2 d = vec2(cos(a) * 0.5625, sin(a));
+    sum += texture2D(uBack, uv + d * 0.018).rgb;
+    sum += texture2D(uBack, uv + vec2(-d.y * 0.5625, d.x) * 0.036).rgb;
+  }
+  return sum / 17.0;
+}
 vec2 chromaUV(vec3 c) {
   return vec2(c.r * -0.169 + c.g * -0.331 + c.b * 0.5 + 0.5, c.r * 0.5 + c.g * -0.419 + c.b * -0.081 + 0.5);
 }
@@ -225,6 +255,12 @@ void main() {
   vec2 tc = (uTexMatrix * vec4(uv, 0.0, 1.0)).xy;
   vec4 c = texture2D(uObject, tc);
   float a = uAlpha;
+  if (uCut > 0.5) {
+    // Baris pertama mask = tepi atas gambar.
+    float person = smoothstep(0.35, 0.75, texture2D(uMask, vec2(uv.x, 1.0 - uv.y)).r);
+    if (uCut < 1.5) a *= person;
+    else c.rgb = mix(blurred(uv), c.rgb, person);
+  }
   if (uKeyOn > 0.5) {
     float d = distance(chromaUV(c.rgb), chromaUV(uKeyColor));
     a *= smoothstep(uKeySim * 0.5, uKeySim * 0.5 + uKeySmooth, d);
