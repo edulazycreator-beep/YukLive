@@ -1,6 +1,7 @@
 package com.yuklive.app.feature.studio
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,10 +22,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuklive.app.R
 import com.yuklive.app.core.settings.StreamSettings
+import com.yuklive.app.audio.MixerState
+import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.Scene
+import com.yuklive.app.overlay.canSeePeople
+import com.yuklive.app.stream.gl.Cutout
 import com.yuklive.app.subtitle.RecognizerStatus
 import com.yuklive.app.ui.components.HairlineDivider
 import com.yuklive.app.ui.components.ListRow
+import com.yuklive.app.ui.components.RowGroup
 import com.yuklive.app.ui.components.ScrollPills
 import com.yuklive.app.ui.components.SectionHeader
 import com.yuklive.app.ui.components.ToggleRow
@@ -48,15 +54,7 @@ fun AutomationSection(vm: StudioViewModel, s: StreamSettings, scenes: List<Scene
         HairlineDivider()
         ToggleRow(
             stringResource(R.string.auto_scene_title), s.autoScene && scenes.size > 1,
-            { on ->
-                vm.updateSettings {
-                    // Isi pilihan pertama supaya langsung jalan; bisa diganti di bawahnya.
-                    val ids = scenes.map { scene -> scene.id }
-                    val talk = it.autoTalkScene.takeIf { id -> id in ids } ?: ids.first()
-                    val quiet = it.autoQuietScene.takeIf { id -> id in ids && id != talk } ?: ids.first { id -> id != talk }
-                    it.copy(autoScene = on, autoTalkScene = talk, autoQuietScene = quiet)
-                }
-            },
+            { on -> setAutoScene(vm, scenes, on) },
             subtitle = stringResource(if (scenes.size > 1) R.string.auto_scene_hint else R.string.auto_scene_need_two),
             enabled = scenes.size > 1,
         )
@@ -107,6 +105,55 @@ fun AutomationSection(vm: StudioViewModel, s: StreamSettings, scenes: List<Scene
                 )
             }
         }
+    }
+}
+
+private fun setAutoScene(vm: StudioViewModel, scenes: List<Scene>, on: Boolean) = vm.updateSettings {
+    // Isi pilihan pertama supaya langsung jalan; bisa diganti di tab Kontrol.
+    val ids = scenes.map { scene -> scene.id }
+    val talk = it.autoTalkScene.takeIf { id -> id in ids } ?: ids.first()
+    val quiet = it.autoQuietScene.takeIf { id -> id in ids && id != talk } ?: ids.first { id -> id != talk }
+    it.copy(autoScene = on, autoTalkScene = talk, autoQuietScene = quiet)
+}
+
+/** Isi tab Mode di sheet AI: semua fitur AI yang jalan di HP, tinggal nyala/mati. */
+@Composable
+fun AiModeSection(
+    vm: StudioViewModel, editor: SceneEditorViewModel, s: StreamSettings, scenes: List<Scene>, scene: Scene, mixer: MixerState,
+) {
+    val voice by vm.voice.collectAsStateWithLifecycle()
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+        // Input yang bisa berisi orang di scene yang sedang diedit; yang sama cukup sekali.
+        val people = scene.layers.filter { it.type == LayerType.Video && it.visible && it.videoSource.canSeePeople }
+        people.forEach { l ->
+            RowGroup {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Text(l.name, style = YukType.Body, color = YukColors.TextPrimary)
+                    Label(R.string.cutout_title)
+                    ScrollPills(
+                        listOf(stringResource(R.string.cutout_off), stringResource(R.string.cutout_remove), stringResource(R.string.cutout_blur)),
+                        l.cutout.ordinal, { i -> editor.update(l.id) { it.copy(cutout = Cutout.entries[i]) } },
+                    )
+                }
+                HairlineDivider()
+                ToggleRow(stringResource(R.string.follow_title), l.followFace, { on -> editor.setFollowFace(l.id, on, verticalFeed = false) })
+            }
+        }
+        if (people.isEmpty()) Text(stringResource(R.string.ai_mode_no_camera), style = YukType.BodySmall, color = YukColors.TextSecondary)
+        RowGroup {
+            if (vm.noiseAiAvailable) {
+                ToggleRow(stringResource(R.string.ai_mode_noise), mixer.noiseAi, { on -> vm.setNoiseMode(native = false, ai = on) },
+                    subtitle = stringResource(R.string.audio_noise_ai_hint))
+                HairlineDivider()
+            }
+            ToggleRow(
+                stringResource(R.string.auto_scene_title), s.autoScene && scenes.size > 1, { on -> setAutoScene(vm, scenes, on) },
+                subtitle = stringResource(if (scenes.size > 1) R.string.auto_scene_hint else R.string.auto_scene_need_two), enabled = scenes.size > 1,
+            )
+            HairlineDivider()
+            ToggleRow(stringResource(R.string.voice_title), voice.first, vm::setVoiceCommands, subtitle = stringResource(R.string.voice_hint))
+        }
+        Text(stringResource(R.string.ai_mode_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
     }
 }
 

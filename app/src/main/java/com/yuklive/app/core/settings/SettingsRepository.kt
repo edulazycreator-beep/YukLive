@@ -49,6 +49,8 @@ class SettingsRepository @Inject constructor(
         val FallbackScene = stringPreferencesKey("fallback_scene")
         val ReplaySpeed = intPreferencesKey("replay_speed")
         val ReplayPlay = intPreferencesKey("replay_play_seconds")
+        val RecordBitrate = intPreferencesKey("record_bitrate")
+        val QualityV2 = booleanPreferencesKey("quality_v2")
         val AutoScene = booleanPreferencesKey("auto_scene")
         val AutoTalk = stringPreferencesKey("auto_talk_scene")
         val AutoQuiet = stringPreferencesKey("auto_quiet_scene")
@@ -66,6 +68,8 @@ class SettingsRepository @Inject constructor(
             prefs[Keys.Orientation] = next.orientation.name
             prefs[Keys.Fps] = next.fps
             prefs[Keys.VideoBitrate] = next.videoBitrateKbps
+            prefs[Keys.RecordBitrate] = next.recordBitrateKbps
+            prefs[Keys.QualityV2] = true
             prefs[Keys.Adaptive] = next.adaptiveBitrate
             prefs[Keys.AudioBitrate] = next.audioBitrateKbps
             prefs[Keys.SampleRate] = next.sampleRate
@@ -119,11 +123,17 @@ class SettingsRepository @Inject constructor(
 
     private fun Preferences.toSettings(): StreamSettings {
         val d = StreamSettings()
+        val resolution = enumOr(this[Keys.Resolution], d.resolution)
+        val fps = this[Keys.Fps] ?: d.fps
+        // Sekali saja: bitrate bawaan lama terlalu rendah. Yang diatur sendiri oleh pengguna tidak diubah.
+        val stored = this[Keys.VideoBitrate]
+        val outdated = this[Keys.QualityV2] != true && stored == StreamSettings.oldDefaultBitrate(resolution, fps)
         return StreamSettings(
-            resolution = enumOr(this[Keys.Resolution], d.resolution),
+            resolution = resolution,
             orientation = enumOr(this[Keys.Orientation], d.orientation),
-            fps = this[Keys.Fps] ?: d.fps,
-            videoBitrateKbps = this[Keys.VideoBitrate] ?: d.videoBitrateKbps,
+            fps = fps,
+            videoBitrateKbps = if (stored == null || outdated) StreamSettings.recommendedBitrate(resolution, fps) else stored,
+            recordBitrateKbps = this[Keys.RecordBitrate] ?: StreamSettings.recordBitrate(resolution, fps, QualityPreset.Balanced),
             adaptiveBitrate = this[Keys.Adaptive] ?: d.adaptiveBitrate,
             audioBitrateKbps = this[Keys.AudioBitrate] ?: d.audioBitrateKbps,
             sampleRate = this[Keys.SampleRate] ?: d.sampleRate,

@@ -48,7 +48,6 @@ import com.yuklive.app.ui.components.BlinkingDot
 import com.yuklive.app.ui.components.PillButton
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /** Sambungan multiview ke mesin streaming. */
@@ -96,14 +95,6 @@ fun MultiviewStage(
     DisposableEffect(host) {
         host.onActive(true)
         onDispose { host.onActive(false) }
-    }
-    // Overlay di kotak kecil cukup diperbarui 10 kali per detik.
-    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = SystemClock.elapsedRealtime()
-            delay(100)
-        }
     }
     var lastTap by remember { mutableLongStateOf(0L) }
     var lastTapId by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
@@ -170,7 +161,7 @@ fun MultiviewStage(
                     inPreview = studioMode && scene.id == previewScene.id && !onAir,
                     isLive = isLive,
                     noSignal = scene.id in noSignal,
-                    renderer = renderer, liveStartedAt = liveStartedAt, now = { now },
+                    renderer = renderer, liveStartedAt = liveStartedAt,
                     onClick = { onTile(scene.id) },
                     modifier = rect.place(),
                 )
@@ -213,7 +204,6 @@ private fun SceneTile(
     noSignal: Boolean,
     renderer: OverlayRenderer,
     liveStartedAt: Long?,
-    now: () -> Long,
     onClick: () -> Unit,
     modifier: Modifier,
 ) {
@@ -229,6 +219,8 @@ private fun SceneTile(
         else -> null
     }
     val description = listOfNotNull(scene.name, state).joinToString(", ")
+    // Overlay di kotak kecil cukup diperbarui 10 kali per detik.
+    val ticker = rememberOverlayTicker(renderer, intervalMs = 100L)
     Box(
         modifier
             .clipToBounds()
@@ -236,7 +228,7 @@ private fun SceneTile(
             .semantics { contentDescription = description },
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            drawSceneOverlay(scene, renderer, liveStartedAt, now(), videoPlaceholders = false, slot = null)
+            with(ticker) { draw(scene, liveStartedAt, slot = null) }
         }
         if (!scene.hasInput) {
             Text(

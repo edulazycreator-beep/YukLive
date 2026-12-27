@@ -130,6 +130,11 @@ private fun StudioContent(
     var aiOpen by remember { mutableStateOf(false) }
     var aiSession by remember { mutableStateOf<Long?>(null) }
     val ai: com.yuklive.app.feature.ai.AiViewModel = hiltViewModel()
+    val perf by vm.perf.collectAsStateWithLifecycle()
+    val voice by vm.voice.collectAsStateWithLifecycle()
+    // Tombol AI di atas menyala kalau ada fitur AI yang sedang bekerja.
+    val aiOn = engine.settings.autoScene || voice.first || mixer.noiseAi ||
+        editingScene.layers.any { it.visible && (it.cutout != com.yuklive.app.stream.gl.Cutout.Off || it.followFace) }
     var openProps by remember { mutableStateOf<String?>(null) }
     var cameraPanelOn by rememberSaveable { mutableStateOf(false) }
     var deletingScene by remember { mutableStateOf<Scene?>(null) }
@@ -562,7 +567,7 @@ private fun StudioContent(
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     StudioStatusBar(engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay, multiview, setMultiview, cameraPanel, setCameraPanel,
-                        undoState, scenes::undo, scenes::redo, vm::playReplay)
+                        undoState, scenes::undo, scenes::redo, vm::playReplay, aiOn, { aiOpen = true }, perf)
                     stage(Modifier.weight(1f).fillMaxWidth(), true)
                     if (collapsed && !multiview) {
                         SceneChips(
@@ -598,7 +603,7 @@ private fun StudioContent(
         } else {
             Column(Modifier.fillMaxSize()) {
                 StudioStatusBar(engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay, multiview, setMultiview, cameraPanel, setCameraPanel,
-                        undoState, scenes::undo, scenes::redo, vm::playReplay)
+                        undoState, scenes::undo, scenes::redo, vm::playReplay, aiOn, { aiOpen = true }, perf)
                 val stageModifier = if (collapsed) {
                     Modifier.fillMaxWidth().weight(1f)
                 } else {
@@ -762,6 +767,7 @@ private fun StudioContent(
                     scenes.addLayers(layers)
                     aiOpen = false
                 },
+                mode = { AiModeSection(vm, scenes, engine.settings, doc.scenes, editingScene, mixer) },
             )
         }
     }

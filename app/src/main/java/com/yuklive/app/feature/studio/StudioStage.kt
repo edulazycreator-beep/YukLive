@@ -28,7 +28,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -146,11 +145,39 @@ fun StudioStage(
 }
 
 
+/**
+ * Menentukan kapan overlay satu panel perlu digambar lagi. Overlay yang diam tidak digambar ulang sama
+ * sekali; yang bergerak paling banyak 30 kali per detik, sama seperti di siaran.
+ */
+internal class OverlayTicker(private val renderer: OverlayRenderer) {
+    private val tick = mutableLongStateOf(0L)
+    private var dueAt = 0L
+    private var subtitle = -1L
+
+    /** Baca di dalam gambar, supaya hanya gambarnya yang diulang, bukan seluruh susunan layar. */
+    fun DrawScope.draw(scene: Scene, liveStartedAt: Long?, slot: String?) {
+        @Suppress("UNUSED_VARIABLE") val again = tick.longValue
+        val now = SystemClock.elapsedRealtime()
+        subtitle = renderer.subtitleFrame().version
+        drawSceneOverlay(scene, renderer, liveStartedAt, now, videoPlaceholders = false, slot = slot)
+        val wait = renderer.nextDelayMs
+        dueAt = if (wait == Long.MAX_VALUE) Long.MAX_VALUE else now + wait
+    }
+
+    suspend fun run(intervalMs: Long) {
+        while (true) {
+            kotlinx.coroutines.delay(intervalMs)
+            val now = SystemClock.elapsedRealtime()
+            if (now >= dueAt || renderer.subtitleFrame().version != subtitle) tick.longValue = now
+        }
+    }
+}
+
 @Composable
-private fun rememberNow(): Long {
-    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(Unit) { while (true) withFrameMillis { now = SystemClock.elapsedRealtime() } }
-    return now
+internal fun rememberOverlayTicker(renderer: OverlayRenderer, enabled: Boolean = true, intervalMs: Long = 33L): OverlayTicker {
+    val ticker = remember(renderer) { OverlayTicker(renderer) }
+    LaunchedEffect(ticker, enabled, intervalMs) { if (enabled) ticker.run(intervalMs) }
+    return ticker
 }
 
 /** Overlay scene (termasuk subtitle), digambar di UI (Studio Mode). */
@@ -346,7 +373,7 @@ internal fun ProgramPanel(
     val zoom by rememberUpdatedState(onZoom)
     val detach by rememberUpdatedState(onDetach)
     var surface by remember { mutableStateOf<SurfaceView?>(null) }
-    val now = if (drawOverlay) rememberNow() else 0L
+    val ticker = rememberOverlayTicker(renderer, enabled = drawOverlay)
 
     BoxWithConstraints(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         val (w, h) = fit(maxWidth, maxHeight, ratio)
@@ -387,9 +414,8 @@ internal fun ProgramPanel(
                         onZoom = { zoom(it) },
                     ),
             ) {
-                @Suppress("UNUSED_VARIABLE") val tick = now
                 drawNoInput(scene, renderer, withButton = onAddInput != null)
-                if (drawOverlay) drawSceneOverlay(scene, renderer, liveStartedAt, now, videoPlaceholders = false, slot = "program")
+                if (drawOverlay) with(ticker) { draw(scene, liveStartedAt, slot = "program") }
                 if (editable) {
                     drawSelection(scene, selectedKey, croppingId, renderer, editor)
                     drawGuides(editor)
@@ -417,7 +443,7 @@ internal fun PreviewPanel(
     editable: Boolean = true,
     onAddInput: ((String?) -> Unit)? = null,
 ) {
-    val now = rememberNow()
+    val ticker = rememberOverlayTicker(renderer)
     val currentScene by rememberUpdatedState(scene)
     val selected by rememberUpdatedState(selectedKey)
     val attach by rememberUpdatedState(onAttachPvw)
@@ -463,7 +489,7 @@ internal fun PreviewPanel(
                     ),
             ) {
                 drawNoInput(scene, renderer, withButton = onAddInput != null)
-                drawSceneOverlay(scene, renderer, liveStartedAt, now, videoPlaceholders = false, slot = "preview")
+                with(ticker) { draw(scene, liveStartedAt, slot = "preview") }
                 if (editable) {
                     drawSelection(scene, selectedKey, croppingId, renderer, editor)
                     drawGuides(editor)

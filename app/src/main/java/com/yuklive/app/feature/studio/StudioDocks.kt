@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ScreenShare
@@ -162,6 +163,27 @@ private fun BarToggle(icon: ImageVector, label: String, on: Boolean, onChange: (
     }
 }
 
+/** Tombol kecil Mode AI; menyala saat ada fitur AI yang aktif. */
+@Composable
+private fun AiChip(on: Boolean, onClick: () -> Unit) {
+    val label = stringResource(R.string.ai_mode)
+    Box(
+        Modifier.height(44.dp).clickable(onClickLabel = label, onClick = onClick).padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier.height(26.dp).clip(PillShape).background(if (on) YukColors.Accent else YukColors.Black)
+                .border(1.dp, if (on) YukColors.Accent else YukColors.BorderStrong, PillShape).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val tint = if (on) YukColors.OnAccent else YukColors.TextPrimary
+            Icon(Icons.Outlined.AutoAwesome, label, tint = tint, modifier = Modifier.size(13.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("AI", style = YukType.LabelSmall, color = tint)
+        }
+    }
+}
+
 @Composable
 fun StudioStatusBar(
     engine: EngineState,
@@ -181,6 +203,10 @@ fun StudioStatusBar(
     onUndo: () -> Unit = {},
     onRedo: () -> Unit = {},
     onPlayReplay: (() -> Unit)? = null,
+    /** Mode AI: [aiOn] = ada fitur AI yang sedang menyala. */
+    aiOn: Boolean = false,
+    onAi: (() -> Unit)? = null,
+    perf: com.yuklive.app.stream.gl.PreviewPerf = com.yuklive.app.stream.gl.PreviewPerf(),
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -195,6 +221,7 @@ fun StudioStatusBar(
         }
         if (onMultiview != null) BarToggle(Icons.Outlined.GridView, stringResource(R.string.multiview_title), multiview, onMultiview)
         if (cameraPanel != null) BarToggle(Icons.Outlined.Tune, stringResource(R.string.cam_panel_title), cameraPanel, onCameraPanel)
+        if (onAi != null) AiChip(aiOn, onAi)
         if (undo != null) {
             DockIcon(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.action_undo), enabled = undo.first, onClick = onUndo)
             DockIcon(Icons.AutoMirrored.Outlined.Redo, stringResource(R.string.action_redo), enabled = undo.second, onClick = onRedo)
@@ -274,6 +301,13 @@ fun StudioStatusBar(
                     Spacer(Modifier.width(6.dp))
                     Stat(q, qc)
                 }
+            }
+            if (perf.fps > 0) {
+                // Kelancaran preview: kuning kalau di bawah target atau waktu gambarnya habis.
+                val target = engine.settings.fps
+                val slow = perf.fps < target * 0.85f || perf.frameMs > 1000 / target
+                Stat(stringResource(R.string.studio_perf, perf.fps, perf.frameMs), if (slow) YukColors.Warning else YukColors.TextSecondary)
+                if (perf.dropped > 0) Stat(stringResource(R.string.studio_perf_dropped, perf.dropped), YukColors.Warning)
             }
             val d = engine.device
             d.temperatureC?.let { t ->

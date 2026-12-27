@@ -42,7 +42,10 @@ class DrawItem(
  * digambar, bukan seluruh layar. Dipakai Program, PREVIEW, dan multiview; tiap konteks GL punya
  * instance sendiri.
  */
-class ItemPainter {
+class ItemPainter(
+    /** Pengecilan halus untuk panel kecil; tanpa ini garis dan tulisan bergerigi. */
+    private val smooth: Boolean = false,
+) {
     private class Program(val id: Int) {
         val position = GLES20.glGetAttribLocation(id, "aPosition")
         val uv = GLES20.glGetAttribLocation(id, "aUv")
@@ -137,6 +140,15 @@ class ItemPainter {
         GLES20.glUniform1f(prog.u("uKeySim"), p.keySimilarity)
         GLES20.glUniform1f(prog.u("uKeySmooth"), p.keySmooth)
         p.frameUniforms(frameW, frameH) { prog.u(it) }
+        if (smooth) {
+            // Seperempat piksel layar, dinyatakan dalam koordinat gambar sumber.
+            val bw = (p.right - p.left) * frameW
+            val bh = (p.bottom - p.top) * frameH
+            val turned = (p.rotation / 90) % 2 != 0
+            GLES20.glUniform2f(
+                prog.u("uSoft"), 0.25f * (1f - p.cropL - p.cropR) / (if (turned) bh else bw), 0.25f * (1f - p.cropT - p.cropB) / (if (turned) bw else bh),
+            )
+        } else GLES20.glUniform2f(prog.u("uSoft"), 0f, 0f)
         GLES20.glUniform1f(prog.u("uLutMix"), if (lutTex > 0) item.lutMix else 0f)
         GLES20.glUniform1f(prog.u("uLutSize"), (item.lut?.size ?: 2).toFloat())
         GLES20.glUniform1i(prog.u("uLut"), 1)
@@ -215,6 +227,7 @@ uniform vec3 uBorderColor;
 uniform sampler2D uMask;
 uniform sampler2D uBack;
 uniform float uCut;
+uniform vec2 uSoft;
 varying vec2 vUv;
 float boxDistance(vec2 uv) {
   vec2 q = abs((uv - 0.5) * uBox) - uBox * 0.5 + uRadius;
@@ -231,6 +244,7 @@ vec3 applyLut(vec3 c) {
   vec3 b = texture2D(uLut, vec2((b1 * n + x) / (n * n), y)).rgb;
   return mix(a, b, bz - b0);
 }
+vec4 source(vec2 uv) { return texture2D(uObject, (uTexMatrix * vec4(uv, 0.0, 1.0)).xy); }
 vec3 blurred(vec2 uv) {
   // Tiga lingkaran titik di gambar yang sudah kecil: cukup untuk blur yang lembut.
   vec3 sum = texture2D(uBack, uv).rgb;
@@ -253,8 +267,10 @@ void main() {
   else if (uRot > 2.5) uv = vec2(1.0 - uv.y, uv.x);
   if (uMirror > 0.5) uv.x = 1.0 - uv.x;
   uv = vec2(mix(uCrop.x, 1.0 - uCrop.z, uv.x), mix(uCrop.w, 1.0 - uCrop.y, uv.y));
-  vec2 tc = (uTexMatrix * vec4(uv, 0.0, 1.0)).xy;
-  vec4 c = texture2D(uObject, tc);
+  vec4 c;
+  if (uSoft.x > 0.0) {
+    c = 0.25 * (source(uv + uSoft) + source(uv - uSoft) + source(uv + vec2(uSoft.x, -uSoft.y)) + source(uv + vec2(-uSoft.x, uSoft.y)));
+  } else c = source(uv);
   float a = uAlpha;
   if (uCut > 0.5) {
     // Baris pertama mask = tepi atas gambar.

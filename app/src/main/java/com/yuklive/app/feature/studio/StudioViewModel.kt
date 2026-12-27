@@ -200,6 +200,7 @@ class StudioViewModel @Inject constructor(
     }
 
     fun setNoiseMode(native: Boolean, ai: Boolean) = mixer.setNoiseMode(native, ai)
+    val perf = engine.perf
     val noiseAiAvailable: Boolean by lazy { mixer.noiseAiAvailable }
     fun setLimiter(on: Boolean) = mixer.setLimiter(on)
     fun setMonitor(on: Boolean): Boolean = mixer.setMonitor(on)

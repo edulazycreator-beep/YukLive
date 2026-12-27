@@ -15,7 +15,6 @@ import com.pedro.encoder.input.sources.OrientationConfig
 import com.pedro.encoder.input.sources.video.VideoSource
 import com.pedro.encoder.utils.gl.AspectRatioMode
 import com.pedro.library.base.recording.RecordController
-import com.pedro.library.generic.GenericStream
 import com.pedro.library.util.BitrateAdapter
 import com.yuklive.app.R
 import com.yuklive.app.audio.AudioMixer
@@ -23,6 +22,7 @@ import com.yuklive.app.core.common.UiMessage
 import com.yuklive.app.core.common.UiText
 import com.yuklive.app.core.destination.Destination
 import com.yuklive.app.core.device.DeviceStatus
+import com.yuklive.app.core.device.EncoderSupport
 import com.yuklive.app.core.device.DeviceStatusMonitor
 import com.yuklive.app.core.live.LiveSessionRepository
 import com.yuklive.app.core.settings.SettingsRepository
@@ -35,6 +35,8 @@ import com.yuklive.app.overlay.OverlayRepository
 import com.yuklive.app.stream.gl.CameraTexture
 import com.yuklive.app.stream.gl.Cutout
 import com.yuklive.app.stream.gl.DrawItem
+import com.yuklive.app.stream.gl.FrameDropper
+import com.yuklive.app.stream.gl.PreviewPerf
 import com.yuklive.app.stream.gl.FrameMark
 import com.yuklive.app.stream.gl.SceneFilter
 import com.yuklive.app.stream.gl.VideoInput
@@ -153,7 +155,7 @@ data class EngineState(
 }
 
 /**
- * Inti streaming YukLive. Satu pipeline OpenGL (RootEncoder GenericStream):
+ * Inti streaming YukLive. Satu pipeline OpenGL (RootEncoder, [LiveStream]):
  * sumber video (kamera / USB / Wi-Fi) → texture → filter overlay+subtitle → encoder + preview.
  *
  * Tugas: siapkan encoder sesuai pengaturan, preview, GO LIVE (RTMP/RTMPS/SRT/RTSP),
@@ -200,7 +202,11 @@ class StreamEngine @Inject constructor(
     private val _messages = MutableSharedFlow<UiMessage>(extraBufferCapacity = 8)
     val messages: SharedFlow<UiMessage> = _messages.asSharedFlow()
 
-    private var stream: GenericStream? = null
+    private var stream: LiveStream? = null
+
+    /** Kelancaran preview, diperbarui tiap detik. */
+    private val _perf = MutableStateFlow(PreviewPerf())
+    val perf: StateFlow<PreviewPerf> = _perf.asStateFlow()
     private var preparedWith: StreamSettings? = null
     private var previewView: SurfaceView? = null
 
@@ -356,6 +362,12 @@ class StreamEngine @Inject constructor(
         }
         scope.launch { watchSignal() }
         scope.launch { direct() }
+        scope.launch {
+            while (true) {
+                delay(1_000)
+                _perf.value = if (_state.value.previewing) sceneFilter.perf.latest else PreviewPerf()
+            }
+        }
         scope.launch { state.collect { subtitles.setStudioOn(it.previewing || it.isActive || it.recording) } }
         subtitles.voiceScenes = { overlayRepo.document.value.scenes.map { it.name } }
         scope.launch { subtitles.voiceCommands.collect { onVoiceCommand(it) } }
@@ -518,6 +530,7 @@ class StreamEngine @Inject constructor(
         val old = feeds[key]?.first
         if (old != null && old !== surface) runCatching { stream?.getGlInterface()?.removeMultiPreviewSurface(old) }
         if (surface == null) feeds.remove(key) else feeds[key] = Triple(surface, w, h)
+        composer.keepProgramSize = feeds.isNotEmpty()
         addPvw()
     }
 
@@ -557,6 +570,7 @@ class StreamEngine @Inject constructor(
                 s.startPreview(view, true)
             }
             watchSurface(view)
+            view.holder.surfaceFrame.let { composer.programSize = it.width() to it.height() }
             addPvw()
             compositor.start()
             _state.update { it.copy(previewing = true) }
@@ -596,7 +610,9 @@ class StreamEngine @Inject constructor(
                 }
             }
             override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) {
-                if (previewView === view) runCatching { stream?.getGlInterface()?.setPreviewResolution(width, height) }
+                if (previewView !== view) return
+                composer.programSize = width to height
+                runCatching { stream?.getGlInterface()?.setPreviewResolution(width, height) }
             }
             override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {}
         })
@@ -651,7 +667,10 @@ class StreamEngine @Inject constructor(
             s.getStreamClient().setReTries(MAX_RETRIES)
             ensureOverlayFilter(s)
             s.startStream(url)
+            // Tanpa encoder rekaman sendiri, rekaman yang sudah jalan mengikuti bitrate siaran.
+            if (!s.splitRecord) s.setVideoBitrateOnFly(settings.videoBitrateKbps * 1000)
             if (settings.recordLocally && !s.isRecording) startRecording(s)
+            routeEncoders()
             // Output "Keduanya": kirim juga versi 9:16 ke tujuan vertikal.
             if (settings.dualOutput) scope.launch {
                 val dest = destinationRepo.current().destinations.firstOrNull { it.id == settings.verticalDestinationId }
@@ -679,11 +698,24 @@ class StreamEngine @Inject constructor(
      * Hentikan stream utama. Batas fps dan bitrate yang sempat diturunkan (HP panas, koneksi lemah)
      * dikembalikan dulu, karena encoder memakai lagi nilai terakhirnya di sesi berikutnya.
      */
-    private fun stopMainStream(s: GenericStream) {
+    private fun stopMainStream(s: LiveStream) {
         val st = _state.value.settings
         runCatching { s.setVideoBitrateOnFly(st.videoBitrateKbps * 1000) }
         runCatching { s.getGlInterface().forceFpsLimit((preparedSettings ?: st).fps) }
         runCatching { if (s.isStreaming) s.stopStream() }
+        routeEncoders()
+    }
+
+    /** Beri gambar hanya ke encoder yang sedang diperlukan. */
+    private fun routeEncoders() {
+        val s = stream ?: return
+        runCatching { s.route() }
+        replay.fromLive = s.splitRecord && s.isStreaming
+        // Satu encoder dan hanya merekam: tidak ada kuota yang perlu dihemat, jadi pakai mutu rekaman.
+        val st = preparedSettings ?: return
+        if (!s.splitRecord && s.isRecording && !s.isStreaming) {
+            runCatching { s.setVideoBitrateOnFly(maxOf(st.recordBitrateKbps, st.videoBitrateKbps) * 1000) }
+        }
     }
 
     private fun cleanupAfterEnd() {
@@ -788,7 +820,10 @@ class StreamEngine @Inject constructor(
     fun toggleRecording() {
         val s = ensureStream()
         if (s.isRecording) {
+            // Encoder memakai lagi nilai terakhirnya di sesi berikutnya, jadi kembalikan dulu.
+            if (!s.isStreaming) runCatching { s.setVideoBitrateOnFly((preparedSettings ?: _state.value.settings).videoBitrateKbps * 1000) }
             runCatching { s.stopRecord() }
+            routeEncoders()
             stopCleanRecording()
             finishRecordMarkers()
             if (session.active) noteRecordedSession()
@@ -1266,12 +1301,17 @@ class StreamEngine @Inject constructor(
 
     private fun isBusy(): Boolean = stream?.let { it.isStreaming || it.isRecording } == true
 
-    private fun ensureStream(): GenericStream {
+    private fun ensureStream(): LiveStream {
         stream?.let { return it }
-        val s = GenericStream(context, this, sourceFor(_state.value.source), mixer)
+        val s = LiveStream(context, this, sourceFor(_state.value.source), mixer)
         s.getGlInterface().setAspectRatioMode(AspectRatioMode.Adjust)
         s.setFpsListener { fps -> _stats.update { it.copy(fps = fps) } }
         s.setRecordController(replay)
+        s.onStreamVideo = replay::keepLive
+        s.onStreamVideoInfo = { sps, pps, vps ->
+            val st = preparedSettings ?: _state.value.settings
+            replay.setLiveFormat(if (vps != null) "video/hevc" else "video/avc", st.outputWidth, st.outputHeight, sps, pps, vps)
+        }
         // Sisipan filter yang belum sempat dijalankan saat pipeline berhenti bisa menunjuk posisi yang
         // sudah tidak ada. Aman diabaikan: saat menyala lagi semua filter dipasang ulang dari awal.
         s.getGlInterface().setRenderErrorCallback(object : com.pedro.library.view.RenderErrorCallback {
@@ -1287,20 +1327,22 @@ class StreamEngine @Inject constructor(
      * RootEncoder menghapus semua filter saat pipeline GL berhenti (stopPreview tanpa live/rekam).
      * Jadi filter overlay dipasang ulang setiap kali GL akan dinyalakan lagi.
      */
-    private fun ensureOverlayFilter(s: GenericStream) {
+    private fun ensureOverlayFilter(s: LiveStream) {
         val gl = s.getGlInterface()
         if (gl.isRunning()) return
         installFilters(s)
     }
 
     /** Pasang ulang filter: semua video sekali jalan, overlay & subtitle di atasnya, lalu panel PREVIEW. */
-    private fun installFilters(s: GenericStream) {
+    private fun installFilters(s: LiveStream) {
         val gl = s.getGlInterface()
         gl.clearFilters()
         gl.addFilter(mark)
         gl.addFilter(sceneFilter)
         gl.addFilter(compositor.filter)
         gl.addFilter(composer)
+        sceneFilter.dropper = FrameDropper(gl)
+        composer.onDone = { sceneFilter.perf.end(System.nanoTime()) }
         compositor.invalidate()
     }
 
@@ -1557,19 +1599,33 @@ class StreamEngine @Inject constructor(
 
     private var preparedSettings: StreamSettings? = null
 
-    private fun prepareWith(s: GenericStream, st: StreamSettings): Boolean {
+    private fun prepareWith(s: LiveStream, st: StreamSettings): Boolean {
         preparedSettings = st
         camera.targetFps = st.fps
         s.setVideoCodec(if (st.codec == VideoCodecOption.H265) VideoCodec.H265 else VideoCodec.H264)
         val rotation = if (st.orientation == StreamOrientation.Portrait) 90 else 0
-        val video = s.prepareVideo(
-            width = st.resolution.width,
-            height = st.resolution.height,
-            bitrate = st.videoBitrateKbps * 1000,
-            fps = st.fps,
-            iFrameInterval = st.keyframeSec,
-            rotation = rotation,
-        )
+        // Rekaman dipisah kalau mutunya memang lebih tinggi dan encoder HP masih sanggup.
+        val split = st.recordBitrateKbps > st.videoBitrateKbps && st.splitRecordLoad <= EncoderSupport.pixelBudget
+        val high = if (st.codec == VideoCodecOption.H264) EncoderSupport.highProfile else -1
+        // Dari yang terbaik; HP yang menolak salah satunya tetap mendapat yang paling dasar.
+        val video = listOf(split to high, false to high, false to -1).distinct().any { (separate, profile) ->
+            s.getGlInterface().setEncoderRecordSize(0, 0)
+            s.splitRecord = separate
+            runCatching {
+                s.prepareVideo(
+                    width = st.resolution.width,
+                    height = st.resolution.height,
+                    bitrate = st.videoBitrateKbps * 1000,
+                    fps = st.fps,
+                    iFrameInterval = st.keyframeSec,
+                    rotation = rotation,
+                    profile = profile,
+                    recordWidth = if (separate) st.resolution.width else 0,
+                    recordHeight = if (separate) st.resolution.height else 0,
+                    recordBitrate = st.recordBitrateKbps * 1000,
+                )
+            }.getOrDefault(false)
+        }
         val audio = s.prepareAudio(st.sampleRate, st.stereo, st.audioBitrateKbps * 1000)
         compositor.setOutputSize(st.outputWidth, st.outputHeight)
         if (video) applyOrientation(s, _state.value.source, st)
@@ -1584,7 +1640,7 @@ class StreamEngine @Inject constructor(
      *  - USB / Wi-Fi: frame sudah tegak → tanpa rotasi.
      */
     private fun applyOrientation(
-        s: GenericStream,
+        s: LiveStream,
         kind: SourceKind,
         st: StreamSettings = preparedSettings ?: _state.value.settings,
     ) {
@@ -1601,7 +1657,7 @@ class StreamEngine @Inject constructor(
 
     // ---------------------------------------------------------------- Rekam lokal
 
-    private fun startRecording(s: GenericStream) {
+    private fun startRecording(s: LiveStream) {
         val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "OPhoneLive").apply { mkdirs() }
         val name = "OPhoneLive_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4"
         val file = File(dir, name)
@@ -1612,6 +1668,7 @@ class StreamEngine @Inject constructor(
                 }
             }
             recordFile = file
+            routeEncoders()
             _state.update { it.copy(recording = true, recordStartedAt = SystemClock.elapsedRealtime()) }
             if (_state.value.settings.cleanRecord) startCleanRecording(name.removeSuffix(".mp4") + "_bersih.mp4", dir)
         }.onFailure { message(R.string.msg_record_failed, UiMessage.Level.Error) }

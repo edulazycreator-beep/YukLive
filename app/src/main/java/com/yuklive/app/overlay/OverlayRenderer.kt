@@ -63,12 +63,17 @@ class OverlayRenderer @Inject constructor(
         now: Long = SystemClock.elapsedRealtime(),
         slot: String? = "main",
     ): Boolean {
+        nextDelayMs = Long.MAX_VALUE
         if (slot == null) {
-            layers.forEach { if (it.visible) drawLayer(canvas, width, height, it, 1f, LayerAnim.None, liveStartedAt, now) }
+            layers.forEach {
+                if (it.visible) {
+                    nextDelayMs = minOf(nextDelayMs, waitOf(it, now))
+                    drawLayer(canvas, width, height, it, 1f, LayerAnim.None, liveStartedAt, now)
+                }
+            }
             return false
         }
         val vis = slots.getOrPut(slot) { HashMap() }
-        var animating = false
         subtitleAnimating = false
         val ids = HashSet<String>()
         for (layer in layers) {
@@ -83,16 +88,71 @@ class OverlayRenderer @Inject constructor(
             val anim = if (layer.visible) layer.animIn else layer.animOut
             val progress = if (layer.visible) t else 1f - t // 1 = tampil penuh
             if (progress <= 0f) continue
-            if (t < 1f && anim != LayerAnim.None) animating = true
-            if (layer.type == LayerType.Ticker || layer.type == LayerType.Clock || layer.type == LayerType.LiveBadge ||
-                layer.type == LayerType.Chat || slideFading(layer, now)
-            ) {
-                animating = true // teks berjalan / jam berdetak / badge berkedip
-            }
+            nextDelayMs = minOf(nextDelayMs, if (t < 1f && anim != LayerAnim.None) 0L else waitOf(layer, now))
             drawLayer(canvas, width, height, layer, if (anim == LayerAnim.None) 1f else progress, anim, liveStartedAt, now)
         }
         vis.keys.retainAll(ids)
-        return animating || subtitleAnimating
+        if (subtitleAnimating) nextDelayMs = 0L
+        return nextDelayMs == 0L
+    }
+
+    /** Setelah [draw]: berapa lama lagi gambarnya berubah sendiri. 0 = tiap frame, MAX_VALUE = diam. */
+    var nextDelayMs = Long.MAX_VALUE
+        private set
+
+    /** Jeda sampai layer ini berubah dengan sendirinya (di luar animasi masuk / keluar). */
+    private fun waitOf(layer: OverlayLayer, now: Long): Long = when (layer.type) {
+        LayerType.Ticker -> 0L
+        LayerType.LiveBadge -> 100L
+        LayerType.Clock -> 200L
+        LayerType.Chat -> 250L
+        LayerType.Slideshow -> when {
+            layer.slides.size < 2 -> Long.MAX_VALUE
+            slideFading(layer, now) -> 0L
+            else -> (layer.slideSeconds * 1000L - SLIDE_FADE_MS - 1100L - now % (layer.slideSeconds * 1000L)).coerceAtLeast(33L)
+        }
+        else -> Long.MAX_VALUE
+    }
+
+    /** Area yang mungkin tertutup satu layer; [moving] = isinya bisa berubah tanpa pengguna mengubah apa pun. */
+    class Extent(val rect: RectF, val moving: Boolean)
+
+    /**
+     * Area semua layer yang akan digambar [draw] pada saat yang sama. Sengaja dilebihkan sedikit
+     * (garis tepi, efek membesar, geser masuk) supaya tidak ada sisa gambar lama yang tertinggal.
+     */
+    fun extents(width: Float, height: Float, layers: List<OverlayLayer>, liveStartedAt: Long?, now: Long, slot: String = "main"): List<Extent> {
+        val vis = slots[slot]
+        return layers.mapNotNull { l ->
+            if (l.type == LayerType.Video || l.type == LayerType.Music) return@mapNotNull null
+            val v = vis?.get(l.id)
+            val changing = v == null || v.visible != l.visible || now - v.changedAt < ANIM_MS
+            if (!l.visible && !changing) return@mapNotNull null
+            if (l.type == LayerType.Subtitle) {
+                val frame = subtitleFrame()
+                if (!frame.visible) return@mapNotNull null
+                val style = subtitleStyle(l, 1f, frame.style)
+                val area = subtitles?.area(width, height, style) ?: return@mapNotNull null
+                val ts = min(width, height) * style.size
+                return@mapNotNull Extent(RectF(0f, area.top - ts * 1.3f, width, area.bottom + ts), moving = true)
+            }
+            var (cw, ch) = contentSize(l, width, height)
+            if (l.type == LayerType.Clock) {
+                preparePaint(l, height)
+                cw = max(cw, clockText(l, liveStartedAt, now).split('\n').maxOf { paint.measureText(it) } + paint.textSize)
+            }
+            val margin = l.textSize * height * l.scale * 0.3f + 4f
+            val hw = cw * l.scale * 0.58f + margin
+            val hh = ch * l.scale * 0.58f + margin
+            val a = Math.toRadians(l.rotation.toDouble())
+            val c = kotlin.math.abs(kotlin.math.cos(a)).toFloat()
+            val s = kotlin.math.abs(sin(a)).toFloat()
+            val rw = hw * c + hh * s
+            val rh = hw * s + hh * c
+            val cx = if (l.type == LayerType.Ticker) width / 2 else l.x * width
+            val cy = l.y * height
+            Extent(RectF(cx - rw - (if (changing) width * 0.16f else 0f), cy - rh, cx + rw, cy + rh), moving = changing || waitOf(l, now) != Long.MAX_VALUE)
+        }
     }
 
     /** Kotak batas layer (koordinat piksel) untuk seleksi di editor. */

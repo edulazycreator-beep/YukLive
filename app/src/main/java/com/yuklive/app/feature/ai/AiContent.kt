@@ -48,15 +48,22 @@ import com.yuklive.app.ui.util.formatDuration
 
 /** Asisten AI di Studio: overlay dari perintah, chat, judul, dan pilihan penyedia. */
 @Composable
-fun AiStudioContent(vm: AiViewModel, ratio: Float, sceneName: String, current: List<OverlayLayer>, onAdd: (List<OverlayLayer>) -> Unit) {
+fun AiStudioContent(vm: AiViewModel, ratio: Float, sceneName: String, current: List<OverlayLayer>, onAdd: (List<OverlayLayer>) -> Unit,
+    /** Fitur AI yang jalan di HP; tidak memerlukan penyedia. */
+    mode: @Composable () -> Unit,
+) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
         ScrollPills(
-            listOf(R.string.ai_tab_overlay, R.string.ai_tab_chat, R.string.ai_tab_title, R.string.ai_tab_provider).map { stringResource(it) },
+            listOf(R.string.ai_tab_mode, R.string.ai_tab_overlay, R.string.ai_tab_chat, R.string.ai_tab_title, R.string.ai_tab_provider).map { stringResource(it) },
             tab, { tab = it },
         )
-        if (tab == 3) {
+        if (tab == 0) {
+            mode()
+            return@Column
+        }
+        if (tab == 4) {
             AiProviderForm(vm)
             return@Column
         }
@@ -66,9 +73,9 @@ fun AiStudioContent(vm: AiViewModel, ratio: Float, sceneName: String, current: L
             return@Column
         }
         when (tab) {
-            0 -> OverlayMaker(vm, ratio, sceneName, current, onAdd)
-            1 -> ChatHelper(vm)
-            2 -> TitleMaker(vm, startedAt = null)
+            1 -> OverlayMaker(vm, ratio, sceneName, current, onAdd)
+            2 -> ChatHelper(vm)
+            3 -> TitleMaker(vm, startedAt = null)
         }
     }
 }

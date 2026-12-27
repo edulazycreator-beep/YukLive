@@ -89,11 +89,14 @@ class CleanRecorder @Inject constructor(
         feedSize = st.outputWidth to st.outputHeight
         s.setVideoCodec(if (st.codec == VideoCodecOption.H265) VideoCodec.H265 else VideoCodec.H264)
         val ok = runCatching {
-            s.prepareVideo(
-                width = st.resolution.width, height = st.resolution.height,
-                bitrate = st.cleanBitrateKbps * 1000, fps = st.fps, iFrameInterval = 1,
-                rotation = if (portrait) 90 else 0,
-            ) && s.prepareAudio(st.sampleRate, st.stereo, 192 * 1000)
+            val high = if (st.codec == VideoCodecOption.H264) com.yuklive.app.core.device.EncoderSupport.highProfile else -1
+            listOf(high, -1).distinct().any { profile ->
+                s.prepareVideo(
+                    width = st.resolution.width, height = st.resolution.height,
+                    bitrate = st.cleanBitrateKbps * 1000, fps = st.fps, iFrameInterval = 1,
+                    rotation = if (portrait) 90 else 0, profile = profile,
+                )
+            } && s.prepareAudio(st.sampleRate, st.stereo, 192 * 1000)
         }.getOrDefault(false)
         if (!ok) return false
         return runCatching {
@@ -101,6 +104,7 @@ class CleanRecorder @Inject constructor(
             gl.clearFilters()
             gl.addFilter(mark)
             gl.addFilter(scene)
+            scene.dropper = com.yuklive.app.stream.gl.FrameDropper(gl)
             scene.setItems(listOf(DrawItem("feed", feed, VideoPlacement())))
             s.startRecord(target.absolutePath) { _: RecordController.Status -> }
             file = target

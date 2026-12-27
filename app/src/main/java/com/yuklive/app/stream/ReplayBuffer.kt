@@ -8,6 +8,25 @@ import com.pedro.library.util.AndroidMuxerRecordController
 import java.io.File
 import java.nio.ByteBuffer
 
+/** Potongan data awal codec (sps, pps, vps) dalam bentuk yang diminta penulis MP4. */
+internal object CodecData {
+    /** Pastikan diawali tanda 00 00 00 01; encoder ada yang memakai 3 byte atau tanpa tanda. */
+    fun withStart(b: ByteBuffer): ByteArray {
+        val d = b.duplicate()
+        d.rewind()
+        val a = ByteArray(d.remaining()).also { d.get(it) }
+        val skip = when {
+            a.size >= 4 && a[0] == ZERO && a[1] == ZERO && a[2] == ZERO && a[3] == ONE -> 4
+            a.size >= 3 && a[0] == ZERO && a[1] == ZERO && a[2] == ONE -> 3
+            else -> 0
+        }
+        return byteArrayOf(0, 0, 0, 1) + a.copyOfRange(skip, a.size)
+    }
+
+    private const val ZERO: Byte = 0
+    private const val ONE: Byte = 1
+}
+
 /**
  * Record controller RootEncoder yang sekaligus menyimpan N detik terakhir data terenkode
  * (video + audio) di memori. Rekaman biasa tetap ditangani [AndroidMuxerRecordController].
@@ -32,6 +51,35 @@ class ReplayRecordController(
             if (value <= 0) clear()
         }
 
+    /**
+     * true = isi replay diambil dari encoder siaran ([keepLive]); false = dari encoder rekaman. Keduanya
+     * tidak boleh tercampur di satu file, jadi buffer dikosongkan saat berganti.
+     */
+    @Volatile var fromLive = false
+        set(value) {
+            if (field == value) return
+            field = value
+            clear()
+        }
+    @Volatile private var liveFormat: MediaFormat? = null
+
+    fun keepLive(buf: ByteBuffer, info: MediaCodec.BufferInfo) {
+        if (fromLive) keep(buf, info, video = true)
+    }
+
+    /** Data awal codec dari encoder siaran, untuk membuat file replay. */
+    fun setLiveFormat(mime: String, width: Int, height: Int, sps: ByteBuffer, pps: ByteBuffer?, vps: ByteBuffer?) {
+        val h265 = vps != null
+        liveFormat = MediaFormat.createVideoFormat(mime, width, height).apply {
+            if (h265) setByteBuffer("csd-0", ByteBuffer.wrap(CodecData.withStart(vps!!) + CodecData.withStart(sps) + (pps?.let(CodecData::withStart) ?: ByteArray(0))))
+            else {
+                setByteBuffer("csd-0", ByteBuffer.wrap(CodecData.withStart(sps)))
+                pps?.let { setByteBuffer("csd-1", ByteBuffer.wrap(CodecData.withStart(it))) }
+            }
+        }
+        if (fromLive) clear()
+    }
+
     val hasData: Boolean get() = synchronized(lock) { samples.any { it.video } }
 
     fun clear() = synchronized(lock) {
@@ -40,7 +88,7 @@ class ReplayRecordController(
     }
 
     override fun recordVideo(videoBuffer: ByteBuffer, videoInfo: MediaCodec.BufferInfo) {
-        keep(videoBuffer, videoInfo, video = true)
+        if (!fromLive) keep(videoBuffer, videoInfo, video = true)
         inner.recordVideo(videoBuffer, videoInfo)
     }
 
@@ -51,7 +99,7 @@ class ReplayRecordController(
 
     override fun setVideoFormat(videoFormat: MediaFormat) {
         this.videoFormat = videoFormat
-        clear()
+        if (!fromLive) clear()
         inner.setVideoFormat(videoFormat)
     }
 
@@ -86,7 +134,7 @@ class ReplayRecordController(
      * @return false kalau buffer kosong / gagal.
      */
     fun save(file: File): Boolean {
-        val vf = videoFormat ?: return false
+        val vf = (if (fromLive) liveFormat else videoFormat) ?: return false
         val snapshot = synchronized(lock) { samples.toList() }
         val start = snapshot.indexOfFirst { it.video && (it.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0 }
         if (start < 0) return false

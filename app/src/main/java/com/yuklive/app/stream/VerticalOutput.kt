@@ -146,10 +146,13 @@ class VerticalOutput @Inject constructor(
         prepared = null
         s.setVideoCodec(if (st.codec == VideoCodecOption.H265) VideoCodec.H265 else VideoCodec.H264)
         val ok = runCatching {
-            s.prepareVideo(
-                width = st.resolution.width, height = st.resolution.height,
-                bitrate = st.videoBitrateKbps * 1000, fps = st.fps, iFrameInterval = st.keyframeSec, rotation = 90,
-            ) && s.prepareAudio(st.sampleRate, st.stereo, st.audioBitrateKbps * 1000)
+            val high = if (st.codec == VideoCodecOption.H264) com.yuklive.app.core.device.EncoderSupport.highProfile else -1
+            listOf(high, -1).distinct().any { profile ->
+                s.prepareVideo(
+                    width = st.resolution.width, height = st.resolution.height,
+                    bitrate = st.videoBitrateKbps * 1000, fps = st.fps, iFrameInterval = st.keyframeSec, rotation = 90, profile = profile,
+                )
+            } && s.prepareAudio(st.sampleRate, st.stereo, st.audioBitrateKbps * 1000)
         }.getOrDefault(false)
         compositor.setOutputSize(st.resolution.height, st.resolution.width)
         if (ok) prepared = st
@@ -161,6 +164,7 @@ class VerticalOutput @Inject constructor(
         gl.clearFilters()
         gl.addFilter(mark)
         gl.addFilter(scene)
+        scene.dropper = com.yuklive.app.stream.gl.FrameDropper(gl)
         gl.addFilter(compositor.filter)
         compositor.invalidate()
         applyLayout()

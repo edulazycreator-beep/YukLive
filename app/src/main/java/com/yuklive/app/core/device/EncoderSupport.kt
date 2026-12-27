@@ -42,6 +42,33 @@ object EncoderSupport {
 
     private fun align(v: Int, a: Int): Int = if (a <= 1) v else (v + a - 1) / a * a
 
+    private fun encoders(mime: String) = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+        .filter { info -> info.isEncoder && info.supportedTypes.any { it.equals(mime, true) } }
+        .filter { android.os.Build.VERSION.SDK_INT < 29 || it.isHardwareAccelerated }
+
+    /** Profil H.264 High: gambar lebih tajam di bitrate yang sama. -1 = biarkan HP memilih. */
+    val highProfile: Int by lazy {
+        val high = android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh
+        val ok = runCatching {
+            encoders(MediaFormat.MIMETYPE_VIDEO_AVC).any { info ->
+                info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).profileLevels.any { it.profile == high }
+            }
+        }.getOrDefault(false)
+        if (ok) high else -1
+    }
+
+    /** Kemampuan encoder (piksel per detik): 4K 30 fps, atau 1080p 60 fps di HP yang lebih kecil. */
+    val pixelBudget: Long by lazy {
+        val uhd = 3840L * 2160 * 30
+        val ok = runCatching {
+            encoders(MediaFormat.MIMETYPE_VIDEO_AVC).any {
+                val v = it.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities
+                v != null && v.areSizeAndRateSupported(3840, 2160, 30.0)
+            }
+        }.getOrDefault(false)
+        if (ok) uhd else 1920L * 1080 * 60
+    }
+
     fun supportedResolutions(): List<Resolution> = Resolution.entries.filter { supports(it) }
 
     /** Perkiraan kuota per jam, mis. "2,0 GB". */

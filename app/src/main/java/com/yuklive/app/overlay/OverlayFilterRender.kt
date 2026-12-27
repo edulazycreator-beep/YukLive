@@ -13,8 +13,9 @@ import java.util.concurrent.atomic.AtomicReference
  * Karena berada di dalam pipeline, hasilnya ikut ter-encode ke stream & rekaman,
  * bukan hanya tampil di layar.
  *
- * Bitmap baru diunggah dengan glTexSubImage2D (tanpa alokasi ulang tekstur) lalu
- * dikembalikan ke pool milik compositor lewat [onRelease].
+ * Biasanya hanya potongan yang berubah yang diunggah ([Update.full] = false). Karena potongan menimpa
+ * gambar sebelumnya, tidak ada yang boleh terlewat: compositor menunggu [idle] sebelum mengirim lagi.
+ * Bitmap dikembalikan ke pool milik compositor lewat [onRelease].
  */
 class OverlayFilterRender(
     private val onRelease: (Bitmap) -> Unit,
@@ -22,7 +23,15 @@ class OverlayFilterRender(
     private val onNeedFrame: () -> Unit = {},
 ) : BaseObjectFilterRender() {
 
-    private val pending = AtomicReference<Bitmap?>(null)
+    class Patch(val bitmap: Bitmap, val x: Int, val y: Int)
+
+    /** [width] x [height] = ukuran gambar overlay seutuhnya. */
+    class Update(val width: Int, val height: Int, val full: Boolean, val patches: List<Patch>)
+
+    private val pending = AtomicReference<Update?>(null)
+
+    /** Kiriman terakhir sudah dipakai. */
+    val idle: Boolean get() = pending.get() == null
     private var textureId = intArrayOf(-1)
     private var texWidth = 0
     private var texHeight = 0
@@ -35,25 +44,33 @@ class OverlayFilterRender(
     }
 
     /** Dipanggil dari thread compositor. Bitmap tidak boleh diubah sampai dikembalikan. */
-    fun submit(bitmap: Bitmap) {
-        pending.getAndSet(bitmap)?.let(onRelease)
+    fun submit(update: Update) {
+        pending.getAndSet(update)?.release()
     }
+
+    private fun Update.release() = patches.forEach { onRelease(it.bitmap) }
 
     override fun drawFilter() {
         super.drawFilter() // menyiapkan shader + tekstur video; unit aktif = TEXTURE1
-        pending.getAndSet(null)?.let { bmp ->
-            if (textureId[0] == -1 || bmp.width != texWidth || bmp.height != texHeight) {
-                if (textureId[0] != -1) GLES20.glDeleteTextures(1, textureId, 0)
-                GlUtil.createTextures(1, textureId, 0)
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId[0])
-                GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0)
-                texWidth = bmp.width
-                texHeight = bmp.height
-            } else {
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId[0])
-                GLUtils.texSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, bmp)
+        pending.getAndSet(null)?.let { u ->
+            val fits = textureId[0] != -1 && u.width == texWidth && u.height == texHeight
+            when {
+                fits -> {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId[0])
+                    u.patches.forEach { GLUtils.texSubImage2D(GLES20.GL_TEXTURE_2D, 0, it.x, it.y, it.bitmap) }
+                }
+                u.full -> {
+                    if (textureId[0] != -1) GLES20.glDeleteTextures(1, textureId, 0)
+                    GlUtil.createTextures(1, textureId, 0)
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId[0])
+                    GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, u.patches.first().bitmap, 0)
+                    texWidth = u.width
+                    texHeight = u.height
+                }
+                // Potongan untuk gambar yang belum ada: minta gambar utuh.
+                else -> onNeedFrame()
             }
-            onRelease(bmp)
+            u.release()
         }
         if (textureId[0] == -1) onNeedFrame()
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId[0])
@@ -66,6 +83,6 @@ class OverlayFilterRender(
         textureId = intArrayOf(-1)
         texWidth = 0
         texHeight = 0
-        pending.getAndSet(null)?.let(onRelease)
+        pending.getAndSet(null)?.release()
     }
 }

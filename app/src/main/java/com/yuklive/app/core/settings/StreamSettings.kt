@@ -19,11 +19,16 @@ enum class TransitionType {
 /** Sumber video yang bisa dipilih di Studio. */
 enum class SourceKind { Camera, Usb, Wifi, ColorBar, Media, Screen, SecondCamera, Ndi, Color, Web, Phone, None }
 
+/** Pilihan cepat mutu gambar: bitrate siaran dan rekaman sekaligus. */
+enum class QualityPreset { Saver, Balanced, Sharp }
+
 data class StreamSettings(
     val resolution: Resolution = Resolution.FHD1080,
     val orientation: StreamOrientation = StreamOrientation.Landscape,
     val fps: Int = 30,
-    val videoBitrateKbps: Int = 4500,
+    val videoBitrateKbps: Int = 8000,
+    /** Bitrate rekaman; tidak ikut turun saat koneksi live melemah. */
+    val recordBitrateKbps: Int = 16_000,
     val adaptiveBitrate: Boolean = true,
     val audioBitrateKbps: Int = 128,
     val sampleRate: Int = 48_000,
@@ -66,7 +71,22 @@ data class StreamSettings(
     val autoQuietSec: Int = 5,
 ) {
     /** Bagian pengaturan yang mempengaruhi encoder (perubahan lain tidak perlu menyiapkan ulang). */
-    val encoderKey: List<Any> get() = listOf(resolution, orientation, fps, videoBitrateKbps, audioBitrateKbps, sampleRate, stereo, keyframeSec, codec)
+    val encoderKey: List<Any> get() = listOf(resolution, orientation, fps, videoBitrateKbps, audioBitrateKbps, sampleRate, stereo, keyframeSec, codec, recordBitrateKbps, dualOutput, cleanRecord)
+
+    /** Beban encoder kalau rekaman dipisah dari siaran, dalam piksel per detik. */
+    val splitRecordLoad: Long get() =
+        (2L + (if (dualOutput) 1 else 0) + (if (cleanRecord) 1 else 0)) * resolution.width * resolution.height * fps
+
+    /** Pilihan cepat yang cocok dengan bitrate sekarang; null = diatur sendiri. */
+    val preset: QualityPreset? get() = QualityPreset.entries.firstOrNull {
+        videoBitrateKbps == streamBitrate(resolution, fps, it) && recordBitrateKbps == recordBitrate(resolution, fps, it)
+    }
+
+    fun withPreset(p: QualityPreset) =
+        copy(videoBitrateKbps = streamBitrate(resolution, fps, p), recordBitrateKbps = recordBitrate(resolution, fps, p))
+
+    /** Ganti resolusi / fps: bitrate ikut menyesuaikan pilihan mutu yang sedang dipakai. */
+    fun withFormat(r: Resolution, f: Int) = copy(resolution = r, fps = f).withPreset(preset ?: QualityPreset.Balanced)
 
     /** Ukuran frame keluaran (sudah memperhitungkan orientasi). */
     val outputWidth: Int get() = if (orientation == StreamOrientation.Portrait) resolution.height else resolution.width
@@ -83,16 +103,34 @@ data class StreamSettings(
         val AutoQuietOptions = listOf(3, 5, 10, 20)
         val CleanBitrateOptions = listOf(8_000, 12_000, 20_000, 30_000)
         const val MinVideoBitrate = 800
-        const val MaxVideoBitrate = 20_000
+        const val MaxVideoBitrate = 30_000
+        val RecordBitrateOptions = listOf(8_000, 16_000, 24_000, 40_000)
 
         /** Bitrate yang disarankan per resolusi & fps. */
-        fun recommendedBitrate(resolution: Resolution, fps: Int): Int {
-            val base = when (resolution) {
-                Resolution.HD720 -> 2500
-                Resolution.FHD1080 -> 4500
-                Resolution.UHD4K -> 13000
+        fun recommendedBitrate(resolution: Resolution, fps: Int): Int = streamBitrate(resolution, fps, QualityPreset.Balanced)
+
+        private fun pick(p: QualityPreset, saver: Int, balanced: Int, sharp: Int, fps: Int): Int {
+            val base = when (p) {
+                QualityPreset.Saver -> saver
+                QualityPreset.Balanced -> balanced
+                QualityPreset.Sharp -> sharp
             }
-            return if (fps >= 60) (base * 1.5f).toInt() else base
+            return if (fps >= 60) base * 3 / 2 else base
         }
+
+        fun streamBitrate(r: Resolution, fps: Int, p: QualityPreset): Int = when (r) {
+            Resolution.HD720 -> pick(p, 2_500, 4_000, 6_000, fps)
+            Resolution.FHD1080 -> pick(p, 4_500, 8_000, 12_000, fps)
+            Resolution.UHD4K -> pick(p, 13_000, 20_000, 30_000, fps)
+        }.coerceAtMost(MaxVideoBitrate)
+
+        fun recordBitrate(r: Resolution, fps: Int, p: QualityPreset): Int = when (r) {
+            Resolution.HD720 -> pick(p, 5_000, 8_000, 12_000, fps)
+            Resolution.FHD1080 -> pick(p, 8_000, 16_000, 24_000, fps)
+            Resolution.UHD4K -> pick(p, 24_000, 40_000, 60_000, fps)
+        }
+
+        /** Bitrate bawaan versi lama, sebelum dinaikkan. Yang masih memakainya dipindahkan ke yang baru. */
+        fun oldDefaultBitrate(r: Resolution, fps: Int): Int = streamBitrate(r, fps, QualityPreset.Saver)
     }
 }

@@ -906,4 +906,19 @@
     <string name="ai_clip_saved">Saved to gallery</string>
     <string name="ai_clip_failed">Failed. Try again</string>
     <string name="ai_clip_saved_hint">Saved to Movies/OPhoneLive. Clips can start a few seconds early because the video is not re-encoded.</string>
+    <string name="quality_preset">Picture quality</string>
+    <string name="quality_saver">Saver</string>
+    <string name="quality_balanced">Balanced</string>
+    <string name="quality_sharp">Sharp</string>
+    <string name="quality_preset_hint">Stream %1$s Mbps, recording %2$d Mbps. Needs a stable upload of about %3$d Mbps while live.</string>
+    <string name="record_bitrate">Recording quality</string>
+    <string name="record_bitrate_hint">Does not drop when the live signal weakens. Uses about %1$s per hour.</string>
+    <string name="record_bitrate_shared">With these settings the phone encoder cannot split the recording, so recordings made while live follow the stream quality. Recording without going live still uses this quality, about %1$s per hour.</string>
+    <string name="studio_perf">Preview %1$d fps · %2$d ms</string>
+    <string name="studio_perf_dropped">%1$d frames skipped</string>
+    <string name="ai_mode">AI mode</string>
+    <string name="ai_tab_mode">Mode</string>
+    <string name="ai_mode_noise">AI noise removal</string>
+    <string name="ai_mode_no_camera">This scene has no camera or video yet, so background and face follow are not available.</string>
+    <string name="ai_mode_hint">Everything on this tab runs on the phone, without internet or an API key. The more is on, the harder the phone works.</string>
 </resources>

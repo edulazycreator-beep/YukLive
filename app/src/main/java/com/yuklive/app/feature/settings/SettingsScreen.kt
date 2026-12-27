@@ -32,6 +32,7 @@ import androidx.lifecycle.viewModelScope
 import com.yuklive.app.BuildConfig
 import com.yuklive.app.R
 import com.yuklive.app.core.settings.SettingsRepository
+import com.yuklive.app.core.settings.QualityPreset
 import com.yuklive.app.core.settings.StreamOrientation
 import com.yuklive.app.core.settings.StreamSettings
 import com.yuklive.app.core.settings.VideoCodecOption
@@ -159,11 +160,27 @@ fun SettingsScreen(
             // ---------------- Video
             SettingsSection(stringResource(R.string.settings_section_video), first = !locked)
             SettingsCard {
+                Field(stringResource(R.string.quality_preset)) {
+                    ScrollPills(
+                        listOf(stringResource(R.string.quality_saver), stringResource(R.string.quality_balanced), stringResource(R.string.quality_sharp)),
+                        s.preset?.ordinal ?: -1, { i -> viewModel.update { it.withPreset(QualityPreset.entries[i]) } }, enabled = !locked,
+                    )
+                    Spacer(Modifier.height(Dimens.S1))
+                    val outputs = if (s.dualOutput) 2 else 1
+                    Text(
+                        stringResource(
+                            R.string.quality_preset_hint, "%.1f".format(java.util.Locale.US, s.videoBitrateKbps / 1000f),
+                            s.recordBitrateKbps / 1000, Math.round(s.videoBitrateKbps * 1.4f * outputs / 1000f),
+                        ),
+                        style = YukType.BodySmall, color = YukColors.TextSecondary,
+                    )
+                }
+                FieldDivider()
                 val resolutions = EncoderSupport.supportedResolutions()
                 Field(stringResource(R.string.settings_resolution)) {
                     ScrollPills(resolutions.map { it.label }, resolutions.indexOf(s.resolution).coerceAtLeast(0), { i ->
                         val r = resolutions[i]
-                        viewModel.update { it.copy(resolution = r, videoBitrateKbps = StreamSettings.recommendedBitrate(r, it.fps)) }
+                        viewModel.update { it.withFormat(r, it.fps) }
                     }, enabled = !locked)
                 }
                 FieldDivider()
@@ -208,7 +225,7 @@ fun SettingsScreen(
                 Field(stringResource(R.string.settings_fps)) {
                     ScrollPills(StreamSettings.FpsOptions.map { "$it fps" }, StreamSettings.FpsOptions.indexOf(s.fps).coerceAtLeast(0), { i ->
                         val f = StreamSettings.FpsOptions[i]
-                        viewModel.update { it.copy(fps = f, videoBitrateKbps = StreamSettings.recommendedBitrate(it.resolution, f)) }
+                        viewModel.update { it.withFormat(it.resolution, f) }
                     }, enabled = !locked)
                 }
                 FieldDivider()
@@ -296,6 +313,25 @@ fun SettingsScreen(
             RowGroup {
                 ToggleRow(stringResource(R.string.quick_record), s.recordLocally, { on -> viewModel.update { it.copy(recordLocally = on) } },
                     subtitle = stringResource(R.string.quick_record_hint))
+                HairlineDivider()
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Text(stringResource(R.string.record_bitrate), style = YukType.Body, color = YukColors.TextPrimary)
+                    Spacer(Modifier.height(6.dp))
+                    // Nilai dari pilihan mutu bisa di luar daftar (mis. 12 Mbps di 720p): tetap ditampilkan.
+                    val opts = (StreamSettings.RecordBitrateOptions + s.recordBitrateKbps).distinct().sorted()
+                    ScrollPills(opts.map { "${it / 1000} Mbps" }, opts.indexOf(s.recordBitrateKbps), { i ->
+                        viewModel.update { it.copy(recordBitrateKbps = opts[i]) }
+                    }, enabled = !locked)
+                    Spacer(Modifier.height(6.dp))
+                    val split = s.recordBitrateKbps > s.videoBitrateKbps && s.splitRecordLoad <= EncoderSupport.pixelBudget
+                    Text(
+                        stringResource(
+                            if (split || s.recordBitrateKbps <= s.videoBitrateKbps) R.string.record_bitrate_hint else R.string.record_bitrate_shared,
+                            EncoderSupport.dataPerHour(maxOf(s.recordBitrateKbps, s.videoBitrateKbps), s.audioBitrateKbps),
+                        ),
+                        style = YukType.BodySmall, color = YukColors.TextSecondary,
+                    )
+                }
                 HairlineDivider()
                 ToggleRow(stringResource(R.string.settings_clean_record), s.cleanRecord, { on -> viewModel.update { it.copy(cleanRecord = on) } },
                     subtitle = stringResource(R.string.settings_clean_record_hint), enabled = !locked)

@@ -150,6 +150,10 @@ class SceneFilter(private val mark: FrameMark, private val camera: CameraTexture
     /** Penglihatan AI input yang memerlukannya (hapus latar, ikut wajah). */
     @Volatile var visions: List<VisionInput> = emptyList()
 
+    /** Pembuang gambar telat dan pengukur kecepatan (hanya pipeline yang memerlukannya). */
+    @Volatile var dropper: FrameDropper? = null
+    val perf = PerfMeter()
+
     private class Move(val from: List<DrawItem>, val start: Long, val duration: Long)
 
     @Volatile private var items: List<DrawItem> = emptyList()
@@ -189,6 +193,8 @@ class SceneFilter(private val mark: FrameMark, private val camera: CameraTexture
 
     override fun draw() {
         if (reuse.skip()) return
+        val lost = dropper?.drop() ?: 0
+        perf.begin(System.nanoTime(), dropper?.behind == true, lost)
         camera?.id = previousTexId
         val wanted = inputs
         live.filter { it !in wanted }.forEach {
@@ -234,6 +240,7 @@ class SceneFilter(private val mark: FrameMark, private val camera: CameraTexture
         seeing.forEach { it.releaseGl(forever = it !in visions) }
         seeing.clear()
         painter.release()
+        perf.reset()
         camera?.id = -1
         move = null
         shown = emptyList()

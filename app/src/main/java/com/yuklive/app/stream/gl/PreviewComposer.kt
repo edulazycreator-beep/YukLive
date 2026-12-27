@@ -21,6 +21,9 @@ class MultiviewTile(val left: Float, val top: Float, val right: Float, val botto
  * menurut tata letak scene Preview, langsung ke permukaan panel PREVIEW memakai konteks EGL kedua
  * yang berbagi tekstur dengan konteks pipeline.
  *
+ * Program di layar HP juga dikecilkan di sini dengan cara yang lebih halus ([SharpScaler]); pustaka
+ * mengecilkannya sekali ambil sehingga garis tipis bergerigi.
+ *
  * Multiview memakai cara yang sama: semua kotak scene digambar ke satu permukaan, sekitar 15 kali
  * per detik supaya HP tidak cepat panas.
  */
@@ -61,27 +64,43 @@ class PreviewComposer : BaseFilterRender() {
     }
 
     // Tidak mengubah frame Program: hasil filter sebelumnya diteruskan apa adanya.
-    override fun getTexId(): Int = previousTexId
+    override fun getTexId(): Int = if (scaled) scaler.texture else previousTexId
     override fun initFBOLink() = Unit
-    override fun initGlFilter(context: Context) = Unit
+    override fun initGlFilter(context: Context) = scaler.reset()
     override fun drawFilter() = Unit
     override fun disableResources() = Unit
 
+    private val scaler = SharpScaler()
+    private var scaled = false
+
+    /** Ukuran panel Program di layar (piksel); 0 = belum diketahui. */
+    @Volatile var programSize = 0 to 0
+
+    /** Gambar Program juga dipakai output lain (9:16, rekaman bersih), jadi ukurannya tidak boleh diubah. */
+    @Volatile var keepProgramSize = false
+
+    /** Dipanggil setelah semua panel selesai digambar. */
+    @Volatile var onDone: (() -> Unit)? = null
+
     override fun draw() {
+        val (pw, ph) = programSize
+        // Hanya kalau memang mengecil cukup jauh; kalau hampir sama besar, hasil pustaka sudah tajam.
+        scaled = !keepProgramSize && pw > 0 && ph > 0 && width >= pw * 1.2f && scaler.draw(previousTexId, pw, ph)
         runCatching {
-            compose(preview, 0L) { t ->
+            compose(preview, PREVIEW_INTERVAL_NS) { t ->
                 clear(0f, 0f, 0f)
                 GLES20.glViewport(0, 0, t.width, t.height)
                 items.forEach { painter.draw(it, t.width, t.height) }
             }
         }
         runCatching { compose(multiview, MULTIVIEW_INTERVAL_NS) { drawTiles(it) } }
+        onDone?.invoke()
     }
 
     // ---------------------------------------------------------------- Konteks EGL panel
     private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
     private var ctx: EGLContext = EGL14.EGL_NO_CONTEXT
-    private val painter = ItemPainter()
+    private val painter = ItemPainter(smooth = true)
 
     /** Gambar ke permukaan [win] lewat konteks kedua; [minInterval] = jarak minimum antar gambar (ns). */
     private inline fun compose(win: Window, minInterval: Long, content: (Target) -> Unit) {
@@ -101,7 +120,8 @@ class PreviewComposer : BaseFilterRender() {
         val curCtx = EGL14.eglGetCurrentContext()
         if (curCtx == EGL14.EGL_NO_CONTEXT) return
         if (ctx == EGL14.EGL_NO_CONTEXT && !createContext(curDisplay, curCtx)) return
-        if (win.bound != t) {
+        val fresh = win.bound != t
+        if (fresh) {
             destroyWindow(win)
             win.surface = EGL14.eglCreateWindowSurface(display, config!!, t.surface, intArrayOf(EGL14.EGL_NONE), 0)
             if (win.surface == EGL14.EGL_NO_SURFACE) return
@@ -109,6 +129,8 @@ class PreviewComposer : BaseFilterRender() {
         }
         try {
             if (!EGL14.eglMakeCurrent(display, win.surface, win.surface, ctx)) return
+            // Jangan menunggu layar: thread ini juga menggambar siaran.
+            if (fresh) EGL14.eglSwapInterval(display, 0)
             painter.begin()
             content(t)
             painter.trim(tiles.flatMap { it.items } + items)
@@ -181,10 +203,15 @@ class PreviewComposer : BaseFilterRender() {
         if (ctx != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, ctx)
         ctx = EGL14.EGL_NO_CONTEXT
         painter.reset()
+        scaler.release()
+        scaled = false
     }
 
     private companion object {
         /** Sedikit di bawah 1/15 detik supaya pas dengan kelipatan frame 30/60 fps. */
         const val MULTIVIEW_INTERVAL_NS = 60_000_000L
+
+        /** Siaran 60 fps cukup tampil 30 fps di panel PREVIEW. Longgar supaya 30 fps tidak ikut terlewat. */
+        const val PREVIEW_INTERVAL_NS = 20_000_000L
     }
 }
