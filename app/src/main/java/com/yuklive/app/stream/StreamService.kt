@@ -1,5 +1,11 @@
 package com.yuklive.app.stream
 
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
+import com.yuklive.app.core.live.LiveSessionRepository
+import android.os.SystemClock
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -21,7 +27,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -33,11 +38,12 @@ import javax.inject.Inject
 class StreamService : Service() {
 
     @Inject lateinit var engine: StreamEngine
+    @Inject lateinit var session: LiveSessionRepository
     @Inject lateinit var screen: com.yuklive.app.video.ScreenCapture
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var wakeLock: PowerManager.WakeLock? = null
-    private var wifiLock: WifiManager.WifiLock? = null
+    private var wifiLocks: List<WifiManager.WifiLock> = emptyList()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -53,16 +59,28 @@ class StreamService : Service() {
         acquireLocks()
 
         scope.launch {
-            combine(engine.state, engine.stats) { s, st -> s to st }.collect { (s, st) ->
-                val text = when (val p = s.phase) {
-                    StreamPhase.Live -> getString(R.string.notif_live, s.destinationName.orEmpty(), st.bitrateKbps)
-                    StreamPhase.Connecting -> getString(R.string.notif_connecting)
-                    is StreamPhase.Reconnecting -> if (p.waitingNetwork) getString(R.string.notif_waiting_network) else getString(R.string.notif_reconnecting, p.secondsLeft)
-                    StreamPhase.Idle -> getString(if (s.recording) R.string.notif_recording else R.string.notif_ending)
-                }
-                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(text))
+            // Setiap pembaruan menyuruh sistem menyusun ulang notifikasinya, jadi hanya dilakukan kalau ada yang
+            // perlu diketahui. Durasinya dihitung sendiri oleh Android.
+            combine(engine.state, session.state) { s, live ->
+                val since = if (s.phase != StreamPhase.Idle) live.startedAtElapsed else s.recordStartedAt.takeIf { s.recording }
+                Shown(s.phase, s.recording, s.destinationName.orEmpty(), since)
+            }.distinctUntilChanged().collectLatest { now ->
+                do {
+                    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(textOf(now), now.since))
+                    delay(BITRATE_EVERY_MS)
+                } while (now.phase == StreamPhase.Live)
             }
         }
+    }
+
+    /** Isi notifikasi yang berubah. */
+    private data class Shown(val phase: StreamPhase, val recording: Boolean, val destination: String, val since: Long?)
+
+    private fun textOf(s: Shown): String = when (val p = s.phase) {
+        StreamPhase.Live -> getString(R.string.notif_live, s.destination, engine.stats.value.bitrateKbps)
+        StreamPhase.Connecting -> getString(R.string.notif_connecting)
+        is StreamPhase.Reconnecting -> if (p.waitingNetwork) getString(R.string.notif_waiting_network) else getString(R.string.notif_reconnecting, p.secondsLeft)
+        StreamPhase.Idle -> getString(if (s.recording) R.string.notif_recording else R.string.notif_ending)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -108,18 +126,25 @@ class StreamService : Service() {
             acquire(12 * 60 * 60 * 1000L)
         }
         val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        // Yang pertama hanya bekerja selama aplikasi terlihat, yang kedua juga saat layar mati (sampai Android 13).
         @Suppress("DEPRECATION")
-        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-        else WifiManager.WIFI_MODE_FULL_HIGH_PERF
-        wifiLock = wm.createWifiLock(mode, "YukLive:wifi").apply {
-            setReferenceCounted(false)
-            acquire()
+        val modes = listOfNotNull(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else null,
+            WifiManager.WIFI_MODE_FULL_HIGH_PERF,
+        )
+        wifiLocks = modes.mapNotNull { mode ->
+            runCatching {
+                wm.createWifiLock(mode, "YukLive:wifi$mode").apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            }.getOrNull()
         }
     }
 
     private fun releaseLocks() {
         runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
-        runCatching { wifiLock?.takeIf { it.isHeld }?.release() }
+        wifiLocks.forEach { runCatching { if (it.isHeld) it.release() } }
     }
 
     private fun createChannel() {
@@ -131,7 +156,8 @@ class StreamService : Service() {
         }
     }
 
-    private fun buildNotification(text: String): Notification {
+    /** @param since saat siaran atau rekaman dimulai (elapsedRealtime), untuk penghitung durasinya. */
+    private fun buildNotification(text: String, since: Long? = null): Notification {
         val open = PendingIntent.getActivity(
             this, 0,
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -152,6 +178,10 @@ class StreamService : Service() {
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(open)
+            .apply {
+                if (since != null) setUsesChronometer(true).setShowWhen(true).setWhen(System.currentTimeMillis() - (SystemClock.elapsedRealtime() - since))
+                else setShowWhen(false)
+            }
             .addAction(0, getString(R.string.action_end_live), end)
             .build()
     }
@@ -163,5 +193,6 @@ class StreamService : Service() {
         const val ACTION_PROJECTION = "com.yuklive.app.PROJECTION"
         const val EXTRA_CODE = "code"
         const val EXTRA_DATA = "data"
+        private const val BITRATE_EVERY_MS = 15_000L
     }
 }

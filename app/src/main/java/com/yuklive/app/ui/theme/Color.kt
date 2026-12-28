@@ -2,6 +2,7 @@ package com.yuklive.app.ui.theme
 
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
@@ -28,35 +29,21 @@ class Palette(
 )
 
 object Palettes {
-    /** Tema bawaan, mengikuti logo N4 "Lapisan Scene": #14080E, #FFFFFF, #519D48. */
-    val Green = Palette(
-        "green", R.string.theme_green, Color(0xFF14080E), Color(0xFF20131A), Color(0xFF34242C), Color(0xFF503D47),
+    /** Tema gelap, mengikuti logo N4 "Lapisan Scene": #14080E, #FFFFFF, #519D48. */
+    val Dark = Palette(
+        "dark", R.string.theme_dark, Color(0xFF14080E), Color(0xFF20131A), Color(0xFF34242C), Color(0xFF503D47),
         Color(0xFFB0A3A9), Color(0xFF6F5F67), Color(0xFF519D48), Color(0xFF9BD192), Color(0xFF14080E),
     )
-    private val Black = Palette(
-        "black", R.string.theme_black, Color(0xFF000000), Color(0xFF121212), Color(0xFF262626), Color(0xFF444444),
-        Color(0xFFABABAB), Color(0xFF6B6B6B), Color(0xFFFFFFFF), Color(0xFFD6D6D6), Color(0xFF000000),
-    )
-    private val Blue = Palette(
-        "blue", R.string.theme_blue, Color(0xFF08101C), Color(0xFF121D2E), Color(0xFF22314A), Color(0xFF3C5274),
-        Color(0xFFA6B4C9), Color(0xFF62728C), Color(0xFF4A9EFF), Color(0xFFA9D0FF), Color(0xFF06101D),
-    )
-    private val Purple = Palette(
-        "purple", R.string.theme_purple, Color(0xFF110B1B), Color(0xFF1C142B), Color(0xFF302547), Color(0xFF4E3D70),
-        Color(0xFFB3A8C8), Color(0xFF6F6289), Color(0xFFA97BFF), Color(0xFFD5C2FF), Color(0xFF140A26),
-    )
-    private val Orange = Palette(
-        "orange", R.string.theme_orange, Color(0xFF160F09), Color(0xFF231A12), Color(0xFF3A2C1F), Color(0xFF5C4734),
-        Color(0xFFC0B1A2), Color(0xFF7D6D5E), Color(0xFFFF9A3D), Color(0xFFFFCFA1), Color(0xFF1C0F03),
-    )
-    private val Light = Palette(
+    val Light = Palette(
         "light", R.string.theme_light, Color(0xFFF5F3F4), Color(0xFFFFFFFF), Color(0xFFE2DCDF), Color(0xFFB9AFB5),
         Color(0xFF675B61), Color(0xFFA2979D), Color(0xFF3B8033), Color(0xFF2F6B28), Color(0xFFFFFFFF),
         textPrimary = Color(0xFF1B1216), live = Color(0xFFD42A20), success = Color(0xFF1E8E3E), warning = Color(0xFF9A6200), light = true,
     )
 
-    val All = listOf(Green, Black, Blue, Purple, Orange, Light)
-    fun of(id: String?): Palette = All.firstOrNull { it.id == id } ?: Green
+    val All = listOf(Dark, Light)
+
+    /** Tema berwarna dari versi lama semuanya gelap. */
+    fun of(id: String?): Palette = if (id == Light.id) Light else Dark
 }
 
 /**
@@ -64,9 +51,15 @@ object Palettes {
  * hijau berarti Preview, jadi Program ditandai putih dan LIVE merah. Warna status tetap khusus untuk status.
  */
 object YukColors {
-    /** Tema sekarang. Layar yang membaca warnanya ikut berganti sendiri. */
-    var palette: Palette by mutableStateOf(Palettes.Green)
+    /** Tema pilihan pengguna. */
+    var chosen: Palette by mutableStateOf(Palettes.Dark)
         private set
+
+    /** Banyaknya layar yang selalu gelap (mis. mode kamera) yang sedang terbuka. */
+    internal var darkScreens by mutableIntStateOf(0)
+
+    /** Tema yang sedang tampil. Layar yang membaca warnanya ikut berganti sendiri. */
+    val palette: Palette get() = if (darkScreens > 0) Palettes.Dark else chosen
 
     // Dasar (nama "Black" dipertahankan: latar utama aplikasi)
     val Black: Color get() = palette.background
@@ -98,11 +91,11 @@ object YukColors {
 
     /** Dipanggil sebelum layar pertama muncul, supaya tidak berkedip ke tema lain. */
     fun load(context: Context) {
-        palette = Palettes.of(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null))
+        chosen = Palettes.of(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null))
     }
 
     fun choose(context: Context, next: Palette) {
-        palette = next
+        chosen = next
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, next.id).apply()
     }
 }

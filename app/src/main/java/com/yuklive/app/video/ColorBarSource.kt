@@ -39,7 +39,7 @@ class ColorBarSource @Inject constructor() : VideoSource() {
 
     private var barW = 1920
     private var barH = 1080
-    private var surface: Surface? = null
+    @Volatile private var surface: Surface? = null
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
     @Volatile private var running = false
@@ -133,12 +133,12 @@ class ColorBarSource @Inject constructor() : VideoSource() {
 
     override fun stop() {
         running = false
-        handler?.removeCallbacksAndMessages(null)
-        thread?.quitSafely()
-        thread = null
+        val h = handler
+        val s = surface
         handler = null
-        runCatching { surface?.release() }
         surface = null
+        if (h != null) thread?.endWith(h, s)
+        thread = null
     }
 
     override fun release() = stop()

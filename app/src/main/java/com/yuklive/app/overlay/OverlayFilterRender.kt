@@ -27,7 +27,11 @@ class OverlayFilterRender(
     class Patch(val bitmap: Bitmap, val x: Int, val y: Int)
 
     /** [width] x [height] = ukuran gambar overlay seutuhnya. */
-    class Update(val width: Int, val height: Int, val full: Boolean, val patches: List<Patch>)
+    class Update(
+        val width: Int, val height: Int, val full: Boolean, val patches: List<Patch>,
+        /** Setelah kiriman ini tidak ada apa pun yang terlihat di overlay. */
+        val empty: Boolean = false,
+    )
 
     private val pending = AtomicReference<Update?>(null)
 
@@ -44,11 +48,22 @@ class OverlayFilterRender(
     /** Gambar di GPU berasal dari sebelum jeda panjang: jangan ditampilkan sampai kiriman utuh yang baru tiba. */
     private var stale = true
 
+    /** Gambar overlay di GPU kosong seluruhnya, jadi menempelkannya tidak mengubah apa pun. */
+    private var empty = false
+    private var pass = false
+
+    /** Tanpa overlay, gambar sebelumnya diteruskan apa adanya: satu salinan 1080p per gambar dihemat. */
+    override fun getTexId(): Int {
+        if (reuse?.pending != true) pass = empty && !stale && pending.get() == null
+        return if (pass) previousTexId else super.getTexId()
+    }
+
     /** Diisi bila hasil untuk encoder boleh dipakai lagi untuk layar HP di frame yang sama. */
     var reuse: com.yuklive.app.stream.gl.FrameMark.Reuse? = null
 
     override fun draw() {
-        if (reuse?.skip() != true) super.draw()
+        if (reuse?.skip() == true) return
+        if (pass) usedAt = SystemClock.elapsedRealtime() else super.draw()
     }
 
     /** Dipanggil dari thread compositor. Bitmap tidak boleh diubah sampai dikembalikan. */
@@ -82,6 +97,7 @@ class OverlayFilterRender(
                 else -> onNeedFrame()
             }
             if (u.full) stale = false
+            empty = u.empty && !stale
             u.release()
         }
         val hidden = textureId[0] == -1 || stale
@@ -96,6 +112,9 @@ class OverlayFilterRender(
         textureId = intArrayOf(-1)
         texWidth = 0
         texHeight = 0
+        empty = false
+        pass = false
+        stale = true
         pending.getAndSet(null)?.release()
     }
 

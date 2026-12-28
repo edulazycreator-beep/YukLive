@@ -81,6 +81,16 @@ class YouTubeApi @Inject constructor() {
         "https://youtu.be/$id"
     }
 
+    /** Periksa API key milik pengguna (1 unit kuota). @return null kalau berfungsi, selain itu alasannya. */
+    suspend fun checkKey(key: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val url = "$base/videos".toHttpUrl().newBuilder().addQueryParameter("part", "id").addQueryParameter("id", "jNQXAC9IVRw").addQueryParameter("key", key).build()
+            http.newCall(Request.Builder().url(url).build()).execute().use { r -> if (r.isSuccessful) null else errorOf(r.code, r.body?.string().orEmpty()).reason }
+        } catch (_: java.io.IOException) {
+            "network"
+        }
+    }
+
     private fun JSONObject.items(): List<JSONObject> = (optJSONArray("items") ?: JSONArray()).let { a -> (0 until a.length()).map(a::getJSONObject) }
 
     private fun call(token: String, path: String, vararg query: Pair<String, String>, body: JSONObject? = null): JSONObject {

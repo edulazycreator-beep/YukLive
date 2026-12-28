@@ -1,5 +1,12 @@
 package com.yuklive.app.ui.components
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.platform.LocalConfiguration
@@ -210,4 +217,39 @@ fun PillIconButton(
             modifier = Modifier.size(20.dp),
         )
     }
+}
+
+/** Tombol yang bekerja selama ditahan. */
+@Composable
+fun HoldButton(text: String, label: String, outline: Boolean = true, onHold: (Boolean) -> Unit) {
+    val hold by rememberUpdatedState(onHold)
+    var pressed by remember { mutableStateOf(false) }
+    Box(
+        Modifier.size(48.dp).clip(PillShape)
+            .background(if (pressed) YukColors.Accent else if (outline) YukColors.Black else Color.Transparent)
+            .then(if (outline) Modifier.border(1.dp, if (pressed) YukColors.Accent else YukColors.BorderStrong, PillShape) else Modifier)
+            .semantics {
+                contentDescription = label
+                role = Role.Button
+                // Pembaca layar tidak bisa menahan tombol: satu ketukan = satu dorongan pendek.
+                onClick {
+                    hold(true)
+                    hold(false)
+                    true
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = {
+                    pressed = true
+                    hold(true)
+                    try {
+                        awaitRelease()
+                    } finally {
+                        pressed = false
+                        hold(false)
+                    }
+                })
+            },
+        contentAlignment = Alignment.Center,
+    ) { Text(text, style = YukType.Title, color = if (pressed) YukColors.OnAccent else YukColors.TextPrimary) }
 }

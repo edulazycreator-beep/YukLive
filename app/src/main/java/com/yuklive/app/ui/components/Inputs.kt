@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -269,30 +268,6 @@ fun ColorSwatches(
                     .clickable { onSelect(c) },
             )
         }
-    }
-}
-
-/** Meter VU horizontal (hijau normal, kuning tinggi, merah clipping). */
-@Composable
-fun VuMeter(level: Float, modifier: Modifier = Modifier) {
-    val l = level.coerceIn(0f, 1f)
-    val color = when {
-        l > 0.95f -> YukColors.Live
-        l > 0.75f -> YukColors.Warning
-        else -> YukColors.Success
-    }
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(4.dp)
-            .background(YukColors.Border),
-    ) {
-        Box(
-            Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(l)
-                .background(color),
-        )
     }
 }
 

@@ -44,8 +44,7 @@ class MediaStills(
 
     private fun load(u: String): Bitmap? {
         val uri = Uri.parse(u)
-        val type = context.contentResolver.getType(uri).orEmpty()
-        val video = type.startsWith("video/") || u.endsWith(".mp4", true) || u.endsWith(".mov", true)
+        val video = com.yuklive.app.video.MediaVideoSource.isVideo(context, u)
         val src = (if (video) videoFrame(uri) else image(uri)) ?: return null
         val out = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)

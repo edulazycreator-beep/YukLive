@@ -23,6 +23,8 @@ enum class SourceKind {
     Deck,
     /** OPLCall: tamu jarak jauh lewat tautan. */
     Call,
+    /** Beberapa video dan foto diputar bergantian. */
+    Playlist,
 }
 
 data class StreamSettings(
@@ -62,7 +64,7 @@ data class StreamSettings(
     val cleanRecord: Boolean = false,
     /** Bitrate rekaman bersih (kbps). */
     val cleanBitrateKbps: Int = 12_000,
-    /** Scene cadangan kalau input utama terputus saat live / rekam (id scene; kosong = mati). */
+    /** Scene darurat kalau input utama terputus saat live / rekam (id scene; kosong = mati). */
     val fallbackSceneId: String = "",
     /** Kecepatan (persen) & panjang (detik asli) putar ulang yang ditayangkan. */
     val replaySpeed: Int = 50,

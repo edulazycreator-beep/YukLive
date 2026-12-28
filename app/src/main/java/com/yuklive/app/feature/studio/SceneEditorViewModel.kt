@@ -147,6 +147,9 @@ class SceneEditorViewModel @Inject constructor(
     val verticalEdit: StateFlow<Boolean> = _verticalEdit.asStateFlow()
 
     fun setVerticalEdit(on: Boolean) {
+        if (_verticalEdit.value == on) return
+        // Geseran di tata letak lama diselesaikan dulu, supaya tidak tersimpan ke tata letak yang salah.
+        if (dragging != null) finishDrag()
         repo.editVertical = on
         _verticalEdit.value = on
         _selected.value = null
@@ -154,10 +157,24 @@ class SceneEditorViewModel @Inject constructor(
     }
 
     /** Scene yang sedang diedit; di mode vertikal, layers = tata letak 9:16. */
-    val editingScene: StateFlow<Scene> = combine(repo.document, _studioMode, _previewSceneId, _verticalEdit) { doc, studio, pid, vert ->
-        val scene = if (studio && !vert) doc.scenes.firstOrNull { it.id == pid } ?: doc.activeScene else doc.activeScene
-        if (vert) scene.copy(layers = scene.verticalLayers) else scene
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, repo.document.value.activeScene)
+    val editingScene: StateFlow<Scene> = combine(repo.document, _studioMode, _previewSceneId, _verticalEdit, ::pickScene)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, repo.document.value.activeScene)
+
+    private fun pickScene(doc: OverlayDocument, studio: Boolean, preview: String?, vertical: Boolean): Scene =
+        if (vertical) doc.activeScene.portrait else if (studio) doc.scenes.firstOrNull { it.id == preview } ?: doc.activeScene else doc.activeScene
+
+    private val Scene.portrait: Scene get() = copy(layers = verticalLayers)
+
+    /** Sama dengan [editingScene], tapi sudah ikut perubahan yang baru dibuat di giliran yang sama. */
+    private val current: Scene get() = pickScene(repo.document.value, _studioMode.value, _previewSceneId.value, _verticalEdit.value)
+
+    /** Scene di panel PREVIEW, apa pun tata letak yang sedang diedit. */
+    val previewScene: StateFlow<Scene> = combine(repo.document, _studioMode, _previewSceneId) { doc, studio, id -> pickScene(doc, studio, id, false) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, repo.document.value.activeScene)
+
+    /** Tata letak 9:16 scene yang tayang, untuk panggung kedua di output Keduanya. */
+    val portraitScene: StateFlow<Scene> = repo.document.map { it.activeScene.portrait }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, repo.document.value.activeScene.portrait)
 
     private val _selected = MutableStateFlow<String?>(null)
     /** Key [SourceItem] yang dipilih. */
@@ -193,7 +210,7 @@ class SceneEditorViewModel @Inject constructor(
     fun addScene() {
         val doc = repo.document.value
         val name = context.getString(R.string.overlay_scene_default_name, doc.scenes.size + 1)
-        val base = editingScene.value
+        val base = current
         // Scene baru kosong (seperti OBS): overlay tidak ikut tersalin.
         val id = repo.addScene(name, SourceKind.None, copyFrom = null) ?: return
         selectScene(id)
@@ -202,7 +219,7 @@ class SceneEditorViewModel @Inject constructor(
     /** Salin scene yang sedang diedit beserta semua overlay-nya. */
     fun duplicateScene() {
         // Ambil scene asli: di tab 9:16, layers milik editingScene berisi tata letak vertikal.
-        val id0 = editingScene.value.id
+        val id0 = current.id
         val base = repo.document.value.scenes.firstOrNull { it.id == id0 } ?: return
         val name = context.getString(R.string.scene_copy_name, base.name).take(24)
         val id = repo.addScene(name, base.source, copyFrom = base) ?: return
@@ -234,7 +251,7 @@ class SceneEditorViewModel @Inject constructor(
     /** Input baru: sebesar mungkin tanpa gepeng. */
     private fun putVideo(l: OverlayLayer) {
         val layer = inherit(l).fittedTo(frameRatio)
-        repo.updateSceneLayers(editingScene.value.id) { it + layer }
+        repo.updateSceneLayers(current.id) { it + layer }
         _selected.value = layer.id
     }
 
@@ -248,6 +265,7 @@ class SceneEditorViewModel @Inject constructor(
     private fun firstAddress(kind: SourceKind): String? = when (kind) {
         SourceKind.Wifi -> network.pick(usedSenders())
         SourceKind.Call -> calls.newId()
+        SourceKind.Playlist -> UUID.randomUUID().toString().take(8)
         else -> null
     }
 
@@ -255,13 +273,13 @@ class SceneEditorViewModel @Inject constructor(
     private fun inherit(l: OverlayLayer): OverlayLayer {
         val same = repo.document.value.scenes.flatMap { it.layers }
             .firstOrNull { it.id != l.id && it.type == LayerType.Video && it.videoKey == l.videoKey } ?: return l
-        return l.copy(volume = same.volume, muted = same.muted, loop = same.loop, ndiLow = same.ndiLow)
+        return l.copy(volume = same.volume, muted = same.muted, loop = same.loop, ndiLow = same.ndiLow, tracks = same.tracks, shuffle = same.shuffle, slideSeconds = same.slideSeconds)
     }
 
     /** Tambah template overlay (beberapa layer sekaligus). */
     fun addTemplate(t: com.yuklive.app.overlay.OverlayTemplate) {
         val layers = com.yuklive.app.overlay.Templates.build(t) { type -> context.getString(layerTypeName(type)) }
-        repo.updateSceneLayers(editingScene.value.id) { it + layers }
+        repo.updateSceneLayers(current.id) { it + layers }
         _selected.value = layers.lastOrNull()?.id
     }
 
@@ -269,7 +287,7 @@ class SceneEditorViewModel @Inject constructor(
     fun addLayers(layers: List<com.yuklive.app.overlay.OverlayLayer>) {
         if (layers.isEmpty()) return
         val fresh = layers.map { it.copy(id = java.util.UUID.randomUUID().toString(), timerStartedAt = System.currentTimeMillis()) }
-        repo.updateSceneLayers(editingScene.value.id) { it + fresh }
+        repo.updateSceneLayers(current.id) { it + fresh }
         _selected.value = fresh.last().id
     }
 
@@ -277,13 +295,13 @@ class SceneEditorViewModel @Inject constructor(
     fun setFollowFace(id: String, on: Boolean, verticalFeed: Boolean) {
         update(id) { it.copy(followFace = on) }
         if (!on || verticalFeed) return
-        val l = editingScene.value.layers.firstOrNull { it.id == id } ?: return
+        val l = current.layers.firstOrNull { it.id == id } ?: return
         if (zoomOf(l).zoom < 1.2f) setZoom(id) { it.copy(zoom = 1.5f) }
     }
 
     /** Input ini sudah tampil di scene; boleh dipakai lagi di kotak lain (mis. diperbesar ke wajah). */
     fun hasVideo(kind: SourceKind): Boolean =
-        kind !in listOf(SourceKind.Media, SourceKind.ColorBar, SourceKind.Color, SourceKind.Web, SourceKind.Phone, SourceKind.Ndi, SourceKind.Wifi, SourceKind.Deck, SourceKind.Call) && editingScene.value.layers.any { it.type == LayerType.Video && it.videoSource == kind }
+        kind !in listOf(SourceKind.Media, SourceKind.ColorBar, SourceKind.Color, SourceKind.Web, SourceKind.Phone, SourceKind.Ndi, SourceKind.Wifi, SourceKind.Deck, SourceKind.Call, SourceKind.Playlist) && current.layers.any { it.type == LayerType.Video && it.videoSource == kind }
 
     fun setLayerMedia(id: String, uri: Uri) {
         keepPermission(uri)
@@ -293,6 +311,44 @@ class SceneEditorViewModel @Inject constructor(
                 val l = inherit(it.copy(videoSource = SourceKind.Media, mediaUri = uri.toString(), mediaRatio = ratio, name = displayName(uri)))
                 if (it.isEmptySlot) filled(l) else l.reboxedFor(frameRatio)
             }
+        }
+    }
+
+    // ---------------------------------------------------------------- Playlist & radio
+
+    /** Tambah file ke playlist: [id] = playlist yang sudah ada, null = input baru. */
+    fun addTracks(id: String?, uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        uris.forEach(::keepPermission)
+        viewModelScope.launch {
+            val tracks = withContext(Dispatchers.IO) {
+                uris.map { u ->
+                    com.yuklive.app.overlay.MediaTrack(
+                        uri = u.toString(), name = com.yuklive.app.video.PlaylistVideoSource.nameOf(context, u).take(60),
+                        video = com.yuklive.app.video.MediaVideoSource.kindOf(context, u.toString()) != false,
+                    )
+                }
+            }
+            val target = id?.let { key -> current.layers.firstOrNull { it.id == key } }
+            when {
+                target == null -> putVideo(LayerDefaults.video(SourceKind.Playlist, firstAddress(SourceKind.Playlist), context.getString(R.string.sources_playlist)).copy(tracks = tracks.take(MAX_TRACKS)))
+                // Kotak kosong dari template split diisi playlist baru.
+                target.videoSource != SourceKind.Playlist -> update(target.id) {
+                    it.copy(videoSource = SourceKind.Playlist, mediaUri = firstAddress(SourceKind.Playlist), name = context.getString(R.string.sources_playlist), tracks = tracks.take(MAX_TRACKS), cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f)
+                }
+                else -> engine.editInput(target.id) { it.copy(tracks = (it.tracks + tracks).take(MAX_TRACKS)) }
+            }
+        }
+    }
+
+    /** Pasang stasiun radio: [id] = layer radio yang diganti stasiunnya, null = layer baru. */
+    fun setRadio(id: String?, station: com.yuklive.app.audio.radio.RadioStation) {
+        fun tuned(l: OverlayLayer) = l.copy(name = station.name.take(40), mediaUri = station.url, text = station.name, subText = listOf(station.country, station.tags.joinToString(", ")).filter { it.isNotBlank() }.joinToString(" · "))
+        if (id != null) engine.editLayer(id, ::tuned)
+        else {
+            val layer = tuned(LayerDefaults.create(LayerType.Radio, station.name))
+            repo.updateSceneLayers(current.id) { it + layer }
+            _selected.value = layer.id
         }
     }
 
@@ -311,13 +367,13 @@ class SceneEditorViewModel @Inject constructor(
             return
         }
         val layer = shaped(LayerDefaults.video(SourceKind.Deck, deck.id, deck.name))
-        repo.updateSceneLayers(editingScene.value.id) { it + layer }
+        repo.updateSceneLayers(current.id) { it + layer }
         _selected.value = layer.id
     }
 
     /** Ganti input satu kotak. Input yang sama boleh tampil di beberapa kotak sekaligus. */
     fun setLayerSource(id: String, kind: SourceKind) {
-        if (editingScene.value.layers.firstOrNull { it.id == id }?.videoSource == kind) return
+        if (current.layers.firstOrNull { it.id == id }?.videoSource == kind) return
         val address = firstAddress(kind)
         update(id) { l ->
             val c = inherit(l.copy(videoSource = kind, mediaUri = address, name = context.getString(sourceName(kind))))
@@ -341,9 +397,9 @@ class SceneEditorViewModel @Inject constructor(
     private fun boxRatio(l: OverlayLayer) = l.w * frameRatio / l.h.coerceAtLeast(0.01f)
 
     /** Perbesaran gambar di dalam kotaknya. */
-    fun zoomOf(l: OverlayLayer) = com.yuklive.app.overlay.ImageZoom.of(l, l.pictureRatio(frameRatio), boxRatio(l))
+    fun zoomOf(l: OverlayLayer) = com.yuklive.app.overlay.ImageZoom.of(l, pictureOf(l), boxRatio(l))
     fun setZoom(id: String, change: (com.yuklive.app.overlay.ImageZoom) -> com.yuklive.app.overlay.ImageZoom) =
-        update(id) { l -> change(zoomOf(l)).applyTo(l, l.pictureRatio(frameRatio), boxRatio(l)) }
+        update(id) { l -> change(zoomOf(l)).applyTo(l, pictureOf(l), boxRatio(l)) }
 
     // ---------------------------------------------------------------- Undo / skor
 
@@ -361,19 +417,26 @@ class SceneEditorViewModel @Inject constructor(
     private fun afterHistory() {
         val doc = repo.document.value
         if (doc.scenes.none { it.id == _previewSceneId.value }) _previewSceneId.value = doc.activeScene.id
-        if (editingScene.value.layers.none { it.id == _selected.value }) _selected.value = null
+        if (current.layers.none { it.id == _selected.value }) _selected.value = null
         _cropping.value = null
     }
 
     fun changeScore(id: String, teamB: Boolean, delta: Int) = engine.changeScore(id, teamB, delta)
     fun resetScore(id: String) = engine.resetScore(id)
 
-    private val frameRatio: Float get() = engine.state.value.settings.let { it.outputWidth.toFloat() / it.outputHeight }
+    /** Bentuk siaran utama. */
+    private val mainRatio: Float get() = engine.state.value.settings.let { it.outputWidth.toFloat() / it.outputHeight }
+
+    /** Bentuk panggung yang sedang diedit. */
+    private val frameRatio: Float get() = if (_verticalEdit.value) 9f / 16f else mainRatio
+
+    /** Bentuk gambar layer ini. Di tata letak 9:16 kotak videonya selalu berisi gambar Program. */
+    private fun pictureOf(l: OverlayLayer): Float = if (_verticalEdit.value) mainRatio else l.pictureRatio(frameRatio)
 
     /** Potong tepi supaya gambar memenuhi kotaknya tanpa gepeng. */
     private fun filled(l: OverlayLayer): OverlayLayer {
         val (cx, cy) = if (l.videoSource.isPattern) 0f to 0f
-        else com.yuklive.app.overlay.cropToFill(l.pictureRatio(frameRatio), boxRatio(l))
+        else com.yuklive.app.overlay.cropToFill(pictureOf(l), boxRatio(l))
         return l.copy(cropL = cx, cropR = cx, cropT = cy, cropB = cy)
     }
 
@@ -387,7 +450,7 @@ class SceneEditorViewModel @Inject constructor(
     fun applySplit(layout: com.yuklive.app.overlay.SplitLayout) {
         val boxes = layout.boxes(frameRatio)
         val pip = layout == com.yuklive.app.overlay.SplitLayout.PictureInPicture
-        repo.updateSceneLayers(editingScene.value.id) { list ->
+        repo.updateSceneLayers(current.id) { list ->
             val inputs = list.filter { it.type == LayerType.Video && !it.isEmptySlot }.sortedByDescending { it.visible }
             val placed = boxes.mapIndexed { i, b ->
                 val base = inputs.getOrNull(i)
@@ -432,7 +495,7 @@ class SceneEditorViewModel @Inject constructor(
 
     /** Pas layar: ukuran terbesar yang muat tanpa gepeng, di tengah. */
     fun fitToScreen(id: String) = update(id) { l ->
-        if (l.type == LayerType.Video) l.fittedTo(frameRatio) else l.copy(x = 0.5f, y = 0.5f, scale = 1f, rotation = 0f)
+        if (l.type == LayerType.Video) l.fittedTo(frameRatio, pictureOf(l)) else l.copy(x = 0.5f, y = 0.5f, scale = 1f, rotation = 0f)
     }
 
     /** Regangkan memenuhi layar. */
@@ -444,7 +507,7 @@ class SceneEditorViewModel @Inject constructor(
 
     fun resetTransform(id: String) = update(id) { l ->
         when (l.type) {
-            LayerType.Video -> l.copy(rotation = 0f, cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f).fittedTo(frameRatio)
+            LayerType.Video -> l.copy(rotation = 0f, cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f).fittedTo(frameRatio, pictureOf(l))
             LayerType.Slideshow -> l.copy(w = LayerDefaults.SLIDE_BOX, h = LayerDefaults.SLIDE_BOX, scale = 1f, rotation = 0f)
             else -> l.copy(scale = 1f, rotation = 0f)
         }
@@ -457,7 +520,7 @@ class SceneEditorViewModel @Inject constructor(
     fun toggleVisible(id: String) = update(id) { it.copy(visible = !it.visible) }
 
     /** Pindah ke paling atas / paling bawah (di dalam grupnya: video atau overlay). */
-    fun moveToEdge(id: String, top: Boolean) = repo.updateSceneLayers(editingScene.value.id) { list ->
+    fun moveToEdge(id: String, top: Boolean) = repo.updateSceneLayers(current.id) { list ->
         val l = list.firstOrNull { it.id == id } ?: return@updateSceneLayers list
         val rest = list.filterNot { it.id == id }
         if (top) rest + l else listOf(l) + rest
@@ -484,7 +547,7 @@ class SceneEditorViewModel @Inject constructor(
     private var raw: Pair<Float, Float>? = null
 
     private fun dragTarget(id: String): OverlayLayer? {
-        val now = dragging?.takeIf { it.id == id } ?: editingScene.value.layers.firstOrNull { it.id == id }
+        val now = dragging?.takeIf { it.id == id } ?: current.layers.firstOrNull { it.id == id }
         return now?.takeIf { !it.locked }
     }
 
@@ -498,12 +561,12 @@ class SceneEditorViewModel @Inject constructor(
     /** Geser layer (pecahan frame), menempel ke tengah & tepi layar. */
     fun moveBy(id: String, dx: Float, dy: Float) {
         val l = dragTarget(id) ?: return
-        val ratio = if (_verticalEdit.value) 9f / 16f else frameRatio
+        val ratio = frameRatio
         val (rx, ry) = (raw ?: (renderer.shownX(l, ratio) to l.y)).let { (it.first + dx) to (it.second + dy) }
         raw = rx to ry
         val halfW = if (l.isBox) l.w / 2 else 0f
         val halfH = if (l.isBox) l.h / 2 else 0f
-        val others = editingScene.value.layers.filter { it.id != id && it.visible && it.isBox }
+        val others = current.layers.filter { it.id != id && it.visible && it.isBox }
         val xs = mutableListOf<Float>()
         val ys = mutableListOf<Float>()
         // Menempel ke tengah & tepi layar, lalu ke tepi kotak lain.
@@ -544,19 +607,35 @@ class SceneEditorViewModel @Inject constructor(
         }
         raw = null
         guides = Guides()
-        val l = dragging ?: return
-        repo.updateLayerIn(editingScene.value.id, l.id) {
-            it.copy(
-                x = l.x, y = l.y, w = l.w, h = l.h, scale = l.scale, cropL = l.cropL, cropT = l.cropT, cropR = l.cropR, cropB = l.cropB,
-            )
-        }
+        saveDrag() ?: return
         // Dilepas setelah dokumen yang baru sampai ke panggung, supaya tidak sempat melompat ke posisi lama.
+        val vertical = _verticalEdit.value
         settle?.cancel()
         settle = viewModelScope.launch {
             kotlinx.coroutines.delay(120)
             dragging = null
-            engine.dragLayer(null, _verticalEdit.value)
+            engine.dragLayer(null, vertical)
         }
+    }
+
+    private fun saveDrag(): OverlayLayer? {
+        val l = dragging ?: return null
+        repo.updateLayerIn(current.id, l.id) {
+            it.copy(
+                x = l.x, y = l.y, w = l.w, h = l.h, scale = l.scale, cropL = l.cropL, cropT = l.cropT, cropR = l.cropR, cropB = l.cropB,
+            )
+        }
+        return l
+    }
+
+    /** Selesaikan geseran sekarang juga (pindah ke tata letak lain). */
+    private fun finishDrag() {
+        saveDrag()
+        raw = null
+        guides = Guides()
+        settle?.cancel()
+        dragging = null
+        engine.dragLayer(null, _verticalEdit.value)
     }
 
         /**
@@ -629,10 +708,10 @@ class SceneEditorViewModel @Inject constructor(
     }
 
     /** Subtitle hanya perlu satu per scene. */
-    fun hasLayer(type: LayerType): Boolean = type == LayerType.Subtitle && editingScene.value.layers.any { it.type == type }
+    fun hasLayer(type: LayerType): Boolean = type == LayerType.Subtitle && current.layers.any { it.type == type }
 
     fun addLayer(type: LayerType) {
-        val scene = editingScene.value
+        val scene = current
         if (type == LayerType.Subtitle) {
             subtitles.setEnabled(true)
             val layer = LayerDefaults.create(type, context.getString(layerTypeName(type)))
@@ -649,7 +728,7 @@ class SceneEditorViewModel @Inject constructor(
 
     /** Ubah layer. Yang terkunci hanya menerima perubahan yang diizinkan [guarded]. */
     fun update(id: String, transform: (OverlayLayer) -> OverlayLayer) =
-        repo.updateLayerIn(editingScene.value.id, id) { it.guarded(transform(it)) }
+        repo.updateLayerIn(current.id, id) { it.guarded(transform(it)) }
 
     fun toggleLock(id: String) = update(id) { it.copy(locked = !it.locked) }
 
@@ -657,7 +736,7 @@ class SceneEditorViewModel @Inject constructor(
 
     /** Scene lain yang bisa menerima layer [l]. */
     fun targetsFor(l: OverlayLayer): List<Scene> {
-        val here = editingScene.value.id
+        val here = current.id
         return repo.document.value.scenes.filter { s ->
             // Subtitle hanya satu per scene.
             s.id != here && !(l.type == LayerType.Subtitle && (if (_verticalEdit.value) s.verticalLayers else s.layers).any { it.type == LayerType.Subtitle })
@@ -671,8 +750,8 @@ class SceneEditorViewModel @Inject constructor(
      * @return nama scene tujuan, atau null kalau gagal.
      */
     fun sendToScene(id: String, target: String?, move: Boolean): String? {
-        val here = editingScene.value.id
-        val layer = editingScene.value.layers.firstOrNull { it.id == id } ?: return null
+        val here = current.id
+        val layer = current.layers.firstOrNull { it.id == id } ?: return null
         val vertical = _verticalEdit.value
         val fresh = if (target == null) {
             if (!canAddScene) return null
@@ -704,14 +783,14 @@ class SceneEditorViewModel @Inject constructor(
     }
 
     fun deleteLayer(id: String) {
-        if (editingScene.value.layers.firstOrNull { it.id == id }?.locked == true) return
-        repo.updateSceneLayers(editingScene.value.id) { list -> list.filterNot { it.id == id } }
+        if (current.layers.firstOrNull { it.id == id }?.locked == true) return
+        repo.updateSceneLayers(current.id) { list -> list.filterNot { it.id == id } }
         if (_selected.value == id) _selected.value = null
         stopSubtitleIfUnused()
     }
 
     fun duplicate(id: String) {
-        val src = editingScene.value.layers.firstOrNull { it.id == id } ?: return
+        val src = current.layers.firstOrNull { it.id == id } ?: return
         if (src.type == LayerType.Subtitle) return
         val copy = src.copy(
             id = UUID.randomUUID().toString(),
@@ -719,12 +798,12 @@ class SceneEditorViewModel @Inject constructor(
             x = (src.x + 0.03f).coerceAtMost(1f),
             y = (src.y + 0.03f).coerceAtMost(1f),
         )
-        repo.updateSceneLayers(editingScene.value.id) { it + copy }
+        repo.updateSceneLayers(current.id) { it + copy }
         _selected.value = copy.id
     }
 
     /** Naik = tampil lebih di depan. */
-    fun moveLayer(id: String, up: Boolean) = repo.updateSceneLayers(editingScene.value.id) { list ->
+    fun moveLayer(id: String, up: Boolean) = repo.updateSceneLayers(current.id) { list ->
         val i = list.indexOfFirst { it.id == id }
         val j = if (up) i + 1 else i - 1
         if (i < 0 || j !in list.indices) list else list.toMutableList().apply { add(j, removeAt(i)) }
@@ -732,7 +811,7 @@ class SceneEditorViewModel @Inject constructor(
 
     /** Tambah gambar ke slideshow [id]. */
     fun addSlides(id: String, uris: List<Uri>) {
-        val sceneId = editingScene.value.id
+        val sceneId = current.id
         viewModelScope.launch {
             val paths = withContext(Dispatchers.IO) { uris.mapNotNull { repo.importImage(it, maxSize = 1280) } }
             repo.updateLayerIn(sceneId, id) { it.copy(slides = (it.slides + paths).take(MAX_SLIDES)) }
@@ -740,7 +819,7 @@ class SceneEditorViewModel @Inject constructor(
     }
 
     fun importImage(id: String, uri: Uri) {
-        val sceneId = editingScene.value.id
+        val sceneId = current.id
         viewModelScope.launch {
             val path = withContext(Dispatchers.IO) { repo.importImage(uri) } ?: return@launch
             repo.updateLayerIn(sceneId, id) { it.copy(imagePath = path) }
@@ -750,6 +829,7 @@ class SceneEditorViewModel @Inject constructor(
     companion object {
         private const val SNAP = 0.015f
         private const val MAX_SLIDES = 30
+        private const val MAX_TRACKS = 200
 
         fun layerTypeName(type: LayerType): Int = when (type) {
             LayerType.Text -> R.string.layer_text
@@ -761,6 +841,7 @@ class SceneEditorViewModel @Inject constructor(
             LayerType.Video -> R.string.layer_video
             LayerType.Chat -> R.string.layer_chat
             LayerType.Music -> R.string.layer_music
+            LayerType.Radio -> R.string.layer_radio
             LayerType.Subtitle -> R.string.subtitle_enable
             LayerType.Slideshow -> R.string.layer_slideshow
             LayerType.QrCode -> R.string.layer_qr
@@ -781,6 +862,7 @@ class SceneEditorViewModel @Inject constructor(
             SourceKind.Phone -> R.string.sources_phone
             SourceKind.Deck -> R.string.sources_deck
             SourceKind.Call -> R.string.sources_call
+            SourceKind.Playlist -> R.string.sources_playlist
             SourceKind.None -> R.string.no_input
         }
     }

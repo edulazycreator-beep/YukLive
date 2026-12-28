@@ -1,5 +1,9 @@
 package com.yuklive.app.ui.navigation
 
+import com.yuklive.app.feature.license.ProHost
+import com.yuklive.app.feature.license.LocalLicense
+import com.yuklive.app.core.license.LicenseManager
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -38,6 +42,7 @@ import javax.inject.Inject
 @HiltViewModel
 class RootViewModel @Inject constructor(
     engine: StreamEngine,
+    val license: LicenseManager,
 ) : ViewModel() {
     /** Termasuk menyambung / reconnect: Studio tetap penuh layar. */
     val isLive: StateFlow<Boolean> = engine.state
@@ -55,6 +60,7 @@ fun YukLiveRoot(viewModel: RootViewModel = hiltViewModel()) {
     // Studio selalu penuh layar seperti OBS (navigasi bawah disembunyikan).
     val showBottomBar = route != null && route in TopTab.routes && route != Routes.STUDIO
 
+    CompositionLocalProvider(LocalLicense provides viewModel.license) {
     Scaffold(
         containerColor = YukColors.Black,
         contentColor = YukColors.TextPrimary,
@@ -71,6 +77,8 @@ fun YukLiveRoot(viewModel: RootViewModel = hiltViewModel()) {
     ) { padding ->
         YukNavHost(navController, Modifier.padding(padding))
         com.yuklive.app.feature.project.ProjectHost()
+        ProHost(onOpenPlans = { navController.navigate(Routes.LICENSE) { launchSingleTop = true } })
+    }
     }
 }
 
@@ -115,10 +123,12 @@ private fun YukNavHost(navController: NavHostController, modifier: Modifier) {
             SettingsScreen(
                 onOpenSubtitle = { navController.navigate(Routes.SUBTITLE) },
                 onOpenDestinations = { navController.navigate(Routes.DESTINATIONS) },
+                onOpenLicense = { navController.navigate(Routes.LICENSE) },
             )
         }
         composable(Routes.SUBTITLE) { SubtitleScreen(onBack = back) }
         composable(Routes.CAMERA_MODE) { com.yuklive.app.feature.camera.CameraModeScreen(onBack = back) }
         composable(Routes.DESTINATIONS) { DestinationsScreen(onBack = back) }
+        composable(Routes.LICENSE) { com.yuklive.app.feature.license.LicenseScreen(onBack = back) }
     }
 }

@@ -105,8 +105,18 @@ class FrameMark : BaseFilterRender() {
         renderMode = RenderMode.OUTPUT
     }
 
+    /** Gambar baru untuk encoder sedang disiapkan: pustaka menghubungkan semua filter dulu, baru menggambarnya. */
+    var starting = false
+        private set
+
+    override fun setPreviousTexId(texId: Int) {
+        super.setPreviousTexId(texId)
+        starting = true
+    }
+
     override fun draw() {
         frame++
+        starting = false
     }
 
     override fun getTexId(): Int = previousTexId
@@ -121,6 +131,9 @@ class FrameMark : BaseFilterRender() {
     inner class Reuse {
         private var drawn = -1
         private var reused = true
+
+        /** true = [skip] berikutnya akan memakai hasil yang sudah ada. */
+        val pending: Boolean get() = !starting && frame == drawn && !reused
 
         /** true = hasil untuk frame ini sudah ada, tidak perlu digambar lagi. */
         fun skip(): Boolean {
@@ -143,6 +156,9 @@ class FrameMark : BaseFilterRender() {
  *
  * Input yang terdaftar di [inputs] tetap diperbarui walau tidak tampil di Program, supaya PREVIEW dan
  * multiview punya gambarnya.
+ *
+ * Kalau scene-nya hanya kamera HP selayar penuh tanpa filter, tidak ada yang digambar: gambar kamera diteruskan
+ * apa adanya. Itu susunan yang paling sering dipakai, dan menghemat satu kali salin 1080p di setiap gambar.
  */
 class SceneFilter(private val mark: FrameMark, private val camera: CameraTexture? = null) : BaseFilterRender() {
 
@@ -169,6 +185,21 @@ class SceneFilter(private val mark: FrameMark, private val camera: CameraTexture
     fun setItems(list: List<DrawItem>, moveMs: Long = 0) {
         if (moveMs > 0) move = Move(shown, SystemClock.elapsedRealtime(), moveMs)
         items = list
+    }
+
+    /** Gambar Program yang terakhir jadi, untuk panggung 9:16 dan pencari wajahnya. */
+    val program = CameraTexture()
+
+    private var pass = false
+    private var frameItems: List<DrawItem> = emptyList()
+
+    /** Ditentukan sekali per gambar, sebelum filter dihubungkan, supaya filter berikutnya memakai tekstur yang tepat. */
+    override fun getTexId(): Int {
+        if (!reuse.pending) {
+            frameItems = current()
+            pass = frameItems.singleOrNull()?.isPlainFrameOf(camera) == true
+        }
+        return if (pass) previousTexId else super.getTexId()
     }
 
     private val live = LinkedHashSet<VideoInput>()
@@ -216,8 +247,13 @@ class SceneFilter(private val mark: FrameMark, private val camera: CameraTexture
             }
         }
 
-        val list = current()
+        val list = frameItems
         shown = list
+        program.id = if (pass) previousTexId else renderHandler.texId[0]
+        if (pass) {
+            painter.trim(list)
+            return
+        }
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, renderHandler.fboId[0])
         GLES20.glViewport(0, 0, width, height)
         GLES20.glClearColor(0f, 0f, 0f, 1f)
@@ -243,6 +279,9 @@ class SceneFilter(private val mark: FrameMark, private val camera: CameraTexture
         painter.release()
         perf.reset()
         camera?.id = -1
+        program.id = -1
+        pass = false
+        frameItems = emptyList()
         move = null
         shown = emptyList()
     }

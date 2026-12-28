@@ -144,6 +144,7 @@ class ProjectManager @Inject constructor(
             l.imagePath?.let(media::add)
             media += l.slides
             if (l.type == LayerType.Video && l.videoSource == SourceKind.Media) l.mediaUri?.let(media::add)
+            if (l.type == LayerType.Video && l.videoSource == SourceKind.Playlist) media += l.tracks.map { it.uri }
         }
         media += tracks.map { it.uri }
         media += pads.map { it.uri }
@@ -308,15 +309,18 @@ class ProjectManager @Inject constructor(
 
         val sceneIds = HashMap<String, String>()
         val callIds = HashMap<String, String>()
+        val listIds = HashMap<String, String>()
         fun fix(l: OverlayLayer): OverlayLayer = l.copy(
             id = UUID.randomUUID().toString(),
             imagePath = l.imagePath?.let { files[it]?.path ?: it },
             slides = l.slides.map { files[it]?.path ?: it },
+            tracks = l.tracks.map { t -> files[t.uri]?.let { t.copy(uri = Uri.fromFile(it).toString()) } ?: t },
             mediaUri = if (l.type != LayerType.Video) l.mediaUri else when (l.videoSource) {
                 SourceKind.Media -> l.mediaUri?.let { a -> files[a]?.let { Uri.fromFile(it).toString() } ?: a }
                 SourceKind.Deck -> l.mediaUri?.let { deckIds[it] ?: it }
                 // Tautan tamu baru: siapa pun yang menerima file ini tidak boleh mendapat tautan panggilan yang lama.
                 SourceKind.Call -> l.mediaUri?.let { a -> callIds.getOrPut(a) { calls.newId() } }
+                SourceKind.Playlist -> l.mediaUri?.let { a -> listIds.getOrPut(a) { UUID.randomUUID().toString().take(8) } }
                 else -> l.mediaUri
             },
         )

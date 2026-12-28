@@ -1,5 +1,11 @@
 package com.yuklive.app.feature.studio
 
+import com.yuklive.app.feature.license.LocalLicense
+import com.yuklive.app.core.license.ProFeature
+import com.yuklive.app.feature.devicetest.DeviceTestViewModel
+import com.yuklive.app.feature.devicetest.DeviceTestSheet
+import com.yuklive.app.core.device.TestNeed
+import com.yuklive.app.ui.util.CalmDisplay
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.union
@@ -34,8 +40,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.aspectRatio
 import com.yuklive.app.ui.util.formatDuration
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
@@ -111,6 +115,7 @@ private fun StudioContent(
 ) {
     val vm: StudioViewModel = hiltViewModel()
     val scenes: SceneEditorViewModel = hiltViewModel()
+    val license = LocalLicense.current
 
     val engine by vm.engineState.collectAsStateWithLifecycle()
     // Level suara, statistik, dan zoom kamera berubah berkali-kali per detik: dibaca di bagian yang
@@ -151,6 +156,7 @@ private fun StudioContent(
     val isLive = engine.isActive
     KeepScreenOn(enabled = isLive || engine.recording)
     LockOrientation(portrait = engine.settings.orientation == StreamOrientation.Portrait)
+    CalmDisplay()
 
     DisposableEffect(Unit) {
         vm.startMonitoring()
@@ -192,6 +198,18 @@ private fun StudioContent(
         val target = mediaTarget
         if (target == null) scenes.addVideoLayer(SourceKind.Media, uri) else scenes.setLayerMedia(target, uri)
     }
+    // Playlist: null = input baru, id = isi kotak itu.
+    var playlistTarget by remember { mutableStateOf<String?>(null) }
+    val playlistPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris -> scenes.addTracks(playlistTarget, uris) }
+    // Radio Online: lembar pencariannya berdiri sendiri. radioTarget = layer yang diganti stasiunnya, null = layer baru.
+    var radioOpen by remember { mutableStateOf(false) }
+    var radioTarget by remember { mutableStateOf<String?>(null) }
+    val pickRadio: (String?) -> Unit = {
+        radioTarget = it
+        radioOpen = true
+    }
     // Presentasi: null = kotak baru, id = ganti isi kotak itu.
     var deckTarget by remember { mutableStateOf<String?>(null) }
     val deckPicker = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -218,6 +236,8 @@ private fun StudioContent(
     val safeArea by androidx.compose.runtime.rememberUpdatedState(engine.settings.safeArea)
     val outputSize = engine.settings.let { if (verticalEdit) minOf(it.outputWidth, it.outputHeight) to maxOf(it.outputWidth, it.outputHeight) else it.outputWidth to it.outputHeight }
     val currentOutput by androidx.compose.runtime.rememberUpdatedState(outputSize)
+    val portraitScene by scenes.portraitScene.collectAsStateWithLifecycle()
+    val previewScene by scenes.previewScene.collectAsStateWithLifecycle()
     val stageEditor = remember(scenes) {
         StageEditor(
             onSelect = scenes::select, onMove = scenes::moveBy, onHandle = scenes::dragHandle,
@@ -226,6 +246,9 @@ private fun StudioContent(
             live = { scenes.dragging }, onToggleLock = scenes::toggleLock,
         )
     }
+    // Output Keduanya: menyentuh salah satu panggung memilih tata letak yang diedit.
+    val mainEditor = remember(stageEditor) { stageEditor.panel({ !scenes.verticalEdit.value }, { scenes.setVerticalEdit(false) }, { currentOutput }) }
+    val portraitEditor = remember(stageEditor) { stageEditor.panel({ scenes.verticalEdit.value }, { scenes.setVerticalEdit(true) }, { currentOutput }) }
     val outputRatio = engine.settings.outputWidth.toFloat() / engine.settings.outputHeight
     val items = scenes.sourceItems(editingScene)
     // Penutup transisi dan putar ulang digambar di atas overlay milik layar, sama seperti di siaran.
@@ -238,6 +261,7 @@ private fun StudioContent(
     val decks by vm.deckList.collectAsStateWithLifecycle()
     val deckPlaces by vm.deckPlaces.collectAsStateWithLifecycle()
     val callStates by vm.callStates.collectAsStateWithLifecycle()
+    val radioStates by vm.radio.states.collectAsStateWithLifecycle()
     val undoState by scenes.undoState.collectAsStateWithLifecycle()
     val sourceStatus: @Composable (com.yuklive.app.overlay.OverlayLayer) -> String? = { l ->
         // Di tata letak 9:16 satu-satunya video adalah gambar Program, apa pun isinya.
@@ -250,6 +274,7 @@ private fun StudioContent(
                     ?: stringResource(R.string.net_sender_empty)
                 SourceKind.ColorBar -> stringResource(R.string.colorbar_status)
                 SourceKind.Media -> stringResource(R.string.sources_media)
+                SourceKind.Playlist -> androidx.compose.ui.res.pluralStringResource(R.plurals.playlist_files, l.tracks.size, l.tracks.size)
                 SourceKind.Screen -> stringResource(if (screenOn) R.string.status_ready else R.string.screen_need_permission)
                 SourceKind.Color -> stringResource(R.string.sources_color)
                 SourceKind.Web -> l.mediaUri?.substringAfter("://") ?: stringResource(R.string.web_pick)
@@ -257,12 +282,13 @@ private fun StudioContent(
                 SourceKind.Call -> callStatusText(callStates[l.mediaUri])
                 SourceKind.Phone -> if (l.mediaUri == null) stringResource(R.string.phone_pick) else phoneStatusText(phoneLinks[l.mediaUri])
                 SourceKind.None -> stringResource(R.string.no_input)
-                SourceKind.Ndi -> l.mediaUri?.let { ndiStatusText(it, ndiLinks[it]) } ?: stringResource(R.string.ndi_pick)
+                SourceKind.Ndi -> if (!license.allows(ProFeature.Ndi)) stringResource(R.string.pro_needed) else l.mediaUri?.let { ndiStatusText(it, ndiLinks[it]) } ?: stringResource(R.string.ndi_pick)
                 SourceKind.SecondCamera -> stringResource(if (dualSupported) R.string.second_camera_status else R.string.second_camera_unsupported)
             }
             com.yuklive.app.overlay.LayerType.Music -> music.current?.title?.let {
                 if (music.playing) stringResource(R.string.music_now, it) else it
             } ?: stringResource(R.string.music_empty_short)
+            com.yuklive.app.overlay.LayerType.Radio -> radioStates[l.mediaUri].let { st -> st?.title?.ifBlank { null } ?: stringResource(radioStatusText(st?.status)) }
             com.yuklive.app.overlay.LayerType.Subtitle -> stringResource(if (subtitleOn) R.string.dock_subtitle_on else R.string.dock_subtitle_off)
             else -> null
         }
@@ -312,19 +338,32 @@ private fun StudioContent(
     val withLocalNetwork = rememberLocalNetworkAccess {
         message = UiMessage(UiText.res(R.string.local_network_denied), UiMessage.Level.Warning)
     }
-    val onGoLive: () -> Unit = {
-        val start: () -> Unit = {
-            if (engine.settings.countdown) countdown = 3
-            else if (!vm.goLive()) pickDestination = true
+    val deviceTest: DeviceTestViewModel = hiltViewModel()
+    var testing by remember { mutableStateOf<TestNeed?>(null) }
+    val startNow: () -> Unit = {
+        if (engine.settings.countdown) countdown = 3
+        else if (!vm.goLive()) pickDestination = true
+    }
+    testing?.let { need ->
+        DeviceTestSheet(need, deviceTest, forLive = true, onDismiss = { testing = null }) {
+            testing = null
+            startNow()
         }
+    }
+    // Kemampuan HP dan internet dites dulu kalau belum diketahui.
+    val start: (Boolean) -> Unit = { local ->
+        val need = deviceTest.due(local)
+        if (need == TestNeed.None) startNow() else testing = need
+    }
+    val onGoLive: () -> Unit = {
         val target = destinations.selected
         val second = destinations.destinations.firstOrNull { dual && it.id == engine.settings.verticalDestinationId }
         when {
             isLive -> confirmEnd = true
             countdown > 0 -> countdown = 0
             target == null -> pickDestination = true
-            listOfNotNull(target, second).any { isLocalAddress(it.server) } -> withLocalNetwork(start)
-            else -> start()
+            listOfNotNull(target, second).any { isLocalAddress(it.server) } -> withLocalNetwork { start(listOfNotNull(target, second).all { isLocalAddress(it.server) }) }
+            else -> start(false)
         }
     }
     val stingerPicker = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -340,15 +379,16 @@ private fun StudioContent(
         collapsed = on
     }
     var multiviewOn by rememberSaveable { mutableStateOf(false) }
-    // Tata letak 9:16 punya panggung sendiri, jadi multiview hanya untuk Program utama.
-    val multiview = multiviewOn && !verticalEdit
-    val setMultiview: (Boolean) -> Unit = { on ->
-        if (on && verticalEdit) scenes.setVerticalEdit(false)
+    // Multiview hanya untuk Program utama; panggung 9:16 kembali setelah ditutup.
+    val multiview = multiviewOn
+    val showMultiview: (Boolean) -> Unit = { on ->
+        if (on) scenes.setVerticalEdit(false)
         if (on) scenes.select(null)
         multiviewOn = on
         collapsed = on // panel dikecilkan supaya kotaknya besar
         bigStage = false
     }
+    val setMultiview: (Boolean) -> Unit = { on -> if (on) license.need(ProFeature.Multiview) { showMultiview(true) } else showMultiview(false) }
     val noSignal by vm.noSignalScenes.collectAsStateWithLifecycle()
     val multiviewHost = remember(vm) {
         MultiviewHost(vm::setMultiview, vm::setMultiviewSlots, vm::attachMultiview, vm::detachMultiview)
@@ -357,7 +397,7 @@ private fun StudioContent(
         it.type == com.yuklive.app.overlay.LayerType.Video && it.visible && it.videoSource == SourceKind.Camera
     }
     // null = kamera HP tidak dipakai, tombolnya disembunyikan.
-    val cameraPanel: Boolean? = if (usesCamera(programScene) || (!verticalEdit && usesCamera(editingScene))) cameraPanelOn else null
+    val cameraPanel: Boolean? = if (usesCamera(programScene) || usesCamera(previewScene)) cameraPanelOn else null
     val setCameraPanel: (Boolean) -> Unit = {
         cameraPanelOn = it
         // Kontrolnya ada di tempat panel, jadi panelnya harus terbuka.
@@ -387,10 +427,13 @@ private fun StudioContent(
     )
 
     // Pilih input video: id = isi / ganti kotak itu, null = tambah kotak baru.
-    val pickVideo: (String?, SourceKind) -> Unit = { target, k ->
+    val useVideo: (String?, SourceKind) -> Unit = { target, k ->
         if (k == SourceKind.Media) {
             mediaTarget = target
             mediaPicker.launch(arrayOf("image/*", "video/*"))
+        } else if (k == SourceKind.Playlist) {
+            playlistTarget = target
+            playlistPicker.launch(MEDIA_TYPES)
         } else if (k == SourceKind.Deck) {
             pickDeck(target)
         } else {
@@ -399,6 +442,9 @@ private fun StudioContent(
             // Masih perlu diisi pengguna (pengirim NDI / Wi-Fi, alamat web): langsung buka propertinya.
             if (k == SourceKind.Ndi || k == SourceKind.Wifi || k == SourceKind.Web || k == SourceKind.Phone || k == SourceKind.Call) (target ?: scenes.selected.value)?.let { openProps = it }
         }
+    }
+    val pickVideo: (String?, SourceKind) -> Unit = { target, k ->
+        if (k == SourceKind.Ndi) license.need(ProFeature.Ndi) { useVideo(target, k) } else useVideo(target, k)
     }
     val onAddInput: (String?) -> Unit = { target -> sheet = if (target == null) Sheet.AddOverlay else Sheet.PickInput(target) }
 
@@ -413,7 +459,7 @@ private fun StudioContent(
                 outputRatio = outputRatio,
                 scenes = doc.scenes,
                 programScene = programScene,
-                previewScene = editingScene,
+                previewScene = previewScene,
                 noSignal = noSignal,
                 renderer = scenes.renderer,
                 editor = stageEditor,
@@ -433,61 +479,46 @@ private fun StudioContent(
                 transitionLabel = transitionLabel,
                 modifier = Modifier.fillMaxSize(),
             )
-          } else androidx.compose.runtime.key(verticalEdit) {
-            StudioStage(
-                studioMode = studioMode && !verticalEdit,
-                outputRatio = if (verticalEdit) 9f / 16f else outputRatio,
-                programScene = if (verticalEdit) editingScene else programScene,
-                previewScene = editingScene,
-                selectedKey = selectedKey,
-                croppingId = cropping,
-                renderer = scenes.renderer,
-                editor = stageEditor,
-                liveStartedAt = liveStartedAt,
-                isLive = isLive,
-                onAttach = if (verticalEdit) vm::attachVertical else vm::attachPreview,
-                onDetach = if (verticalEdit) vm::detachVertical else vm::detachPreview,
-                onAttachPvw = vm::attachPvw,
-                onDetachPvw = vm::detachPvw,
-                onFocus = { v, x, y -> vm.focusAt(v, x, y) },
-                onZoom = vm::zoomBy,
-                onTransition = scenes::transition,
-                transitionLabel = transitionLabel,
-                modifier = Modifier.fillMaxSize(),
-                onAddInput = if (verticalEdit) null else onAddInput,
-                hideOverlay = engine.replaying,
-                cover = if (verticalEdit) null else cover,
-            )
-            if (verticalEdit) {
-                // Pipeline utama tetap jalan (umpan ke vertikal) & tampil kecil sebagai acuan 16:9.
-                Box(
-                    Modifier.align(Alignment.BottomStart).padding(Dimens.S1).fillMaxWidth(0.32f)
-                        .aspectRatio(16f / 9f).border(1.dp, YukColors.BorderStrong),
-                ) {
-                    androidx.compose.ui.viewinterop.AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { ctx -> android.view.SurfaceView(ctx).also { vm.attachPreview(it) } },
-                        onRelease = { vm.detachPreview(it) },
-                    )
-                }
+          } else {
+            val main: @Composable (Modifier) -> Unit = { m ->
+                StudioStage(
+                    studioMode = studioMode,
+                    outputRatio = outputRatio,
+                    programScene = programScene,
+                    previewScene = if (verticalEdit) previewScene else editingScene,
+                    selectedKey = selectedKey.takeIf { !verticalEdit },
+                    croppingId = cropping.takeIf { !verticalEdit },
+                    renderer = scenes.renderer,
+                    editor = if (dual) mainEditor else stageEditor,
+                    liveStartedAt = liveStartedAt,
+                    isLive = isLive,
+                    onAttach = vm::attachPreview,
+                    onDetach = vm::detachPreview,
+                    onAttachPvw = vm::attachPvw,
+                    onDetachPvw = vm::detachPvw,
+                    onFocus = { v, x, y -> vm.focusAt(v, x, y) },
+                    onZoom = vm::zoomBy,
+                    onTransition = scenes::transition,
+                    transitionLabel = transitionLabel,
+                    modifier = m,
+                    onAddInput = { target ->
+                        scenes.setVerticalEdit(false)
+                        onAddInput(target)
+                    },
+                    hideOverlay = engine.replaying,
+                    cover = cover,
+                    meter = { vertical, mm -> MasterMeter(vm::readMaster, vertical, mm) },
+                    editing = if (dual) !verticalEdit else null,
+                )
+            }
+            if (!dual) main(Modifier.fillMaxSize())
+            else DualLayout(Modifier.fillMaxSize(), main) { m ->
+                PreviewPanel(
+                    9f / 16f, portraitScene, selectedKey.takeIf { verticalEdit }, cropping.takeIf { verticalEdit }, scenes.renderer, portraitEditor, liveStartedAt,
+                    onAttachPvw = vm::attachPortrait, onDetachPvw = vm::detachPortrait, modifier = m, editing = verticalEdit,
+                )
             }
           }
-            if (dual && !multiview) {
-                Row(
-                    Modifier.align(Alignment.TopEnd).padding(Dimens.S1).background(YukColors.Overlay),
-                ) {
-                    listOf(false to "16:9", true to "9:16").forEach { (v, label) ->
-                        Text(
-                            label, style = YukType.LabelSmall,
-                            color = if (verticalEdit == v) YukColors.OnAccent else YukColors.TextPrimary,
-                            modifier = Modifier
-                                .background(if (verticalEdit == v) YukColors.Accent else YukColors.Overlay)
-                                .clickable { scenes.setVerticalEdit(v) }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                        )
-                    }
-                }
-            }
             Banners(vm, engine.phase, engine.problem, engine.online, isLive, engine.throttled, message, { message = null },
                 Modifier.align(Alignment.TopCenter).padding(Dimens.S1))
             if (prompter.visible) {
@@ -521,12 +552,12 @@ private fun StudioContent(
     val scenePanel: @Composable (Modifier) -> Unit = { m -> scenesPanel(m) }
     // Tab OVERLAY (= Sources di OBS): subtitle & layer di atas, sumber video paling bawah.
     val overlayPanel: @Composable (Modifier) -> Unit = { m ->
-        SourceList(m, stringResource(R.string.dock_overlay, editingScene.name), items) { sheet = Sheet.AddOverlay }
+        SourceList(m, if (verticalEdit) stringResource(R.string.dock_overlay_portrait) else stringResource(R.string.dock_overlay, editingScene.name), items) { sheet = Sheet.AddOverlay }
     }
     val audioPanel: @Composable (Modifier) -> Unit = { m ->
         val mixer by vm.mixerState.collectAsStateWithLifecycle()
         AudioPanel(
-            mixer, vm::setMasterMuted, vm::setChannelMuted, vm::setGain,
+            mixer, vm::level, vm::setMasterMuted, vm::setChannelMuted, vm::setGain,
             onSelectMic = vm::selectMic, onRefreshMics = vm::refreshMics,
             onNoiseMode = vm::setNoiseMode, noiseAiAvailable = vm.noiseAiAvailable, onLimiter = vm::setLimiter,
             sounds = sounds,
@@ -638,11 +669,13 @@ private fun StudioContent(
             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
     ) {
         val landscape = maxWidth > maxHeight
-        val media = if (multiview) emptyList() else rememberMediaInputs(editingScene.layers, vm)
+        // Yang sedang tayang selalu ada di bar ini, juga di Studio Mode dan saat mengedit tata letak 9:16.
+        val media = rememberMediaInputs(programScene.layers, if (multiview) emptyList() else editingScene.layers, vm)
         val mediaBar: @Composable (Modifier) -> Unit = { m ->
             MediaBar(
-                media, selectedKey, vm,
-                onOpen = { sheet = Sheet.Properties(it.id) }, onWebControl = { webControl = it.id }, onShareCall = { sheet = Sheet.Properties(it.id) },
+                media, selectedKey, vm, onAir = programScene.layers.map { it.id }.toSet(),
+                onOpen = { if (editingScene.layers.any { l -> l.id == it.id }) sheet = Sheet.Properties(it.id) },
+                onWebControl = { webControl = it.id }, onShareCall = { if (editingScene.layers.any { l -> l.id == it.id }) sheet = Sheet.Properties(it.id) },
                 modifier = m,
             )
         }
@@ -657,9 +690,10 @@ private fun StudioContent(
                       toolRail()
                       Column(Modifier.weight(1f).fillMaxHeight()) {
                         stage(Modifier.weight(1f).fillMaxWidth(), true)
-                        if (!bigStage) StageBar(
-                            chips = if (showChips) chips else null, media = media,
-                            actions = if (!engine.isActive && !engine.recording) null else LiveActions(
+                        // Panggung diperbesar: hanya kontrol media yang tetap ada, karena videonya bisa saja sedang tayang.
+                        if (!bigStage || media.isNotEmpty()) StageBar(
+                            chips = if (showChips && !bigStage) chips else null, media = media,
+                            actions = if (bigStage || (!engine.isActive && !engine.recording)) null else LiveActions(
                                 markers.size, vm::addMarker, engine.settings.replaySeconds, vm::saveReplay, engine.replaying, vm::playReplay,
                             ),
                             mediaBar = mediaBar,
@@ -687,10 +721,8 @@ private fun StudioContent(
                 status = statusBar,
                 stage = { m -> stage(m, false) },
                 under = {
-                    if (!bigStage) {
-                        if (media.isNotEmpty()) mediaBar(Modifier.fillMaxWidth())
-                        if (showChips) chips(Modifier.fillMaxWidth())
-                    }
+                    if (media.isNotEmpty()) mediaBar(Modifier.fillMaxWidth())
+                    if (showChips && !bigStage) chips(Modifier.fillMaxWidth())
                 },
                 tabs = { control ->
                     Column {
@@ -745,6 +777,7 @@ private fun StudioContent(
             usedLayer = scenes::hasLayer,
             outputRatio = outputRatio,
             onSplit = scenes::applySplit,
+            onAddRadio = { pickRadio(null) },
         )
         is Sheet.SendToScene -> {
             val layer = editingScene.layers.firstOrNull { it.id == sh.layerId }
@@ -788,6 +821,10 @@ private fun StudioContent(
                                 webControl = layer.id
                             },
                             onPickMusic = { musicPicker.launch(arrayOf("audio/*")) },
+                            onPickRadio = {
+                                sheet = null
+                                pickRadio(layer.id)
+                            },
                             onOpenCameraPanel = {
                                 sheet = null
                                 setCameraPanel(true)
@@ -805,8 +842,15 @@ private fun StudioContent(
         null -> Unit
     }
 
+    if (radioOpen) StudioSheet(stringResource(R.string.layer_radio), onDismiss = { radioOpen = false }) {
+        RadioPicker(radioTarget?.let { id -> editingScene.layers.firstOrNull { it.id == id }?.mediaUri }) { station ->
+            radioOpen = false
+            scenes.setRadio(radioTarget, station)
+        }
+    }
+
     webControl?.let { id ->
-        val layer = editingScene.layers.firstOrNull { it.id == id }
+        val layer = (editingScene.layers + programScene.layers).firstOrNull { it.id == id }
         if (layer == null) LaunchedEffect(id) { webControl = null } else WebControlDialog(layer, vm) { webControl = null }
     }
 
@@ -990,8 +1034,8 @@ private fun StudioContent(
                         if (i > 0) HairlineDivider()
                         ListRow(title = d.name, subtitle = d.platform.displayName, showChevron = true, onClick = {
                             pickDestination = false
-                            if (isLocalAddress(d.server)) withLocalNetwork { vm.selectDestinationAndGo(d.id) }
-                            else vm.selectDestinationAndGo(d.id)
+                            if (isLocalAddress(d.server)) withLocalNetwork { vm.selectDestination(d.id) { start(true) } }
+                            else vm.selectDestination(d.id) { start(false) }
                         })
                     }
                 }

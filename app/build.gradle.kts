@@ -128,6 +128,8 @@ dependencies {
     implementation(libs.uvc.android)
     // Input jaringan: RTSP, RTMP, HTTP-FLV (+ SRT lewat srtdroid)
     implementation(libs.media3.exoplayer)
+    // Radio Online: banyak stasiun menyiarkan lewat HLS (.m3u8)
+    implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.exoplayer.rtsp)
     implementation(libs.media3.datasource.rtmp)
     implementation(libs.srtdroid.core)

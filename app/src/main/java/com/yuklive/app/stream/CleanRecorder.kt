@@ -31,6 +31,7 @@ import javax.inject.Singleton
 class CleanRecorder @Inject constructor(
     @ApplicationContext private val context: Context,
     private val mixer: AudioMixer,
+    private val store: RecordingStore,
 ) {
     /** Dihubungkan oleh StreamEngine: daftarkan/lepaskan permukaan umpan di pipeline utama. */
     var onFeedSurface: ((android.view.Surface?, Int, Int) -> Unit)? = null
@@ -78,14 +79,25 @@ class CleanRecorder @Inject constructor(
 
     private var stream: GenericStream? = null
     private val gate = com.yuklive.app.stream.gl.PipelineGate { stream }
-    var file: File? = null
-        private set
+    private var file: File? = null
+    private var target: RecordingStore.Target? = null
+    private val direct = DirectRecordController()
 
     val isRecording: Boolean get() = stream?.isRecording == true
 
-    fun start(target: File, st: StreamSettings): Boolean {
+    /** @param to tempat akhirnya; null = tulis ke [fallback] dulu. Dibuang kalau rekamannya gagal dimulai. */
+    fun start(fallback: File, to: RecordingStore.Target?, st: StreamSettings): Boolean {
         if (isRecording) return true
-        val s = stream ?: GenericStream(context, checker, clock, audio).also { stream = it }
+        if (begin(fallback, to, st)) return true
+        to?.let(store::cancel)
+        return false
+    }
+
+    private fun begin(fallback: File, to: RecordingStore.Target?, st: StreamSettings): Boolean {
+        val s = stream ?: GenericStream(context, checker, clock, audio).also {
+            it.setRecordController(direct)
+            stream = it
+        }
         val portrait = st.orientation == StreamOrientation.Portrait
         feedSize = st.outputWidth to st.outputHeight
         s.setVideoCodec(if (st.codec == VideoCodecOption.H265) VideoCodec.H265 else VideoCodec.H264)
@@ -108,8 +120,10 @@ class CleanRecorder @Inject constructor(
             gl.addFilter(scene)
             scene.dropper = com.yuklive.app.stream.gl.FrameDropper(gl)
             scene.setItems(listOf(DrawItem("feed", feed, VideoPlacement())))
-            s.startRecord(target.absolutePath) { _: RecordController.Status -> }
-            file = target
+            direct.target = to?.file?.fileDescriptor
+            s.startRecord(fallback.absolutePath) { _: RecordController.Status -> }
+            target = to
+            file = if (to == null) fallback else null
             true
         }.getOrElse {
             release()
@@ -117,14 +131,15 @@ class CleanRecorder @Inject constructor(
         }
     }
 
-    /** @return file rekaman (null kalau tidak sedang merekam). */
-    fun stop(): File? {
-        val s = stream ?: return null
-        val f = file
+    /** @return tempat rekamannya: sudah di tujuan akhir, atau masih di folder aplikasi. */
+    fun stop(): Pair<RecordingStore.Target?, File?> {
+        val s = stream ?: return null to null
+        val done = target to file
         runCatching { if (s.isRecording) gate.closing { s.stopRecord() } }
         release()
+        target = null
         file = null
-        return f
+        return done
     }
 
     private fun release() {

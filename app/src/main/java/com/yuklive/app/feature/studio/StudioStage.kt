@@ -1,5 +1,11 @@
 package com.yuklive.app.feature.studio
 
+import com.yuklive.app.overlay.isSound
+import com.yuklive.app.ui.util.VisibleEffect
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.gestures.detectTapGestures
 import kotlin.math.roundToInt
 import com.yuklive.app.ui.theme.PillShape
 import androidx.compose.ui.unit.IntOffset
@@ -34,7 +40,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -94,7 +99,21 @@ class StageEditor(
     val live: () -> OverlayLayer? = { null },
     /** Kunci / buka kunci layer dari panggung. */
     val onToggleLock: (String) -> Unit = {},
-)
+) {
+    /**
+     * Untuk output Keduanya: dua panggung berbagi satu editor. Menyentuh salah satunya memilih tata letak itu
+     * ([activate]) sebelum aksinya dijalankan; garis bantu hanya tampil di yang sedang [active].
+     */
+    fun panel(active: () -> Boolean, activate: () -> Unit, output: () -> Pair<Int, Int>) = StageEditor(
+        onSelect = { activate(); onSelect(it) },
+        onMove = { id, x, y -> activate(); onMove(id, x, y) },
+        onHandle = { id, hx, hy, dx, dy, r -> activate(); onHandle(id, hx, hy, dx, dy, r) },
+        onDragEnd = onDragEnd,
+        guides = { if (active()) guides() else SceneEditorViewModel.Guides() },
+        safeArea = safeArea, measuring = { active() && measuring() }, output = output, live = live,
+        onToggleLock = { activate(); onToggleLock(it) },
+    )
+}
 
 /** Scene seperti yang terlihat sekarang: layer yang sedang digeser sudah di posisi barunya. */
 private fun StageEditor.shown(scene: Scene): Scene {
@@ -136,39 +155,86 @@ fun StudioStage(
     hideOverlay: Boolean = false,
     /** Tombol di kotak "NO INPUT": null = scene kosong, id = kotak split itu. */
     onAddInput: ((String?) -> Unit)? = null,
+    /** Meter suara keluar: di sela Preview dan Program, atau di tepi kanan kalau hanya ada Program. */
+    meter: (@Composable (Boolean, Modifier) -> Unit)? = null,
+    /** Output Keduanya: garis hijau menandai panggung yang sedang diedit. null = hanya ada satu panggung. */
+    editing: Boolean? = null,
 ) {
     if (!studioMode) {
-        ProgramPanel(
-            outputRatio, programScene, selectedKey, croppingId, renderer, editor, liveStartedAt,
-            editable = true, drawOverlay = !hideOverlay, label = null, isLive = isLive,
-            onAttach, onDetach, onFocus, onZoom, modifier, onAddInput, cover,
-        )
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(METER_GAP - METER_SIZE)) {
+            ProgramPanel(
+                outputRatio, programScene, selectedKey, croppingId, renderer, editor, liveStartedAt,
+                editable = true, drawOverlay = !hideOverlay, label = null, isLive = isLive,
+                onAttach, onDetach, onFocus, onZoom, Modifier.weight(1f).fillMaxHeight(), onAddInput, cover, editing,
+            )
+            meter?.invoke(true, Modifier.fillMaxHeight().width(METER_SIZE))
+        }
         return
     }
     Column(modifier) {
-        Row(
-            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            PreviewPanel(
-                outputRatio, previewScene,
-                selectedKey, croppingId, renderer, editor, liveStartedAt,
-                onAttachPvw, onDetachPvw, Modifier.weight(1f).fillMaxHeight(), onAddInput = onAddInput,
-            )
-            ProgramPanel(
-                outputRatio, programScene, null, null, renderer, editor, liveStartedAt,
-                editable = false, drawOverlay = !hideOverlay,
-                label = stringResource(R.string.studio_program_short), isLive = isLive,
-                onAttach, onDetach, onFocus, onZoom,
-                Modifier.weight(1f).fillMaxHeight(), cover = cover,
-            )
-        }
+        PairLayout(
+            outputRatio, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 4.dp),
+            first = { m ->
+                PreviewPanel(
+                    outputRatio, previewScene,
+                    selectedKey, croppingId, renderer, editor, liveStartedAt,
+                    onAttachPvw, onDetachPvw, m, onAddInput = onAddInput,
+                )
+            },
+            between = meter,
+            second = { m ->
+                ProgramPanel(
+                    outputRatio, programScene, null, null, renderer, editor, liveStartedAt,
+                    editable = false, drawOverlay = !hideOverlay,
+                    label = stringResource(R.string.studio_program_short), isLive = isLive,
+                    onAttach, onDetach, onFocus, onZoom, m, cover = cover,
+                )
+            },
+        )
         Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
             PillButton(transitionLabel, onClick = onTransition, height = 36.dp)
         }
     }
 }
 
+/**
+ * Preview dan Program berdampingan atau bertumpuk, mana yang gambarnya lebih besar. [between] mengisi sela di
+ * antaranya; parameternya true = selanya tegak.
+ */
+@Composable
+private fun PairLayout(
+    ratio: Float, modifier: Modifier, first: @Composable (Modifier) -> Unit, between: (@Composable (Boolean, Modifier) -> Unit)?, second: @Composable (Modifier) -> Unit,
+) = BoxWithConstraints(modifier) {
+    val gap = if (between != null) METER_GAP else 6.dp
+    val beside = fit((maxWidth - gap) / 2, maxHeight, ratio).second
+    val stacked = fit(maxWidth, (maxHeight - gap) / 2, ratio).second
+    if (stacked > beside * 1.15f) Column(Modifier.fillMaxSize()) {
+        first(Modifier.weight(1f).fillMaxWidth())
+        Box(Modifier.height(gap).fillMaxWidth(), contentAlignment = Alignment.Center) { between?.invoke(false, Modifier.fillMaxWidth().height(METER_SIZE)) }
+        second(Modifier.weight(1f).fillMaxWidth())
+    } else Row(Modifier.fillMaxSize()) {
+        first(Modifier.weight(1f).fillMaxHeight())
+        Box(Modifier.width(gap).fillMaxHeight(), contentAlignment = Alignment.Center) { between?.invoke(true, Modifier.fillMaxHeight().width(METER_SIZE)) }
+        second(Modifier.weight(1f).fillMaxHeight())
+    }
+}
+
+/**
+ * Output Keduanya: panggung utama dan panggung 9:16 tampil bersama. Yang 9:16 setinggi tempatnya, sisanya
+ * untuk panggung utama. Di layar tegak keduanya ditumpuk.
+ */
+@Composable
+internal fun DualLayout(modifier: Modifier, main: @Composable (Modifier) -> Unit, portrait: @Composable (Modifier) -> Unit) = BoxWithConstraints(modifier) {
+    val side = minOf(maxHeight * 9f / 16f, maxWidth * 0.4f)
+    val top = minOf(maxWidth * 9f / 16f, maxHeight * 0.45f)
+    if (maxWidth > maxHeight) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        main(Modifier.weight(1f).fillMaxHeight())
+        portrait(Modifier.width(side).fillMaxHeight())
+    } else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        main(Modifier.fillMaxWidth().height(top))
+        portrait(Modifier.weight(1f).fillMaxWidth())
+    }
+}
 
 /**
  * Menentukan kapan overlay satu panel perlu digambar lagi. Overlay yang diam tidak digambar ulang sama
@@ -214,7 +280,7 @@ internal class OverlayTicker(private val renderer: OverlayRenderer, private val 
 @Composable
 internal fun rememberOverlayTicker(renderer: OverlayRenderer, intervalMs: Long = 33L, cover: StageCover? = null): OverlayTicker {
     val ticker = remember(renderer, cover) { OverlayTicker(renderer, cover) }
-    LaunchedEffect(ticker, intervalMs) { ticker.run(intervalMs) }
+    VisibleEffect(ticker, intervalMs) { ticker.run(intervalMs) }
     return ticker
 }
 
@@ -251,7 +317,7 @@ private fun DrawScope.drawSelection(
     editor: StageEditor,
 ) {
     val l = scene.layers.firstOrNull { it.id == selected } ?: return
-    if (l.type == LayerType.Music) return
+    if (l.type.isSound) return
     val r = renderer.bounds(l, size.width, size.height)
     val crop = croppingId == l.id
     val color = when {
@@ -284,7 +350,7 @@ private fun hitTest(
 ): String? {
     return scene.layers.asReversed().firstOrNull { l ->
         // Subtitle hanya bisa ditap saat ada teksnya; kalau tidak, area kosongnya menutupi source lain.
-        l.visible && l.type != LayerType.Music && (l.type != LayerType.Subtitle || renderer.subtitleFrame().visible) &&
+        l.visible && !l.type.isSound && (l.type != LayerType.Subtitle || renderer.subtitleFrame().visible) &&
             renderer.bounds(l, w, h).contains(x, y)
     }?.id
 }
@@ -308,7 +374,7 @@ private fun Modifier.stageGestures(
     editor: StageEditor,
     onTap: (Offset, String?) -> Unit,
     onZoom: (Float) -> Unit,
-): Modifier = pointerInput(editable) {
+): Modifier = pointerInput(editable, editor) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         val w = size.width.toFloat()
@@ -318,7 +384,7 @@ private fun Modifier.stageGestures(
         val touch = 28.dp.toPx()
         var mode: DragMode? = null
         if (editable && w > 0f) {
-            sc.layers.firstOrNull { it.id == sel && !it.locked && it.type != LayerType.Music }?.let { l ->
+            sc.layers.firstOrNull { it.id == sel && !it.locked && !it.type.isSound }?.let { l ->
                 val r = renderer.bounds(l, w, h)
                 val handle = HANDLES.minByOrNull { (hx, hy) -> (handlePoint(r, hx, hy) - down.position).getDistance() }
                 // Di kotak kecil semua titik berdekatan: bagian dalamnya tetap untuk menggeser, bukan mengubah ukuran.
@@ -405,24 +471,30 @@ internal fun ProgramPanel(
     modifier: Modifier,
     onAddInput: ((String?) -> Unit)? = null,
     cover: StageCover? = null,
+    editing: Boolean? = null,
 ) {
     val currentScene by rememberUpdatedState(scene)
     val selected by rememberUpdatedState(selectedKey)
     val focus by rememberUpdatedState(onFocus)
     val zoom by rememberUpdatedState(onZoom)
+    val waiting by rememberUpdatedState(editing == false)
     val detach by rememberUpdatedState(onDetach)
     var surface by remember { mutableStateOf<SurfaceView?>(null) }
     val ticker = rememberOverlayTicker(renderer, cover = cover)
 
     BoxWithConstraints(modifier.background(YukColors.Black), contentAlignment = Alignment.Center) {
         val (w, h) = fit(maxWidth, maxHeight, ratio)
+        EmptyArea(editor)
         Box(
             Modifier
                 .size(w, h)
                 .clipToBounds()
                 .then(
-                    if (label != null) Modifier.border(2.dp, if (isLive) YukColors.Live else YukColors.BorderStrong)
-                    else Modifier,
+                    when {
+                        label != null -> Modifier.border(2.dp, if (isLive) YukColors.Live else YukColors.BorderStrong)
+                        editing != null -> Modifier.editFrame(editing)
+                        else -> Modifier
+                    },
                 ),
         ) {
             AndroidView(
@@ -441,14 +513,12 @@ internal fun ProgramPanel(
                         editor = editor,
                         onTap = { pos, hit ->
                             val layer = currentScene.layers.firstOrNull { it.id == hit }
-                            when {
-                                // Tap lagi kamera yang sudah dipilih = fokus di titik itu.
-                                hit != null && hit == selected && layer?.type == LayerType.Video &&
-                                    layer.videoSource == SourceKind.Camera -> surface?.let { focus(it, pos.x, pos.y) }
-                                hit != null -> editor.onSelect(hit)
-                                selected != null -> editor.onSelect(null)
-                                else -> surface?.let { focus(it, pos.x, pos.y) }
-                            }
+                            val camera = layer?.type == LayerType.Video && layer.videoSource == SourceKind.Camera
+                            // Menekan gambar kamera juga mengatur fokusnya: kamera layar penuh di setiap ketukan,
+                            // kamera di kotak kecil setelah dipilih.
+                            if ((hit == null && selected == null) || (camera && (hit == selected || layer!!.fillsFrame))) surface?.let { focus(it, pos.x, pos.y) }
+                            val next = afterTap(currentScene, hit, selected)
+                            if (next != selected || waiting) editor.onSelect(next)
                         },
                         onZoom = { zoom(it) },
                     ),
@@ -456,6 +526,7 @@ internal fun ProgramPanel(
                 val now = if (editable) editor.shown(scene) else scene
                 drawNoInput(now, renderer, withButton = onAddInput != null)
                 with(ticker) { draw(if (drawOverlay) now else null, liveStartedAt, slot = "program") }
+                if (editor.safeArea()) drawSafeArea()
                 if (editable) {
                     drawSelection(now, selectedKey, croppingId, renderer, editor)
                     drawGuides(editor)
@@ -468,7 +539,10 @@ internal fun ProgramPanel(
     }
 }
 
-/** PREVIEW Studio Mode: video langsung disusun sendiri oleh pipeline (tata letak scene Preview). */
+/**
+ * PREVIEW Studio Mode dan panggung 9:16: video langsung disusun sendiri oleh pipeline menurut tata letaknya.
+ * @param editing diisi untuk panggung 9:16; null = panel PREVIEW dengan nama scene-nya.
+ */
 @Composable
 internal fun PreviewPanel(
     ratio: Float,
@@ -483,6 +557,7 @@ internal fun PreviewPanel(
     modifier: Modifier,
     editable: Boolean = true,
     onAddInput: ((String?) -> Unit)? = null,
+    editing: Boolean? = null,
 ) {
     val ticker = rememberOverlayTicker(renderer)
     val currentScene by rememberUpdatedState(scene)
@@ -492,30 +567,29 @@ internal fun PreviewPanel(
 
     BoxWithConstraints(modifier.background(YukColors.Black), contentAlignment = Alignment.Center) {
         val (w, h) = fit(maxWidth, maxHeight, ratio)
+        EmptyArea(editor)
         Box(
             Modifier
                 .size(w, h)
                 .clipToBounds()
                 .background(Color.Black)
-                .border(2.dp, YukColors.Success),
+                .then(if (editing != null) Modifier.editFrame(editing) else Modifier.border(2.dp, YukColors.Success)),
         ) {
-            run {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        SurfaceView(ctx).also { v ->
-                            v.holder.addCallback(object : SurfaceHolder.Callback {
-                                override fun surfaceCreated(holder: SurfaceHolder) {}
-                                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                                    attach(holder.surface, width, height)
-                                }
-                                override fun surfaceDestroyed(holder: SurfaceHolder) = detach(holder.surface)
-                            })
-                        }
-                    },
-                    onRelease = { v -> detach(v.holder.surface) },
-                )
-            }
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    SurfaceView(ctx).also { v ->
+                        v.holder.addCallback(object : SurfaceHolder.Callback {
+                            override fun surfaceCreated(holder: SurfaceHolder) {}
+                            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                                attach(holder.surface, width, height)
+                            }
+                            override fun surfaceDestroyed(holder: SurfaceHolder) = detach(holder.surface)
+                        })
+                    }
+                },
+                onRelease = { v -> detach(v.holder.surface) },
+            )
             Canvas(
                 Modifier
                     .fillMaxSize()
@@ -525,13 +599,14 @@ internal fun PreviewPanel(
                         selected = { selected },
                         renderer = renderer,
                         editor = editor,
-                        onTap = { _, hit -> editor.onSelect(if (hit == null && selected != null) null else hit) },
+                        onTap = { _, hit -> editor.onSelect(afterTap(currentScene, hit, selected)) },
                         onZoom = {},
                     ),
             ) {
                 val now = if (editable) editor.shown(scene) else scene
                 drawNoInput(now, renderer, withButton = onAddInput != null)
-                with(ticker) { draw(now, liveStartedAt, slot = "preview") }
+                with(ticker) { draw(now, liveStartedAt, slot = if (editing != null) "portrait" else "preview") }
+                if (editor.safeArea()) drawSafeArea()
                 if (editable) {
                     drawSelection(now, selectedKey, croppingId, renderer, editor)
                     drawGuides(editor)
@@ -539,7 +614,7 @@ internal fun PreviewPanel(
             }
             if (onAddInput != null) AddInputButtons(scene, w, h, onAddInput)
             if (editable) StageLock(scene, selectedKey, renderer, editor, w, h)
-            PanelLabel(stringResource(R.string.studio_preview_label, scene.name), live = false, modifier = Modifier.align(Alignment.TopStart))
+            if (editing == null) PanelLabel(stringResource(R.string.studio_preview_label, scene.name), live = false, modifier = Modifier.align(Alignment.TopStart))
         }
     }
 }
@@ -568,7 +643,7 @@ private fun PanelLabel(text: String, live: Boolean, modifier: Modifier = Modifie
  */
 @Composable
 private fun StageLock(scene: Scene, selectedKey: String?, renderer: OverlayRenderer, editor: StageEditor, w: Dp, h: Dp) {
-    val layer = scene.layers.firstOrNull { it.id == selectedKey && it.type != LayerType.Music && it.visible } ?: return
+    val layer = scene.layers.firstOrNull { it.id == selectedKey && !it.type.isSound && it.visible } ?: return
     // Selama digeser tempat ini dipakai angka jarak.
     if (editor.measuring()) return
     val size = 30.dp
@@ -599,21 +674,52 @@ private fun StageLock(scene: Scene, selectedKey: String?, renderer: OverlayRende
     }
 }
 
-/** Garis snap (biru muda) dan safe area 90% / 80% (putus-putus). */
+/** Garis snap (biru muda). */
 private fun DrawScope.drawGuides(editor: StageEditor) {
     val g = editor.guides()
     val c = Color(0xFF4FC3F7)
     g.xs.forEach { x -> drawLine(c, Offset(x * size.width, 0f), Offset(x * size.width, size.height), strokeWidth = 1.dp.toPx()) }
     g.ys.forEach { y -> drawLine(c, Offset(0f, y * size.height), Offset(size.width, y * size.height), strokeWidth = 1.dp.toPx()) }
-    if (editor.safeArea()) {
-        val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
-        listOf(0.05f, 0.1f).forEach { m ->
-            drawRect(
-                Color.White.copy(alpha = 0.45f),
-                Offset(size.width * m, size.height * m),
-                Size(size.width * (1 - 2 * m), size.height * (1 - 2 * m)),
-                style = Stroke(width = 1.dp.toPx(), pathEffect = dash),
-            )
-        }
+}
+
+/** Area aman 90% dan 80%. Garis putih di atas garis hitam, jadi terlihat di gambar seterang dan segelap apa pun. */
+private fun DrawScope.drawSafeArea() {
+    val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
+    val under = Color.Black.copy(alpha = 0.6f)
+    fun frame(m: Float, color: Color, width: Float, effect: PathEffect?) = drawRect(
+        color, Offset(size.width * m, size.height * m), Size(size.width * (1 - 2 * m), size.height * (1 - 2 * m)), style = Stroke(width, pathEffect = effect),
+    )
+    listOf(0.05f, 0.1f).forEach { m ->
+        frame(m, under, 3.dp.toPx(), null)
+        frame(m, Color.White, 1.5.dp.toPx(), dash)
+    }
+    // Titik tengah.
+    val arm = 6.dp.toPx()
+    listOf(under to 3.dp.toPx(), Color.White to 1.5.dp.toPx()).forEach { (c, w) ->
+        drawLine(c, center - Offset(arm, 0f), center + Offset(arm, 0f), w)
+        drawLine(c, center - Offset(0f, arm), center + Offset(0f, arm), w)
     }
 }
+
+/** Bagian di luar gambar: menekannya melepas pilihan layer. */
+@Composable
+private fun BoxScope.EmptyArea(editor: StageEditor) {
+    val now by rememberUpdatedState(editor)
+    Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { now.onSelect(null) } })
+}
+
+/** Input selayar penuh dianggap latar, bukan benda di atas panggung. */
+private val OverlayLayer.fillsFrame: Boolean get() = isBox && w >= 0.98f && h >= 0.98f
+
+/** Layer yang terpilih setelah panggung ditekan. Selama ada yang terpilih, menekan ruang kosong atau latar melepasnya. */
+private fun afterTap(scene: Scene, hit: String?, selected: String?): String? {
+    val layer = scene.layers.firstOrNull { it.id == hit } ?: return null
+    return if (selected != null && layer.fillsFrame) null else layer.id
+}
+
+@Composable
+private fun Modifier.editFrame(editing: Boolean) = border(if (editing) 2.dp else 1.dp, if (editing) YukColors.Accent else YukColors.BorderStrong)
+
+/** Tebal meter dan sela tempatnya. */
+internal val METER_SIZE = 7.dp
+private val METER_GAP = 13.dp

@@ -13,22 +13,26 @@ class PcmRing(capacity: Int) {
 
     @Synchronized
     fun write(src: ShortArray, length: Int = src.size) {
-        for (i in 0 until length) {
-            data[writePos] = src[i]
-            writePos = (writePos + 1) % data.size
-            if (count == data.size) readPos = (readPos + 1) % data.size else count++
-        }
+        val n = min(length, data.size)
+        val from = length - n
+        val first = min(n, data.size - writePos)
+        System.arraycopy(src, from, data, writePos, first)
+        System.arraycopy(src, from + first, data, 0, n - first)
+        writePos = (writePos + n) % data.size
+        val over = count + n - data.size
+        if (over > 0) readPos = (readPos + over) % data.size
+        count = min(count + n, data.size)
     }
 
     /** Membaca tepat [length] sampel; kekurangan diisi nol. Mengembalikan jumlah sampel asli. */
     @Synchronized
     fun read(dst: ShortArray, length: Int): Int {
         val n = min(length, count)
-        for (i in 0 until n) {
-            dst[i] = data[readPos]
-            readPos = (readPos + 1) % data.size
-        }
-        for (i in n until length) dst[i] = 0
+        val first = min(n, data.size - readPos)
+        System.arraycopy(data, readPos, dst, 0, first)
+        System.arraycopy(data, 0, dst, first, n - first)
+        dst.fill(0, n, length)
+        readPos = (readPos + n) % data.size
         count -= n
         return n
     }
@@ -63,6 +67,7 @@ object PcmUtils {
     ): ShortArray {
         if (srcChannels <= 0 || srcRate <= 0 || inputLength <= 0) return ShortArray(0)
         val srcFrames = inputLength / srcChannels
+        if (srcRate == dstRate && srcChannels == dstChannels) return input.copyOf(srcFrames * srcChannels)
         // 1. Kanal -> mono/stereo
         val chOut = dstChannels.coerceIn(1, 2)
         val mid = ShortArray(srcFrames * chOut)
@@ -107,11 +112,7 @@ object PcmUtils {
 
     fun toBytes(samples: ShortArray, length: Int = samples.size): ByteArray {
         val out = ByteArray(length * 2)
-        for (i in 0 until length) {
-            val v = samples[i].toInt()
-            out[i * 2] = (v and 0xFF).toByte()
-            out[i * 2 + 1] = ((v shr 8) and 0xFF).toByte()
-        }
+        java.nio.ByteBuffer.wrap(out).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(samples, 0, length)
         return out
     }
 

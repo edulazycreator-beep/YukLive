@@ -17,6 +17,7 @@ object Routes {
     const val SUBTITLE = "subtitle"
     const val DESTINATIONS = "destinations"
     const val CAMERA_MODE = "camera_mode"
+    const val LICENSE = "license"
 }
 
 /** 3 tab navigasi bawah. Overlay kini diatur dari Studio (Scene → Sources). */

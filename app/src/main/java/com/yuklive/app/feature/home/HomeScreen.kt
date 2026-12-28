@@ -146,11 +146,7 @@ fun HomeScreen(
         }
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.foundation.Image(
-                    androidx.compose.ui.res.painterResource(R.drawable.ic_logo),
-                    contentDescription = null,
-                    modifier = Modifier.size(32.dp),
-                )
+                com.yuklive.app.ui.components.AppLogo(Modifier.size(32.dp))
                 Spacer(Modifier.width(10.dp))
                 Text(
                     text = stringResource(R.string.app_name),

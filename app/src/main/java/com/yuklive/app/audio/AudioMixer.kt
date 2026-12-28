@@ -30,7 +30,6 @@ enum class AudioChannel { Mic, Usb, Network, Music, Sfx, Screen, Call }
 data class ChannelState(
     val gain: Float = 1f,
     val muted: Boolean = false,
-    val level: Float = 0f,
     val active: Boolean = false,
     /** Pan stereo: -1 kiri, 0 tengah, 1 kanan. */
     val pan: Float = 0f,
@@ -537,6 +536,11 @@ class AudioMixer @Inject constructor(
 
         // Efek per kanal: delay (sinkron A/V) & EQ; reverb khusus mic.
         val bufs = arrayOf(micBuf, usbBuf, netBuf, musicBuf, sfxBuf, screenBuf, callBuf)
+        // Kanal yang sudah lama sunyi dilewati: efek dan campurannya tidak dihitung sama sekali.
+        val kinds = AudioChannel.entries
+        val heard = BooleanArray(bufs.size)
+        val quiet = IntArray(bufs.size)
+        val gains = FloatArray(bufs.size)
         val delays = Array(bufs.size) { DelayLine(workRate * workChannels + samples) }
         val eqs = Array(bufs.size) { ChannelEq(workRate, workChannels) }
         val reverb = SimpleReverb(workRate)
@@ -568,9 +572,11 @@ class AudioMixer @Inject constructor(
                 if (sleep > 0) Thread.sleep(sleep)
                 micBuf.fill(0)
             }
-            usbRing.read(usbBuf, samples)
+            heard.fill(false)
+            heard[AudioChannel.Mic.ordinal] = mic != null
+            heard[AudioChannel.Usb.ordinal] = usbRing.read(usbBuf, samples) > 0
             netBuf.fill(0)
-            musicRing.read(musicBuf, samples)
+            heard[AudioChannel.Music.ordinal] = musicRing.read(musicBuf, samples) > 0
             callBuf.fill(0)
             for (input in mediaInputs) {
                 val n = input.ring.read(mediaBuf, samples)
@@ -580,6 +586,7 @@ class AudioMixer @Inject constructor(
                     else -> musicBuf
                 }
                 val g = input.gain
+                if (n > 0) heard[(if (bus === musicBuf) AudioChannel.Music else input.channel).ordinal] = true
                 if (input.onReturn != null) {
                     if (input.part.size < samples) input.part = ShortArray(samples)
                     input.partSize = if (g > 0f) n else 0
@@ -588,8 +595,8 @@ class AudioMixer @Inject constructor(
                 if (g == 1f) for (i in 0 until n) bus[i] = PcmUtils.clamp(bus[i] + mediaBuf[i])
                 else if (g > 0f) for (i in 0 until n) bus[i] = PcmUtils.clamp(bus[i] + (mediaBuf[i] * g).toInt())
             }
-            sfxRing.read(sfxBuf, samples)
-            screenRing.read(screenBuf, samples)
+            heard[AudioChannel.Sfx.ordinal] = sfxRing.read(sfxBuf, samples) > 0
+            heard[AudioChannel.Screen.ordinal] = screenRing.read(screenBuf, samples) > 0
 
             // 2. Efek & mix
             val s = _state.value
@@ -606,16 +613,18 @@ class AudioMixer @Inject constructor(
                 if (talks) talkHold = 10 else if (talkHold > 0) talkHold--
                 speaking = talkHold > 0
             } else speaking = false
-            AudioChannel.entries.forEachIndexed { idx, ch ->
-                val cs = s.channels[ch] ?: return@forEachIndexed
-                val d = cs.delayMs * workRate / 1000 * workChannels
-                delays[idx].process(bufs[idx], samples, d)
+            for (idx in bufs.indices) {
+                val cs = s.channels.getValue(kinds[idx])
+                quiet[idx] = if (heard[idx]) 0 else (quiet[idx] + 1).coerceAtMost(QUIET_MAX)
+                // Suara yang ditunda dan sisa efeknya dihabiskan dulu.
+                heard[idx] = quiet[idx] <= cs.delayMs / 20 + QUIET_TAIL
+                if (!heard[idx]) continue
+                delays[idx].process(bufs[idx], samples, cs.delayMs * workRate / 1000 * workChannels)
                 eqs[idx].process(bufs[idx], samples, cs.eqLow, cs.eqMid, cs.eqHigh)
             }
             reverb.process(micBuf, samples, workChannels, s.micReverb)
-            val gMic = s.gainOf(AudioChannel.Mic)
-            val gUsb = s.gainOf(AudioChannel.Usb)
-            val gNet = s.gainOf(AudioChannel.Network)
+            for (idx in bufs.indices) gains[idx] = s.gainOf(kinds[idx])
+            val gMic = gains[AudioChannel.Mic.ordinal]
 
             // Ducking: musik turun ke ~25% saat mic bersuara, naik pelan setelah 0,6 detik diam.
             val micPeak = PcmUtils.peak(micBuf) * gMic
@@ -623,8 +632,7 @@ class AudioMixer @Inject constructor(
             if (talking) duckHold = 30 else if (duckHold > 0) duckHold--
             val duckTarget = if (s.ducking && duckHold > 0) 0.25f else 1f
             duckGain += (duckTarget - duckGain) * (if (duckTarget < duckGain) 0.5f else 0.08f)
-            val gMusic = s.gainOf(AudioChannel.Music) * duckGain
-            val gSfx = s.gainOf(AudioChannel.Sfx)
+            gains[AudioChannel.Music.ordinal] *= duckGain
             if ((duckHold > 0) != s.ducked) _state.update { it.copy(ducked = duckHold > 0 && s.ducking) }
 
             // Kompresor mic (RMS per 20 ms; attack cepat, release pelan; makeup otomatis).
@@ -645,27 +653,29 @@ class AudioMixer @Inject constructor(
                 }
             }
 
-            // Gain kiri/kanan per kanal (pan).
+            // Campur semua kanal yang berbunyi, dengan pan kiri/kanan.
             val stereo = workChannels == 2
-            fun lr(ch: AudioChannel, g: Float): FloatArray {
-                val p = s.channels[ch]?.pan ?: 0f
-                return floatArrayOf(g * minOf(1f, 1f - p), g * minOf(1f, 1f + p))
+            mixed.fill(0f)
+            for (idx in bufs.indices) {
+                val g = gains[idx]
+                if (!heard[idx] || g == 0f) continue
+                val buf = bufs[idx]
+                peaks[idx] = max(peaks[idx], PcmUtils.peak(buf) * g)
+                val pan = s.channels.getValue(kinds[idx]).pan
+                val loud = if (idx == AudioChannel.Mic.ordinal) g * micComp else g
+                val left = loud * minOf(1f, 1f - pan)
+                val right = loud * minOf(1f, 1f + pan)
+                if (stereo) {
+                    var i = 0
+                    while (i < samples) {
+                        mixed[i] += buf[i] * left
+                        mixed[i + 1] += buf[i + 1] * right
+                        i += 2
+                    }
+                } else for (i in 0 until samples) mixed[i] += buf[i] * left
             }
-            val pm = lr(AudioChannel.Mic, gMic * micComp)
-            val pu = lr(AudioChannel.Usb, gUsb)
-            val pn = lr(AudioChannel.Network, gNet)
-            val pmu = lr(AudioChannel.Music, gMusic)
-            val ps = lr(AudioChannel.Sfx, gSfx)
-            val gScr = s.gainOf(AudioChannel.Screen)
-            val pscr = lr(AudioChannel.Screen, gScr)
-            val gCall = s.gainOf(AudioChannel.Call)
-            val pcall = lr(AudioChannel.Call, gCall)
             var framePeak = 0f
-            for (i in 0 until samples) {
-                val side = if (stereo) i and 1 else 0
-                val v = micBuf[i] * pm[side] + usbBuf[i] * pu[side] + netBuf[i] * pn[side] +
-                    musicBuf[i] * pmu[side] + sfxBuf[i] * ps[side] + screenBuf[i] * pscr[side] + callBuf[i] * pcall[side]
-                mixed[i] = v
+            for (v in mixed) {
                 val a = kotlin.math.abs(v)
                 if (a > framePeak) framePeak = a
             }
@@ -681,8 +691,12 @@ class AudioMixer @Inject constructor(
             // Tamu telepon mendengar semuanya kecuali dirinya sendiri; kalau tidak, suaranya kembali sebagai gema.
             for (input in mediaInputs) {
                 val send = input.onReturn ?: continue
+                val call = s.channels.getValue(AudioChannel.Call)
+                val gCall = gains[AudioChannel.Call.ordinal]
+                val callLeft = gCall * minOf(1f, 1f - call.pan)
+                val callRight = gCall * minOf(1f, 1f + call.pan)
                 for (i in 0 until samples) {
-                    val own = if (i < input.partSize) input.part[i] * pcall[if (stereo) i and 1 else 0] else 0f
+                    val own = if (i < input.partSize) input.part[i] * (if (stereo && i and 1 == 1) callRight else callLeft) else 0f
                     mediaBuf[i] = PcmUtils.clamp(((mixed[i] - own) * limiterGain).toInt())
                 }
                 send(mediaBuf, samples, workRate, workChannels)
@@ -690,14 +704,7 @@ class AudioMixer @Inject constructor(
             // Subtitle tetap mendengar walau stream di-mute.
             for (l in pcmListeners) l.onPcm(out, samples, workRate, workChannels)
             if (s.masterMuted) out.fill(0)
-
-            peaks[0] = max(peaks[0], PcmUtils.peak(micBuf) * gMic)
-            peaks[1] = max(peaks[1], PcmUtils.peak(usbBuf) * gUsb)
-            peaks[2] = max(peaks[2], PcmUtils.peak(netBuf) * gNet)
-            peaks[3] = max(peaks[3], PcmUtils.peak(musicBuf) * gMusic)
-            peaks[4] = max(peaks[4], PcmUtils.peak(sfxBuf) * gSfx)
-            peaks[5] = max(peaks[5], PcmUtils.peak(screenBuf) * gScr)
-            peaks[6] = max(peaks[6], PcmUtils.peak(callBuf) * gCall)
+            noteMaster(out, samples, stereo)
 
             // Monitor headset (non-blocking supaya tidak mengganggu tempo mixer).
             if (s.monitor) {
@@ -715,14 +722,11 @@ class AudioMixer @Inject constructor(
             encoderCallback?.inputPCMData(Frame(bytes, 0, samples * 2, ts))
             for (o in extraOutputs) o.inputPCMData(Frame(bytes.copyOf(), 0, samples * 2, ts))
 
-            // 4. Meter VU ~10x per detik
+            // 4. Meter tiap kanal ~10x per detik
             if (++levelCounter >= 5) {
                 levelCounter = 0
-                val p = peaks.copyOf()
+                levels = peaks.copyOf()
                 peaks.fill(0f)
-                _state.update { st ->
-                    st.copy(channels = st.channels.mapValues { (ch, cs) -> cs.copy(level = p[ch.ordinal].coerceIn(0f, 1f)) })
-                }
             }
         }
 
@@ -734,7 +738,45 @@ class AudioMixer @Inject constructor(
             runCatching { it.stop() }
             it.release()
         }
-        _state.update { st -> st.copy(channels = st.channels.mapValues { it.value.copy(level = 0f) }) }
+        levels = FloatArray(peaks.size)
+    }
+
+    // ---------------------------------------------------------------- Meter
+
+    /** Sengaja di luar [state]: level berubah terus, dan setiap perubahan state menyusun ulang layar. */
+    @Volatile private var levels = FloatArray(AudioChannel.entries.size)
+
+    /** Puncak suara kanal ini (0..1) dalam sepersepuluh detik terakhir, setelah volumenya. */
+    fun level(channel: AudioChannel): Float = levels[channel.ordinal].coerceIn(0f, 1f)
+
+    /** Puncak suara keluar sejak terakhir dibaca. Ditulis thread mixer, dibaca layar. */
+    @Volatile private var masterL = 0f
+    @Volatile private var masterR = 0f
+
+    private fun noteMaster(out: ShortArray, samples: Int, stereo: Boolean) {
+        var l = 0
+        var r = 0
+        var i = 0
+        while (i < samples) {
+            val a = kotlin.math.abs(out[i].toInt())
+            if (a > l) l = a
+            if (stereo) {
+                val b = kotlin.math.abs(out[i + 1].toInt())
+                if (b > r) r = b
+                i += 2
+            } else i++
+        }
+        if (!stereo) r = l
+        if (l / 32768f > masterL) masterL = l / 32768f
+        if (r / 32768f > masterR) masterR = r / 32768f
+    }
+
+    /** Isi [into] dengan puncak kiri dan kanan (0..1) sejak panggilan sebelumnya. */
+    fun readMaster(into: FloatArray) {
+        into[0] = masterL
+        into[1] = masterR
+        masterL = 0f
+        masterR = 0f
     }
 
     // ---------------------------------------------------------------- Helper
@@ -751,6 +793,12 @@ class AudioMixer @Inject constructor(
     private fun markActive(channel: AudioChannel, active: Boolean) {
         if (_state.value.channels[channel]?.active == active) return
         updateChannel(channel) { it.copy(active = active) }
+    }
+
+    private companion object {
+        /** Potongan 20 ms sunyi sebelum satu kanal dilewati. */
+        const val QUIET_TAIL = 10
+        const val QUIET_MAX = 1_000
     }
 
     private fun typeName(type: Int): String = when (type) {

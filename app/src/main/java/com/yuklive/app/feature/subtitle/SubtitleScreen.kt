@@ -1,5 +1,7 @@
 package com.yuklive.app.feature.subtitle
 
+import kotlinx.coroutines.delay
+import com.yuklive.app.ui.util.VisibleEffect
 import android.os.Build
 import android.os.SystemClock
 import android.widget.Toast
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,14 +28,12 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -302,7 +301,12 @@ private fun recognizerText(status: RecognizerStatus, error: String?): String = w
 @Composable
 private fun SubtitlePreview(viewModel: SubtitleViewModel, modifier: Modifier = Modifier) {
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(Unit) { while (true) withFrameMillis { now = SystemClock.elapsedRealtime() } }
+    VisibleEffect(Unit) {
+        while (true) {
+            now = SystemClock.elapsedRealtime()
+            delay(33)
+        }
+    }
     val placeholder = stringResource(R.string.subtitle_preview_placeholder).split(" ")
     Box(
         modifier

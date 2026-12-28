@@ -16,7 +16,7 @@ import com.pedro.encoder.input.sources.video.VideoSource
  */
 class ClockSource : VideoSource() {
     private val clock = FrameClock()
-    private var surface: Surface? = null
+    @Volatile private var surface: Surface? = null
     private var thread: HandlerThread? = null
     @Volatile private var handler: Handler? = null
     @Volatile private var running = false
@@ -73,12 +73,12 @@ class ClockSource : VideoSource() {
 
     override fun stop() {
         running = false
-        handler?.removeCallbacksAndMessages(null)
+        val h = handler
+        val s = surface
         handler = null
-        thread?.quitSafely()
-        thread = null
-        runCatching { surface?.release() }
         surface = null
+        if (h != null) thread?.endWith(h, s)
+        thread = null
     }
 
     override fun release() = stop()

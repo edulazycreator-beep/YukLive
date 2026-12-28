@@ -1,5 +1,7 @@
 package com.yuklive.app.feature.studio
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.yuklive.app.feature.license.LocalLicense
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -67,6 +69,7 @@ fun AddSourceSheet(
     usedLayer: (LayerType) -> Boolean = { false },
     outputRatio: Float = 16f / 9f,
     onSplit: (SplitLayout) -> Unit = {},
+    onAddRadio: () -> Unit = {},
 ) {
     fun pick(action: () -> Unit): () -> Unit = {
         action()
@@ -77,7 +80,7 @@ fun AddSourceSheet(
     val layerTypes = listOf(LayerType.Text, LayerType.Image, LayerType.LowerThird, LayerType.Ticker, LayerType.Subtitle) +
         LayerType.entries.filter {
             it !in setOf(
-                LayerType.Video, LayerType.Music, LayerType.Text, LayerType.Image, LayerType.LowerThird, LayerType.Ticker, LayerType.Subtitle,
+                LayerType.Video, LayerType.Music, LayerType.Radio, LayerType.Text, LayerType.Image, LayerType.LowerThird, LayerType.Ticker, LayerType.Subtitle,
             )
         }
     val overlay = layerTypes.map { t ->
@@ -92,6 +95,7 @@ fun AddSourceSheet(
     }
     val audio = listOf(
         AddItem(layerIcon(LayerType.Music), stringResource(R.string.layer_music), onPick = pick { onAddLayer(LayerType.Music) }),
+        AddItem(layerIcon(LayerType.Radio), stringResource(R.string.layer_radio), onPick = pick(onAddRadio)),
     )
 
     StudioSheet(stringResource(R.string.dock_add_source), onDismiss) {
@@ -125,13 +129,20 @@ fun AddSourceSheet(
 fun VideoInputList(used: (SourceKind) -> Boolean, onPick: (SourceKind) -> Unit) = TileGrid(videoItems(used, onPick))
 
 @Composable
-private fun videoItems(used: (SourceKind) -> Boolean, onPick: (SourceKind) -> Unit): List<AddItem> =
-    VideoInputs.map { k ->
+private fun videoItems(used: (SourceKind) -> Boolean, onPick: (SourceKind) -> Unit): List<AddItem> {
+    val license by LocalLicense.current.state.collectAsStateWithLifecycle()
+    return VideoInputs.map { k ->
         AddItem(
             videoIcon(k), stringResource(SceneEditorViewModel.sourceName(k)),
-            note = if (used(k)) stringResource(R.string.add_used_short) else null, onPick = { onPick(k) },
+            note = when {
+                used(k) -> stringResource(R.string.add_used_short)
+                k == SourceKind.Ndi && !license.pro -> "PRO"
+                else -> null
+            },
+            onPick = { onPick(k) },
         )
     }
+}
 
 /** Kotak ikon; jumlah kolom mengikuti lebar. */
 @Composable

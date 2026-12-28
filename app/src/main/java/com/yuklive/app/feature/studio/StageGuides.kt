@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.studio
 
+import com.yuklive.app.overlay.isSound
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -62,7 +63,7 @@ internal fun DrawScope.drawNoInput(scene: Scene, renderer: OverlayRenderer, with
             canvas.save()
             // Layer di atasnya tetap terlihat.
             scene.layers.drop(i + 1).forEach { above ->
-                if (above.visible && above.type != LayerType.Music && above.type != LayerType.Subtitle) {
+                if (above.visible && !above.type.isSound && above.type != LayerType.Subtitle) {
                     canvas.clipOutRect(renderer.bounds(above, size.width, size.height))
                 }
             }
