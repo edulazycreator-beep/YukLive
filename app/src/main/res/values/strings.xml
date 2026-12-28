@@ -1045,4 +1045,5 @@
     <string name="project_opened">Project sudah dibuka. Bisa dibatalkan dengan Urungkan di Studio.</string>
     <string name="project_added_some">Hanya %1$d scene yang ditambahkan karena paling banyak 8 scene.</string>
     <string name="project_failed_title">Tidak berhasil</string>
+    <string name="language_code">id</string>
 </resources>

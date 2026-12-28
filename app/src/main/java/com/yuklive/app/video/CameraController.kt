@@ -291,7 +291,7 @@ class CameraController @Inject constructor(
 
     private fun startGlide() {
         if (gliding || !source.isRunning()) return
-        glide.sync(source.getZoom())
+        glide.sync(zoomNow())
         gliding = true
         lastFrame = 0L
         Choreographer.getInstance().postFrameCallback(zoomFrame)
@@ -299,8 +299,11 @@ class CameraController @Inject constructor(
 
     private fun applyZoom(level: Float) = runIfOpen {
         source.setZoom(level)
-        _state.update { it.copy(zoom = source.getZoom()) }
+        _state.update { it.copy(zoom = zoomNow()) }
     }
+
+    /** Pustaka kamera melaporkan 0 selama zoom belum pernah diatur, padahal gambarnya 1x. */
+    private fun zoomNow(): Float = source.getZoom().takeIf { it > 0f } ?: 1f
 
     fun setZoomSpeed(speed: ZoomSpeed) {
         _state.update { it.copy(zoomSpeed = speed) }
@@ -517,7 +520,7 @@ class CameraController @Inject constructor(
                     isoRange = if (iso != null) iso.lower..iso.upper else 100..1600,
                     shutterRange = if (exp != null) exp.lower..minOf(exp.upper, frameNs) else 125_000L..frameNs,
                     minFocusDiopter = minFocus,
-                    zoom = source.getZoom(),
+                    zoom = zoomNow(),
                     zoomRange = range.lower..range.upper,
                     exposure = source.getExposure(),
                     exposureRange = if (ae != null) ae.lower..ae.upper else 0..0,

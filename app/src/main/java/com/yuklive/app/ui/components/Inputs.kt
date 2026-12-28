@@ -1,5 +1,9 @@
 package com.yuklive.app.ui.components
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.delay
 import com.yuklive.app.R
 import androidx.compose.ui.res.stringResource
@@ -214,8 +218,26 @@ fun ScrollPills(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    Box(modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-        SegmentedPills(options, selectedIndex, onSelect, enabled = enabled)
+    val scroll = rememberScrollState()
+    var spot by remember { mutableStateOf(IntRange.EMPTY) }
+    var placed by remember { mutableStateOf(false) }
+    val peek = with(LocalDensity.current) { 28.dp.roundToPx() }
+    // Pilihan yang aktif digeser ke bagian yang terlihat, beserta sedikit tetangganya. Hanya ke samping.
+    LaunchedEffect(spot, scroll.viewportSize) {
+        if (spot.isEmpty() || scroll.viewportSize == 0) return@LaunchedEffect
+        val to = when {
+            spot.first - peek < scroll.value -> spot.first - peek
+            spot.last + peek > scroll.value + scroll.viewportSize -> spot.last + peek - scroll.viewportSize
+            else -> scroll.value
+        }.coerceIn(0, scroll.maxValue)
+        if (placed) scroll.animateScrollTo(to) else scroll.scrollTo(to)
+        placed = true
+    }
+    Box(modifier.fillMaxWidth().horizontalScroll(scroll)) {
+        SegmentedPills(
+            options, selectedIndex, onSelect, enabled = enabled,
+            active = Modifier.onPlaced { c -> c.positionInParent().x.roundToInt().let { spot = it..it + c.size.width } },
+        )
     }
 }
 

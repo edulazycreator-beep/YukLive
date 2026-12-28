@@ -1041,4 +1041,5 @@
     <string name="project_opened">Project opened. You can revert it with Undo in the Studio.</string>
     <string name="project_added_some">Only %1$d scenes were added because 8 is the most.</string>
     <string name="project_failed_title">That did not work</string>
+    <string name="language_code">en</string>
 </resources>

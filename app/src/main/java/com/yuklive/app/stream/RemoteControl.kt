@@ -150,7 +150,7 @@ class RemoteControl @Inject constructor(
         val values = mapOf(
             "bg" to hex(p.background), "card" to hex(p.surface), "line" to hex(p.border), "line2" to hex(p.borderStrong),
             "text" to hex(p.textPrimary), "dim" to hex(p.textSecondary), "accent" to hex(p.accent), "onAccent" to hex(p.onAccent),
-            "live" to hex(p.live), "ok" to hex(p.success), "warn" to hex(p.warning), "lang" to locale().language,
+            "live" to hex(p.live), "ok" to hex(p.success), "warn" to hex(p.warning), "lang" to strings().getString(R.string.language_code),
         )
         val html = context.assets.open("remote/index.html").use { it.readBytes().decodeToString() }
         return values.entries.fold(html) { t, (k, v) -> t.replace("{{$k}}", v) }

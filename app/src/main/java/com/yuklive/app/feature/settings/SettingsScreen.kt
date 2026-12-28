@@ -225,10 +225,10 @@ fun SettingsScreen(
                 }
                 FieldDivider()
                 Field(stringResource(R.string.settings_fps)) {
-                    ScrollPills(StreamSettings.FpsOptions.map { "$it fps" }, StreamSettings.FpsOptions.indexOf(s.fps).coerceAtLeast(0), { i ->
+                    SegmentedPills(StreamSettings.FpsOptions.map { "$it fps" }, StreamSettings.FpsOptions.indexOf(s.fps).coerceAtLeast(0), { i ->
                         val f = StreamSettings.FpsOptions[i]
                         viewModel.update { it.withFormat(it.resolution, f) }
-                    }, enabled = !locked)
+                    }, enabled = !locked, wrap = true)
                     if (s.fps > 30) {
                         Spacer(Modifier.height(Dimens.S1))
                         Text(stringResource(R.string.settings_fps_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
