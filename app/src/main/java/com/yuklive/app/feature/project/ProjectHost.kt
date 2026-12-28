@@ -56,7 +56,7 @@ fun ProjectHost(vm: ProjectViewModel = hiltViewModel()) {
     val state by vm.projects.state.collectAsStateWithLifecycle()
     when (val s = state) {
         ProjectState.Idle -> Unit
-        is ProjectState.Working -> Box(if (s.saving) R.string.project_saving else R.string.project_opening, onDismiss = {}, text = {
+        is ProjectState.Working -> ProjectDialog(if (s.saving) R.string.project_saving else R.string.project_opening, onDismiss = {}, text = {
             if (s.total > 0) LinearProgressIndicator({ (s.done / s.total.toFloat()).coerceIn(0f, 1f) }, Modifier.fillMaxWidth(), color = YukColors.Accent, trackColor = YukColors.Border)
             else LinearProgressIndicator(Modifier.fillMaxWidth(), color = YukColors.Accent, trackColor = YukColors.Border)
         }) {
@@ -77,7 +77,7 @@ fun ProjectHost(vm: ProjectViewModel = hiltViewModel()) {
             confirmButton = {},
             dismissButton = { PillButton(stringResource(R.string.action_cancel), onClick = vm.projects::dismiss, variant = PillVariant.Secondary, height = 40.dp) },
         )
-        is ProjectState.Done -> Box(if (s.ok) R.string.project_title else R.string.project_failed_title, onDismiss = vm.projects::dismiss, text = {
+        is ProjectState.Done -> ProjectDialog(if (s.ok) R.string.project_title else R.string.project_failed_title, onDismiss = vm.projects::dismiss, text = {
             Text(if (s.count > 0) stringResource(s.message, s.count) else stringResource(s.message), style = YukType.Body, color = YukColors.TextSecondary)
         }) {
             PillButton(stringResource(R.string.action_close), onClick = vm.projects::dismiss, height = 40.dp)
@@ -86,7 +86,7 @@ fun ProjectHost(vm: ProjectViewModel = hiltViewModel()) {
 }
 
 @Composable
-private fun Box(title: Int, onDismiss: () -> Unit, text: @Composable () -> Unit, button: @Composable () -> Unit) = AlertDialog(
+private fun ProjectDialog(title: Int, onDismiss: () -> Unit, text: @Composable () -> Unit, button: @Composable () -> Unit) = AlertDialog(
     onDismissRequest = onDismiss,
     shape = SharpShape, containerColor = YukColors.Surface, tonalElevation = 0.dp,
     title = { Text(stringResource(title), style = YukType.Title) },
