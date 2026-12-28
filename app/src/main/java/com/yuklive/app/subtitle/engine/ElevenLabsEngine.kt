@@ -178,9 +178,12 @@ class ElevenLabsEngine(private val apiKey: String, private val listener: Transcr
 
         private val http by lazy { OkHttpClient.Builder().pingInterval(15, TimeUnit.SECONDS).connectTimeout(8, TimeUnit.SECONDS).build() }
 
+        /** Hanya diganti saat diuji. */
+        internal var server = "https://api.elevenlabs.io"
+
         private fun request(key: String, language: String): Request {
             val code = language.substringBefore('-').lowercase()
-            val url = "https://api.elevenlabs.io/v1/speech-to-text/realtime?model_id=scribe_v2_realtime&audio_format=pcm_16000" +
+            val url = "$server/v1/speech-to-text/realtime?model_id=scribe_v2_realtime&audio_format=pcm_16000" +
                 "&commit_strategy=vad&vad_silence_threshold_secs=0.8" + if (code.isEmpty() || code == "auto") "" else "&language_code=$code"
             return Request.Builder().url(url).header("xi-api-key", key).build()
         }

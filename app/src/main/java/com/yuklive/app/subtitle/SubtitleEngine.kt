@@ -78,6 +78,12 @@ class SubtitleEngine @Inject constructor(
         studioOn.value = on
     }
 
+    /** Layar pengaturan subtitle sedang dibuka. */
+    private val screenOn = MutableStateFlow(false)
+    fun setScreenOn(on: Boolean) {
+        screenOn.value = on
+    }
+
     /** Nama scene yang bisa disebut (diisi StreamEngine). */
     @Volatile var voiceScenes: () -> List<String> = { emptyList() }
 
@@ -98,11 +104,14 @@ class SubtitleEngine @Inject constructor(
     init {
         scope.launch {
             var lastKey: Any? = null
-            combine(repository.config, studioOn, elevenLabs.key) { c, on, key -> Triple(c, on, key) }.collect { (c, on, apiKey) ->
+            // ElevenLabs dibayar per menit audio, jadi hanya mendengar selama Studio, siaran, atau layar subtitle dibuka.
+            combine(repository.config, studioOn, screenOn, elevenLabs.key) { c, studio, screen, key ->
+                val used = c.engine != SpeechEngineType.ElevenLabs || studio || screen
+                Triple(c, used && c.enabled || studio && c.voiceCommands, key)
+            }.collect { (c, listen, apiKey) ->
                 config = c
                 offsetOverride?.let { o -> if (o.first == c.style.offsetX && o.second == c.style.offsetY) offsetOverride = null }
                 synchronized(lock) { version++ }
-                val listen = c.enabled || c.voiceCommands && on
                 val key = listOf(listen, c.engine, c.language, c.voskModel, if (c.engine == SpeechEngineType.ElevenLabs) apiKey else null)
                 if (key != lastKey) {
                     lastKey = key

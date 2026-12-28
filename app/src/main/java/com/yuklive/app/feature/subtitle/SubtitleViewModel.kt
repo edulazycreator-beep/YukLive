@@ -40,6 +40,12 @@ class SubtitleViewModel @Inject constructor(
     private val elevenLabs: com.yuklive.app.subtitle.engine.ElevenLabsKey,
 ) : ViewModel() {
 
+    init {
+        engine.setScreenOn(true)
+    }
+
+    override fun onCleared() = engine.setScreenOn(false)
+
     // ---- ElevenLabs
     val elevenLabsKey: StateFlow<String?> = elevenLabs.key
 
