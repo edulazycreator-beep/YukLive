@@ -29,21 +29,13 @@ http.createServer((q, s) => { const f = path.join('web', q.url.split('?')[0]); i
   const url = process.env.GUEST || `https://vdo.ninja/?push=${guest}&view=${me}&webcam&autostart&label=Budi&quality=1`;
   console.log(url); await page.goto(url, { waitUntil: 'domcontentloaded' });
   const stats = async (p) => p.evaluate(async () => { const out = []; for (const pc of window.PCS) { if (pc.connectionState === 'closed') continue; const s = await pc.getStats(); s.forEach((r) => { if (r.type === 'inbound-rtp' || r.type === 'outbound-rtp') out.push([r.type, r.kind, r.frameWidth, r.frameHeight, r.framesPerSecond, r.bytesReceived || r.bytesSent, r.audioLevel, r.totalAudioEnergy, r.decoderImplementation || r.encoderImplementation]); }); } return out; });
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 5; i++) {
     await sleep(5000);
     console.log(i * 5 + 5, 's host', JSON.stringify(await host.evaluate(() => IN)), JSON.stringify(await stats(host)));
     console.log('    tamu', JSON.stringify(await stats(page)));
     if (i === 3) { await host.screenshot({ path: 'out/host.png' }); await page.screenshot({ path: 'out/tamu.png' }); }
   }
   console.log('PCS tamu', JSON.stringify(await page.evaluate(()=>PCS.map(p=>[p.connectionState,p.signalingState,p.getReceivers().length,p.getSenders().length]))), 'PCS host', JSON.stringify(await host.evaluate(()=>PCS.map(p=>[p.connectionState,p.signalingState,p.getReceivers().length,p.getSenders().length]))));
-  console.log('DBG host\n'+DBG.slice(28,150).join('\n')); console.log('LOG tamu\n'+GL.slice(0,90).join('\n'));
-  process.exit(0);
+  console.log('LOG tamu\n'+GL.slice(0,30).join('\n'));
 
-  await page.close(); await sleep(12000);
-  console.log('setelah keluar', JSON.stringify(await host.evaluate(() => LOG.slice(-6))));
-  const again = await B.newPage(); await tapped(again); await again.goto(url, { waitUntil: 'domcontentloaded' }); await sleep(20000);
-  console.log('masuk lagi', JSON.stringify(await host.evaluate(() => LOG.slice(-8))), JSON.stringify(await stats(host)));
-  await host.screenshot({ path: 'out/host2.png' });
-  console.log('semua', JSON.stringify(await host.evaluate(() => LOG)));
-  process.exit(0);
 })().catch((e) => { console.log('GAGAL', e); process.exit(1); });

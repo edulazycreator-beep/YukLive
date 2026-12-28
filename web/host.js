@@ -91,22 +91,39 @@
   video.addEventListener('playing', look);
 
   // ------------------------------------------------------------------ Sambungan
-  let sdk, connected = false, lastSeen = 0;
-  function status(s, extra) { say('status', Object.assign({ status: s }, extra)); }
+  let sdk, connected = false, lastSeen = 0, shown = '', publishedAs = '';
+  function status(s, extra) {
+    if (s === shown) return;
+    shown = s;
+    say('status', Object.assign({ status: s }, extra));
+  }
+
+  function links(role) {
+    const out = [];
+    if (sdk && sdk.connections) for (const [, c] of sdk.connections) if (c && c[role]) out.push(c[role]);
+    return out;
+  }
+
+  // Halaman tamu menolak penawaran yang tidak menyebut streamID, padahal SDK 1.6.2 tidak menyertakannya saat
+  // menambahkan suara ke sambungan yang sudah terbuka. Tanpa ini tamu tidak mendengar siaran.
+  const send = RTCDataChannel.prototype.send;
+  RTCDataChannel.prototype.send = function (data) {
+    if (publishedAs && typeof data === 'string' && data.includes('"description"') && !data.includes('"streamID"') &&
+        links('publisher').some((c) => c.dataChannel === this)) {
+      try { data = JSON.stringify(Object.assign(JSON.parse(data), { streamID: publishedAs })); } catch (e) {}
+    }
+    return send.call(this, data);
+  };
 
   async function start() {
     status('opening');
     await audio();
-    sdk = new VDONinjaSDK({ label: name, debug: true });
+    sdk = new VDONinjaSDK({ label: name });
     const on = (n, f) => sdk.addEventListener(n, (e) => f(e.detail || {}));
     on('track', (d) => { if (!d.streamID || d.streamID === guest) attach(d.track); });
     on('peerInfo', (d) => { if (d.info && d.info.label) say('name', { name: String(d.info.label) }); });
-    on('dataChannelOpen', (d) => { if (d.type === 'viewer') { lastSeen = Date.now(); if (!connected) { connected = true; status('live'); look(); } } });
-    on('peerConnected', () => { lastSeen = Date.now(); });
-    on('connectionRecovering', () => { if (connected) status('recovering'); });
-    on('connectionRecovered', () => { if (connected) status('live'); });
-    on('disconnected', (d) => { if (!d.intentional) status('offline'); });
-    on('reconnected', () => status(connected ? 'live' : 'waiting'));
+    on('publishing', (d) => { publishedAs = d.hashedStreamID || d.streamID || me; });
+    on('disconnected', (d) => { if (!d.intentional && !connected) status('offline'); });
     on('peerLatency', (d) => say('latency', { ms: Math.round(d.latency || 0) }));
     await connectForever();
   }
@@ -126,31 +143,37 @@
     }
   }
 
-  function guestLink() {
-    for (const [, c] of sdk.connections || []) if (c.viewer && c.viewer.streamID === guest) return c.viewer;
-    return null;
-  }
-
   /** Tamu bisa datang kapan saja, keluar, lalu masuk lagi lewat tautan yang sama. */
   async function watch() {
     let asked = 0;
     for (;;) {
-      const link = guestLink(), pc = link && link.pc;
-      const alive = !!pc && ['connected', 'connecting', 'new'].includes(pc.connectionState);
-      if (alive && pc.connectionState === 'connected') lastSeen = Date.now();
-      if (connected && !alive && Date.now() - lastSeen > 6000) {
-        connected = false;
-        stream.getTracks().forEach((t) => stream.removeTrack(t));
-        audioTrack = null;
-        look();
-        status('left');
+      const pcs = links('viewer').filter((c) => c.streamID === guest && c.pc).map((c) => c.pc.connectionState);
+      const online = !!(sdk.state && sdk.state.connected);
+      if (pcs.includes('connected')) {
+        lastSeen = Date.now();
+        if (!connected) { connected = true; look(); }
+        status('live');
+      } else if (connected) {
+        status('recovering');
+        if (Date.now() - lastSeen > 8000) {
+          connected = false;
+          stream.getTracks().forEach((t) => stream.removeTrack(t));
+          audioTrack = null;
+          look();
+          status('left');
+        }
+      } else if (!online) {
+        status('offline');
+      } else if (shown !== 'left') {
+        status('waiting');
       }
-      if (!alive && Date.now() - asked > 20000 && sdk.state && sdk.state.connected) {
+      // Permintaan melihat tamu diulang selama tamunya belum ada; layanan mengingatnya di antara dua permintaan.
+      if (!connected && online && !pcs.includes('connecting') && Date.now() - asked > 25000) {
         asked = Date.now();
         try { sdk.stopViewing(guest); } catch (e) {}
         sdk.view(guest, { audio: true, video: true }).catch(() => {});
       }
-      await new Promise((r) => setTimeout(r, 1500));
+      await new Promise((r) => setTimeout(r, 1000));
     }
   }
 
