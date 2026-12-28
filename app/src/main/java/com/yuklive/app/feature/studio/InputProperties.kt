@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.studio
 
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -129,7 +130,7 @@ fun ColorBarProperties(layer: OverlayLayer, onUpdate: ((OverlayLayer) -> Overlay
 }
 
 @Composable
-fun WebProperties(layer: OverlayLayer, onReload: () -> Unit, onUpdate: ((OverlayLayer) -> OverlayLayer) -> Unit) {
+fun WebProperties(layer: OverlayLayer, onReload: () -> Unit, onControl: () -> Unit, onUpdate: ((OverlayLayer) -> OverlayLayer) -> Unit) {
     var address by remember(layer.id) { mutableStateOf(layer.mediaUri.orEmpty()) }
     YukTextField(address, { address = it }, label = stringResource(R.string.web_address), placeholder = "https://", keyboardType = KeyboardType.Uri)
     Spacer(Modifier.height(Dimens.S1))
@@ -145,6 +146,10 @@ fun WebProperties(layer: OverlayLayer, onReload: () -> Unit, onUpdate: ((Overlay
         }
     }
     Spacer(Modifier.height(Dimens.S1))
+    if (!layer.mediaUri.isNullOrBlank()) {
+        PillButton(stringResource(R.string.web_control), onClick = onControl, icon = Icons.Outlined.TouchApp, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(Dimens.S1))
+    }
     RowGroup {
         ToggleRow(
             stringResource(R.string.web_transparent), layer.chromaKey,

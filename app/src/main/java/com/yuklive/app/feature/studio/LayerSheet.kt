@@ -17,10 +17,8 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -65,7 +63,6 @@ import com.yuklive.app.ui.theme.Dimens
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
 import com.yuklive.app.video.UvcStatus
-import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -78,6 +75,8 @@ class LayerSheetActions(
     /** Pindahkan (true) atau salin (false) ke scene lain. */
     val onSendToScene: (Boolean) -> Unit,
     val onPickMedia: () -> Unit,
+    val onPickDeck: () -> Unit,
+    val onWebControl: () -> Unit,
     val onPickMusic: () -> Unit,
     val onOpenCameraPanel: () -> Unit,
     val onOpenSubtitle: () -> Unit,
@@ -145,6 +144,10 @@ private fun LockedContent(
         layer.type == LayerType.Scoreboard -> RowGroup { QuickScore(layer) { teamB, d -> scenes.changeScore(layer.id, teamB, d) } }
         layer.type == LayerType.Clock -> TimerButtons(layer, upd)
         videoFile -> Column { MediaControls(layer, vm) }
+        layer.type != LayerType.Video -> Unit
+        layer.videoSource == SourceKind.Deck -> DeckControls(layer, vm)
+        layer.videoSource == SourceKind.Call -> CallProperties(layer, vm)
+        layer.videoSource == SourceKind.Web -> PillButton(stringResource(R.string.web_control), onClick = actions.onWebControl, modifier = Modifier.fillMaxWidth())
     }
     SceneButtons(actions, move = false)
 }
@@ -199,7 +202,13 @@ private fun VideoInputTab(
             SourceKind.Screen -> ScreenInput(vm)
             SourceKind.ColorBar -> ColorBarProperties(layer, upd)
             SourceKind.Color -> ColorSwatches(layer.fillColor, { c -> upd { it.copy(fillColor = c) } })
-            SourceKind.Web -> WebProperties(layer, onReload = { vm.reloadWeb(layer.id) }, onUpdate = upd)
+            SourceKind.Web -> WebProperties(layer, onReload = { vm.webPage(layer.id)?.reload() }, onControl = actions.onWebControl, onUpdate = upd)
+            SourceKind.Deck -> {
+                DeckControls(layer, vm)
+                Spacer(Modifier.height(Dimens.S1))
+                PillButton(stringResource(R.string.deck_change), onClick = actions.onPickDeck, variant = PillVariant.Secondary, modifier = Modifier.fillMaxWidth())
+            }
+            SourceKind.Call -> CallProperties(layer, vm)
         }
     }
 }
@@ -259,37 +268,17 @@ private fun ScreenInput(vm: StudioViewModel) {
     Hint(R.string.screen_hint)
 }
 
-private fun clock(ms: Long): String {
-    val s = ms / 1000
-    return if (s >= 3600) String.format(Locale.US, "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60)
-    else String.format(Locale.US, "%d:%02d", s / 60, s % 60)
-}
-
 /** Putar / jeda, posisi, dan ulangi untuk file video. */
 @Composable
 private fun MediaControls(layer: OverlayLayer, vm: StudioViewModel) {
-    val status by produceState(vm.mediaStatus(layer.id), layer.id, layer.mediaUri) {
-        while (true) {
-            value = vm.mediaStatus(layer.id)
-            delay(250)
-        }
-    }
-    // Selama digeser, slider mengikuti jari; lompat ke posisinya setelah jari berhenti.
-    var target by remember(layer.id, layer.mediaUri) { mutableStateOf<Float?>(null) }
-    LaunchedEffect(target) {
-        val t = target ?: return@LaunchedEffect
-        delay(200)
-        vm.seekMedia(layer.id, t.toLong())
-        delay(300)
-        target = null
-    }
-    val st = status
+    val st = rememberMediaStatus(layer, vm)
+    val (target, drag) = rememberSeek(layer.id to layer.mediaUri) { vm.seekMedia(layer.id, it) }
     if (st == null) {
         StatusBanner(stringResource(R.string.media_not_on_air), YukColors.TextSecondary)
     } else {
         val length = st.durationMs.coerceAtLeast(1L).toFloat()
         val at = (target ?: st.positionMs.toFloat()).coerceIn(0f, length)
-        LabeledSlider(stringResource(R.string.media_position), "${clock(at.toLong())} / ${clock(st.durationMs)}", at, { target = it }, valueRange = 0f..length)
+        LabeledSlider(stringResource(R.string.media_position), "${clock(at.toLong())} / ${clock(st.durationMs)}", at, drag, valueRange = 0f..length)
         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
             PillButton(
                 stringResource(if (st.playing) R.string.media_pause else R.string.media_play), onClick = { vm.toggleMedia(layer.id) },

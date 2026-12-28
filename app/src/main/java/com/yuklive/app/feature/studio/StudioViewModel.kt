@@ -69,6 +69,8 @@ class StudioViewModel @Inject constructor(
     private val hotkeys: com.yuklive.app.stream.HotkeyController,
     private val ndi: com.yuklive.app.video.ndi.NdiHub,
     private val phones: com.yuklive.app.video.phone.PhoneCameraHub,
+    private val decks: com.yuklive.app.video.deck.DeckStore,
+    private val calls: com.yuklive.app.video.call.CallHub,
 ) : ViewModel() {
 
     val engineState: StateFlow<EngineState> = engine.state
@@ -264,10 +266,44 @@ class StudioViewModel @Inject constructor(
     fun seekMedia(id: String, ms: Long) = engine.seekMedia(id, ms)
     fun isVideoFile(uri: String?) = uri != null && com.yuklive.app.video.MediaVideoSource.isVideo(context, uri)
 
+    // Presentasi (PowerPoint / PDF)
+    val deckList = decks.decks
+    val deckPlaces = decks.places
+    val deckImporting = decks.importing
+    private var deckJob: kotlinx.coroutines.Job? = null
+
+    /** Siapkan slide dari file; [onDone] dipanggil setelah semua slide jadi. */
+    fun importDeck(uri: android.net.Uri, onDone: (com.yuklive.app.video.deck.Deck) -> Unit, onError: (Int) -> Unit) {
+        deckJob?.cancel()
+        deckJob = viewModelScope.launch {
+            try {
+                onDone(decks.import(uri))
+            } catch (e: com.yuklive.app.video.deck.DeckException) {
+                onError(e.reason)
+            }
+        }
+    }
+
+    fun cancelDeckImport() {
+        deckJob?.cancel()
+    }
+
+    fun deckThumb(id: String, page: Int) = decks.thumb(id, page)
+    fun goToSlide(id: String, page: Int) = decks.go(id, page)
+    fun stepSlide(id: String, by: Int) = decks.step(id, by)
+    fun setDeckAuto(id: String, seconds: Int) = decks.setAuto(id, seconds)
+
+    // OPLCall
+    val callStates = calls.states
+    fun callLink(id: String): String = calls.link(id, "OPLCall")
+
+    // Kontrol halaman web
+    fun webPage(id: String) = engine.webPage(id)
+    fun attachSolo(id: String, surface: android.view.Surface, width: Int, height: Int) = engine.attachSolo(id, surface, width, height)
+    fun detachSolo(surface: android.view.Surface) = engine.detachSolo(surface)
+
     fun attachPvw(surface: android.view.Surface, width: Int, height: Int) = engine.attachPvw(surface, width, height)
     fun detachPvw(surface: android.view.Surface) = engine.detachPvw(surface)
-
-    fun reloadWeb(id: String) = engine.reloadWeb(id)
 
     // Multiview
     val noSignalScenes = engine.noSignalScenes

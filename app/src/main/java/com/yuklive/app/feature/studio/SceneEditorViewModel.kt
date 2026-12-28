@@ -70,6 +70,7 @@ class SceneEditorViewModel @Inject constructor(
     private val network: com.yuklive.app.video.network.NetworkInputHub,
     private val subtitles: com.yuklive.app.subtitle.SubtitleEngine,
     subtitleRenderer: com.yuklive.app.subtitle.SubtitleRenderer,
+    private val calls: com.yuklive.app.video.call.CallHub,
 ) : ViewModel() {
     val lutFiles = luts.files
 
@@ -216,8 +217,12 @@ class SceneEditorViewModel @Inject constructor(
     fun usedSenders(except: String? = null): Set<String> = repo.document.value.scenes.flatMap { it.layers }
         .filter { it.type == LayerType.Video && it.videoSource == SourceKind.Wifi && it.id != except }.mapNotNull { it.mediaUri }.toSet()
 
-    /** Input Wi-Fi baru langsung punya pengirimnya sendiri. */
-    private fun firstAddress(kind: SourceKind): String? = if (kind == SourceKind.Wifi) network.pick(usedSenders()) else null
+    /** Input Wi-Fi baru langsung punya pengirimnya sendiri, dan OPLCall baru langsung punya tautan tamunya. */
+    private fun firstAddress(kind: SourceKind): String? = when (kind) {
+        SourceKind.Wifi -> network.pick(usedSenders())
+        SourceKind.Call -> calls.newId()
+        else -> null
+    }
 
     /** Kotak baru untuk input yang sudah dipakai mengikuti volume & setelan input itu. */
     private fun inherit(l: OverlayLayer): OverlayLayer {
@@ -251,7 +256,7 @@ class SceneEditorViewModel @Inject constructor(
 
     /** Input ini sudah tampil di scene; boleh dipakai lagi di kotak lain (mis. diperbesar ke wajah). */
     fun hasVideo(kind: SourceKind): Boolean =
-        kind !in listOf(SourceKind.Media, SourceKind.ColorBar, SourceKind.Color, SourceKind.Web, SourceKind.Phone, SourceKind.Ndi, SourceKind.Wifi) && editingScene.value.layers.any { it.type == LayerType.Video && it.videoSource == kind }
+        kind !in listOf(SourceKind.Media, SourceKind.ColorBar, SourceKind.Color, SourceKind.Web, SourceKind.Phone, SourceKind.Ndi, SourceKind.Wifi, SourceKind.Deck, SourceKind.Call) && editingScene.value.layers.any { it.type == LayerType.Video && it.videoSource == kind }
 
     fun setLayerMedia(id: String, uri: Uri) {
         keepPermission(uri)
@@ -259,6 +264,25 @@ class SceneEditorViewModel @Inject constructor(
             val l = inherit(it.copy(videoSource = SourceKind.Media, mediaUri = uri.toString(), name = displayName(uri)))
             if (it.isEmptySlot) filled(l) else l
         }
+    }
+
+    /** Pasang presentasi: [id] = kotak yang diisi, null = kotak baru. Slide 4:3 dipotong supaya tanpa pita hitam. */
+    fun setDeck(id: String?, deck: com.yuklive.app.video.deck.Deck) {
+        val ratio = deck.width / deck.height.toFloat()
+        val (cx, cy) = com.yuklive.app.overlay.cropToFill(16f / 9f, ratio)
+        fun shaped(l: OverlayLayer): OverlayLayer {
+            val named = l.copy(videoSource = SourceKind.Deck, mediaUri = deck.id, name = deck.name, cropL = cx, cropR = cx, cropT = cy, cropB = cy)
+            if (id != null) return named
+            val (w, h) = if (ratio >= frameRatio) 1f to (frameRatio / ratio) else (ratio / frameRatio) to 1f
+            return named.copy(x = 0.5f, y = 0.5f, w = w, h = h)
+        }
+        if (id != null) {
+            update(id, ::shaped)
+            return
+        }
+        val layer = shaped(LayerDefaults.video(SourceKind.Deck, deck.id, deck.name))
+        repo.updateSceneLayers(editingScene.value.id) { it + layer }
+        _selected.value = layer.id
     }
 
     /** Ganti input satu kotak. Input yang sama boleh tampil di beberapa kotak sekaligus. */
@@ -730,6 +754,8 @@ class SceneEditorViewModel @Inject constructor(
             SourceKind.Color -> R.string.sources_color
             SourceKind.Web -> R.string.sources_web
             SourceKind.Phone -> R.string.sources_phone
+            SourceKind.Deck -> R.string.sources_deck
+            SourceKind.Call -> R.string.sources_call
             SourceKind.None -> R.string.no_input
         }
     }

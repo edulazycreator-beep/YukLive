@@ -46,6 +46,10 @@ class PreviewComposer : BaseFilterRender() {
 
     private val preview = Window()
     private val multiview = Window()
+    private val soloWindow = Window()
+
+    /** Satu input yang ditampilkan penuh di layar kontrol (halaman web). */
+    @Volatile var solo: DrawItem? = null
 
     fun setTarget(surface: Surface?, width: Int, height: Int) {
         preview.target = if (surface == null) null else Target(surface, width, height)
@@ -61,6 +65,14 @@ class PreviewComposer : BaseFilterRender() {
 
     fun clearMultiviewTarget(surface: Surface) {
         if (multiview.target?.surface === surface) multiview.target = null
+    }
+
+    fun setSoloTarget(surface: Surface, width: Int, height: Int) {
+        soloWindow.target = Target(surface, width, height)
+    }
+
+    fun clearSoloTarget(surface: Surface) {
+        if (soloWindow.target?.surface === surface) soloWindow.target = null
     }
 
     // Tidak mengubah frame Program: hasil filter sebelumnya diteruskan apa adanya.
@@ -94,6 +106,13 @@ class PreviewComposer : BaseFilterRender() {
             }
         }
         runCatching { compose(multiview, MULTIVIEW_INTERVAL_NS) { drawTiles(it) } }
+        runCatching {
+            compose(soloWindow, PREVIEW_INTERVAL_NS) { t ->
+                clear(0f, 0f, 0f)
+                GLES20.glViewport(0, 0, t.width, t.height)
+                solo?.let { painter.draw(it, t.width, t.height) }
+            }
+        }
         onDone?.invoke()
     }
 
@@ -133,7 +152,7 @@ class PreviewComposer : BaseFilterRender() {
             if (fresh) EGL14.eglSwapInterval(display, 0)
             painter.begin()
             content(t)
-            painter.trim(tiles.flatMap { it.items } + items)
+            painter.trim(tiles.flatMap { it.items } + items + listOfNotNull(solo))
             painter.end()
             EGL14.eglSwapBuffers(display, win.surface)
         } finally {
@@ -200,6 +219,7 @@ class PreviewComposer : BaseFilterRender() {
     override fun release() {
         destroyWindow(preview)
         destroyWindow(multiview)
+        destroyWindow(soloWindow)
         if (ctx != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, ctx)
         ctx = EGL14.EGL_NO_CONTEXT
         painter.reset()

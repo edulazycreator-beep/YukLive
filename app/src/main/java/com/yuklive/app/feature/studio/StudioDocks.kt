@@ -1,5 +1,7 @@
 package com.yuklive.app.feature.studio
 
+import androidx.compose.material.icons.outlined.VideoCall
+import androidx.compose.material.icons.outlined.CoPresent
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.semantics.Role
@@ -159,6 +161,7 @@ fun channelLabel(ch: AudioChannel): Int = when (ch) {
     AudioChannel.Music -> R.string.mixer_music
     AudioChannel.Sfx -> R.string.mixer_sfx
     AudioChannel.Screen -> R.string.mixer_screen
+    AudioChannel.Call -> R.string.mixer_call
 }
 
 // =============================================================== Status bar
@@ -551,7 +554,7 @@ fun ScenesPanel(
 
 /** Menu kecil bersudut tajam di Studio. */
 @Composable
-private fun StudioMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun StudioMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     androidx.compose.material3.DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
@@ -563,7 +566,7 @@ private fun StudioMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Compo
 }
 
 @Composable
-private fun StudioMenuItem(text: String, danger: Boolean = false, onClick: () -> Unit) {
+internal fun StudioMenuItem(text: String, danger: Boolean = false, onClick: () -> Unit) {
     androidx.compose.material3.DropdownMenuItem(
         text = { Text(text, style = YukType.Body, color = if (danger) YukColors.Live else YukColors.TextPrimary) },
         onClick = onClick,
@@ -804,6 +807,8 @@ fun videoIcon(kind: SourceKind): ImageVector = when (kind) {
     SourceKind.Color -> Icons.Outlined.Palette
     SourceKind.Web -> Icons.Outlined.Language
     SourceKind.Phone -> Icons.Outlined.PhoneAndroid
+    SourceKind.Deck -> Icons.Outlined.CoPresent
+    SourceKind.Call -> Icons.Outlined.VideoCall
     SourceKind.None -> Icons.Outlined.AddBox
 }
 
@@ -844,6 +849,8 @@ fun AudioPanel(
             HairlineDivider()
             AudioChannel.entries.forEach { ch ->
                 val cs = mixer.channels.getValue(ch)
+                // Kanal yang tidak dipakai tidak perlu memenuhi daftar.
+                if (!cs.active && (ch == AudioChannel.Call || ch == AudioChannel.Usb || ch == AudioChannel.Network || ch == AudioChannel.Screen)) return@forEach
                 Column(Modifier.padding(horizontal = Dimens.S2, vertical = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(channelLabel(ch)), style = YukType.Body, modifier = Modifier.weight(1f),

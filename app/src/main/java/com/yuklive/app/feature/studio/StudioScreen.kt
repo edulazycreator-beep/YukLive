@@ -192,6 +192,21 @@ private fun StudioContent(
         val target = mediaTarget
         if (target == null) scenes.addVideoLayer(SourceKind.Media, uri) else scenes.setLayerMedia(target, uri)
     }
+    // Presentasi: null = kotak baru, id = ganti isi kotak itu.
+    var deckTarget by remember { mutableStateOf<String?>(null) }
+    val deckPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        val target = deckTarget
+        if (uri != null) vm.importDeck(uri, onDone = { scenes.setDeck(target, it) }) { reason -> message = UiMessage(UiText.res(reason), UiMessage.Level.Error) }
+    }
+    val pickDeck: (String?) -> Unit = {
+        deckTarget = it
+        deckPicker.launch(DECK_TYPES)
+    }
+    val deckImport by vm.deckImporting.collectAsStateWithLifecycle()
+    deckImport?.let { DeckImportDialog(it, vm::cancelDeckImport) }
+    var webControl by remember { mutableStateOf<String?>(null) }
     androidx.compose.runtime.DisposableEffect(Unit) {
         vm.setStudioVisible(true)
         onDispose { vm.setStudioVisible(false) }
@@ -219,6 +234,9 @@ private fun StudioContent(
     // Status singkat tiap source di daftar.
     val ndiLinks by vm.ndiLinks.collectAsStateWithLifecycle()
     val phoneLinks by vm.phoneLinks.collectAsStateWithLifecycle()
+    val decks by vm.deckList.collectAsStateWithLifecycle()
+    val deckPlaces by vm.deckPlaces.collectAsStateWithLifecycle()
+    val callStates by vm.callStates.collectAsStateWithLifecycle()
     val undoState by scenes.undoState.collectAsStateWithLifecycle()
     val sourceStatus: @Composable (com.yuklive.app.overlay.OverlayLayer) -> String? = { l ->
         when (l.type) {
@@ -232,6 +250,8 @@ private fun StudioContent(
                 SourceKind.Screen -> stringResource(if (screenOn) R.string.status_ready else R.string.screen_need_permission)
                 SourceKind.Color -> stringResource(R.string.sources_color)
                 SourceKind.Web -> l.mediaUri?.substringAfter("://") ?: stringResource(R.string.web_pick)
+                SourceKind.Deck -> decks[l.mediaUri]?.let { "${(deckPlaces[it.id]?.page ?: 0) + 1} / ${it.pages}" } ?: stringResource(R.string.deck_missing)
+                SourceKind.Call -> callStatusText(callStates[l.mediaUri])
                 SourceKind.Phone -> if (l.mediaUri == null) stringResource(R.string.phone_pick) else phoneStatusText(phoneLinks[l.mediaUri])
                 SourceKind.None -> stringResource(R.string.no_input)
                 SourceKind.Ndi -> l.mediaUri?.let { ndiStatusText(it, ndiLinks[it]) } ?: stringResource(R.string.ndi_pick)
@@ -356,11 +376,13 @@ private fun StudioContent(
         if (k == SourceKind.Media) {
             mediaTarget = target
             mediaPicker.launch(arrayOf("image/*", "video/*"))
+        } else if (k == SourceKind.Deck) {
+            pickDeck(target)
         } else {
             if (target == null) scenes.addVideoLayer(k) else scenes.setLayerSource(target, k)
             if (k == SourceKind.Screen && !screenOn) vm.requestScreen()
             // Masih perlu diisi pengguna (pengirim NDI / Wi-Fi, alamat web): langsung buka propertinya.
-            if (k == SourceKind.Ndi || k == SourceKind.Wifi || k == SourceKind.Web || k == SourceKind.Phone) (target ?: scenes.selected.value)?.let { openProps = it }
+            if (k == SourceKind.Ndi || k == SourceKind.Wifi || k == SourceKind.Web || k == SourceKind.Phone || k == SourceKind.Call) (target ?: scenes.selected.value)?.let { openProps = it }
         }
     }
     val onAddInput: (String?) -> Unit = { target -> sheet = if (target == null) Sheet.AddOverlay else Sheet.PickInput(target) }
@@ -587,6 +609,10 @@ private fun StudioContent(
         val landscape = maxWidth > maxHeight
         // Ganti scene sekali tap, tanpa membuka tab Scene.
         val under: @Composable () -> Unit = {
+            if (!multiview) MediaBar(
+                editingScene.layers, selectedKey, vm,
+                onOpen = { sheet = Sheet.Properties(it.id) }, onWebControl = { webControl = it.id }, onShareCall = { sheet = Sheet.Properties(it.id) },
+            )
             if (!multiview && doc.scenes.size > 1) chips()
         }
         val shownTab = if (cameraPanel == true || collapsed) null else tab
@@ -717,6 +743,11 @@ private fun StudioContent(
                                 mediaTarget = layer.id
                                 mediaPicker.launch(arrayOf("image/*", "video/*"))
                             },
+                            onPickDeck = { pickDeck(layer.id) },
+                            onWebControl = {
+                                sheet = null
+                                webControl = layer.id
+                            },
                             onPickMusic = { musicPicker.launch(arrayOf("audio/*")) },
                             onOpenCameraPanel = {
                                 sheet = null
@@ -733,6 +764,11 @@ private fun StudioContent(
             }
         }
         null -> Unit
+    }
+
+    webControl?.let { id ->
+        val layer = editingScene.layers.firstOrNull { it.id == id }
+        if (layer == null) LaunchedEffect(id) { webControl = null } else WebControlDialog(layer, vm) { webControl = null }
     }
 
     val session by vm.lastSession.collectAsStateWithLifecycle()
@@ -933,6 +969,12 @@ private fun StudioContent(
         )
     }
 }
+
+private val DECK_TYPES = arrayOf(
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+    "application/vnd.ms-powerpoint", "application/pdf",
+)
 
 @Composable
 private fun Banners(

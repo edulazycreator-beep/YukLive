@@ -263,6 +263,8 @@ class OverlayRepository @Inject constructor(
             SourceKind.Color -> R.string.sources_color
             SourceKind.Web -> R.string.sources_web
             SourceKind.Phone -> R.string.sources_phone
+            SourceKind.Deck -> R.string.sources_deck
+            SourceKind.Call -> R.string.sources_call
             SourceKind.None -> R.string.no_input
         },
     )

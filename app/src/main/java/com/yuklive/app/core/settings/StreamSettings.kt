@@ -17,7 +17,13 @@ enum class TransitionType {
 }
 
 /** Sumber video yang bisa dipilih di Studio. */
-enum class SourceKind { Camera, Usb, Wifi, ColorBar, Media, Screen, SecondCamera, Ndi, Color, Web, Phone, None }
+enum class SourceKind {
+    Camera, Usb, Wifi, ColorBar, Media, Screen, SecondCamera, Ndi, Color, Web, Phone, None,
+    /** Presentasi PowerPoint / PDF. */
+    Deck,
+    /** OPLCall: tamu jarak jauh lewat tautan. */
+    Call,
+}
 
 data class StreamSettings(
     val resolution: Resolution = Resolution.FHD1080,

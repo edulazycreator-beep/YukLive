@@ -180,6 +180,8 @@ class StreamEngine @Inject constructor(
     private val luts: com.yuklive.app.stream.gl.LutLibrary,
     private val screen: com.yuklive.app.video.ScreenCapture,
     private val phones: com.yuklive.app.video.phone.PhoneCameraHub,
+    private val decks: com.yuklive.app.video.deck.DeckStore,
+    private val calls: com.yuklive.app.video.call.CallHub,
     val vertical: VerticalOutput,
     private val clean: CleanRecorder,
     private val destinationRepo: com.yuklive.app.core.destination.DestinationRepository,
@@ -448,6 +450,9 @@ class StreamEngine @Inject constructor(
             if (item == null && still == null) null else drawItem(l, item, still)
         }
         composer.items = previewScene()?.let(::withDrag)?.let(::items).orEmpty()
+        composer.solo = soloLayer?.let(::findLayer)?.let { l ->
+            videoItems[l.videoKey]?.let { DrawItem(l.videoKey, it.texture, VideoPlacement(0f, 0f, 1f, 1f)) }
+        }
         if (!multiviewOn) {
             composer.tiles = emptyList()
             return
@@ -571,6 +576,7 @@ class StreamEngine @Inject constructor(
     }
 
     fun attachPreview(view: SurfaceView) {
+        callLinger?.cancel()
         val old = previewView
         previewView = view
         uvc.startMonitoring()
@@ -780,8 +786,51 @@ class StreamEngine @Inject constructor(
         }
     }
 
-    private fun stopInputs() = videoItems.values.forEach { item ->
-        if (item.source !== camera.source) runCatching { if (item.source.isRunning()) item.source.stop() }
+    private fun stopInputs() {
+        videoItems.values.forEach { item ->
+            if (item.source !== camera.source) runCatching { if (item.source.isRunning()) item.source.stop() }
+        }
+        closePages(calls = false)
+        // Keluar sebentar dari Studio (mis. ke Pengaturan) tidak boleh memutus tamu.
+        callLinger?.cancel()
+        callLinger = scope.launch {
+            delay(CALL_LINGER_MS)
+            closePages(calls = true)
+        }
+    }
+
+    // ---------------------------------------------------------------- Halaman web & panggilan yang tetap hidup
+
+    private var callLinger: Job? = null
+
+    /**
+     * Halaman web dan OPLCall yang scene-nya sedang tidak tampil. Dibiarkan hidup supaya pindah scene tidak
+     * memuat ulang halaman (dan mengeluarkan akun yang sudah masuk) atau memutus tamu.
+     */
+    private val resting = LinkedHashMap<String, com.yuklive.app.video.PageVideoSource>()
+
+    private fun retire(item: VideoItem) {
+        if (item.source === camera.source) return
+        runCatching { if (item.source.isRunning()) item.source.stop() }
+        (item.source as? com.yuklive.app.video.PageVideoSource)?.let { resting[item.key] = it }
+    }
+
+    /** Tutup halaman yang layernya sudah dihapus, dan yang paling lama kalau terlalu banyak. */
+    private fun prunePages(scenes: List<Scene>) {
+        if (resting.isEmpty()) return
+        val used = (scenes + programScene.value).flatMap { it.layers }.filter { it.type == LayerType.Video }.map { it.videoKey }.toSet()
+        val webs = resting.filterValues { it is com.yuklive.app.video.WebVideoSource }.keys.toList()
+        val drop = resting.keys.filter { it !in used } + webs.dropLast(MAX_RESTING_PAGES)
+        drop.toSet().forEach { key -> resting.remove(key)?.let { runCatching { it.close() } } }
+    }
+
+    private fun closePages(calls: Boolean) {
+        fun ends(s: VideoSource) = s is com.yuklive.app.video.WebVideoSource || (calls && s is com.yuklive.app.video.call.CallVideoSource)
+        resting.filterValues { ends(it) }.forEach { (key, page) ->
+            resting.remove(key)
+            runCatching { page.close() }
+        }
+        videoItems.values.forEach { if (ends(it.source) && !it.source.isRunning()) runCatching { it.source.release() } }
     }
 
     private var serviceRunning = false
@@ -1139,6 +1188,7 @@ class StreamEngine @Inject constructor(
         SourceKind.Ndi -> l.mediaUri?.let { ndi.isPlaying(it) } ?: false
         SourceKind.Screen -> screen.projection.value != null
         SourceKind.Phone -> l.mediaUri?.let { phones.isPlaying(it) } ?: false
+        SourceKind.Call -> l.mediaUri?.let { calls.isLive(it) } ?: false
         else -> null
     }
 
@@ -1425,10 +1475,9 @@ class StreamEngine @Inject constructor(
         }
         val keys = active.map { it.videoKey }.toSet()
         videoItems.keys.filter { it !in keys }.forEach { key ->
-            videoItems.remove(key)?.let { item ->
-                if (item.source !== camera.source) runCatching { if (item.source.isRunning()) item.source.stop() }
-            }
+            videoItems.remove(key)?.let(::retire)
         }
+        prunePages(scenes)
         active.forEach { layer ->
             val item = videoItems.getOrPut(layer.videoKey) { createVideoItem(layer) }
             configure(item.source, layer)
@@ -1440,6 +1489,7 @@ class StreamEngine @Inject constructor(
                 is NetworkVideoSource -> src.audible = on
                 is com.yuklive.app.video.ndi.NdiVideoSource -> src.audible = on
                 is com.yuklive.app.video.WebVideoSource -> src.audible = on
+                is com.yuklive.app.video.call.CallVideoSource -> src.audible = on
                 else -> Unit
             }
         }
@@ -1509,6 +1559,7 @@ class StreamEngine @Inject constructor(
                 source.volume = volume
                 source.url = l.mediaUri.orEmpty()
             }
+            is com.yuklive.app.video.call.CallVideoSource -> source.volume = volume
             else -> Unit
         }
     }
@@ -1535,10 +1586,26 @@ class StreamEngine @Inject constructor(
     fun toggleMedia(id: String) = mediaOf(id)?.togglePlay() ?: Unit
     fun seekMedia(id: String, ms: Long) = mediaOf(id)?.seekTo(ms) ?: Unit
 
-    /** Muat ulang halaman web layer [id] yang sedang menyala. */
-    fun reloadWeb(id: String) {
-        videoItems.values.forEach { if (it.key == "${SourceKind.Web.name}|$id") (it.source as? com.yuklive.app.video.WebVideoSource)?.reload() }
+    /** Halaman web layer [id]; null = belum menyala. */
+    fun webPage(id: String): com.yuklive.app.video.WebVideoSource? {
+        val key = "${SourceKind.Web.name}|$id"
+        return (videoItems[key]?.source ?: resting[key]) as? com.yuklive.app.video.WebVideoSource
     }
+
+    /** Tampilkan satu input saja, penuh tanpa potongan, di permukaan layar kontrol. */
+    fun attachSolo(id: String, surface: android.view.Surface, width: Int, height: Int) {
+        soloLayer = id
+        composer.setSoloTarget(surface, width, height)
+        updateComposer()
+    }
+
+    fun detachSolo(surface: android.view.Surface) {
+        composer.clearSoloTarget(surface)
+        soloLayer = null
+        updateComposer()
+    }
+
+    private var soloLayer: String? = null
 
     private fun createVideoItem(layer: OverlayLayer): VideoItem {
         if (layer.videoSource == SourceKind.Camera) {
@@ -1558,7 +1625,9 @@ class StreamEngine @Inject constructor(
                 if (camera.source.getCameraFacing() == com.pedro.encoder.input.video.CameraHelper.Facing.FRONT) Unit
                 else it.switchCamera()
             }
-            SourceKind.Web -> com.yuklive.app.video.WebVideoSource(context, mixer)
+            SourceKind.Web -> resting.remove(layer.videoKey) ?: com.yuklive.app.video.WebVideoSource(context, mixer)
+            SourceKind.Call -> resting.remove(layer.videoKey) ?: calls.source(layer.mediaUri.orEmpty())
+            SourceKind.Deck -> com.yuklive.app.video.deck.DeckVideoSource(decks, layer.mediaUri.orEmpty())
             SourceKind.Phone -> phones.source(layer.mediaUri.orEmpty())
             else -> com.yuklive.app.video.ColorBarSource()
         }
@@ -2101,5 +2170,9 @@ class StreamEngine @Inject constructor(
         /** Batas menunggu input scene tujuan menyala sebelum transisi bergerak dimulai. */
         const val STAGE_TIMEOUT_MS = 1_500L
         const val REPLAY_FADE_MS = 250L
+        /** Tamu OPLCall ditunggu selama ini setelah Studio ditutup. */
+        const val CALL_LINGER_MS = 120_000L
+        /** Halaman web yang tetap dibuka walau scene-nya tidak tampil. */
+        const val MAX_RESTING_PAGES = 3
     }
 }

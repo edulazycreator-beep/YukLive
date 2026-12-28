@@ -33,6 +33,14 @@ class PcmRing(capacity: Int) {
         return n
     }
 
+    /** Buang yang paling lama sampai tersisa paling banyak [max] sampel. */
+    @Synchronized
+    fun trim(max: Int) {
+        if (count <= max) return
+        readPos = (readPos + count - max) % data.size
+        count = max
+    }
+
     @Synchronized
     fun clear() {
         readPos = 0; writePos = 0; count = 0

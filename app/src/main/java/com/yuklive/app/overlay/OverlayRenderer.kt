@@ -129,8 +129,10 @@ class OverlayRenderer @Inject constructor(
         LayerType.Chat -> 250L
         LayerType.Slideshow -> when {
             layer.slides.size < 2 -> Long.MAX_VALUE
-            slideFading(layer, now) -> 0L
-            else -> (layer.slideSeconds * 1000L - SLIDE_FADE_MS - 1100L - now % (layer.slideSeconds * 1000L)).coerceAtLeast(33L)
+            // Dijeda: gambarnya diam, tapi tetap ditengok supaya tombol jeda langsung terasa.
+            SlideClocks.paused(layer.id) -> 200L
+            slideFading(layer, SlideClocks.time(layer.id, now)) -> 0L
+            else -> (layer.slideSeconds * 1000L - SLIDE_FADE_MS - 1100L - SlideClocks.time(layer.id, now) % (layer.slideSeconds * 1000L)).coerceIn(33L, 200L)
         }
         else -> Long.MAX_VALUE
     }
@@ -365,8 +367,9 @@ class OverlayRenderer @Inject constructor(
         layer.type == LayerType.Slideshow && layer.slides.size > 1 &&
             now % (layer.slideSeconds * 1000L) > layer.slideSeconds * 1000L - SLIDE_FADE_MS - 1100L
 
-    private fun drawSlideshow(canvas: Canvas, layer: OverlayLayer, w: Float, h: Float, alpha: Int, now: Long) {
+    private fun drawSlideshow(canvas: Canvas, layer: OverlayLayer, w: Float, h: Float, alpha: Int, real: Long) {
         val slides = layer.slides
+        val now = SlideClocks.time(layer.id, real)
         if (slides.isEmpty()) return
         val span = layer.slideSeconds * 1000L
         val i = ((now / span) % slides.size).toInt()
