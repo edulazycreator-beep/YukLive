@@ -111,7 +111,9 @@ internal fun StackedStudio(
         var chrome by remember { mutableFloatStateOf(with(density) { 128.dp.toPx() }) }
         var top by remember { mutableFloatStateOf(with(density) { 76.dp.toPx() }) }
         val min = with(density) { MIN_CONTENT.toPx() }
-        val max = (with(density) { (full - 96.dp).toPx() } - chrome - top).coerceAtLeast(min)
+        var bars by remember { mutableFloatStateOf(0f) }
+        // Panggung tidak pernah habis: tanpa permukaan, semua input ikut berhenti.
+        val max = (with(density) { (full - 96.dp).toPx() } - chrome - top - bars).coerceAtLeast(min)
         val normal = with(density) { (prefs.get(KEY_HEIGHT) ?: (full * 0.28f)).toPx() }.coerceIn(min, max)
         val size = remember { PanelSize(if (collapsed) 0f else normal) }
         val open by remember { derivedStateOf { size.live > 1f } }
@@ -131,7 +133,7 @@ internal fun StackedStudio(
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.onSizeChanged { top = it.height.toFloat() }) { status() }
             stage(Modifier.weight(1f).fillMaxWidth())
-            under()
+            Column(Modifier.onSizeChanged { bars = it.height.toFloat() }) { under() }
             Spacer(Modifier.sizedHeight { size.settled + chrome })
         }
         Column(

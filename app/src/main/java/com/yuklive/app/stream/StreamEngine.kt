@@ -682,7 +682,8 @@ class StreamEngine @Inject constructor(
         gate.onWorker { s.getGlInterface().deAttachPreview() }
         previewEnd?.cancel()
         previewEnd = scope.launch {
-            delay(PREVIEW_LINGER_MS)
+            // Studio masih terlihat berarti panggungnya hanya sedang tertutup, bukan ditinggalkan.
+            do delay(PREVIEW_LINGER_MS) while (previewView != null && studioShown.value)
             endPreview(s)
         }
     }
@@ -2283,7 +2284,7 @@ class StreamEngine @Inject constructor(
         const val SHORT_LIVE_MS = 20_000L
         const val SILENT_LIMIT_S = 8
         /** Jeda sebelum input dimatikan setelah panggung hilang; cukup untuk layar yang berputar. */
-        const val PREVIEW_LINGER_MS = 2_000L
+        const val PREVIEW_LINGER_MS = 4_000L
         const val FADE_MS = 250L
         const val MOVE_MS = 600L
         /** Batas menunggu input scene tujuan menyala sebelum transisi bergerak dimulai. */
