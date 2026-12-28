@@ -1,5 +1,13 @@
 package com.yuklive.app.feature.studio
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -10,15 +18,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -43,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.min
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuklive.app.R
@@ -64,7 +67,6 @@ import com.yuklive.app.ui.theme.Dimens
 import com.yuklive.app.ui.theme.SharpShape
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
-import com.yuklive.app.ui.util.ImmersiveMode
 import com.yuklive.app.ui.util.KeepScreenOn
 import com.yuklive.app.ui.util.LockOrientation
 import com.yuklive.app.ui.util.isLocalAddress
@@ -76,8 +78,8 @@ import kotlinx.coroutines.delay
 /**
  * Studio ala mini OBS.
  * Landscape: panggung (Preview/Program) di kiri, dock di kanan.
- * Portrait : panggung di atas, dock bertab di bawah.
- * Footer selalu ada: REC + GO LIVE.
+ * Portrait : panggung di atas, dock bertab di bawah yang bisa ditarik.
+ * Footer selalu ada: REKAM dan GO LIVE dengan ukuran sama.
  */
 @Composable
 fun StudioScreen(
@@ -94,8 +96,8 @@ fun StudioScreen(
 private sealed interface Sheet {
     data object AddOverlay : Sheet
     data class Properties(val key: String) : Sheet
-    /** Volume sederhana di Mode Mudah. */
-    data object Volume : Sheet
+    /** Pindahkan atau salin layer ke scene lain. */
+    data class SendToScene(val layerId: String, val move: Boolean) : Sheet
     /** Pilih input untuk kotak split yang masih kosong. */
     data class PickInput(val layerId: String) : Sheet
 }
@@ -111,13 +113,14 @@ private fun StudioContent(
     val scenes: SceneEditorViewModel = hiltViewModel()
 
     val engine by vm.engineState.collectAsStateWithLifecycle()
-    val stats by vm.stats.collectAsStateWithLifecycle()
-    val elapsed by vm.elapsedMillis.collectAsStateWithLifecycle()
-    val recordElapsed by vm.recordElapsed.collectAsStateWithLifecycle()
-    val mixer by vm.mixerState.collectAsStateWithLifecycle()
+    // Level suara, statistik, dan zoom kamera berubah berkali-kali per detik: dibaca di bagian yang
+    // menampilkannya saja, supaya seluruh Studio tidak ikut disusun ulang (penyebab geseran tersendat).
+    val noiseAi by vm.noiseAi.collectAsStateWithLifecycle()
     val destinations by vm.destinationState.collectAsStateWithLifecycle()
     val subtitleOn by vm.subtitleEnabled.collectAsStateWithLifecycle()
-    val cam by vm.cameraState.collectAsStateWithLifecycle()
+    val camState = vm.cameraState.collectAsStateWithLifecycle()
+    val lens by remember { derivedStateOf { camState.value.selected } }
+    val dualSupported by remember { derivedStateOf { camState.value.dualSupported } }
     val uvc by vm.uvcState.collectAsStateWithLifecycle()
     val senders by vm.networkSenders.collectAsStateWithLifecycle()
     val netStates by vm.networkStates.collectAsStateWithLifecycle()
@@ -132,10 +135,9 @@ private fun StudioContent(
     var aiOpen by remember { mutableStateOf(false) }
     var aiSession by remember { mutableStateOf<Long?>(null) }
     val ai: com.yuklive.app.feature.ai.AiViewModel = hiltViewModel()
-    val perf by vm.perf.collectAsStateWithLifecycle()
     val voice by vm.voice.collectAsStateWithLifecycle()
     // Tombol AI di atas menyala kalau ada fitur AI yang sedang bekerja.
-    val aiOn = engine.settings.autoScene || voice.first || mixer.noiseAi ||
+    val aiOn = engine.settings.autoScene || voice.first || noiseAi ||
         editingScene.layers.any { it.visible && (it.cutout != com.yuklive.app.stream.gl.Cutout.Off || it.followFace) }
     var openProps by remember { mutableStateOf<String?>(null) }
     var cameraPanelOn by rememberSaveable { mutableStateOf(false) }
@@ -149,8 +151,6 @@ private fun StudioContent(
     val isLive = engine.isActive
     KeepScreenOn(enabled = isLive || engine.recording)
     LockOrientation(portrait = engine.settings.orientation == StreamOrientation.Portrait)
-    // Landscape: bar sistem disembunyikan supaya daftar input muat lebih banyak baris.
-    ImmersiveMode(enabled = isLive || engine.settings.orientation == StreamOrientation.Landscape)
 
     DisposableEffect(Unit) {
         vm.startMonitoring()
@@ -192,48 +192,59 @@ private fun StudioContent(
         val target = mediaTarget
         if (target == null) scenes.addVideoLayer(SourceKind.Media, uri) else scenes.setLayerMedia(target, uri)
     }
-    androidx.compose.runtime.DisposableEffect(Unit) {
+    // Presentasi: null = kotak baru, id = ganti isi kotak itu.
+    var deckTarget by remember { mutableStateOf<String?>(null) }
+    val deckPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        val target = deckTarget
+        if (uri != null) vm.importDeck(uri, onDone = { scenes.setDeck(target, it) }) { reason -> message = UiMessage(UiText.res(reason), UiMessage.Level.Error) }
+    }
+    val pickDeck: (String?) -> Unit = {
+        deckTarget = it
+        deckPicker.launch(DECK_TYPES)
+    }
+    val deckImport by vm.deckImporting.collectAsStateWithLifecycle()
+    deckImport?.let { DeckImportDialog(it, vm::cancelDeckImport) }
+    var webControl by remember { mutableStateOf<String?>(null) }
+    val projectFiles = com.yuklive.app.feature.project.rememberProjectFiles()
+    androidx.lifecycle.compose.LifecycleStartEffect(vm) {
         vm.setStudioVisible(true)
-        onDispose { vm.setStudioVisible(false) }
+        onStopOrDispose { vm.setStudioVisible(false) }
     }
     val musicPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris -> if (uris.isNotEmpty()) vm.music.addTracks(uris) }
-    val guides by scenes.guides.collectAsStateWithLifecycle()
-    val currentGuides by androidx.compose.runtime.rememberUpdatedState(guides)
     val safeArea by androidx.compose.runtime.rememberUpdatedState(engine.settings.safeArea)
-    val measuring by scenes.measuring.collectAsStateWithLifecycle()
-    val currentMeasuring by androidx.compose.runtime.rememberUpdatedState(measuring)
     val outputSize = engine.settings.let { if (verticalEdit) minOf(it.outputWidth, it.outputHeight) to maxOf(it.outputWidth, it.outputHeight) else it.outputWidth to it.outputHeight }
     val currentOutput by androidx.compose.runtime.rememberUpdatedState(outputSize)
     val stageEditor = remember(scenes) {
         StageEditor(
             onSelect = scenes::select, onMove = scenes::moveBy, onHandle = scenes::dragHandle,
-            onDragEnd = scenes::endDrag, guides = { currentGuides }, safeArea = { safeArea },
-            measuring = { currentMeasuring }, output = { currentOutput },
+            onDragEnd = scenes::endDrag, guides = { scenes.guides }, safeArea = { safeArea },
+            measuring = { scenes.measuring }, output = { currentOutput },
+            live = { scenes.dragging }, onToggleLock = scenes::toggleLock,
         )
     }
     val outputRatio = engine.settings.outputWidth.toFloat() / engine.settings.outputHeight
     val items = scenes.sourceItems(editingScene)
-    val lensName = cam.selected?.let {
-        stringResource(
-            when (it.kind) {
-                com.yuklive.app.video.LensKind.Back -> R.string.lens_back
-                com.yuklive.app.video.LensKind.UltraWide -> R.string.lens_ultrawide
-                com.yuklive.app.video.LensKind.Tele -> R.string.lens_tele
-                com.yuklive.app.video.LensKind.Front -> R.string.lens_front
-            },
-        )
-    }
+    // Penutup transisi dan putar ulang digambar di atas overlay milik layar, sama seperti di siaran.
+    val cover = remember(vm) { StageCover({ vm.covering }, vm::drawCover) }
+    val lensLabel = lens?.let { stringResource(lensName(it.kind)) }
     val cropping by scenes.cropping.collectAsStateWithLifecycle()
     // Status singkat tiap source di daftar.
     val ndiLinks by vm.ndiLinks.collectAsStateWithLifecycle()
     val phoneLinks by vm.phoneLinks.collectAsStateWithLifecycle()
+    val decks by vm.deckList.collectAsStateWithLifecycle()
+    val deckPlaces by vm.deckPlaces.collectAsStateWithLifecycle()
+    val callStates by vm.callStates.collectAsStateWithLifecycle()
     val undoState by scenes.undoState.collectAsStateWithLifecycle()
     val sourceStatus: @Composable (com.yuklive.app.overlay.OverlayLayer) -> String? = { l ->
-        when (l.type) {
+        // Di tata letak 9:16 satu-satunya video adalah gambar Program, apa pun isinya.
+        if (verticalEdit && l.type == com.yuklive.app.overlay.LayerType.Video) stringResource(R.string.feed_status)
+        else when (l.type) {
             com.yuklive.app.overlay.LayerType.Video -> when (l.videoSource) {
-                SourceKind.Camera -> listOfNotNull(lensName, engine.settings.resolution.label, "${engine.settings.fps} fps").joinToString(" · ")
+                SourceKind.Camera -> listOfNotNull(lensLabel, engine.settings.resolution.label, "${engine.settings.fps} fps").joinToString(" · ")
                 SourceKind.Usb -> stringResource(if (uvc.status == UvcStatus.Ready) R.string.status_ready else R.string.status_not_ready)
                 SourceKind.Wifi -> senders.firstOrNull { it.id == l.mediaUri }?.let { senderName(it.config) + " · " + networkStatusText(netStates[it.id]) }
                     ?: stringResource(R.string.net_sender_empty)
@@ -242,10 +253,12 @@ private fun StudioContent(
                 SourceKind.Screen -> stringResource(if (screenOn) R.string.status_ready else R.string.screen_need_permission)
                 SourceKind.Color -> stringResource(R.string.sources_color)
                 SourceKind.Web -> l.mediaUri?.substringAfter("://") ?: stringResource(R.string.web_pick)
+                SourceKind.Deck -> decks[l.mediaUri]?.let { "${(deckPlaces[it.id]?.page ?: 0) + 1} / ${it.pages}" } ?: stringResource(R.string.deck_missing)
+                SourceKind.Call -> callStatusText(callStates[l.mediaUri])
                 SourceKind.Phone -> if (l.mediaUri == null) stringResource(R.string.phone_pick) else phoneStatusText(phoneLinks[l.mediaUri])
                 SourceKind.None -> stringResource(R.string.no_input)
                 SourceKind.Ndi -> l.mediaUri?.let { ndiStatusText(it, ndiLinks[it]) } ?: stringResource(R.string.ndi_pick)
-                SourceKind.SecondCamera -> stringResource(if (cam.dualSupported) R.string.second_camera_status else R.string.second_camera_unsupported)
+                SourceKind.SecondCamera -> stringResource(if (dualSupported) R.string.second_camera_status else R.string.second_camera_unsupported)
             }
             com.yuklive.app.overlay.LayerType.Music -> music.current?.title?.let {
                 if (music.playing) stringResource(R.string.music_now, it) else it
@@ -276,7 +289,9 @@ private fun StudioContent(
                 SourceAction.ToBottom -> scenes.moveToEdge(id, top = false)
                 SourceAction.Up -> scenes.moveLayer(id, true)
                 SourceAction.Down -> scenes.moveLayer(id, false)
-                SourceAction.ToggleLock -> scenes.update(id) { it.copy(locked = !it.locked) }
+                SourceAction.ToggleLock -> scenes.toggleLock(id)
+                SourceAction.MoveToScene -> sheet = Sheet.SendToScene(id, move = true)
+                SourceAction.CopyToScene -> sheet = Sheet.SendToScene(id, move = false)
                 SourceAction.Delete -> deletingLayer = (item as SourceItem.Layer).layer
                 else -> Unit
             }
@@ -336,37 +351,13 @@ private fun StudioContent(
     }
     // null = kamera HP tidak dipakai, tombolnya disembunyikan.
     val cameraPanel: Boolean? = if (usesCamera(programScene) || (!verticalEdit && usesCamera(editingScene))) cameraPanelOn else null
-    val setCameraPanel: (Boolean) -> Unit = { cameraPanelOn = it }
+    val setCameraPanel: (Boolean) -> Unit = {
+        cameraPanelOn = it
+        // Kontrolnya ada di tempat panel, jadi panelnya harus terbuka.
+        if (it) collapsed = false
+    }
 
-    // ------------------------------------------------------------ Mode Mudah & tombol cepat
-    val easy = engine.settings.easyMode
-    val setEasy: (Boolean) -> Unit = { on -> vm.updateSettings { it.copy(easyMode = on) } }
-    LaunchedEffect(easy, engine.settingsReady) {
-        // Mode Mudah tidak punya tombol untuk fitur ini, jadi jangan sampai tertinggal menyala.
-        if (!easy || !engine.settingsReady) return@LaunchedEffect
-        if (studioMode) scenes.setStudioMode(false)
-        if (verticalEdit) scenes.setVerticalEdit(false)
-        multiviewOn = false
-        collapsed = false
-        cameraPanelOn = false
-    }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var guide by rememberSaveable { mutableStateOf(!StudioGuide.seen(context)) }
-    val mic = mixer.channels.getValue(com.yuklive.app.audio.AudioChannel.Mic)
-    val micOn = !mic.muted && !mixer.masterMuted
-    val otherLens = cam.selected?.let { now ->
-        val front = now.kind == com.yuklive.app.video.LensKind.Front
-        cam.lenses.firstOrNull { it.kind == if (front) com.yuklive.app.video.LensKind.Back else com.yuklive.app.video.LensKind.Front }
-    }
-    val flip: (() -> Unit)? = if (cameraPanel != null && otherLens != null) ({ vm.selectLens(otherLens) }) else null
-    val quick = QuickActions(
-        micOn = micOn,
-        onMic = {
-            if (mixer.masterMuted && !micOn) vm.setMasterMuted(false)
-            vm.setChannelMuted(com.yuklive.app.audio.AudioChannel.Mic, micOn)
-        },
-        onFlip = flip,
-    )
+    androidx.activity.compose.BackHandler(enabled = cameraPanel == true) { setCameraPanel(false) }
 
     // Tunggu layar selesai berputar dan setelan dimuat. Kalau tidak, pipeline video menyala lalu
     // dimulai ulang beberapa kali saat Studio baru dibuka (gambar berkedip).
@@ -390,11 +381,13 @@ private fun StudioContent(
         if (k == SourceKind.Media) {
             mediaTarget = target
             mediaPicker.launch(arrayOf("image/*", "video/*"))
+        } else if (k == SourceKind.Deck) {
+            pickDeck(target)
         } else {
             if (target == null) scenes.addVideoLayer(k) else scenes.setLayerSource(target, k)
             if (k == SourceKind.Screen && !screenOn) vm.requestScreen()
             // Masih perlu diisi pengguna (pengirim NDI / Wi-Fi, alamat web): langsung buka propertinya.
-            if (k == SourceKind.Ndi || k == SourceKind.Wifi || k == SourceKind.Web || k == SourceKind.Phone) (target ?: scenes.selected.value)?.let { openProps = it }
+            if (k == SourceKind.Ndi || k == SourceKind.Wifi || k == SourceKind.Web || k == SourceKind.Phone || k == SourceKind.Call) (target ?: scenes.selected.value)?.let { openProps = it }
         }
     }
     val onAddInput: (String?) -> Unit = { target -> sheet = if (target == null) Sheet.AddOverlay else Sheet.PickInput(target) }
@@ -416,7 +409,7 @@ private fun StudioContent(
                 editor = stageEditor,
                 liveStartedAt = liveStartedAt,
                 isLive = isLive,
-                cleanPreview = dual || engine.cleanPreview,
+                cover = cover,
                 hideOverlay = engine.replaying,
                 host = multiviewHost,
                 onSelectScene = scenes::selectScene,
@@ -434,7 +427,6 @@ private fun StudioContent(
             StudioStage(
                 studioMode = studioMode && !verticalEdit,
                 outputRatio = if (verticalEdit) 9f / 16f else outputRatio,
-                cleanPreview = (dual || engine.cleanPreview) && !verticalEdit,
                 programScene = if (verticalEdit) editingScene else programScene,
                 previewScene = editingScene,
                 selectedKey = selectedKey,
@@ -454,6 +446,7 @@ private fun StudioContent(
                 modifier = Modifier.fillMaxSize(),
                 onAddInput = if (verticalEdit) null else onAddInput,
                 hideOverlay = engine.replaying,
+                cover = if (verticalEdit) null else cover,
             )
             if (verticalEdit) {
                 // Pipeline utama tetap jalan (umpan ke vertikal) & tampil kecil sebagai acuan 16:9.
@@ -485,11 +478,8 @@ private fun StudioContent(
                     }
                 }
             }
-            Banners(stats.weak, engine.phase, engine.online, isLive, engine.throttled, message, { message = null },
+            Banners(vm, engine.phase, engine.online, isLive, engine.throttled, message, { message = null },
                 Modifier.align(Alignment.TopCenter).padding(Dimens.S1))
-            if (cameraPanel == true) {
-                CameraPanel(cam, vm, onClose = { cameraPanelOn = false }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth())
-            }
             if (prompter.visible) {
                 TeleprompterPanel(
                     prompter, vm::updatePrompter, onEdit = { editingScript = true },
@@ -513,7 +503,7 @@ private fun StudioContent(
                 onAdd = onAdd,
                 onAction = onSourceAction,
                 onToggleVisible = { item -> onSourceAction(item, SourceAction.ToggleVisible) },
-                onToggleLock = { id -> scenes.update(id) { it.copy(locked = !it.locked) } },
+                onToggleLock = scenes::toggleLock,
                 modifier = m,
             )
     }
@@ -524,6 +514,7 @@ private fun StudioContent(
         SourceList(m, stringResource(R.string.dock_overlay, editingScene.name), items) { sheet = Sheet.AddOverlay }
     }
     val audioPanel: @Composable (Modifier) -> Unit = { m ->
+        val mixer by vm.mixerState.collectAsStateWithLifecycle()
         AudioPanel(
             mixer, vm::setMasterMuted, vm::setChannelMuted, vm::setGain,
             onSelectMic = vm::selectMic, onRefreshMics = vm::refreshMics,
@@ -567,9 +558,9 @@ private fun StudioContent(
                 .filter { it.type == com.yuklive.app.overlay.LayerType.Scoreboard }.distinctBy { it.id }
                 .distinctBy { it.text to it.subText },
             onScore = scenes::changeScore,
+            onSaveProject = projectFiles.save,
+            onOpenProject = projectFiles.open,
             automation = { AutomationSection(vm, engine.settings, doc.scenes, onOpenAi = { aiOpen = true }) },
-            onEasyMode = { setEasy(true) },
-            onGuide = { guide = true },
             modifier = m,
         )
     }
@@ -580,38 +571,32 @@ private fun StudioContent(
         DockTab.Controls to stringResource(R.string.dock_tab_controls),
     )
     val dockContent: @Composable (Modifier) -> Unit = { m ->
-        when (tab) {
+        if (cameraPanel == true) CameraPanel(vm, onClose = { cameraPanelOn = false }, modifier = m)
+        else when (tab) {
             DockTab.Scenes -> scenePanel(m)
             DockTab.Overlay -> overlayPanel(m)
             DockTab.Audio -> audioPanel(m)
             DockTab.Controls -> controlsPanel(m)
         }
     }
+    val pickTab: (DockTab) -> Unit = {
+        tab = it
+        cameraPanelOn = false
+        collapsed = false
+    }
 
-    val easyPanel: @Composable (Modifier) -> Unit = { m ->
-        EasyPanel(
-            items = items, status = sourceStatus, quick = quick,
-            onAddCamera = { pickVideo(null, SourceKind.Camera) },
-            onAdd = { sheet = Sheet.AddOverlay },
-            onVolume = { sheet = Sheet.Volume },
-            onOpen = { item -> onSourceAction(item, SourceAction.Properties) },
-            onToggleVisible = { item -> onSourceAction(item, SourceAction.ToggleVisible) },
-            onGuide = { guide = true },
-            modifier = m,
+    val statusBar: @Composable (Boolean) -> Unit = { stacked ->
+        val stats by vm.stats.collectAsStateWithLifecycle()
+        val elapsed by vm.elapsedMillis.collectAsStateWithLifecycle()
+        val perf by vm.perf.collectAsStateWithLifecycle()
+        StudioStatusBar(
+            engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay, multiview, setMultiview, cameraPanel, setCameraPanel,
+            undoState, scenes::undo, scenes::redo, vm::playReplay, aiOn, { aiOpen = true }, perf, stacked,
         )
     }
-    val statusBar: @Composable (Boolean) -> Unit = { stacked ->
-        if (easy) {
-            StudioStatusBar(
-                engine, stats, elapsed, onExit, undo = undoState, onUndo = scenes::undo, onRedo = scenes::redo,
-                stacked = stacked, onFullMode = { setEasy(false) },
-            )
-        } else {
-            StudioStatusBar(
-                engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay, multiview, setMultiview, cameraPanel, setCameraPanel,
-                undoState, scenes::undo, scenes::redo, vm::playReplay, aiOn, { aiOpen = true }, perf, stacked,
-            )
-        }
+    val footer: @Composable () -> Unit = {
+        val recordElapsed by vm.recordElapsed.collectAsStateWithLifecycle()
+        StudioFooter(engine, recordElapsed, vm::toggleRecording, onGoLive)
     }
     val chips: @Composable () -> Unit = {
         SceneChips(
@@ -625,84 +610,64 @@ private fun StudioContent(
         Modifier
             .fillMaxSize()
             .background(YukColors.Black)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            // Bar sistem tetap terlihat; isi Studio tidak masuk ke bawahnya atau ke lubang kamera.
+            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
     ) {
         val landscape = maxWidth > maxHeight
-        val boxW = maxWidth
-        val boxH = maxHeight
+        // Ganti scene sekali tap, tanpa membuka tab Scene.
+        val under: @Composable () -> Unit = {
+            if (!multiview) MediaBar(
+                editingScene.layers, selectedKey, vm,
+                onOpen = { sheet = Sheet.Properties(it.id) }, onWebControl = { webControl = it.id }, onShareCall = { sheet = Sheet.Properties(it.id) },
+            )
+            if (!multiview && doc.scenes.size > 1) chips()
+        }
+        val shownTab = if (cameraPanel == true || collapsed) null else tab
         if (landscape) {
-            Row(Modifier.fillMaxSize()) {
-                Column(Modifier.weight(1f).fillMaxHeight()) {
-                    statusBar(false)
-                    stage(Modifier.weight(1f).fillMaxWidth(), true)
-                    // Ganti scene sekali tap, tanpa membuka tab Scene.
-                    if (!multiview && (collapsed || doc.scenes.size > 1)) chips()
-                }
-                Box(Modifier.width(1.dp).fillMaxHeight().background(YukColors.Border))
-                val panelWidth = min(360.dp, androidx.compose.ui.unit.max(boxW * 0.4f, 280.dp))
-                if (!engine.settingsReady) {
-                    // Mode Mudah atau Lengkap belum diketahui: jangan sempat menampilkan yang salah.
-                    Spacer(Modifier.width(panelWidth))
-                } else if (easy) {
-                    Column(Modifier.width(panelWidth).fillMaxHeight()) {
-                        easyPanel(Modifier.weight(1f).fillMaxWidth())
-                        StudioFooter(engine, recordElapsed, vm::toggleRecording, onGoLive)
+            SideStudio(
+                collapsed, { collapsed = it },
+                left = { m ->
+                    Column(m) {
+                        statusBar(false)
+                        stage(Modifier.weight(1f).fillMaxWidth(), true)
+                        under()
                     }
-                } else if (collapsed) {
+                },
+                rail = {
                     // Dock diperkecil: panggung hampir selebar layar.
                     CollapsedDockRail(
                         engine = engine,
                         labels = tabLabels,
-                        onExpand = { t ->
-                            t?.let { tab = it }
-                            collapsed = false
-                        },
+                        onExpand = { t -> if (t != null) pickTab(t) else collapsed = false },
                         onRecord = vm::toggleRecording,
                         onGoLive = onGoLive,
                     )
-                } else {
-                    Column(Modifier.width(panelWidth).fillMaxHeight()) {
+                },
+                dock = { control, m ->
+                    Column(m) {
                         DockTabs(
-                            DockTab.entries, tab, { tab = it }, tabLabels,
-                            collapseIcon = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                            onToggleCollapse = { collapsed = true },
+                            shownTab, pickTab, tabLabels, control,
+                            growIcon = Icons.AutoMirrored.Outlined.KeyboardArrowLeft, shrinkIcon = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                         )
                         dockContent(Modifier.weight(1f).fillMaxWidth())
-                        StudioFooter(engine, recordElapsed, vm::toggleRecording, onGoLive, quick)
+                        footer()
                     }
-                }
-            }
+                },
+            )
         } else {
-            Column(Modifier.fillMaxSize()) {
-                statusBar(true)
-                val stageModifier = if (collapsed) {
-                    Modifier.fillMaxWidth().weight(1f)
-                } else {
-                    val stageHeight = if (studioMode || multiview) boxH * 0.46f else min(boxW / outputRatio, boxH * 0.52f)
-                    Modifier.fillMaxWidth().height(stageHeight)
-                }
-                stage(stageModifier, false)
-                if (!multiview && (!easy || doc.scenes.size > 1)) chips()
-                HairlineDivider()
-                if (!engine.settingsReady) {
-                    Spacer(Modifier.weight(1f))
-                } else if (easy) {
-                    easyPanel(Modifier.weight(1f).fillMaxWidth())
-                } else DockTabs(
-                    DockTab.entries, tab,
-                    { t ->
-                        tab = t
-                        collapsed = false
-                    },
-                    tabLabels,
-                    collapsed = collapsed,
-                    collapseIcon = if (collapsed) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
-                    onToggleCollapse = { collapsed = !collapsed },
-                )
-                if (engine.settingsReady && !easy && !collapsed) dockContent(Modifier.weight(1f).fillMaxWidth())
-                StudioFooter(engine, recordElapsed, vm::toggleRecording, onGoLive, if (easy) null else quick)
-            }
+            StackedStudio(
+                collapsed, { collapsed = it },
+                status = { statusBar(true) },
+                stage = { m -> stage(m, false) },
+                under = under,
+                tabs = { control ->
+                    Column {
+                        DockTabs(shownTab, pickTab, tabLabels, control, growIcon = Icons.Outlined.KeyboardArrowUp, shrinkIcon = Icons.Outlined.KeyboardArrowDown)
+                    }
+                },
+                content = dockContent,
+                footer = footer,
+            )
         }
         if (countdown > 0) {
             // Hitung mundur sebelum tayang; tap untuk batal.
@@ -748,13 +713,20 @@ private fun StudioContent(
             usedLayer = scenes::hasLayer,
             outputRatio = outputRatio,
             onSplit = scenes::applySplit,
-            simple = easy,
         )
-        Sheet.Volume -> StudioSheet(stringResource(R.string.easy_volume), onDismiss = { sheet = null }) {
-            EasyVolume(mixer, vm::setChannelMuted, vm::setGain)
+        is Sheet.SendToScene -> {
+            val layer = editingScene.layers.firstOrNull { it.id == sh.layerId }
+            if (layer == null) LaunchedEffect(sh.layerId) { sheet = null }
+            else SendToSceneSheet(layer, sh.move, scenes, onDismiss = { sheet = null }) { target ->
+                val name = scenes.sendToScene(sh.layerId, target, sh.move)
+                sheet = null
+                if (name != null) {
+                    message = UiMessage(UiText.res(if (sh.move) R.string.sent_moved else R.string.sent_copied, layer.name, name), UiMessage.Level.Success)
+                }
+            }
         }
         is Sheet.PickInput -> StudioSheet(stringResource(R.string.add_input), onDismiss = { sheet = null }) {
-            VideoInputList(scenes::hasVideo, simple = easy) { k ->
+            VideoInputList(scenes::hasVideo) { k ->
                 sheet = null
                 pickVideo(sh.layerId, k)
             }
@@ -772,24 +744,21 @@ private fun StudioContent(
                     LayerSheet(
                         layer = layer, verticalFeed = verticalEdit, scenes = scenes, vm = vm,
                         actions = LayerSheetActions(
-                            onChangeSource = { k ->
-                                if (k == SourceKind.Media) {
-                                    mediaTarget = layer.id
-                                    mediaPicker.launch(arrayOf("image/*", "video/*"))
-                                } else {
-                                    // Properti sudah terbuka, jadi NDI / web tinggal diisi di sini.
-                                    scenes.setLayerSource(layer.id, k)
-                                    if (k == SourceKind.Screen && !screenOn) vm.requestScreen()
-                                }
-                            },
+                            onPickInput = { sheet = Sheet.PickInput(layer.id) },
+                            onSendToScene = { move -> sheet = Sheet.SendToScene(layer.id, move) },
                             onPickMedia = {
                                 mediaTarget = layer.id
                                 mediaPicker.launch(arrayOf("image/*", "video/*"))
                             },
+                            onPickDeck = { pickDeck(layer.id) },
+                            onWebControl = {
+                                sheet = null
+                                webControl = layer.id
+                            },
                             onPickMusic = { musicPicker.launch(arrayOf("audio/*")) },
                             onOpenCameraPanel = {
                                 sheet = null
-                                cameraPanelOn = true
+                                setCameraPanel(true)
                             },
                             onOpenSubtitle = {
                                 sheet = null
@@ -804,17 +773,9 @@ private fun StudioContent(
         null -> Unit
     }
 
-    if (guide && engine.settingsReady && !isLive) {
-        StudioSheet(stringResource(R.string.guide_title), onDismiss = {
-            StudioGuide.markSeen(context)
-            guide = false
-        }) {
-            StudioGuideContent(easy) { on ->
-                setEasy(on)
-                StudioGuide.markSeen(context)
-                guide = false
-            }
-        }
+    webControl?.let { id ->
+        val layer = editingScene.layers.firstOrNull { it.id == id }
+        if (layer == null) LaunchedEffect(id) { webControl = null } else WebControlDialog(layer, vm) { webControl = null }
     }
 
     val session by vm.lastSession.collectAsStateWithLifecycle()
@@ -847,6 +808,7 @@ private fun StudioContent(
 
     if (aiOpen) {
         StudioSheet(stringResource(R.string.ai_title), onDismiss = { aiOpen = false }) {
+            val mixer by vm.mixerState.collectAsStateWithLifecycle()
             com.yuklive.app.feature.ai.AiStudioContent(
                 ai, ratio = if (verticalEdit) 9f / 16f else outputRatio, sceneName = editingScene.name, current = editingScene.layers,
                 onAdd = { layers ->
@@ -1015,9 +977,15 @@ private fun StudioContent(
     }
 }
 
+private val DECK_TYPES = arrayOf(
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+    "application/vnd.ms-powerpoint", "application/pdf",
+)
+
 @Composable
 private fun Banners(
-    weak: Boolean,
+    vm: StudioViewModel,
     phase: StreamPhase,
     online: Boolean,
     isLive: Boolean,
@@ -1026,6 +994,8 @@ private fun Banners(
     onDismissMessage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val stats by vm.stats.collectAsStateWithLifecycle()
+    val weak = stats.weak
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
         if (phase is StreamPhase.Reconnecting) {
             StatusBanner(

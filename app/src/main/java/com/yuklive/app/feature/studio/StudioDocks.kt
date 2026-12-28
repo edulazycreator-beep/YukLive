@@ -1,5 +1,11 @@
 package com.yuklive.app.feature.studio
 
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.VideoCall
+import androidx.compose.material.icons.outlined.CoPresent
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.graphicsLayer
@@ -11,9 +17,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.MicOff
-import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -101,7 +104,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -127,7 +129,6 @@ import com.yuklive.app.stream.NetworkQuality
 import com.yuklive.app.stream.StreamPhase
 import com.yuklive.app.stream.StreamStats
 import com.yuklive.app.ui.components.BlinkingDot
-import com.yuklive.app.ui.components.GoLiveButton
 import com.yuklive.app.ui.components.HairlineDivider
 import com.yuklive.app.ui.components.LabeledSlider
 import com.yuklive.app.ui.components.ListRow
@@ -163,6 +164,7 @@ fun channelLabel(ch: AudioChannel): Int = when (ch) {
     AudioChannel.Music -> R.string.mixer_music
     AudioChannel.Sfx -> R.string.mixer_sfx
     AudioChannel.Screen -> R.string.mixer_screen
+    AudioChannel.Call -> R.string.mixer_call
 }
 
 // =============================================================== Status bar
@@ -232,8 +234,6 @@ fun StudioStatusBar(
     perf: com.yuklive.app.stream.gl.PreviewPerf = com.yuklive.app.stream.gl.PreviewPerf(),
     /** Layar sempit (portrait): info siaran di baris sendiri, supaya tidak terpotong tombol. */
     stacked: Boolean = false,
-    /** Mode Mudah: tombol untuk pindah ke tampilan lengkap. */
-    onFullMode: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val scroll = rememberScrollState()
@@ -286,9 +286,9 @@ fun StudioStatusBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Outlined.SlowMotionVideo, stringResource(if (on) R.string.replay_stop else R.string.replay_play),
-                        tint = YukColors.TextPrimary, modifier = Modifier.size(16.dp))
+                        tint = if (on) YukColors.OnLive else YukColors.TextPrimary, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("${engine.settings.replaySpeed}%", style = YukType.Mono, color = YukColors.TextPrimary)
+                    Text("${engine.settings.replaySpeed}%", style = YukType.Mono, color = if (on) YukColors.OnLive else YukColors.TextPrimary)
                 }
             }
             if (engine.isActive) {
@@ -343,17 +343,13 @@ fun StudioStatusBar(
         Row(Modifier.fillMaxWidth().height(BAR_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
             DockIcon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back), onClick = onExit)
             if (onMultiview != null) BarTool(Icons.Outlined.GridView, stringResource(R.string.multiview_title), multiview) { onMultiview(!multiview) }
-            if (cameraPanel != null) BarTool(Icons.Outlined.CameraAlt, stringResource(R.string.bar_camera), cameraPanel) { onCameraPanel(!cameraPanel) }
+            if (cameraPanel != null) BarTool(Icons.Outlined.PhotoCamera, stringResource(R.string.bar_camera), cameraPanel) { onCameraPanel(!cameraPanel) }
             if (onAi != null) BarTool(Icons.Outlined.AutoAwesome, "AI", if (aiOn) true else null, onAi)
             if (undo != null) {
                 DockIcon(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.action_undo), enabled = undo.first, onClick = onUndo)
                 DockIcon(Icons.AutoMirrored.Outlined.Redo, stringResource(R.string.action_redo), enabled = undo.second, onClick = onRedo)
             }
             if (twoRows) Spacer(Modifier.weight(1f)) else info(Modifier.weight(1f).height(BAR_HEIGHT))
-            if (onFullMode != null) {
-                PillButton(stringResource(R.string.mode_full), onClick = onFullMode, variant = PillVariant.Secondary, height = 40.dp,
-                    modifier = Modifier.padding(end = Dimens.S1))
-            }
         }
         if (twoRows) info(Modifier.fillMaxWidth().height(if (engine.isActive || engine.recording) 40.dp else 28.dp).padding(start = Dimens.S1))
       }
@@ -375,38 +371,38 @@ private fun IconStat(icon: ImageVector, text: String, color: androidx.compose.ui
 
 // =============================================================== Dock
 
+/** Tab panel. [control] = tombol besarkan / kecilkan di ujung kanan; [icons] = arah panahnya (besar, kecil). */
 @Composable
-fun DockTabs(
-    tabs: List<DockTab>,
-    selected: DockTab,
+internal fun DockTabs(
+    selected: DockTab?,
     onSelect: (DockTab) -> Unit,
     labels: Map<DockTab, String>,
-    collapsed: Boolean = false,
-    collapseIcon: ImageVector? = null,
-    onToggleCollapse: (() -> Unit)? = null,
+    control: PanelControl,
+    growIcon: ImageVector,
+    shrinkIcon: ImageVector,
 ) {
-    BoxWithConstraints {
-      val small = maxWidth < 320.dp
+    BoxWithConstraints(Modifier.background(YukColors.Black)) {
+      val small = maxWidth < 380.dp
       Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-        tabs.forEach { t ->
-            val sel = t == selected && !collapsed
+        DockTab.entries.forEach { t ->
+            val sel = t == selected
             Column(
-                Modifier.weight(1f).fillMaxHeight().clickable { onSelect(t) },
+                Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Tab) { onSelect(t) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text(
-                    labels.getValue(t).uppercase(), style = if (small) YukType.LabelSmall else YukType.Label, maxLines = 1,
-                    color = if (sel) YukColors.TextPrimary else YukColors.TextSecondary,
+                com.yuklive.app.ui.components.FitText(
+                    labels.getValue(t).uppercase(), if (small) YukType.LabelSmall else YukType.Label,
+                    if (sel) YukColors.TextPrimary else YukColors.TextSecondary,
                 )
                 Spacer(Modifier.height(6.dp))
                 Box(Modifier.fillMaxWidth(0.6f).height(2.dp).background(if (sel) YukColors.Accent else YukColors.Black))
             }
         }
-        if (onToggleCollapse != null && collapseIcon != null) {
-            Box(Modifier.width(1.dp).height(24.dp).background(YukColors.Border))
-            DockIcon(collapseIcon, stringResource(if (collapsed) R.string.dock_expand else R.string.dock_minimize), onClick = onToggleCollapse)
-        }
+        Box(Modifier.width(1.dp).height(24.dp).background(YukColors.Border))
+        val width = if (small) 40.dp else 44.dp
+        DockIcon(growIcon, stringResource(R.string.dock_expand), enabled = control.canGrow, size = width, onClick = control.onGrow)
+        DockIcon(shrinkIcon, stringResource(R.string.dock_minimize), enabled = control.canShrink, size = width, onClick = control.onShrink)
       }
     }
     HairlineDivider()
@@ -460,7 +456,7 @@ fun CollapsedDockRail(
         val live = engine.isActive
         Box(
             Modifier
-                .size(56.dp)
+                .size(48.dp)
                 .background(if (live) YukColors.Live else YukColors.Accent, PillShape)
                 .clip(PillShape)
                 .clickable(onClick = onGoLive),
@@ -468,8 +464,8 @@ fun CollapsedDockRail(
         ) {
             Text(
                 stringResource(if (live) R.string.rail_end else R.string.rail_live),
-                style = YukType.LabelSmall,
-                color = if (live) YukColors.TextPrimary else YukColors.OnAccent,
+                style = YukType.LabelSmall.copy(letterSpacing = TextUnit.Unspecified),
+                color = if (live) YukColors.OnLive else YukColors.OnAccent,
                 maxLines = 1,
             )
         }
@@ -561,7 +557,7 @@ fun ScenesPanel(
 
 /** Menu kecil bersudut tajam di Studio. */
 @Composable
-private fun StudioMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun StudioMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     androidx.compose.material3.DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
@@ -573,7 +569,7 @@ private fun StudioMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Compo
 }
 
 @Composable
-private fun StudioMenuItem(text: String, danger: Boolean = false, onClick: () -> Unit) {
+internal fun StudioMenuItem(text: String, danger: Boolean = false, onClick: () -> Unit) {
     androidx.compose.material3.DropdownMenuItem(
         text = { Text(text, style = YukType.Body, color = if (danger) YukColors.Live else YukColors.TextPrimary) },
         onClick = onClick,
@@ -594,7 +590,7 @@ private fun SceneTag(text: String, color: androidx.compose.ui.graphics.Color) {
 /** Aksi menu tekan-lama source (seperti klik kanan di OBS). */
 enum class SourceAction {
     Properties, Rename, Duplicate, Fit, Stretch, Center, ResetTransform, Crop, ResetCrop, Rotate,
-    ToTop, Up, Down, ToBottom, ToggleVisible, ToggleLock, Delete,
+    ToTop, Up, Down, ToBottom, ToggleVisible, ToggleLock, MoveToScene, CopyToScene, Delete,
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -619,8 +615,8 @@ fun SourcesPanel(
         DockHeader(title) {
             // Aksi cepat untuk source terpilih; aksi lengkap lewat tekan lama.
             if (selected != null) {
-                DockIcon(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.action_move_up)) { onAction(selected, SourceAction.Up) }
-                DockIcon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.action_move_down)) { onAction(selected, SourceAction.Down) }
+                if (!selected.layer.locked) DockIcon(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.action_move_up)) { onAction(selected, SourceAction.Up) }
+                if (!selected.layer.locked) DockIcon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.action_move_down)) { onAction(selected, SourceAction.Down) }
                 Box {
                     DockIcon(Icons.Outlined.MoreVert, stringResource(R.string.source_menu)) { headerMenu = true }
                     SourceMenu(
@@ -698,9 +694,16 @@ fun SourcesPanel(
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(subtitle, style = YukType.BodySmall, color = YukColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        // Gembok hanya muncul kalau terkunci; menguncinya lewat menu.
-                        if (layer != null && layer.locked) {
-                            DockIcon(Icons.Outlined.Lock, stringResource(R.string.dock_unlock)) { onToggleLock(layer.id) }
+                        // Gembok kecil: sekali tekan, overlay ini tidak bisa digeser, diubah, atau dihapus.
+                        if (layer != null && layer.type != LayerType.Music) Box(
+                            Modifier.size(width = 40.dp, height = 48.dp).toggleable(layer.locked, role = Role.Switch) { onToggleLock(layer.id) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                if (layer.locked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                                stringResource(if (layer.locked) R.string.dock_unlock else R.string.dock_toggle_lock),
+                                tint = if (layer.locked) YukColors.AccentSoft else YukColors.TextDisabled, modifier = Modifier.size(16.dp),
+                            )
                         }
                         DockIcon(Icons.Outlined.Settings, stringResource(R.string.dock_properties)) { onAction(item, SourceAction.Properties) }
                     }
@@ -730,7 +733,8 @@ private fun SourceMenu(
 ) {
     val layer = (item as? SourceItem.Layer)?.layer
     val isVideo = layer?.type == LayerType.Video
-    val visual = layer != null && layer.type != LayerType.Music
+    val locked = layer?.locked == true
+    val visual = layer != null && layer.type != LayerType.Music && !locked
     StudioMenu(expanded, onDismiss) {
         @Composable
         fun entry(label: Int, action: SourceAction, danger: Boolean = false) = StudioMenuItem(stringResource(label), danger) { onAction(action) }
@@ -742,9 +746,13 @@ private fun SourceMenu(
             )
         }
         entry(R.string.dock_properties, SourceAction.Properties)
+        if (locked) entry(R.string.dock_unlock, SourceAction.ToggleLock)
         if (layer != null) {
-            entry(R.string.action_rename, SourceAction.Rename)
+            if (!locked) entry(R.string.action_rename, SourceAction.Rename)
             entry(R.string.action_duplicate, SourceAction.Duplicate)
+            header(R.string.menu_scene)
+            if (!locked) entry(R.string.menu_move_to_scene, SourceAction.MoveToScene)
+            entry(R.string.menu_copy_to_scene, SourceAction.CopyToScene)
         }
         if (visual) {
             header(R.string.menu_transform)
@@ -760,7 +768,7 @@ private fun SourceMenu(
                 entry(R.string.menu_reset_crop, SourceAction.ResetCrop)
             }
         }
-        if (layer != null) {
+        if (layer != null && !locked) {
             header(R.string.menu_order)
             entry(R.string.menu_to_top, SourceAction.ToTop)
             entry(R.string.action_move_up, SourceAction.Up)
@@ -769,8 +777,8 @@ private fun SourceMenu(
         }
         androidx.compose.material3.HorizontalDivider(color = YukColors.Border)
         entry(R.string.dock_toggle_visible, SourceAction.ToggleVisible)
-        if (visual) entry(if (layer?.locked == true) R.string.dock_unlock else R.string.dock_toggle_lock, SourceAction.ToggleLock)
-        if (layer != null) entry(R.string.action_delete, SourceAction.Delete, danger = true)
+        if (visual) entry(R.string.dock_toggle_lock, SourceAction.ToggleLock)
+        if (layer != null && !locked) entry(R.string.action_delete, SourceAction.Delete, danger = true)
     }
 }
 
@@ -802,6 +810,8 @@ fun videoIcon(kind: SourceKind): ImageVector = when (kind) {
     SourceKind.Color -> Icons.Outlined.Palette
     SourceKind.Web -> Icons.Outlined.Language
     SourceKind.Phone -> Icons.Outlined.PhoneAndroid
+    SourceKind.Deck -> Icons.Outlined.CoPresent
+    SourceKind.Call -> Icons.Outlined.VideoCall
     SourceKind.None -> Icons.Outlined.AddBox
 }
 
@@ -842,6 +852,8 @@ fun AudioPanel(
             HairlineDivider()
             AudioChannel.entries.forEach { ch ->
                 val cs = mixer.channels.getValue(ch)
+                // Kanal yang tidak dipakai tidak perlu memenuhi daftar.
+                if (!cs.active && (ch == AudioChannel.Call || ch == AudioChannel.Usb || ch == AudioChannel.Network || ch == AudioChannel.Screen)) return@forEach
                 Column(Modifier.padding(horizontal = Dimens.S2, vertical = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(channelLabel(ch)), style = YukType.Body, modifier = Modifier.weight(1f),
@@ -1001,12 +1013,20 @@ fun ControlsPanel(
     onScore: (String, Boolean, Int) -> Unit = { _, _, _ -> },
     /** Bagian Otomatis & AI. */
     automation: @Composable () -> Unit = {},
-    onEasyMode: () -> Unit = {},
-    onGuide: () -> Unit = {},
+    onSaveProject: () -> Unit = {},
+    onOpenProject: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val s = engine.settings
     val locked = engine.isActive || engine.recording
+    var bitrateOpen by remember { mutableStateOf(false) }
+    if (bitrateOpen) StudioSheet(stringResource(R.string.settings_video_bitrate), { bitrateOpen = false }) {
+        // Bisa diganti kapan saja, juga saat sedang live.
+        com.yuklive.app.ui.components.BitrateField(
+            s.videoBitrateKbps, onBitrate, StreamSettings.BitrateOptions, StreamSettings.MinVideoBitrate..StreamSettings.MaxVideoBitrate,
+            StreamSettings.recommendedBitrate(s.resolution, s.fps),
+        )
+    }
     Column(modifier) {
         Column(
             Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Dimens.S2),
@@ -1020,12 +1040,6 @@ fun ControlsPanel(
                     }
                 }
                 Spacer(Modifier.height(Dimens.S1))
-            }
-            Spacer(Modifier.height(Dimens.S1))
-            Group {
-                ListRow(stringResource(R.string.mode_easy), subtitle = stringResource(R.string.mode_easy_switch), showChevron = true, onClick = onEasyMode)
-                HairlineDivider()
-                ListRow(stringResource(R.string.guide_open), icon = Icons.Outlined.Info, showChevron = true, onClick = onGuide)
             }
             Fold("show", R.string.fold_show, initial = true) {
             Group {
@@ -1150,18 +1164,12 @@ fun ControlsPanel(
                 )
             }
             Spacer(Modifier.height(Dimens.S1))
-            var bitrate by remember(s.videoBitrateKbps) { mutableFloatStateOf(s.videoBitrateKbps.toFloat()) }
-            LabeledSlider(
-                stringResource(R.string.settings_video_bitrate),
-                stringResource(R.string.studio_bitrate_value, bitrate.roundToInt()),
-                bitrate, { bitrate = (it / 100f).roundToInt() * 100f },
-                valueRange = StreamSettings.MinVideoBitrate.toFloat()..StreamSettings.MaxVideoBitrate.toFloat(),
-            )
-            LaunchedEffect(bitrate) {
-                kotlinx.coroutines.delay(400)
-                if (bitrate.roundToInt() != s.videoBitrateKbps) onBitrate(bitrate.roundToInt())
-            }
             Group {
+                ListRow(
+                    stringResource(R.string.settings_video_bitrate), value = com.yuklive.app.ui.components.bitrateLabel(s.videoBitrateKbps),
+                    showChevron = true, onClick = { bitrateOpen = true },
+                )
+                HairlineDivider()
                 ToggleRow(stringResource(R.string.dock_record_with_live), s.recordLocally, onRecordWithLive,
                     subtitle = stringResource(R.string.quick_record_hint))
             }
@@ -1172,6 +1180,12 @@ fun ControlsPanel(
                 ListRow(stringResource(R.string.screen_subtitle), icon = Icons.Outlined.Subtitles, showChevron = true, onClick = onOpenSubtitle)
                 HairlineDivider()
                 ListRow(stringResource(R.string.screen_settings), icon = Icons.Outlined.Settings, showChevron = true, onClick = onOpenSettings)
+            }
+            SectionHeader(stringResource(R.string.project_title))
+            Group {
+                ListRow(stringResource(R.string.project_save), icon = Icons.Outlined.Save, subtitle = stringResource(R.string.project_save_hint), onClick = onSaveProject)
+                HairlineDivider()
+                ListRow(stringResource(R.string.project_open), icon = Icons.Outlined.FolderOpen, enabled = !locked, onClick = onOpenProject)
             }
             Spacer(Modifier.height(Dimens.S3))
         }
@@ -1216,81 +1230,19 @@ fun StudioFooter(
     recordElapsed: Long,
     onRecord: () -> Unit,
     onGoLive: () -> Unit,
-    /** Tombol cepat mikrofon & kamera di samping Rekam; null = hanya Rekam dan Go Live. */
-    quick: QuickActions? = null,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.background(YukColors.Black)) {
         HairlineDivider()
-        if (quick != null) {
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Dimens.S1, vertical = 8.dp)) {
-                // Go Live tidak boleh menyempit: di layar kecil tombol cepatnya berkurang.
-                val room = maxWidth
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    QuickButton(
-                        if (engine.recording) formatDuration(recordElapsed) else stringResource(R.string.action_record), onRecord,
-                    ) {
-                        if (engine.recording) BlinkingDot(YukColors.Live, 18.dp) else Box(Modifier.size(18.dp).background(YukColors.Live, PillShape))
-                    }
-                    if (room >= 250.dp) QuickButton(
-                        stringResource(if (quick.micOn) R.string.quick_mic_on else R.string.quick_mic_off), quick.onMic, alert = !quick.micOn,
-                    ) {
-                        Icon(if (quick.micOn) Icons.Outlined.Mic else Icons.Outlined.MicOff, null,
-                            tint = if (quick.micOn) YukColors.TextPrimary else YukColors.Live, modifier = Modifier.size(22.dp))
-                    }
-                    if (quick.onFlip != null && room >= 300.dp) QuickButton(stringResource(R.string.quick_flip), quick.onFlip) {
-                        Icon(Icons.Outlined.Cameraswitch, null, tint = YukColors.TextPrimary, modifier = Modifier.size(22.dp))
-                    }
-                    Spacer(Modifier.width(4.dp))
-                    GoLiveButton(
-                        isLive = engine.isActive,
-                        goLiveText = stringResource(R.string.action_go_live),
-                        endText = stringResource(R.string.action_end_live),
-                        onClick = onGoLive,
-                        height = 52.dp,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-            return@Column
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = Dimens.S2, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Dimens.S1),
-        ) {
-            PillButton(
-                text = if (engine.recording) formatDuration(recordElapsed) else stringResource(R.string.action_record),
-                onClick = onRecord,
-                variant = PillVariant.Secondary,
-                height = 52.dp,
-                leading = {
-                    if (engine.recording) BlinkingDot(YukColors.Live, 10.dp)
-                    else Box(Modifier.size(10.dp).background(YukColors.Live, PillShape))
-                },
-            )
-            GoLiveButton(
-                isLive = engine.isActive,
-                goLiveText = stringResource(R.string.action_go_live),
-                endText = stringResource(R.string.action_end_live),
-                onClick = onGoLive,
-                height = 52.dp,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun QuickButton(label: String, onClick: () -> Unit, alert: Boolean = false, icon: @Composable () -> Unit) {
-    Column(
-        Modifier.width(54.dp).height(52.dp).clickable(role = Role.Button, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) { icon() }
-        Spacer(Modifier.height(2.dp))
-        Text(label, style = YukType.LabelSmall.copy(letterSpacing = TextUnit.Unspecified), maxLines = 1,
-            color = if (alert) YukColors.Live else YukColors.TextPrimary)
+        com.yuklive.app.ui.components.RecordLiveButtons(
+            recording = engine.recording,
+            recordText = if (engine.recording) formatDuration(recordElapsed) else stringResource(R.string.action_record),
+            onRecord = onRecord,
+            isLive = engine.isActive,
+            liveText = stringResource(if (engine.isActive) R.string.action_end_live else R.string.action_go_live),
+            onLive = onGoLive,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.S2, vertical = 8.dp),
+        )
     }
 }
 
@@ -1306,6 +1258,10 @@ fun SceneChips(
     isLive: Boolean,
     onSelect: (String) -> Unit,
 ) {
+    // Tombol scene yang dipilih digeser ke bagian yang terlihat, juga kalau dipilih dari tempat lain.
+    val active = if (studioMode) editingId else programId
+    val shown = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    androidx.compose.runtime.LaunchedEffect(active, scenes.size) { shown.bringIntoView() }
     Row(
         Modifier
             .fillMaxWidth()
@@ -1323,7 +1279,7 @@ fun SceneChips(
                 else -> YukColors.BorderStrong
             }
             Row(
-                Modifier
+                (if (s.id == active) Modifier.bringIntoViewRequester(shown) else Modifier)
                     .height(40.dp)
                     .background(if (isProgram) YukColors.TextPrimary else YukColors.Black, PillShape)
                     .border(1.dp, border, PillShape)

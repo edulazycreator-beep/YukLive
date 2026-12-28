@@ -59,7 +59,11 @@ class VerticalOutput @Inject constructor(
 
     private val mark = FrameMark()
     val compositor = StreamCompositor(overlayRepo, rendererProvider.get(), subtitleEngine, subtitleRendererProvider.get())
-        .apply { vertical = true }.also { it.filter.reuse = mark.Reuse() }
+        .apply { vertical = true }.also {
+            // Sama seperti pipeline utama: overlay di layar HP digambar langsung oleh Studio.
+            it.filter.renderMode = com.pedro.encoder.input.gl.render.RenderMode.OUTPUT
+            it.filter.reuse = mark.Reuse()
+        }
 
     /** Dihubungkan oleh StreamEngine: daftarkan/lepaskan permukaan umpan di pipeline utama. */
     var onFeedSurface: ((android.view.Surface?, Int, Int) -> Unit)? = null
@@ -98,6 +102,7 @@ class VerticalOutput @Inject constructor(
     }
 
     private var stream: GenericStream? = null
+    private val gate = com.yuklive.app.stream.gl.PipelineGate { stream }
     private var prepared: StreamSettings? = null
     private var url: String? = null
     private var retries = 0
@@ -160,6 +165,7 @@ class VerticalOutput @Inject constructor(
     }
 
     private fun installFilters(s: GenericStream) {
+        gate.settle()
         val gl = s.getGlInterface()
         gl.clearFilters()
         gl.addFilter(mark)
@@ -170,11 +176,21 @@ class VerticalOutput @Inject constructor(
         applyLayout()
     }
 
+    private var dragged: com.yuklive.app.overlay.OverlayLayer? = null
+
+    /** Layer yang sedang digeser di tab 9:16; null = selesai. */
+    fun drag(l: com.yuklive.app.overlay.OverlayLayer?) {
+        val before = dragged
+        dragged = l
+        compositor.dragged = l
+        if ((l ?: before)?.type == LayerType.Video) applyLayout()
+    }
+
     /** Posisi gambar Program di frame 9:16 = layer Video pertama di tata letak vertikal. */
     fun applyLayout() {
         val doc = overlayRepo.document.value
         val program = compositor.programOverride ?: doc.activeScene
-        val l = program.verticalLayers.firstOrNull { it.type == LayerType.Video && it.visible }
+        val l = program.verticalLayers.firstOrNull { it.type == LayerType.Video && it.visible }?.let { l -> dragged?.takeIf { it.id == l.id } ?: l }
         val follow = l?.followFace == true
         if (follow && vision == null) vision = VisionInput(feed, portrait = false) {}.apply { needFaces = true }
         if (!follow) vision = null
@@ -198,9 +214,10 @@ class VerticalOutput @Inject constructor(
     fun attachPreview(view: SurfaceView, st: StreamSettings) {
         previewView = view
         val s = ensure()
-        if (s.isOnPreview) runCatching { s.stopPreview() }
+        if (s.isOnPreview) runCatching { gate.closing { s.stopPreview(true) } }
         if (!prepare(st)) return
         runCatching {
+            watchSurface(view)
             if (!s.isStreaming) installFilters(s)
             s.startPreview(view, true)
             compositor.start()
@@ -208,10 +225,32 @@ class VerticalOutput @Inject constructor(
         }
     }
 
+    private val watched = java.util.WeakHashMap<SurfaceView, Boolean>()
+
+    /** Permukaannya hilang selama aplikasi di belakang; preview dinyalakan lagi begitu permukaannya kembali. */
+    private fun watchSurface(view: SurfaceView) {
+        if (watched.put(view, true) != null) return
+        view.holder.addCallback(object : android.view.SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: android.view.SurfaceHolder) {
+                view.post {
+                    val s = stream ?: return@post
+                    if (previewView !== view || s.isOnPreview || prepared == null) return@post
+                    runCatching {
+                        if (!s.isStreaming) installFilters(s)
+                        s.startPreview(view, true)
+                        compositor.invalidate()
+                    }
+                }
+            }
+            override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) = gate.note()
+        })
+    }
+
     fun detachPreview() {
         previewView = null
         val s = stream ?: return
-        if (s.isOnPreview) s.stopPreview()
+        if (s.isOnPreview) gate.closing { s.stopPreview(true) }
         if (!s.isStreaming) {
             compositor.stop()
             releaseFeed()
@@ -224,7 +263,7 @@ class VerticalOutput @Inject constructor(
         // Tab 9:16 sedang terbuka dan pengaturan encoder berubah: lepas preview sebentar,
         // siapkan encoder, lalu pasang lagi.
         val view = previewView?.takeIf { s.isOnPreview && prepared?.encoderKey != st.encoderKey }
-        if (view != null) runCatching { s.stopPreview() }
+        if (view != null) runCatching { gate.closing { s.stopPreview(true) } }
         if (!prepare(st)) {
             _state.update { it.copy(phase = VerticalPhase.Failed) }
             return
@@ -237,6 +276,7 @@ class VerticalOutput @Inject constructor(
         runCatching {
             if (!s.isOnPreview) installFilters(s)
             s.getStreamClient().setReTries(30)
+            compositor.warmUp()
             s.startStream(endpoint)
             if (view != null) s.startPreview(view, true)
         }.onFailure { _state.update { it.copy(phase = VerticalPhase.Failed) } }
@@ -245,7 +285,7 @@ class VerticalOutput @Inject constructor(
     fun stopStream() {
         url = null
         val s = stream ?: return
-        if (s.isStreaming) runCatching { s.stopStream() }
+        if (s.isStreaming) runCatching { gate.closing { s.stopStream() } }
         compositor.liveStartedAt = null
         if (!s.isOnPreview) {
             compositor.stop()

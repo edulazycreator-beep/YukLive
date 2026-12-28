@@ -2,23 +2,18 @@
 
 Sebelumnya bernama YukLive. Package `com.yuklive.app` sengaja dipertahankan supaya data dan pembaruan tidak terputus.
 
-Aplikasi Android native untuk live streaming dari kamera HP, capture card USB, atau jaringan Wi-Fi, lengkap dengan overlay grafis dan subtitle live otomatis yang "terbakar" ke stream. Desain hitam monokrom (gaya Kirimly).
+Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukuran HP: scene, overlay, mixer audio, dan subtitle live.
 
 - Package: `com.yuklive.app` (build debug: `com.yuklive.app.debug`, supaya bisa terpasang berdampingan)
 - minSdk 26 · targetSdk/compileSdk 37 · ABI: arm64-v8a, armeabi-v7a
 - Kotlin 2.4 · AGP 9.5 (Kotlin bawaan) · Gradle 9.6 · Compose BOM 2026.09 · Hilt 2.60.1 · KSP 2.3.10
 
-## Status tahap
+## Isi aplikasi
 
-| Tahap | Isi | Status |
-|---|---|---|
-| 1 | Setup proyek, tema Kirimly, navigasi, GitHub Actions | Selesai |
-| 2 | Kamera HP → preview → live RTMP/RTMPS/SRT/RTSP | Selesai, belum di-build |
-| 3 | Pipeline OpenGL + overlay & scene | Selesai, belum di-build |
-| 4 | Subtitle live (Android STT + Vosk) | Selesai, belum di-build |
-| 5 | Capture card USB (UVC) | Selesai, belum di-build |
-| 6 | Input Wi-Fi (RTSP, SRT caller/listener, RTMP pull, HTTP-FLV) | Selesai, belum di-build |
-| 7 | Statistik, rekam lokal, ketahanan & polish | Selesai, belum di-build |
+- **Input:** kamera HP (dengan smooth zoom), capture card USB, video dan foto, PowerPoint dan PDF, layar HP, halaman web yang bisa dikontrol, OPLCall (tamu jarak jauh lewat tautan), HP lain sebagai kamera, NDI, dan kamera Wi-Fi (RTSP, SRT, RTMP, HTTP-FLV).
+- **Studio:** scene dengan transisi, Studio Mode, multiview, output 16:9 dan 9:16 sekaligus, chroma key untuk video dan gambar, putar ulang, remote control lewat browser, dan Asisten AI.
+- **Subtitle live:** mesin bawaan HP, Vosk (offline), atau ElevenLabs dengan API key milik pengguna.
+- **Project:** semua scene beserta medianya disimpan ke satu file `.opl` (ZIP). Stream key dan API key tidak pernah ikut.
 
 ## Arsitektur
 
@@ -36,12 +31,13 @@ Audio: Mic / USB / Wi-Fi ─> AudioMixer (gain, mute, VU) ─> AAC encoder
 | Paket | Isi |
 |---|---|
 | `stream/` | `StreamEngine` (inti: prepare, preview, live, reconnect, ABR, rekam, ganti sumber, throttle panas), `StreamCompositor` (overlay+subtitle ~30 fps), `StreamService` (foreground service + notifikasi "Akhiri") |
-| `video/` | `CameraController` (lensa & kontrol manual), `UvcVideoSource` (capture card), `network/NetworkVideoSource` (ExoPlayer), `network/SrtDataSource` (srtdroid) |
+| `video/` | `CameraController` (lensa, smooth zoom, kontrol manual), `UvcVideoSource` (capture card), `network/` (ExoPlayer, SRT), `ndi/` (jembatan C di `cpp/ndi_jni.c`), `deck/` (PowerPoint & PDF menjadi gambar), `call/` (OPLCall), `WebVideoSource` |
 | `audio/` | `AudioMixer` (AudioSource RootEncoder + mixer + tap PCM), `PcmUtils` |
 | `overlay/` | Model layer & scene, `OverlayRepository` (JSON), `OverlayRenderer` (Canvas), `OverlayFilterRender` (GL), `FontRegistry` |
-| `subtitle/` | `SubtitleEngine` (potongan kata, auto-clear, transkrip, ekspor), `SubtitleRenderer` (animasi kinetik), `engine/` (Android STT, Vosk, unduh model) |
-| `core/` | Pengaturan (DataStore), tujuan stream + enkripsi Keystore, status perangkat (baterai/suhu/termal/internet) |
-| `feature/` | Layar Compose: Beranda, Studio, Overlay, Pengaturan, Sumber, Subtitle, Tujuan Stream |
+| `subtitle/` | `SubtitleEngine` (potongan kata, auto-clear, transkrip, ekspor), `SubtitleRenderer` (animasi kinetik), `engine/` (Android STT, Vosk, ElevenLabs, unduh model) |
+| `core/` | Pengaturan (DataStore), tujuan stream + enkripsi Keystore, status perangkat (baterai/suhu/termal/internet), `project/` (file `.opl`), `backup/` |
+| `feature/` | Layar Compose: Beranda, Studio, Pengaturan, Subtitle, Tujuan Stream, Mode kamera |
+| `assets/` | `remote/` (halaman web controller), `call/` (sisi aplikasi OPLCall), `deck/` (pengubah slide; sumbernya di `tools/deck`) |
 
 ## Library
 
@@ -53,13 +49,16 @@ Audio: Mic / USB / Wi-Fi ─> AudioMixer (gain, mute, VU) ─> AAC encoder
 | Input SRT | srtdroid 1.10.1 |
 | STT offline | Vosk 0.3.47 |
 | QR code | ZXing core 3.5.3 |
+| Subtitle ElevenLabs | OkHttp 4.12.0 (WebSocket) |
+| PowerPoint | pptx-renderer 1.4.0 di WebView |
+| Panggilan jarak jauh | VDO.Ninja SDK 1.6.2 di WebView |
 
 ## Catatan penting
 
-- **Belum pernah di-build.** Kode Tahap 2–7 ditulis dan dicek sintaksnya, API library dicocokkan langsung dengan source code versinya, tetapi belum dikompilasi. Build pertama di GitHub Actions kemungkinan butuh beberapa perbaikan kecil.
 - **Subtitle dari audio stream** memakai `RecognizerIntent.EXTRA_AUDIO_SOURCE`, hanya tersedia di Android 13+. Di Android 12 ke bawah, mesin Android hanya mendengar mic; pakai Vosk untuk menerjemahkan audio stream.
 - **Model Vosk Bahasa Indonesia** belum ada di daftar resmi Vosk. Aplikasi menyediakan model Inggris + kolom URL .zip untuk model lain.
-- **Foreground service** memakai tipe `camera|microphone`. Tipe `mediaProjection` sengaja tidak dipakai: OPhoneLive tidak merekam layar, dan mendeklarasikannya tanpa izin proyeksi membuat service crash di Android 14+.
+- **NDI.** Yang dipakai dari Devolay hanya `libndi.so`. Jembatan JNI bawaannya (`libdevolay-natives.so`) tidak membawa pustaka standar C++, jadi tidak pernah bisa dimuat di Android; gantinya ada di `cpp/ndi_jni.c`.
+- **OPLCall** bergantung pada layanan gratis VDO.Ninja untuk mempertemukan kedua perangkat. Gambar dan suaranya dikirim langsung antar perangkat.
 - **TikTok & Instagram** memberi server URL baru tiap sesi; salin dari Live Producer / Live Studio sebelum siaran.
 
 ## Build lewat GitHub Actions
@@ -89,8 +88,8 @@ Untuk release lokal, buat `keystore.properties` (sudah di `.gitignore`) berisi `
 
 ## Lisensi pihak ketiga
 
-Font Host Grotesk, Poppins, Montserrat, Bebas Neue, Anton: SIL Open Font License 1.1 (lihat `licenses/`). Library: Apache 2.0.
+Daftar lengkap ada di [`licenses/README.md`](licenses/README.md).
 
-Peredam bising mikrofon memakai [RNNoise](https://github.com/xiph/rnnoise) (BSD 3-Clause, teksnya di `licenses/RNNoise.txt`). Hapus latar dan ikut wajah memakai Google ML Kit, yang modelnya jalan di HP. Asisten AI memanggil penyedia pilihan pengguna (DeepSeek, ChatGPT, Claude, atau server berformat OpenAI) dengan API key milik pengguna sendiri; tidak ada API key di dalam kode atau APK.
+Asisten AI dan subtitle ElevenLabs memanggil penyedia pilihan pengguna dengan API key milik pengguna sendiri; tidak ada API key di dalam kode atau APK.
 
-Input NDI memakai [Devolay](https://github.com/WalkerKnapp/devolay) (Apache 2.0), yang membawa pustaka NDI® milik Vizrt NDI AB dengan ketentuan lisensinya sendiri. Periksa ketentuan untuk Android di https://ndi.video sebelum merilis aplikasi ke publik. NDI® adalah merek dagang terdaftar milik Vizrt NDI AB.
+Pustaka NDI® milik Vizrt NDI AB punya ketentuan lisensinya sendiri. Periksa ketentuan untuk Android di https://ndi.video sebelum merilis aplikasi ke publik. NDI® adalah merek dagang terdaftar milik Vizrt NDI AB.

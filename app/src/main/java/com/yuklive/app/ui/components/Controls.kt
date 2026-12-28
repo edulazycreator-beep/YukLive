@@ -172,6 +172,8 @@ fun SegmentedPills(
     enabled: Boolean = true,
     /** Pindah ke baris baru kalau tidak muat, supaya semua pilihan terlihat. */
     wrap: Boolean = false,
+    /** Dipasang pada pilihan yang sedang aktif. */
+    active: Modifier = Modifier,
 ) {
     val pills: @Composable () -> Unit = {
         options.forEachIndexed { index, label ->
@@ -186,7 +188,7 @@ fun SegmentedPills(
                 else -> YukColors.TextPrimary
             }
             Box(
-                modifier = Modifier
+                modifier = (if (selected) active else Modifier)
                     .height(40.dp)
                     .clip(PillShape)
                     .background(bg)

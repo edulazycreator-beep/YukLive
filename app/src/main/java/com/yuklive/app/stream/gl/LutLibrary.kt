@@ -65,6 +65,13 @@ class LutLibrary @Inject constructor(
         _files.value = listFiles()
     }
 
+    fun file(name: String) = File(dir, name)
+
+    /** Baca lagi isi foldernya (setelah project dibuka). */
+    fun refresh() {
+        _files.value = listFiles()
+    }
+
     private fun listFiles() = dir.listFiles()?.filter { it.name.endsWith(".cube", true) }?.map { it.name }?.sorted().orEmpty()
 
     // ---------------------------------------------------------------- .cube

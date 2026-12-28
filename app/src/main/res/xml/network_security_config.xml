@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Kamera IP, video HTTP-FLV, dan halaman web di jaringan sendiri sering hanya punya alamat http. -->
+    <base-config cleartextTrafficPermitted="true" />
+    <!-- Layanan di internet yang menerima kunci atau tautan panggilan tetap wajib https. -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">googleapis.com</domain>
+        <domain includeSubdomains="true">elevenlabs.io</domain>
+        <domain includeSubdomains="true">vdo.ninja</domain>
+    </domain-config>
+</network-security-config>

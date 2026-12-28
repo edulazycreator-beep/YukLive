@@ -7,9 +7,6 @@ import android.content.pm.ActivityInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import java.util.Locale
 
 fun Context.findActivity(): Activity? {
@@ -28,24 +25,6 @@ fun KeepScreenOn(enabled: Boolean) {
     DisposableEffect(view, enabled) {
         view.keepScreenOn = enabled
         onDispose { view.keepScreenOn = false }
-    }
-}
-
-/** Sembunyikan status bar & navigation bar (Studio penuh layar saat live). */
-@Composable
-fun ImmersiveMode(enabled: Boolean) {
-    val view = LocalView.current
-    DisposableEffect(view, enabled) {
-        val window = view.context.findActivity()?.window
-        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-        if (enabled && controller != null) {
-            controller.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.hide(WindowInsetsCompat.Type.systemBars())
-        }
-        onDispose {
-            controller?.show(WindowInsetsCompat.Type.systemBars())
-        }
     }
 }
 

@@ -1,5 +1,7 @@
 package com.yuklive.app.stream
 
+import com.yuklive.app.overlay.LayerType
+import com.yuklive.app.core.settings.SourceKind
 import android.view.KeyEvent
 import com.yuklive.app.core.settings.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
@@ -22,14 +24,31 @@ class HotkeyController @Inject constructor(
     settings: SettingsRepository,
     private val engine: StreamEngine,
     private val overlayRepo: OverlayRepository,
+    private val decks: com.yuklive.app.video.deck.DeckStore,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val enabled = settings.settings.map { it.hotkeys }.stateIn(scope, SharingStarted.Eagerly, false)
 
     @Volatile var studioVisible = false
 
+    /** Presentasi yang sedang tayang, yang paling depan. */
+    private fun deckOnAir(): String? = engine.programScene.value.layers
+        .lastOrNull { it.type == LayerType.Video && it.visible && it.videoSource == SourceKind.Deck && it.mediaUri != null }?.mediaUri
+
     /** @return true kalau tombol dipakai (jangan diteruskan ke sistem). */
     fun onKey(event: KeyEvent): Boolean {
+        // Remote presentasi memindahkan slide selama ada presentasi yang tayang, tanpa perlu pengaturan apa pun.
+        if (studioVisible) {
+            val by = when (event.keyCode) {
+                KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT -> 1
+                KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_DPAD_LEFT -> -1
+                else -> 0
+            }
+            if (by != 0) deckOnAir()?.let { id ->
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) decks.step(id, by)
+                return true
+            }
+        }
         if (!enabled.value || !studioVisible) return false
         val dir = when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_PAGE_DOWN,

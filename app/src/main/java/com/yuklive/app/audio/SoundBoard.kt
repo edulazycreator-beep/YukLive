@@ -48,6 +48,12 @@ class SoundBoard @Inject constructor(
         save()
     }
 
+    /** Ganti semua tombol efek suara (dari file project). */
+    fun setPads(pads: List<SoundPad>) {
+        _state.update { it.copy(pads = pads.distinctBy { p -> p.uri }.take(MAX), playing = -1) }
+        save()
+    }
+
     fun remove(index: Int) {
         _state.update { s -> s.copy(pads = s.pads.filterIndexed { i, _ -> i != index }, playing = -1) }
         save()

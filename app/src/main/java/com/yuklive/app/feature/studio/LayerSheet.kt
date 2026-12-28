@@ -1,5 +1,9 @@
 package com.yuklive.app.feature.studio
 
+import com.yuklive.app.ui.components.rememberFitGroup
+import com.yuklive.app.ui.components.FitGroup
+import com.yuklive.app.overlay.OverlayImages
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
@@ -16,10 +20,8 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -35,7 +37,6 @@ import com.yuklive.app.overlay.LayerAnim
 import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.PropTab
-import com.yuklive.app.overlay.VideoInputs
 import com.yuklive.app.overlay.bgAlpha
 import com.yuklive.app.overlay.canFrame
 import com.yuklive.app.overlay.canSeePeople
@@ -65,8 +66,6 @@ import com.yuklive.app.ui.theme.Dimens
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
 import com.yuklive.app.video.UvcStatus
-import com.yuklive.app.video.WhiteBalance
-import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -74,8 +73,13 @@ private typealias Edit = ((OverlayLayer) -> OverlayLayer) -> Unit
 
 /** Aksi di properti yang butuh pemilih file, layar lain, atau dialog milik Studio. */
 class LayerSheetActions(
-    val onChangeSource: (SourceKind) -> Unit,
+    /** Isi kotak yang masih kosong. */
+    val onPickInput: () -> Unit,
+    /** Pindahkan (true) atau salin (false) ke scene lain. */
+    val onSendToScene: (Boolean) -> Unit,
     val onPickMedia: () -> Unit,
+    val onPickDeck: () -> Unit,
+    val onWebControl: () -> Unit,
     val onPickMusic: () -> Unit,
     val onOpenCameraPanel: () -> Unit,
     val onOpenSubtitle: () -> Unit,
@@ -96,6 +100,10 @@ fun LayerSheet(layer: OverlayLayer, verticalFeed: Boolean, scenes: SceneEditorVi
     val tab = if (picked in tabs) picked else tabs.first()
     val upd: Edit = { t -> scenes.update(layer.id, t) }
 
+    if (layer.locked) {
+        LockedContent(layer, videoFile, upd, scenes, vm, actions)
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
         ScrollPills(tabs.map { stringResource(tabName(it)) }, tabs.indexOf(tab), { picked = tabs[it] })
         Spacer(Modifier.height(4.dp))
@@ -106,16 +114,46 @@ fun LayerSheet(layer: OverlayLayer, verticalFeed: Boolean, scenes: SceneEditorVi
             PropTab.Audio -> AudioTab(layer, vm)
         }
         Spacer(Modifier.height(Dimens.S1))
+        val fit = rememberFitGroup()
+        SceneButtons(actions, move = !(verticalFeed && video), fit)
         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
             // Subtitle & Musik cukup satu: isinya sama di semua layer.
             if (layer.type != LayerType.Subtitle && layer.type != LayerType.Music) {
                 PillButton(stringResource(R.string.action_duplicate), onClick = { scenes.duplicate(layer.id) },
-                    variant = PillVariant.Secondary, modifier = Modifier.weight(1f))
+                    variant = PillVariant.Secondary, modifier = Modifier.weight(1f), fit = fit)
             }
             PillButton(stringResource(R.string.action_delete), onClick = actions.onDelete,
-                variant = PillVariant.Secondary, modifier = Modifier.weight(1f))
+                variant = PillVariant.Secondary, modifier = Modifier.weight(1f), fit = fit)
         }
     }
+}
+
+@Composable
+private fun SceneButtons(actions: LayerSheetActions, move: Boolean, fit: FitGroup? = null) = Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+    if (move) PillButton(stringResource(R.string.move_to_scene), onClick = { actions.onSendToScene(true) },
+        variant = PillVariant.Secondary, modifier = Modifier.weight(1f), fit = fit)
+    PillButton(stringResource(R.string.copy_to_scene), onClick = { actions.onSendToScene(false) },
+        variant = PillVariant.Secondary, modifier = Modifier.weight(1f), fit = fit)
+}
+
+/** Layer terkunci: hanya tombol yang dipakai selama siaran, tidak ada yang bisa mengubah tampilannya. */
+@Composable
+private fun LockedContent(
+    layer: OverlayLayer, videoFile: Boolean, upd: Edit, scenes: SceneEditorViewModel, vm: StudioViewModel, actions: LayerSheetActions,
+) = Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+    StatusBanner(stringResource(R.string.prop_locked), YukColors.AccentSoft)
+    PillButton(stringResource(R.string.dock_unlock), onClick = { scenes.toggleLock(layer.id) }, icon = Icons.Outlined.LockOpen, modifier = Modifier.fillMaxWidth())
+    Spacer(Modifier.height(4.dp))
+    when {
+        layer.type == LayerType.Scoreboard -> RowGroup { QuickScore(layer) { teamB, d -> scenes.changeScore(layer.id, teamB, d) } }
+        layer.type == LayerType.Clock -> TimerButtons(layer, upd)
+        videoFile -> Column { MediaControls(layer, vm) }
+        layer.type != LayerType.Video -> Unit
+        layer.videoSource == SourceKind.Deck -> DeckControls(layer, vm)
+        layer.videoSource == SourceKind.Call -> CallProperties(layer, vm)
+        layer.videoSource == SourceKind.Web -> PillButton(stringResource(R.string.web_control), onClick = actions.onWebControl, modifier = Modifier.fillMaxWidth())
+    }
+    SceneButtons(actions, move = false)
 }
 
 private fun tabName(t: PropTab): Int = when (t) {
@@ -140,15 +178,15 @@ private fun NameField(layer: OverlayLayer, upd: Edit) =
 private fun VideoInputTab(
     layer: OverlayLayer, videoFile: Boolean, upd: Edit, scenes: SceneEditorViewModel, vm: StudioViewModel, actions: LayerSheetActions,
 ) {
-    YukLabel(stringResource(R.string.prop_input_kind))
-    ScrollPills(
-        VideoInputs.map { stringResource(SceneEditorViewModel.sourceName(it)) }, VideoInputs.indexOf(layer.videoSource),
-        { actions.onChangeSource(VideoInputs[it]) },
-    )
     NameField(layer, upd)
     Column {
         when (layer.videoSource) {
-            SourceKind.None -> Hint(R.string.no_input_hint)
+            // Hanya kotak kosong yang boleh memilih jenis input, supaya input yang sudah jalan tidak terganti tanpa sengaja.
+            SourceKind.None -> {
+                Hint(R.string.no_input_hint)
+                Spacer(Modifier.height(Dimens.S1))
+                PillButton(stringResource(R.string.add_input), onClick = actions.onPickInput, modifier = Modifier.fillMaxWidth())
+            }
             SourceKind.Camera -> CameraInput(vm, actions.onOpenCameraPanel)
             SourceKind.SecondCamera -> {
                 val cam by vm.cameraState.collectAsStateWithLifecycle()
@@ -168,7 +206,13 @@ private fun VideoInputTab(
             SourceKind.Screen -> ScreenInput(vm)
             SourceKind.ColorBar -> ColorBarProperties(layer, upd)
             SourceKind.Color -> ColorSwatches(layer.fillColor, { c -> upd { it.copy(fillColor = c) } })
-            SourceKind.Web -> WebProperties(layer, onReload = { vm.reloadWeb(layer.id) }, onUpdate = upd)
+            SourceKind.Web -> WebProperties(layer, onReload = { vm.webPage(layer.id)?.reload() }, onControl = actions.onWebControl, onUpdate = upd)
+            SourceKind.Deck -> {
+                DeckControls(layer, vm)
+                Spacer(Modifier.height(Dimens.S1))
+                PillButton(stringResource(R.string.deck_change), onClick = actions.onPickDeck, variant = PillVariant.Secondary, modifier = Modifier.fillMaxWidth())
+            }
+            SourceKind.Call -> CallProperties(layer, vm)
         }
     }
 }
@@ -181,31 +225,8 @@ private fun CameraInput(vm: StudioViewModel, onOpenPanel: () -> Unit) {
     if (cam.lenses.isEmpty()) Hint(R.string.sources_no_camera)
     else ScrollPills(cam.lenses.map { stringResource(lensName(it.kind)) }, cam.lenses.indexOf(cam.selected).coerceAtLeast(0), { vm.selectLens(cam.lenses[it]) })
     Spacer(Modifier.height(Dimens.S2))
-    // ISO, shutter, fokus, EV, dan zoom ada di panel kamera.
+    // Zoom, fokus, terang, warna, dan preset ada di satu tempat: kontrol kamera.
     PillButton(stringResource(R.string.cam_panel_open), onClick = onOpenPanel, modifier = Modifier.fillMaxWidth())
-    Spacer(Modifier.height(Dimens.S2))
-    YukLabel(stringResource(R.string.quick_white_balance))
-    Spacer(Modifier.height(6.dp))
-    ScrollPills(
-        listOf(R.string.wb_auto, R.string.wb_daylight, R.string.wb_cloudy, R.string.wb_indoor, R.string.wb_fluorescent, R.string.wb_locked)
-            .map { stringResource(it) },
-        // Suhu warna manual dari panel kamera mengalahkan pilihan ini.
-        if (cam.manual.kelvin != null) -1 else WhiteBalance.entries.indexOf(cam.whiteBalance),
-        { i ->
-            if (cam.manual.kelvin != null) vm.setManual { it.copy(kelvin = null) }
-            vm.setWhiteBalance(WhiteBalance.entries[i])
-        },
-    )
-    Spacer(Modifier.height(Dimens.S1))
-    RowGroup {
-        ToggleRow(stringResource(R.string.quick_torch), cam.torch, vm::setTorch, enabled = cam.torchAvailable)
-        HairlineDivider()
-        ToggleRow(stringResource(R.string.quick_focus_lock), cam.focusLocked, vm::setFocusLocked, subtitle = stringResource(R.string.quick_focus_hint))
-        HairlineDivider()
-        ToggleRow(stringResource(R.string.quick_stabilization), cam.stabilization, vm::setStabilization)
-    }
-    Spacer(Modifier.height(Dimens.S2))
-    CameraPresetSection(vm)
 }
 
 @Composable
@@ -251,37 +272,17 @@ private fun ScreenInput(vm: StudioViewModel) {
     Hint(R.string.screen_hint)
 }
 
-private fun clock(ms: Long): String {
-    val s = ms / 1000
-    return if (s >= 3600) String.format(Locale.US, "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60)
-    else String.format(Locale.US, "%d:%02d", s / 60, s % 60)
-}
-
 /** Putar / jeda, posisi, dan ulangi untuk file video. */
 @Composable
 private fun MediaControls(layer: OverlayLayer, vm: StudioViewModel) {
-    val status by produceState(vm.mediaStatus(layer.id), layer.id, layer.mediaUri) {
-        while (true) {
-            value = vm.mediaStatus(layer.id)
-            delay(250)
-        }
-    }
-    // Selama digeser, slider mengikuti jari; lompat ke posisinya setelah jari berhenti.
-    var target by remember(layer.id, layer.mediaUri) { mutableStateOf<Float?>(null) }
-    LaunchedEffect(target) {
-        val t = target ?: return@LaunchedEffect
-        delay(200)
-        vm.seekMedia(layer.id, t.toLong())
-        delay(300)
-        target = null
-    }
-    val st = status
+    val st = rememberMediaStatus(layer, vm)
+    val (target, drag) = rememberSeek(layer.id to layer.mediaUri) { vm.seekMedia(layer.id, it) }
     if (st == null) {
         StatusBanner(stringResource(R.string.media_not_on_air), YukColors.TextSecondary)
     } else {
         val length = st.durationMs.coerceAtLeast(1L).toFloat()
         val at = (target ?: st.positionMs.toFloat()).coerceIn(0f, length)
-        LabeledSlider(stringResource(R.string.media_position), "${clock(at.toLong())} / ${clock(st.durationMs)}", at, { target = it }, valueRange = 0f..length)
+        LabeledSlider(stringResource(R.string.media_position), "${clock(at.toLong())} / ${clock(st.durationMs)}", at, drag, valueRange = 0f..length)
         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
             PillButton(
                 stringResource(if (st.playing) R.string.media_pause else R.string.media_play), onClick = { vm.toggleMedia(layer.id) },
@@ -396,24 +397,7 @@ private fun ClockInput(layer: OverlayLayer, upd: Edit) {
         YukTextField(layer.timerEndText, { v -> upd { it.copy(timerEndText = v.take(40)) } },
             label = stringResource(R.string.prop_timer_end_text), placeholder = stringResource(R.string.prop_timer_end_placeholder))
     }
-    if (layer.clockMode == ClockMode.Countdown || layer.clockMode == ClockMode.Stopwatch) {
-        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
-            PillButton(
-                stringResource(if (layer.timerPaused) R.string.timer_start else R.string.timer_pause),
-                onClick = {
-                    upd {
-                        val nowMs = System.currentTimeMillis()
-                        if (it.timerPaused) it.copy(timerPaused = false, timerStartedAt = nowMs)
-                        else it.copy(timerPaused = true, timerAccumMs = it.timerAccumMs + (nowMs - it.timerStartedAt))
-                    }
-                },
-                height = 36.dp,
-            )
-            PillButton(stringResource(R.string.timer_reset), onClick = {
-                upd { it.copy(timerAccumMs = 0L, timerStartedAt = System.currentTimeMillis(), timerPaused = true) }
-            }, variant = PillVariant.Secondary, height = 36.dp)
-        }
-    }
+    TimerButtons(layer, upd)
     if (layer.clockMode != ClockMode.Clock) {
         YukTextField(layer.text, { v -> upd { it.copy(text = v.take(60)) } },
             label = stringResource(R.string.prop_timer_label), placeholder = stringResource(R.string.prop_timer_label_placeholder))
@@ -421,17 +405,33 @@ private fun ClockInput(layer: OverlayLayer, upd: Edit) {
     if (layer.clockMode == ClockMode.Timer) Hint(R.string.prop_timer_hint)
 }
 
+/** Mulai / jeda dan ulang untuk hitung mundur dan stopwatch. */
+@Composable
+private fun TimerButtons(layer: OverlayLayer, upd: Edit) {
+    if (layer.clockMode != ClockMode.Countdown && layer.clockMode != ClockMode.Stopwatch) return
+    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+        PillButton(
+            stringResource(if (layer.timerPaused) R.string.timer_start else R.string.timer_pause),
+            onClick = {
+                upd {
+                    val nowMs = System.currentTimeMillis()
+                    if (it.timerPaused) it.copy(timerPaused = false, timerStartedAt = nowMs)
+                    else it.copy(timerPaused = true, timerAccumMs = it.timerAccumMs + (nowMs - it.timerStartedAt))
+                }
+            },
+            height = 40.dp,
+        )
+        PillButton(stringResource(R.string.timer_reset), onClick = {
+            upd { it.copy(timerAccumMs = 0L, timerStartedAt = System.currentTimeMillis(), timerPaused = true) }
+        }, variant = PillVariant.Secondary, height = 40.dp)
+    }
+}
+
 // =============================================================== Posisi
 
 @Composable
 private fun PositionTab(layer: OverlayLayer, verticalFeed: Boolean, upd: Edit, scenes: SceneEditorViewModel, vm: StudioViewModel) {
     val id = layer.id
-    if (layer.locked) {
-        StatusBanner(stringResource(R.string.prop_locked), YukColors.Warning)
-        PillButton(stringResource(R.string.prop_unlock), onClick = { upd { it.copy(locked = false) } }, variant = PillVariant.Secondary,
-            modifier = Modifier.fillMaxWidth())
-        return
-    }
     val video = layer.type == LayerType.Video
     val pattern = video && !verticalFeed && layer.videoSource.isPattern
     val ticker = layer.type == LayerType.Ticker
@@ -553,16 +553,7 @@ private fun VideoLookTab(layer: OverlayLayer, verticalFeed: Boolean, upd: Edit, 
                 subtitle = stringResource(R.string.filter_chroma_hint))
         }
     }
-    if (layer.chromaKey && !web) {
-        ScrollPills(
-            listOf(stringResource(R.string.filter_key_green), stringResource(R.string.filter_key_blue)),
-            if (layer.keyColor == KEY_BLUE) 1 else 0, { i -> upd { it.copy(keyColor = if (i == 1) KEY_BLUE else KEY_GREEN) } },
-        )
-        LabeledSlider(stringResource(R.string.filter_similarity), "${(layer.keySimilarity * 100).roundToInt()}",
-            layer.keySimilarity, { v -> upd { it.copy(keySimilarity = v) } }, valueRange = 0.05f..0.8f)
-        LabeledSlider(stringResource(R.string.filter_smooth), "${(layer.keySmooth * 100).roundToInt()}",
-            layer.keySmooth, { v -> upd { it.copy(keySmooth = v) } }, valueRange = 0.01f..0.3f)
-    }
+    if (layer.chromaKey && !web) KeyControls(layer, upd, image = null)
     LabeledSlider(stringResource(R.string.filter_brightness), "${(layer.brightness * 100).roundToInt()}",
         layer.brightness, { v -> upd { it.copy(brightness = v) } }, valueRange = -0.5f..0.5f)
     LabeledSlider(stringResource(R.string.filter_contrast), String.format(Locale.US, "%.2f", layer.contrast),
@@ -574,6 +565,30 @@ private fun VideoLookTab(layer: OverlayLayer, verticalFeed: Boolean, upd: Edit, 
 
 private const val KEY_GREEN = 0xFF00FF00.toInt()
 private const val KEY_BLUE = 0xFF0000FF.toInt()
+private const val KEY_WHITE = 0xFFFFFFFF.toInt()
+private const val KEY_BLACK = 0xFF000000.toInt()
+
+/** Warna latar yang dihapus dan ketelitiannya. [image] = gambar yang warnanya bisa diambil dari pojoknya. */
+@Composable
+private fun KeyControls(layer: OverlayLayer, upd: Edit, image: String?) {
+    val fixed = listOf(KEY_GREEN, KEY_BLUE, KEY_WHITE, KEY_BLACK)
+    val names = listOf(R.string.filter_key_green, R.string.filter_key_blue, R.string.filter_key_white, R.string.filter_key_black)
+        .map { stringResource(it) } + if (image != null) listOf(stringResource(R.string.filter_key_from_image)) else emptyList()
+    ScrollPills(names, fixed.indexOf(layer.keyColor).let { if (it < 0 && image != null) fixed.size else it }, { i ->
+        val color = fixed.getOrNull(i) ?: image?.let(OverlayImages::cornerColor) ?: return@ScrollPills
+        // Putih dan hitam sering juga ada di dalam gambarnya, jadi bawaannya hanya latar luar.
+        val tone = OverlayImages.isColored(color)
+        upd { it.copy(keyColor = color, keyOutside = image != null && !tone, keySimilarity = if (tone) 0.35f else 0.22f, keySmooth = if (tone) 0.08f else 0.12f) }
+    })
+    LabeledSlider(stringResource(R.string.filter_similarity), "${(layer.keySimilarity * 100).roundToInt()}",
+        layer.keySimilarity, { v -> upd { it.copy(keySimilarity = v) } }, valueRange = 0.02f..0.8f)
+    LabeledSlider(stringResource(R.string.filter_smooth), "${(layer.keySmooth * 100).roundToInt()}",
+        layer.keySmooth, { v -> upd { it.copy(keySmooth = v) } }, valueRange = 0.01f..0.3f)
+    if (image != null) RowGroup {
+        ToggleRow(stringResource(R.string.filter_key_outside), layer.keyOutside, { on -> upd { it.copy(keyOutside = on) } },
+            subtitle = stringResource(R.string.filter_key_outside_hint))
+    }
+}
 
 @Composable
 private fun LayerLookTab(layer: OverlayLayer, upd: Edit, scenes: SceneEditorViewModel) {
@@ -587,6 +602,21 @@ private fun LayerLookTab(layer: OverlayLayer, upd: Edit, scenes: SceneEditorView
         ColorSwatches(layer.textColor, { c -> upd { it.copy(textColor = c) } })
         YukLabel(stringResource(R.string.prop_background_color))
         ColorSwatches(layer.bgColor, { c -> upd { it.copy(bgColor = c) } })
+    }
+    if (layer.type == LayerType.Image || layer.type == LayerType.Slideshow) {
+        val image = layer.imagePath ?: layer.slides.firstOrNull()
+        RowGroup {
+            ToggleRow(stringResource(R.string.filter_chroma), layer.chromaKey, { on ->
+                // Langsung memakai warna pojok gambarnya, supaya biasanya tidak perlu mengatur apa-apa.
+                val color = if (on && layer.keyColor == KEY_GREEN) image?.let(OverlayImages::cornerColor) else null
+                val tone = color?.let(OverlayImages::isColored) ?: true
+                upd {
+                    if (color == null) it.copy(chromaKey = on)
+                    else it.copy(chromaKey = on, keyColor = color, keyOutside = !tone, keySimilarity = if (tone) 0.35f else 0.22f, keySmooth = if (tone) 0.08f else 0.12f)
+                }
+            }, subtitle = stringResource(R.string.filter_chroma_image_hint))
+        }
+        if (layer.chromaKey && image != null) KeyControls(layer, upd, image)
     }
     if (layer.canFrame) Column { FrameProperties(layer, upd) } else TextLook(layer, upd, scenes)
     OpacitySlider(layer, upd)

@@ -1,6 +1,5 @@
 package com.yuklive.app.feature.studio
 
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,13 +19,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -46,7 +43,6 @@ import com.yuklive.app.ui.theme.YukType
 
 /** Satu kotak pilihan di menu tambah. */
 private class AddItem(
-    val key: String,
     val icon: ImageVector,
     val label: String,
     /** Keterangan kecil, mis. "Dipakai". */
@@ -59,30 +55,7 @@ private enum class AddTab(val label: Int) {
     Video(R.string.add_tab_video), Overlay(R.string.add_tab_overlay), Template(R.string.add_section_template), Audio(R.string.add_tab_audio),
 }
 
-/** Perlu alamat, alat khusus, atau API key: disembunyikan di Mode Mudah. */
-private val AdvancedVideo = setOf(SourceKind.Wifi, SourceKind.Ndi, SourceKind.Web, SourceKind.Color, SourceKind.ColorBar, SourceKind.SecondCamera)
-private val AdvancedLayers = setOf(LayerType.Chat)
-
-/** Isi awal "Sering dipakai" sebelum ada riwayat. */
-private val DefaultFavorites = listOf("v:Camera", "l:Text", "l:Image", "l:Ticker")
-
-/** Menghitung pilihan yang paling sering ditambahkan, supaya muncul paling atas. */
-private class AddUsage(context: Context) {
-    private val prefs = context.getSharedPreferences("add_menu", Context.MODE_PRIVATE)
-    fun counts(): Map<String, Int> = prefs.all.mapNotNull { (k, v) -> (v as? Int)?.let { k to it } }.toMap()
-    fun record(key: String) = prefs.edit().putInt(key, prefs.getInt(key, 0) + 1).apply()
-}
-
-/** [n] kunci teratas: yang paling sering dipakai dulu, sisanya dari [defaults]. */
-internal fun topUsed(counts: Map<String, Int>, defaults: List<String>, available: List<String>, n: Int): List<String> {
-    val used = available.filter { (counts[it] ?: 0) > 0 }.sortedByDescending { counts[it] ?: 0 }
-    return (used + defaults.filter { it in available }).distinct().take(n)
-}
-
-/**
- * Menu "+": kotak ikon yang dibagi per tab, dengan yang sering dipakai di atas.
- * [simple] = Mode Mudah: pilihan yang butuh alamat atau alat khusus tidak ditampilkan.
- */
+/** Menu "+": kotak ikon yang dibagi per tab. */
 @Composable
 fun AddSourceSheet(
     usedVideo: (SourceKind) -> Boolean,
@@ -94,46 +67,34 @@ fun AddSourceSheet(
     usedLayer: (LayerType) -> Boolean = { false },
     outputRatio: Float = 16f / 9f,
     onSplit: (SplitLayout) -> Unit = {},
-    simple: Boolean = false,
 ) {
-    val context = LocalContext.current
-    val usage = remember { AddUsage(context) }
-    val counts = remember { usage.counts() }
-    fun pick(key: String, action: () -> Unit): () -> Unit = {
-        usage.record(key)
+    fun pick(action: () -> Unit): () -> Unit = {
         action()
         onDismiss()
     }
 
-    val video = if (showVideo) videoItems(usedVideo, simple) { k -> pick("v:${k.name}") { onAddVideo(k) }.invoke() } else emptyList()
+    val video = if (showVideo) videoItems(usedVideo) { k -> pick { onAddVideo(k) }.invoke() } else emptyList()
     val layerTypes = listOf(LayerType.Text, LayerType.Image, LayerType.LowerThird, LayerType.Ticker, LayerType.Subtitle) +
         LayerType.entries.filter {
             it !in setOf(
                 LayerType.Video, LayerType.Music, LayerType.Text, LayerType.Image, LayerType.LowerThird, LayerType.Ticker, LayerType.Subtitle,
             )
         }
-    val overlay = layerTypes.filter { !simple || it !in AdvancedLayers }.map { t ->
+    val overlay = layerTypes.map { t ->
         val used = usedLayer(t)
         AddItem(
-            "l:${t.name}", layerIcon(t), stringResource(SceneEditorViewModel.layerTypeName(t)),
-            note = if (used) stringResource(R.string.add_in_use) else null, enabled = !used, onPick = pick("l:${t.name}") { onAddLayer(t) },
+            layerIcon(t), stringResource(SceneEditorViewModel.layerTypeName(t)),
+            note = if (used) stringResource(R.string.add_in_use) else null, enabled = !used, onPick = pick { onAddLayer(t) },
         )
     }
     val templates = OverlayTemplate.entries.map { t ->
-        AddItem("t:${t.name}", Icons.Outlined.AutoAwesome, stringResource(templateName(t)), onPick = pick("t:${t.name}") { onAddTemplate(t) })
+        AddItem(Icons.Outlined.AutoAwesome, stringResource(templateName(t)), onPick = pick { onAddTemplate(t) })
     }
     val audio = listOf(
-        AddItem("l:Music", layerIcon(LayerType.Music), stringResource(R.string.layer_music), onPick = pick("l:Music") { onAddLayer(LayerType.Music) }),
+        AddItem(layerIcon(LayerType.Music), stringResource(R.string.layer_music), onPick = pick { onAddLayer(LayerType.Music) }),
     )
 
     StudioSheet(stringResource(R.string.dock_add_source), onDismiss) {
-        val all = (video + overlay + templates + audio).associateBy { it.key }
-        val favorites = topUsed(counts, DefaultFavorites, all.filterValues { it.enabled }.keys.toList(), 4).mapNotNull { all[it] }
-        YukLabel(stringResource(R.string.add_favorites))
-        Spacer(Modifier.height(Dimens.S1))
-        TileGrid(favorites, columns = 4)
-        Spacer(Modifier.height(Dimens.S2))
-
         val tabs = AddTab.entries.filter { it != AddTab.Video || showVideo }
         var tabName by rememberSaveable { mutableStateOf(tabs.first().name) }
         val tab = tabs.firstOrNull { it.name == tabName } ?: tabs.first()
@@ -156,31 +117,27 @@ fun AddSourceSheet(
             AddTab.Template -> TileGrid(templates)
             AddTab.Audio -> TileGrid(audio)
         }
-        if (simple) {
-            Spacer(Modifier.height(Dimens.S2))
-            Text(stringResource(R.string.add_simple_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
-        }
     }
 }
 
 /** Pilihan input video. Input yang sudah tampil di scene ini boleh dipakai lagi di kotak lain. */
 @Composable
-fun VideoInputList(used: (SourceKind) -> Boolean, simple: Boolean = false, onPick: (SourceKind) -> Unit) = TileGrid(videoItems(used, simple, onPick))
+fun VideoInputList(used: (SourceKind) -> Boolean, onPick: (SourceKind) -> Unit) = TileGrid(videoItems(used, onPick))
 
 @Composable
-private fun videoItems(used: (SourceKind) -> Boolean, simple: Boolean, onPick: (SourceKind) -> Unit): List<AddItem> =
-    VideoInputs.filter { !simple || it !in AdvancedVideo }.map { k ->
+private fun videoItems(used: (SourceKind) -> Boolean, onPick: (SourceKind) -> Unit): List<AddItem> =
+    VideoInputs.map { k ->
         AddItem(
-            "v:${k.name}", videoIcon(k), stringResource(SceneEditorViewModel.sourceName(k)),
+            videoIcon(k), stringResource(SceneEditorViewModel.sourceName(k)),
             note = if (used(k)) stringResource(R.string.add_used_short) else null, onPick = { onPick(k) },
         )
     }
 
-/** Kotak ikon; jumlah kolom mengikuti lebar kecuali [columns] diisi. */
+/** Kotak ikon; jumlah kolom mengikuti lebar. */
 @Composable
-private fun TileGrid(items: List<AddItem>, columns: Int? = null) {
+private fun TileGrid(items: List<AddItem>) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val cols = columns ?: (maxWidth / 108.dp).toInt().coerceIn(3, 6)
+        val cols = (maxWidth / 108.dp).toInt().coerceIn(3, 6)
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
             items.chunked(cols).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {

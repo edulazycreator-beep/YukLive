@@ -65,6 +65,8 @@ data class OverlayLayer(
      * pengenal pengirim Wi-Fi (pengaturannya disimpan terenkripsi, tidak di sini).
      */
     val mediaUri: String? = null,
+    /** Bentuk asli foto atau videonya (lebar : tinggi). 0 = belum diketahui. */
+    val mediaRatio: Float = 0f,
     /** Lebar & tinggi kotak video sebagai pecahan frame (1 = selebar/setinggi layar). */
     val w: Float = 1f,
     val h: Float = 1f,
@@ -89,6 +91,8 @@ data class OverlayLayer(
     val keyColor: Int = 0xFF00FF00.toInt(),
     val keySimilarity: Float = 0.35f,
     val keySmooth: Float = 0.08f,
+    /** Gambar: hanya hapus latar yang menyambung dari tepi, jadi warna yang sama di dalam objek tetap utuh. */
+    val keyOutside: Boolean = false,
     /** LUT warna: "preset:<id>" / "file:<nama>" / kosong. */
     val lut: String = "",
     val lutMix: Float = 1f,
@@ -199,22 +203,26 @@ fun List<OverlayLayer>.normalized(): List<OverlayLayer> {
 
 /** Kunci sumber video: layer dengan kunci yang sama memakai satu input bersama. */
 val OverlayLayer.videoKey: String get() = when (videoSource) {
-    SourceKind.Media, SourceKind.Ndi, SourceKind.Wifi, SourceKind.Phone -> "${videoSource.name}|$mediaUri"
+    SourceKind.Media, SourceKind.Ndi, SourceKind.Wifi, SourceKind.Phone, SourceKind.Deck, SourceKind.Call -> "${videoSource.name}|$mediaUri"
     // Dibuat sendiri oleh aplikasi, jadi boleh dipakai berkali-kali.
     SourceKind.ColorBar, SourceKind.Color, SourceKind.Web, SourceKind.None -> "${videoSource.name}|$id"
     else -> videoSource.name
 }
 
-/** Input video yang bisa dipilih pengguna (tanpa kotak kosong). */
-val VideoInputs: List<SourceKind> = SourceKind.entries.filter { it != SourceKind.None }
+/** Input video yang bisa dipilih pengguna (tanpa kotak kosong), yang paling umum di depan. */
+val VideoInputs: List<SourceKind> = listOf(
+    SourceKind.Camera, SourceKind.Media, SourceKind.Deck, SourceKind.Screen, SourceKind.Web, SourceKind.Call,
+    SourceKind.Phone, SourceKind.Usb, SourceKind.Ndi, SourceKind.Wifi, SourceKind.SecondCamera, SourceKind.Color, SourceKind.ColorBar,
+)
 
 /** Input yang belum bisa menyala sebelum alamat atau pengirimnya dipilih. */
 val OverlayLayer.needsAddress: Boolean get() = mediaUri.isNullOrBlank() &&
-    (videoSource == SourceKind.Web || videoSource == SourceKind.Phone || videoSource == SourceKind.Ndi || videoSource == SourceKind.Wifi)
+    (videoSource == SourceKind.Web || videoSource == SourceKind.Phone || videoSource == SourceKind.Ndi || videoSource == SourceKind.Wifi ||
+        videoSource == SourceKind.Deck || videoSource == SourceKind.Call)
 
 /** Input dengan volume sendiri per input. */
 val SourceKind.hasOwnVolume: Boolean get() =
-    this == SourceKind.Wifi || this == SourceKind.Ndi || this == SourceKind.Media || this == SourceKind.Web
+    this == SourceKind.Wifi || this == SourceKind.Ndi || this == SourceKind.Media || this == SourceKind.Web || this == SourceKind.Call
 
 /** Bagian properti sebuah layer. */
 enum class PropTab { Input, Position, Look, Audio }
@@ -242,6 +250,14 @@ fun OverlayLayer.propTabs(verticalFeed: Boolean = false, isVideoFile: Boolean = 
 /** Ganti warna latar tanpa mengubah kepekatannya. */
 fun OverlayLayer.withBgColor(color: Int): OverlayLayer = copy(bgColor = (color and 0x00FFFFFF) or (bgColor and 0xFF000000.toInt()))
 
+/**
+ * Hasil edit [next] yang boleh diterapkan. Layer terkunci tidak bisa diubah; yang tetap boleh hanya
+ * kuncinya, tampil / sembunyi, dan tombol timer yang dipakai selama siaran.
+ */
+fun OverlayLayer.guarded(next: OverlayLayer): OverlayLayer = if (!locked) next else copy(
+    locked = next.locked, visible = next.visible, timerPaused = next.timerPaused, timerStartedAt = next.timerStartedAt, timerAccumMs = next.timerAccumMs,
+)
+
 /** Kepekatan latar (0..1). */
 val OverlayLayer.bgAlpha: Float get() = (bgColor ushr 24) / 255f
 fun OverlayLayer.withBgAlpha(a: Float): OverlayLayer =
@@ -255,7 +271,7 @@ fun OverlayLayer.withoutFilters(): OverlayLayer = copy(
 
 /** Input yang biasanya berisi orang: boleh memakai AI hapus latar dan ikut wajah. */
 val SourceKind.canSeePeople: Boolean get() = when (this) {
-    SourceKind.Camera, SourceKind.SecondCamera, SourceKind.Usb, SourceKind.Wifi, SourceKind.Ndi, SourceKind.Phone, SourceKind.Media -> true
+    SourceKind.Camera, SourceKind.SecondCamera, SourceKind.Usb, SourceKind.Wifi, SourceKind.Ndi, SourceKind.Phone, SourceKind.Media, SourceKind.Call -> true
     else -> false
 }
 

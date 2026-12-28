@@ -59,7 +59,6 @@ import com.yuklive.app.ui.theme.Dimens
 import com.yuklive.app.ui.theme.SharpShape
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
-import com.yuklive.app.ui.util.ImmersiveMode
 import com.yuklive.app.ui.util.KeepScreenOn
 import com.yuklive.app.ui.util.LockOrientation
 import com.yuklive.app.ui.util.rememberLocalNetworkAccess
@@ -104,7 +103,6 @@ private fun CameraModeContent(server: PhoneCameraServer, onBack: () -> Unit) {
     val st by server.state.collectAsStateWithLifecycle()
     KeepScreenOn(true)
     LockOrientation(portrait = false)
-    ImmersiveMode(true)
 
     var denied by remember { mutableStateOf(false) }
     val withLocalNetwork = rememberLocalNetworkAccess { denied = true }

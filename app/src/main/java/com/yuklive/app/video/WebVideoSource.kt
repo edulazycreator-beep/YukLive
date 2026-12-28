@@ -1,44 +1,30 @@
 package com.yuklive.app.video
 
-import android.annotation.SuppressLint
-import android.app.Presentation
 import android.content.Context
 import android.graphics.Color
-import android.graphics.SurfaceTexture
-import android.hardware.display.DisplayManager
-import android.hardware.display.VirtualDisplay
-import android.os.Build
-import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.view.Display
-import android.view.Surface
-import android.view.ViewGroup
-import android.view.WindowManager
-import android.webkit.RenderProcessGoneDetail
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
 import android.webkit.WebView
-import android.webkit.WebViewClient
-import com.pedro.encoder.input.sources.OrientationConfig
-import com.pedro.encoder.input.sources.OrientationForced
-import com.pedro.encoder.input.sources.video.VideoSource
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.yuklive.app.audio.AudioMixer
+import com.yuklive.app.video.web.WebAudioBridge
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** Halaman yang sedang terbuka, untuk layar kontrol. */
+data class WebPageState(val url: String = "", val title: String = "", val canGoBack: Boolean = false, val canGoForward: Boolean = false, val loading: Boolean = true)
 
 /**
  * Input "Halaman web" (seperti Browser Source di OBS): notifikasi donasi, skor, atau situs apa pun.
- * Halaman ditampilkan di layar virtual milik aplikasi yang hasilnya langsung menjadi tekstur video.
  *
  * Layar virtual tidak punya transparansi. Untuk halaman berlatar transparan, latarnya diberi warna
  * [background] yang kemudian dihapus oleh chroma key layer.
  */
-class WebVideoSource(private val context: Context, private val mixer: com.yuklive.app.audio.AudioMixer) : VideoSource() {
-    private val main = Handler(Looper.getMainLooper())
-    private var display: VirtualDisplay? = null
-    private var surface: Surface? = null
-    private var page: Page? = null
-    @Volatile private var running = false
+class WebVideoSource(context: Context, private val mixer: AudioMixer) : PageVideoSource(context, W, H) {
+    private var sound: WebAudioBridge? = null
 
-    private var sound: com.yuklive.app.video.web.WebAudioBridge? = null
+    private val _page = MutableStateFlow(WebPageState())
+    val page: StateFlow<WebPageState> = _page.asStateFlow()
 
     /** false = hanya tampil di Preview / multiview; suaranya tidak boleh ikut tayang. */
     @Volatile var audible: Boolean = false
@@ -59,141 +45,120 @@ class WebVideoSource(private val context: Context, private val mixer: com.yukliv
         set(value) {
             if (field == value) return
             field = value
-            page?.load(value)
+            web?.loadUrl(value.ifBlank { "about:blank" })
         }
 
     var background: Int = Color.WHITE
         set(value) {
             if (field == value) return
             field = value
-            page?.web?.setBackgroundColor(value)
+            web?.setBackgroundColor(value)
         }
+
+    override fun address() = url
+
+    override fun prepare(view: WebView) {
+        view.setBackgroundColor(background)
+        // Cubitan di layar kontrol memperbesar halamannya.
+        view.settings.setSupportZoom(true)
+        view.settings.builtInZoomControls = true
+        view.settings.displayZoomControls = false
+        val bridge = WebAudioBridge(context.applicationContext, mixer).also {
+            it.audible = audible
+            it.level = volume
+        }
+        sound = bridge
+        view.addJavascriptInterface(bridge, WebAudioBridge.NAME)
+        // Dipasang sebelum skrip halaman mana pun, termasuk di dalam iframe.
+        if (early) WebViewCompat.addDocumentStartJavaScript(view, WebAudioBridge.SCRIPT, setOf("*"))
+    }
+
+    private val early get() = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+
+    override fun pageStarted(view: WebView) {
+        sound?.reset()
+        if (!early) view.evaluateJavascript(WebAudioBridge.SCRIPT, null)
+        report(view, loading = true)
+    }
+
+    override fun pageFinished(view: WebView, url: String) = report(view, loading = false)
+
+    private fun report(view: WebView, loading: Boolean) {
+        _page.value = WebPageState(view.url.orEmpty(), view.title.orEmpty(), view.canGoBack(), view.canGoForward(), loading)
+    }
+
+    override fun parked(view: WebView) {
+        audible = false
+        super.parked(view)
+    }
+
+    override fun pageClosed() {
+        sound?.close()
+        sound = null
+    }
+
+    // ---------------------------------------------------------------- Kontrol dari Studio
 
     fun reload() {
-        page?.web?.reload()
+        web?.reload()
     }
 
-    override fun create(width: Int, height: Int, fps: Int, rotation: Int): Boolean = true
-
-    override fun start(surfaceTexture: SurfaceTexture) {
-        close()
-        surfaceTexture.setDefaultBufferSize(W, H)
-        val s = Surface(surfaceTexture)
-        surface = s
-        val manager = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
-        // 160 dpi: 1 piksel halaman = 1 piksel video, seperti kanvas 1920x1080 di OBS.
-        val d = manager.createVirtualDisplay(
-            "OPhoneLive-web", W, H, 160, s, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY,
-        ) ?: error("layar virtual ditolak")
-        display = d
-        openPage(d.display)
-        running = true
+    fun back() {
+        web?.goBack()
     }
 
-    private fun openPage(d: Display) {
-        page = Page(context, d).also {
-            it.show()
-            it.load(url)
-        }
+    fun forward() {
+        web?.goForward()
     }
 
-    override fun stop() {
-        running = false
-        close()
+    /** Buka alamat lain tanpa mengubah alamat awal input ini. */
+    fun open(address: String) {
+        web?.loadUrl(address)
     }
 
-    private fun close() {
-        page?.close()
-        page = null
-        runCatching { display?.release() }
-        display = null
-        surface?.release()
-        surface = null
+    /** Ketik [text] di kolom yang sedang dipilih di halaman. */
+    fun type(text: String) {
+        web?.evaluateJavascript("$FOCUSED;(function(t){$INSERT})(${org.json.JSONObject.quote(text)})", null)
     }
 
-    override fun release() = stop()
-
-    override fun isRunning(): Boolean = running
-
-    override fun getOrientationConfig() = OrientationConfig(forced = OrientationForced.LANDSCAPE)
-
-    private inner class Page(context: Context, display: Display) : Presentation(context, display) {
-        var web: WebView? = null
-            private set
-
-        @SuppressLint("SetJavaScriptEnabled")
-        override fun onCreate(savedInstanceState: Bundle?) {
-            super.onCreate(savedInstanceState)
-            window?.apply {
-                addFlags(
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                        WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-                )
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) setType(WindowManager.LayoutParams.TYPE_PRIVATE_PRESENTATION)
-                setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            }
-            val v = WebView(this.context)
-            v.settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                mediaPlaybackRequiresUserGesture = false
-                loadWithOverviewMode = true
-                useWideViewPort = true
-                allowFileAccess = false
-                allowContentAccess = false
-                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            }
-            v.isVerticalScrollBarEnabled = false
-            v.isHorizontalScrollBarEnabled = false
-            v.setBackgroundColor(background)
-            val bridge = com.yuklive.app.video.web.WebAudioBridge(context.applicationContext, mixer).also {
-                it.audible = audible
-                it.level = volume
-            }
-            sound = bridge
-            v.addJavascriptInterface(bridge, com.yuklive.app.video.web.WebAudioBridge.NAME)
-            // Dipasang sebelum skrip halaman mana pun, termasuk di dalam iframe.
-            val early = androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)
-            if (early) androidx.webkit.WebViewCompat.addDocumentStartJavaScript(v, com.yuklive.app.video.web.WebAudioBridge.SCRIPT, setOf("*"))
-            v.webViewClient = object : WebViewClient() {
-                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-                    bridge.reset()
-                    if (!early) view.evaluateJavascript(com.yuklive.app.video.web.WebAudioBridge.SCRIPT, null)
-                }
-
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                    request.url.scheme != "http" && request.url.scheme != "https"
-
-                // Tanpa ini, halaman yang kehabisan memori ikut mematikan aplikasi (dan siaran).
-                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                    main.post {
-                        if (page !== this@Page) return@post
-                        close()
-                        this@WebVideoSource.display?.display?.let { d -> runCatching { openPage(d) } }
-                    }
-                    return true
-                }
-            }
-            web = v
-            setContentView(v)
-        }
-
-        fun load(address: String) {
-            web?.loadUrl(address.ifBlank { "about:blank" })
-        }
-
-        fun close() {
-            val v = web
-            web = null
-            sound?.close()
-            sound = null
-            runCatching { dismiss() }
-            runCatching { v?.destroy() }
-        }
+    /** Enter atau hapus satu huruf di kolom yang sedang dipilih. */
+    fun press(key: Key) {
+        web?.evaluateJavascript("$FOCUSED;(function(k){$PRESS})('${key.name}')", null)
     }
 
-    private companion object {
+    fun scroll(pages: Float) {
+        web?.evaluateJavascript("window.scrollBy({top: innerHeight * $pages, behavior: 'smooth'})", null)
+    }
+
+    enum class Key { Enter, Backspace }
+
+    companion object {
         const val W = 1920
         const val H = 1080
+
+        /** Kolom yang sedang dipilih, juga di dalam komponen web. */
+        private const val FOCUSED = "window.__oplFocus=function(){var e=document.activeElement;while(e&&e.shadowRoot&&e.shadowRoot.activeElement)e=e.shadowRoot.activeElement;return e}"
+
+        private const val INSERT = """
+            var e=window.__oplFocus(); if(!e||e===document.body) return;
+            if(document.execCommand('insertText',false,t)) return;
+            if('value' in e){
+              var p=e instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
+              var a=e.selectionStart; if(a==null) a=e.value.length; var b=e.selectionEnd; if(b==null) b=a;
+              Object.getOwnPropertyDescriptor(p,'value').set.call(e,e.value.slice(0,a)+t+e.value.slice(b));
+              e.dispatchEvent(new Event('input',{bubbles:true}));
+            }"""
+
+        private const val PRESS = """
+            var e=window.__oplFocus()||document.body, code=k==='Enter'?13:8;
+            function fire(n){return e.dispatchEvent(new KeyboardEvent(n,{key:k,code:k,keyCode:code,which:code,bubbles:true,cancelable:true}))}
+            var go=fire('keydown'); if(k==='Enter') go=fire('keypress')&&go;
+            if(go){
+              if(k==='Backspace') document.execCommand('delete');
+              else if(e.tagName==='TEXTAREA'||e.isContentEditable) document.execCommand('insertLineBreak');
+              else if(e.form){ if(e.form.requestSubmit) e.form.requestSubmit(); else e.form.submit(); }
+              else if(e.click&&e!==document.body) e.click();
+            }
+            fire('keyup');"""
     }
 }

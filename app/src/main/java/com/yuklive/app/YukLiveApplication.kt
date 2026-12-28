@@ -8,5 +8,6 @@ class YukLiveApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         com.yuklive.app.core.diagnostics.CrashReporter.install(this)
+        com.yuklive.app.ui.theme.YukColors.load(this)
     }
 }

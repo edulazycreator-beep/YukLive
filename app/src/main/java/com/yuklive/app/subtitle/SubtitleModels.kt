@@ -10,7 +10,7 @@ enum class SubtitlePosition { Top, Center, Bottom }
 
 enum class SubtitleAlign { Left, Center, Right }
 
-enum class SpeechEngineType { Android, Vosk }
+enum class SpeechEngineType { Android, Vosk, ElevenLabs }
 
 data class SubtitleStyle(
     val maxWordsPerLine: Int = 5,
@@ -56,6 +56,8 @@ data class SubtitleConfig(
 ) {
     companion object {
         const val PRESET_SLOTS = 5
+        /** Bahasa dikenali sendiri (hanya ElevenLabs). */
+        const val AUTO = "auto"
         val Languages = listOf(
             "id-ID" to "Bahasa Indonesia",
             "en-US" to "English (US)",

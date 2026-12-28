@@ -175,8 +175,8 @@ internal fun DrawScope.drawMeasure(r: RectF, output: Pair<Int, Int>) {
     val parts = listOf("← $l" to "↑ $t", "$rt →" to "↑ $t", "← $l" to "↓ $b", "$rt →" to "↓ $b")
     val widths = FloatArray(4) { measureText.measureText(parts[it].first) + space + measureText.measureText(parts[it].second) + padIn * 2 }
     val pos = placeCornerLabels(r.left, r.top, r.right, r.bottom, widths, lineH, 6.dp.toPx(), size.width, size.height)
-    val white = YukColors.TextPrimary.toArgb()
-    val even = YukColors.Success.toArgb()
+    val white = android.graphics.Color.WHITE
+    val even = 0xFF34C759.toInt()
     drawIntoCanvas { c ->
         val canvas = c.nativeCanvas
         fun chip(x: Float, y: Float, w: Float) {

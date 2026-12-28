@@ -55,7 +55,6 @@ class SettingsRepository @Inject constructor(
         val AutoTalk = stringPreferencesKey("auto_talk_scene")
         val AutoQuiet = stringPreferencesKey("auto_quiet_scene")
         val AutoQuietSec = intPreferencesKey("auto_quiet_seconds")
-        val EasyMode = booleanPreferencesKey("easy_mode")
     }
 
     val settings: Flow<StreamSettings> = context.settingsStore.data.map { it.toSettings() }
@@ -98,7 +97,6 @@ class SettingsRepository @Inject constructor(
             prefs[Keys.AutoTalk] = next.autoTalkScene
             prefs[Keys.AutoQuiet] = next.autoQuietScene
             prefs[Keys.AutoQuietSec] = next.autoQuietSec
-            prefs[Keys.EasyMode] = next.easyMode
         }
     }
 
@@ -135,7 +133,7 @@ class SettingsRepository @Inject constructor(
             orientation = enumOr(this[Keys.Orientation], d.orientation),
             fps = fps,
             videoBitrateKbps = if (stored == null || outdated) StreamSettings.recommendedBitrate(resolution, fps) else stored,
-            recordBitrateKbps = this[Keys.RecordBitrate] ?: StreamSettings.recordBitrate(resolution, fps, QualityPreset.Balanced),
+            recordBitrateKbps = this[Keys.RecordBitrate] ?: StreamSettings.recommendedRecordBitrate(resolution, fps),
             adaptiveBitrate = this[Keys.Adaptive] ?: d.adaptiveBitrate,
             audioBitrateKbps = this[Keys.AudioBitrate] ?: d.audioBitrateKbps,
             sampleRate = this[Keys.SampleRate] ?: d.sampleRate,
@@ -163,8 +161,6 @@ class SettingsRepository @Inject constructor(
             autoTalkScene = this[Keys.AutoTalk] ?: d.autoTalkScene,
             autoQuietScene = this[Keys.AutoQuiet] ?: d.autoQuietScene,
             autoQuietSec = this[Keys.AutoQuietSec] ?: d.autoQuietSec,
-            // Pengguna baru mulai dari Mode Mudah; yang sudah pernah menyimpan setelan tetap di tampilan lengkap.
-            easyMode = this[Keys.EasyMode] ?: (this[Keys.Resolution] == null),
         )
     }
 }

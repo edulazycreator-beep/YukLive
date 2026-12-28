@@ -8,9 +8,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import me.walkerknapp.devolay.Devolay
-import me.walkerknapp.devolay.DevolayFinder
-import me.walkerknapp.devolay.DevolayReceiver
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -24,8 +21,15 @@ data class NdiState(
     val sources: List<String> = emptyList(),
     /** IP pengirim bila tidak ditemukan otomatis (beda subnet, router memblokir pencarian). */
     val manualIp: String = "",
-    val unsupported: Boolean = false,
-)
+    /** Nama → alamat (ip:port), untuk diperlihatkan di properti. */
+    val addresses: Map<String, String> = emptyMap(),
+    /** Alasan pustaka NDI tidak bisa dimuat; null = tidak ada masalah. */
+    val problem: String? = null,
+    /** Versi pustaka NDI; kosong = belum dimuat. */
+    val version: String = "",
+) {
+    val unsupported: Boolean get() = problem != null
+}
 
 /**
  * Pencarian source NDI dan keadaan tiap sambungan. Pencarian berjalan di satu thread selama ada input
@@ -74,9 +78,8 @@ class NdiHub @Inject constructor(@ApplicationContext private val context: Contex
 
     /** Pustaka NDI bisa dipakai di HP ini. Dipanggil di luar main thread karena memuat pustaka native. */
     internal val supported: Boolean by lazy {
-        // runCatching: pustaka native yang gagal dimuat melempar Error, bukan Exception.
-        val ok = runCatching { Devolay.loadLibraries() == 0 && Devolay.isSupportedCpu() }.getOrDefault(false)
-        if (!ok) _state.update { it.copy(unsupported = true) }
+        val ok = Ndi.ready
+        _state.update { it.copy(problem = Ndi.problem, version = if (ok) Ndi.version() else "") }
         ok
     }
 
@@ -86,8 +89,8 @@ class NdiHub @Inject constructor(@ApplicationContext private val context: Contex
     private var users = 0
     private var worker: Thread? = null
 
-    private val finderLock = Any()
-    private var finder: DevolayFinder? = null
+    /** Alamat setiap pengirim yang terlihat, dari Android maupun dari pustaka NDI. */
+    @Volatile private var known: Map<String, String> = emptyMap()
 
     /** Cari source selama ada yang membutuhkan; pasangkan dengan [release]. */
     fun acquire() = synchronized(lock) {
@@ -97,15 +100,10 @@ class NdiHub @Inject constructor(@ApplicationContext private val context: Contex
 
     fun release() = synchronized(lock) { users = (users - 1).coerceAtLeast(0) }
 
-    /** Sambungkan ke source [name] kalau terlihat di jaringan. */
-    internal fun connect(name: String, lowBandwidth: Boolean): DevolayReceiver? = synchronized(finderLock) {
-        // Daftar source hanya berlaku sampai pemanggilan berikutnya, jadi dipakai selagi terkunci.
-        val match = finder?.currentSources?.firstOrNull { it.sourceName == name } ?: return null
-        DevolayReceiver(
-            match, DevolayReceiver.ColorFormat.RGBX_RGBA,
-            if (lowBandwidth) DevolayReceiver.RECEIVE_BANDWIDTH_LOWEST else DevolayReceiver.RECEIVE_BANDWIDTH_HIGHEST,
-            false, "OPhoneLive",
-        )
+    /** Sambungkan ke source [name]. Alamat yang diketik langsung (ip:port) tidak perlu terlihat dulu. @return 0 = belum bisa. */
+    internal fun connect(name: String, lowBandwidth: Boolean): Long {
+        val address = known[name] ?: name.takeIf { ADDRESS.matches(it) } ?: return 0L
+        return Ndi.openReceiver(Ndi.bytes(name.takeIf { it != address }), Ndi.bytes(address), lowBandwidth)
     }
 
     private fun work() {
@@ -128,32 +126,36 @@ class NdiHub @Inject constructor(@ApplicationContext private val context: Contex
         runCatching { multicast.acquire() }
         val discovery = NdiDiscovery(context)
         discovery.start()
+        var finder = 0L
         var finderIps = ""
         try {
             while (synchronized(lock) { users > 0 }) {
-                // IP yang ditemukan Android + IP manual diberikan langsung ke NDI.
-                val ips = (discovery.addresses() + _state.value.manualIp.split(',', ' ')).map { it.trim() }
-                    .filter { it.isNotEmpty() }.distinct().sorted().joinToString(",")
-                val names = synchronized(finderLock) {
-                    if (finder == null || ips != finderIps) {
-                        finder?.close()
-                        finder = null
-                        finder = DevolayFinder(true, null, ips.ifEmpty { null })
-                        finderIps = ips
-                    }
-                    finder?.currentSources.orEmpty().map { it.sourceName }.sorted()
+                val typed = _state.value.manualIp.split(',', ' ').map { it.trim() }.filter { it.isNotEmpty() }
+                val (direct, hosts) = typed.partition { ADDRESS.matches(it) }
+                val seen = discovery.peers()
+                // Pencarian milik pustaka NDI tetap dipakai untuk pengirim di IP yang diketik pengguna.
+                val ips = (seen.values.map { it.substringBefore(':') } + hosts).distinct().sorted().joinToString(",")
+                if (finder == 0L || ips != finderIps) {
+                    Ndi.closeFinder(finder)
+                    finder = Ndi.openFinder(Ndi.bytes(ips))
+                    finderIps = ips
                 }
-                _state.update { it.copy(sources = names) }
+                val all = Ndi.list(finder).filterValues { it.isNotEmpty() } + seen + direct.associateWith { it }
+                known = all
+                _state.update { it.copy(sources = all.keys.sorted(), addresses = all) }
                 Thread.sleep(700)
             }
         } finally {
-            synchronized(finderLock) {
-                finder?.close()
-                finder = null
-            }
+            Ndi.closeFinder(finder)
+            known = emptyMap()
             discovery.stop()
             runCatching { multicast.release() }
-            _state.update { it.copy(sources = emptyList()) }
+            _state.update { it.copy(sources = emptyList(), addresses = emptyMap()) }
         }
+    }
+
+    private companion object {
+        /** 192.168.1.20:5961 */
+        val ADDRESS = Regex("\\d{1,3}(\\.\\d{1,3}){3}:\\d{2,5}")
     }
 }

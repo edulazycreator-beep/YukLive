@@ -69,6 +69,8 @@ class StudioViewModel @Inject constructor(
     private val hotkeys: com.yuklive.app.stream.HotkeyController,
     private val ndi: com.yuklive.app.video.ndi.NdiHub,
     private val phones: com.yuklive.app.video.phone.PhoneCameraHub,
+    private val decks: com.yuklive.app.video.deck.DeckStore,
+    private val calls: com.yuklive.app.video.call.CallHub,
 ) : ViewModel() {
 
     val engineState: StateFlow<EngineState> = engine.state
@@ -76,6 +78,9 @@ class StudioViewModel @Inject constructor(
     val messages: SharedFlow<UiMessage> = engine.messages
     val cameraState: StateFlow<CameraUiState> = camera.state
     val mixerState: StateFlow<MixerState> = mixer.state
+    /** Peredam bising AI menyala. Dipisah karena [mixerState] berubah terus mengikuti level suara. */
+    val noiseAi: StateFlow<Boolean> = mixer.state.map { it.noiseAi }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), mixer.state.value.noiseAi)
     val overlay: StateFlow<OverlayDocument> = overlayRepo.document
     val recognizer = subtitleEngine.recognizer
     val uvcState: StateFlow<UvcState> = uvc.state
@@ -118,6 +123,8 @@ class StudioViewModel @Inject constructor(
 
     fun attachPreview(view: SurfaceView) = engine.attachPreview(view)
     fun detachPreview(view: SurfaceView) = engine.detachPreview(view)
+    fun drawCover(canvas: android.graphics.Canvas, w: Float, h: Float): Boolean = engine.drawCover(canvas, w, h)
+    val covering: Boolean get() = engine.covering
 
     fun focusAt(view: View, x: Float, y: Float) {
         if (engine.state.value.source == SourceKind.Camera) camera.focusAt(view, x, y)
@@ -197,6 +204,7 @@ class StudioViewModel @Inject constructor(
 
     fun setStudioVisible(visible: Boolean) {
         hotkeys.studioVisible = visible
+        engine.setStudioShown(visible)
     }
 
     fun setNoiseMode(native: Boolean, ai: Boolean) = mixer.setNoiseMode(native, ai)
@@ -259,10 +267,44 @@ class StudioViewModel @Inject constructor(
     fun seekMedia(id: String, ms: Long) = engine.seekMedia(id, ms)
     fun isVideoFile(uri: String?) = uri != null && com.yuklive.app.video.MediaVideoSource.isVideo(context, uri)
 
+    // Presentasi (PowerPoint / PDF)
+    val deckList = decks.decks
+    val deckPlaces = decks.places
+    val deckImporting = decks.importing
+    private var deckJob: kotlinx.coroutines.Job? = null
+
+    /** Siapkan slide dari file; [onDone] dipanggil setelah semua slide jadi. */
+    fun importDeck(uri: android.net.Uri, onDone: (com.yuklive.app.video.deck.Deck) -> Unit, onError: (Int) -> Unit) {
+        deckJob?.cancel()
+        deckJob = viewModelScope.launch {
+            try {
+                onDone(decks.import(uri))
+            } catch (e: com.yuklive.app.video.deck.DeckException) {
+                onError(e.reason)
+            }
+        }
+    }
+
+    fun cancelDeckImport() {
+        deckJob?.cancel()
+    }
+
+    fun deckThumb(id: String, page: Int) = decks.thumb(id, page)
+    fun goToSlide(id: String, page: Int) = decks.go(id, page)
+    fun stepSlide(id: String, by: Int) = decks.step(id, by)
+    fun setDeckAuto(id: String, seconds: Int) = decks.setAuto(id, seconds)
+
+    // OPLCall
+    val callStates = calls.states
+    fun callLink(id: String): String = calls.link(id)
+
+    // Kontrol halaman web
+    fun webPage(id: String) = engine.webPage(id)
+    fun attachSolo(id: String, surface: android.view.Surface, width: Int, height: Int) = engine.attachSolo(id, surface, width, height)
+    fun detachSolo(surface: android.view.Surface) = engine.detachSolo(surface)
+
     fun attachPvw(surface: android.view.Surface, width: Int, height: Int) = engine.attachPvw(surface, width, height)
     fun detachPvw(surface: android.view.Surface) = engine.detachPvw(surface)
-
-    fun reloadWeb(id: String) = engine.reloadWeb(id)
 
     // Multiview
     val noSignalScenes = engine.noSignalScenes
@@ -306,6 +348,9 @@ class StudioViewModel @Inject constructor(
     // Kamera
     fun selectLens(lens: CameraLens) = camera.selectLens(lens)
     fun setZoom(z: Float) = camera.setZoom(z)
+    fun zoomTo(z: Float) = camera.zoomTo(z)
+    fun zoomHold(direction: Int) = camera.zoomHold(direction)
+    fun setZoomSpeed(s: com.yuklive.app.video.ZoomSpeed) = camera.setZoomSpeed(s)
     fun setExposure(e: Int) = camera.setExposure(e)
     fun setTorch(on: Boolean) = camera.setTorch(on)
     fun setFocusLocked(on: Boolean) = camera.setFocusLocked(on)

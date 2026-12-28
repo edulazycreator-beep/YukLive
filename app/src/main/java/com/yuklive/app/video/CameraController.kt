@@ -1,5 +1,10 @@
 package com.yuklive.app.video
 
+import kotlin.math.pow
+import kotlin.math.log2
+import kotlin.math.exp
+import kotlin.math.abs
+import android.view.Choreographer
 import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
@@ -65,7 +70,72 @@ data class CameraUiState(
     val manual: ManualCamera = ManualCamera(),
     /** HP bisa membuka kamera depan & belakang bersamaan (Android 11+). */
     val dualSupported: Boolean = false,
+    val zoomSpeed: ZoomSpeed = ZoomSpeed.Medium,
 )
+
+/** Kecepatan zoom halus dalam kelipatan dua per detik (1 = dari 1x ke 2x dalam sekitar satu detik). */
+enum class ZoomSpeed(val octavesPerSecond: Float) { Slow(0.22f), Medium(0.6f), Fast(1.6f) }
+
+/** Gerak zoom: posisi dan kecepatan dalam log2, supaya mulai dan berhentinya halus. */
+internal class ZoomGlide {
+    private var position = 0f
+    private var velocity = 0f
+    private var goal: Float? = null
+    private var direction = 0
+    private var speed = 1f
+    /** Mengikuti jari: langsung menyusul, tanpa ancang-ancang. */
+    private var quick = false
+
+    val done: Boolean get() = goal == null && direction == 0 && abs(velocity) < 0.002f
+
+    fun sync(level: Float) {
+        position = log2(level.coerceAtLeast(0.05f))
+        velocity = 0f
+        goal = null
+        direction = 0
+    }
+
+    fun goalOr(level: Float): Float = goal?.let { 2f.pow(it) } ?: level
+
+    fun goTo(level: Float, octavesPerSecond: Float, follow: Boolean = false) {
+        goal = log2(level.coerceAtLeast(0.05f))
+        direction = 0
+        speed = octavesPerSecond
+        quick = follow
+    }
+
+    fun hold(dir: Int, octavesPerSecond: Float) {
+        direction = dir
+        goal = null
+        speed = octavesPerSecond
+        quick = false
+    }
+
+    /** Maju [dt] detik. @return zoom yang harus dipasang sekarang. */
+    fun step(dt: Float, range: ClosedFloatingPointRange<Float>): Float {
+        val low = log2(range.start.coerceAtLeast(0.05f))
+        val high = log2(range.endInclusive.coerceAtLeast(range.start + 0.001f))
+        val target = goal?.coerceIn(low, high)
+        // Hasil kali keduanya paling besar 0,25: berhenti pas di tujuan, tidak kelewatan lalu mundur lagi.
+        val approach = if (quick) 12f else 2.7f
+        val ease = if (quick) 0.02f else 0.09f
+        val wanted = when {
+            target != null -> ((target - position) * approach).coerceIn(-speed, speed)
+            // Mendekati ujung rentang: melambat dulu, tidak berhenti mendadak.
+            direction > 0 -> ((high - position) * approach).coerceIn(0f, speed)
+            direction < 0 -> ((low - position) * approach).coerceIn(-speed, 0f)
+            else -> 0f
+        }
+        velocity += (wanted - velocity) * (1f - exp(-dt / ease))
+        position = (position + velocity * dt).coerceIn(low, high)
+        if (target != null && abs(target - position) < 0.0015f && abs(velocity) < 0.02f) {
+            position = target
+            velocity = 0f
+            goal = null
+        }
+        return 2f.pow(position)
+    }
+}
 
 /** Pengaturan manual; null = otomatis. */
 data class ManualCamera(
@@ -112,6 +182,8 @@ class CameraController @Inject constructor(
     private val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
     private val main = Handler(Looper.getMainLooper())
 
+    private val prefs = context.getSharedPreferences("camera_presets", Context.MODE_PRIVATE)
+
     private val _state = MutableStateFlow(CameraUiState())
     val state: StateFlow<CameraUiState> = _state.asStateFlow()
 
@@ -126,7 +198,7 @@ class CameraController @Inject constructor(
                 CameraCharacteristics.LENS_FACING_FRONT in facings && CameraCharacteristics.LENS_FACING_BACK in facings
             }
         }.getOrDefault(false)
-        _state.update { it.copy(dualSupported = dual, lenses = lenses, selected = lenses.firstOrNull { l -> l.kind == LensKind.Back } ?: lenses.firstOrNull()) }
+        _state.update { it.copy(dualSupported = dual, zoomSpeed = ZoomSpeed.entries.firstOrNull { s -> s.name == prefs.getString("zoomSpeed", null) } ?: ZoomSpeed.Medium, lenses = lenses, selected = lenses.firstOrNull { l -> l.kind == LensKind.Back } ?: lenses.firstOrNull()) }
         source.setCameraCallback(object : CameraCallbacks {
             override fun onCameraChanged(facing: CameraHelper.Facing) = refreshCapabilities()
             override fun onCameraOpened() {
@@ -167,34 +239,100 @@ class CameraController @Inject constructor(
 
     /** Kamera ditutup (ganti sumber / preview berhenti): pemilihan lensa harus diterapkan ulang. */
     fun onClosed() {
+        gliding = false
         appliedPhysical = null
         _state.update { it.copy(isOpen = false, torch = false) }
     }
 
     private var appliedPhysical: String? = null
 
+    companion object {
+        /** Kecepatan saat zoom mengikuti jari (penggeser atau cubitan). */
+        private const val FOLLOW_SPEED = 7f
+        val ZOOM_PRESETS = listOf(0.6f, 1f, 2f, 3f, 5f, 10f)
+    }
+
     fun selectLens(lens: CameraLens) {
+        gliding = false
         _state.update { it.copy(selected = lens, torch = false, focusLocked = false, whiteBalance = WhiteBalance.Auto) }
         applySelectedLens()
     }
 
-    fun setZoom(level: Float) = runIfOpen {
+    // ---------------------------------------------------------------- Zoom halus
+
+    /**
+     * Zoom selalu bergerak mulus menuju tujuannya, dengan percepatan di awal dan perlambatan di akhir.
+     * Dihitung dalam skala perkalian, jadi 1x ke 2x terasa sama cepatnya dengan 2x ke 4x.
+     */
+    private val glide = ZoomGlide()
+    private var gliding = false
+    private var lastFrame = 0L
+    private var lastApplied = 0L
+
+    private val zoomFrame = object : Choreographer.FrameCallback {
+        override fun doFrame(now: Long) {
+            val st = _state.value
+            if (!gliding || !source.isRunning()) {
+                gliding = false
+                return
+            }
+            val dt = if (lastFrame == 0L) 0.016f else ((now - lastFrame) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+            lastFrame = now
+            val level = glide.step(dt, st.zoomRange)
+            val done = glide.done
+            // Layar 120 Hz: kamera cukup menerima 60 perubahan per detik.
+            if (done || now - lastApplied >= 15_000_000L) {
+                lastApplied = now
+                applyZoom(level)
+            }
+            if (done) gliding = false else Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+
+    private fun startGlide() {
+        if (gliding || !source.isRunning()) return
+        glide.sync(zoomNow())
+        gliding = true
+        lastFrame = 0L
+        Choreographer.getInstance().postFrameCallback(zoomFrame)
+    }
+
+    private fun applyZoom(level: Float) = runIfOpen {
         source.setZoom(level)
-        _state.update { it.copy(zoom = source.getZoom()) }
+        _state.update { it.copy(zoom = zoomNow()) }
     }
 
-    /** Pinch-to-zoom dari preview. */
-    fun onPinch(event: MotionEvent) = runIfOpen {
-        source.setZoom(event)
-        _state.update { it.copy(zoom = source.getZoom()) }
+    /** Pustaka kamera melaporkan 0 selama zoom belum pernah diatur, padahal gambarnya 1x. */
+    private fun zoomNow(): Float = source.getZoom().takeIf { it > 0f } ?: 1f
+
+    fun setZoomSpeed(speed: ZoomSpeed) {
+        _state.update { it.copy(zoomSpeed = speed) }
+        prefs.edit().putString("zoomSpeed", speed.name).apply()
     }
 
-    /** Zoom relatif (dari gestur cubit Compose). */
-    fun zoomBy(factor: Float) = runIfOpen {
-        val st = _state.value
-        val next = (source.getZoom() * factor).coerceIn(st.zoomRange.start, st.zoomRange.endInclusive)
-        source.setZoom(next)
-        _state.update { it.copy(zoom = source.getZoom()) }
+    /** Menuju [level] dengan kecepatan pilihan pengguna. */
+    fun zoomTo(level: Float) {
+        startGlide()
+        glide.goTo(level, _state.value.zoomSpeed.octavesPerSecond)
+    }
+
+    /** Selama tombol ditahan: [direction] 1 = mendekat, -1 = menjauh, 0 = dilepas (berhenti perlahan). */
+    fun zoomHold(direction: Int) {
+        if (direction != 0) startGlide()
+        glide.hold(direction, _state.value.zoomSpeed.octavesPerSecond)
+    }
+
+    /** Mengikuti jari (penggeser): cepat, tapi tetap tanpa patah-patah. */
+    fun setZoom(level: Float) {
+        startGlide()
+        glide.goTo(level, FOLLOW_SPEED, follow = true)
+    }
+
+    /** Zoom relatif (dari gestur cubit). */
+    fun zoomBy(factor: Float) {
+        startGlide()
+        val r = _state.value.zoomRange
+        glide.goTo((glide.goalOr(_state.value.zoom) * factor).coerceIn(r.start, r.endInclusive), FOLLOW_SPEED, follow = true)
     }
 
     /** Fokus di titik (x, y) pada [view] preview. */
@@ -300,7 +438,6 @@ class CameraController @Inject constructor(
 
     // ---------------------------------------------------------------- Preset
 
-    private val prefs = context.getSharedPreferences("camera_presets", Context.MODE_PRIVATE)
     private val _presets = MutableStateFlow(loadPresets())
     val presets: StateFlow<List<CameraPreset>> = _presets.asStateFlow()
 
@@ -318,15 +455,17 @@ class CameraController @Inject constructor(
 
     fun applyPreset(p: CameraPreset) {
         val lens = p.lensKind?.let { k -> _state.value.lenses.firstOrNull { it.kind == k } }
-        if (lens != null && lens != _state.value.selected) selectLens(lens)
+        val otherLens = lens != null && lens != _state.value.selected
+        if (otherLens) selectLens(lens)
         _state.update { it.copy(whiteBalance = p.whiteBalance, manual = p.manual) }
         main.postDelayed({
-            setZoom(p.zoom)
+            // Lensa yang sama: zoom-nya bergeser halus seperti operator kamera.
+            if (otherLens) setZoom(p.zoom) else zoomTo(p.zoom)
             setExposure(p.exposure)
             setStabilization(p.stabilization)
             if (p.whiteBalance != WhiteBalance.Auto) setWhiteBalance(p.whiteBalance)
             applyManual()
-        }, if (lens != null) 700 else 0)
+        }, if (otherLens) 700 else 0)
     }
 
     private fun storePresets() {
@@ -381,7 +520,7 @@ class CameraController @Inject constructor(
                     isoRange = if (iso != null) iso.lower..iso.upper else 100..1600,
                     shutterRange = if (exp != null) exp.lower..minOf(exp.upper, frameNs) else 125_000L..frameNs,
                     minFocusDiopter = minFocus,
-                    zoom = source.getZoom(),
+                    zoom = zoomNow(),
                     zoomRange = range.lower..range.upper,
                     exposure = source.getExposure(),
                     exposureRange = if (ae != null) ae.lower..ae.upper else 0..0,

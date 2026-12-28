@@ -1,5 +1,15 @@
 package com.yuklive.app.feature.studio
 
+import com.yuklive.app.overlay.isPattern
+import com.yuklive.app.overlay.reboxedFor
+import com.yuklive.app.overlay.pictureRatio
+import com.yuklive.app.overlay.fittedTo
+import kotlinx.coroutines.Job
+import com.yuklive.app.overlay.normalized
+import com.yuklive.app.overlay.guarded
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -64,6 +74,7 @@ class SceneEditorViewModel @Inject constructor(
     private val network: com.yuklive.app.video.network.NetworkInputHub,
     private val subtitles: com.yuklive.app.subtitle.SubtitleEngine,
     subtitleRenderer: com.yuklive.app.subtitle.SubtitleRenderer,
+    private val calls: com.yuklive.app.video.call.CallHub,
 ) : ViewModel() {
     val lutFiles = luts.files
 
@@ -108,6 +119,23 @@ class SceneEditorViewModel @Inject constructor(
     init {
         // Mesin perlu tahu scene Preview supaya panelnya menampilkan video scene itu.
         viewModelScope.launch { _previewSceneId.collect { engine.setPreviewScene(it) } }
+        // Scene yang sedang disiapkan bisa hilang karena project lain dibuka.
+        viewModelScope.launch {
+            repo.document.collect { doc -> if (doc.scenes.none { it.id == _previewSceneId.value }) _previewSceneId.value = doc.activeScene.id }
+        }
+    }
+
+    init {
+        // Bentuk foto dan video dari versi lama belum tercatat; "Pas layar" memerlukannya.
+        viewModelScope.launch {
+            val shapes = withContext(Dispatchers.IO) {
+                repo.document.value.scenes.flatMap { it.layers }.filter { it.videoSource == SourceKind.Media && it.mediaRatio == 0f && it.mediaUri != null }
+                    .associate { it.id to com.yuklive.app.video.MediaVideoSource.ratioOf(context, it.mediaUri!!) }.filterValues { it > 0f }
+            }
+            if (shapes.isNotEmpty()) repo.update(track = false) { doc ->
+                doc.copy(scenes = doc.scenes.map { s -> s.copy(layers = s.layers.map { l -> shapes[l.id]?.let { l.copy(mediaRatio = it) } ?: l }) })
+            }
+        }
     }
 
     /** Scene yang sedang tayang (di Studio Mode: hasil transisi terakhir). */
@@ -198,20 +226,30 @@ class SceneEditorViewModel @Inject constructor(
 
     /** Tambah source video (kamera, capture card, Wi-Fi, file, color bar) layar penuh di atas video lain. */
     fun addVideoLayer(kind: SourceKind, uri: Uri? = null) {
-        uri?.let(::keepPermission)
-        val scene = editingScene.value
-        val name = if (kind == SourceKind.Media && uri != null) displayName(uri) else context.getString(sourceName(kind))
-        val layer = inherit(LayerDefaults.video(kind, uri?.toString() ?: firstAddress(kind), name))
-        repo.updateSceneLayers(scene.id) { it + layer }
+        if (uri == null) return putVideo(LayerDefaults.video(kind, firstAddress(kind), context.getString(sourceName(kind))))
+        keepPermission(uri)
+        viewModelScope.launch { putVideo(LayerDefaults.video(kind, uri.toString(), displayName(uri)).copy(mediaRatio = ratioOf(uri))) }
+    }
+
+    /** Input baru: sebesar mungkin tanpa gepeng. */
+    private fun putVideo(l: OverlayLayer) {
+        val layer = inherit(l).fittedTo(frameRatio)
+        repo.updateSceneLayers(editingScene.value.id) { it + layer }
         _selected.value = layer.id
     }
+
+    private suspend fun ratioOf(uri: Uri): Float = withContext(Dispatchers.IO) { com.yuklive.app.video.MediaVideoSource.ratioOf(context, uri.toString()) }
 
     /** Pengirim Wi-Fi yang dipakai layer mana pun, di scene mana pun. */
     fun usedSenders(except: String? = null): Set<String> = repo.document.value.scenes.flatMap { it.layers }
         .filter { it.type == LayerType.Video && it.videoSource == SourceKind.Wifi && it.id != except }.mapNotNull { it.mediaUri }.toSet()
 
-    /** Input Wi-Fi baru langsung punya pengirimnya sendiri. */
-    private fun firstAddress(kind: SourceKind): String? = if (kind == SourceKind.Wifi) network.pick(usedSenders()) else null
+    /** Input Wi-Fi baru langsung punya pengirimnya sendiri, dan OPLCall baru langsung punya tautan tamunya. */
+    private fun firstAddress(kind: SourceKind): String? = when (kind) {
+        SourceKind.Wifi -> network.pick(usedSenders())
+        SourceKind.Call -> calls.newId()
+        else -> null
+    }
 
     /** Kotak baru untuk input yang sudah dipakai mengikuti volume & setelan input itu. */
     private fun inherit(l: OverlayLayer): OverlayLayer {
@@ -245,14 +283,36 @@ class SceneEditorViewModel @Inject constructor(
 
     /** Input ini sudah tampil di scene; boleh dipakai lagi di kotak lain (mis. diperbesar ke wajah). */
     fun hasVideo(kind: SourceKind): Boolean =
-        kind !in listOf(SourceKind.Media, SourceKind.ColorBar, SourceKind.Color, SourceKind.Web, SourceKind.Phone, SourceKind.Ndi, SourceKind.Wifi) && editingScene.value.layers.any { it.type == LayerType.Video && it.videoSource == kind }
+        kind !in listOf(SourceKind.Media, SourceKind.ColorBar, SourceKind.Color, SourceKind.Web, SourceKind.Phone, SourceKind.Ndi, SourceKind.Wifi, SourceKind.Deck, SourceKind.Call) && editingScene.value.layers.any { it.type == LayerType.Video && it.videoSource == kind }
 
     fun setLayerMedia(id: String, uri: Uri) {
         keepPermission(uri)
-        update(id) {
-            val l = inherit(it.copy(videoSource = SourceKind.Media, mediaUri = uri.toString(), name = displayName(uri)))
-            if (it.isEmptySlot) filled(l) else l
+        viewModelScope.launch {
+            val ratio = ratioOf(uri)
+            update(id) {
+                val l = inherit(it.copy(videoSource = SourceKind.Media, mediaUri = uri.toString(), mediaRatio = ratio, name = displayName(uri)))
+                if (it.isEmptySlot) filled(l) else l.reboxedFor(frameRatio)
+            }
         }
+    }
+
+    /** Pasang presentasi: [id] = kotak yang diisi, null = kotak baru. Slide 4:3 dipotong supaya tanpa pita hitam. */
+    fun setDeck(id: String?, deck: com.yuklive.app.video.deck.Deck) {
+        val ratio = deck.width / deck.height.toFloat()
+        val (cx, cy) = com.yuklive.app.overlay.cropToFill(16f / 9f, ratio)
+        fun shaped(l: OverlayLayer): OverlayLayer {
+            val named = l.copy(videoSource = SourceKind.Deck, mediaUri = deck.id, name = deck.name, cropL = cx, cropR = cx, cropT = cy, cropB = cy)
+            if (id != null) return named
+            val (w, h) = if (ratio >= frameRatio) 1f to (frameRatio / ratio) else (ratio / frameRatio) to 1f
+            return named.copy(x = 0.5f, y = 0.5f, w = w, h = h)
+        }
+        if (id != null) {
+            update(id, ::shaped)
+            return
+        }
+        val layer = shaped(LayerDefaults.video(SourceKind.Deck, deck.id, deck.name))
+        repo.updateSceneLayers(editingScene.value.id) { it + layer }
+        _selected.value = layer.id
     }
 
     /** Ganti input satu kotak. Input yang sama boleh tampil di beberapa kotak sekaligus. */
@@ -281,9 +341,9 @@ class SceneEditorViewModel @Inject constructor(
     private fun boxRatio(l: OverlayLayer) = l.w * frameRatio / l.h.coerceAtLeast(0.01f)
 
     /** Perbesaran gambar di dalam kotaknya. */
-    fun zoomOf(l: OverlayLayer) = com.yuklive.app.overlay.ImageZoom.of(l, sourceRatio(l.videoSource), boxRatio(l))
+    fun zoomOf(l: OverlayLayer) = com.yuklive.app.overlay.ImageZoom.of(l, l.pictureRatio(frameRatio), boxRatio(l))
     fun setZoom(id: String, change: (com.yuklive.app.overlay.ImageZoom) -> com.yuklive.app.overlay.ImageZoom) =
-        update(id) { l -> change(zoomOf(l)).applyTo(l, sourceRatio(l.videoSource), boxRatio(l)) }
+        update(id) { l -> change(zoomOf(l)).applyTo(l, l.pictureRatio(frameRatio), boxRatio(l)) }
 
     // ---------------------------------------------------------------- Undo / skor
 
@@ -310,15 +370,10 @@ class SceneEditorViewModel @Inject constructor(
 
     private val frameRatio: Float get() = engine.state.value.settings.let { it.outputWidth.toFloat() / it.outputHeight }
 
-    /** Rasio gambar asli. Kamera & layar HP mengikuti bentuk frame stream; input lain dianggap 16:9. */
-    private fun sourceRatio(kind: SourceKind): Float =
-        if (kind == SourceKind.Camera || kind == SourceKind.Screen) frameRatio else 16f / 9f
-
     /** Potong tepi supaya gambar memenuhi kotaknya tanpa gepeng. */
     private fun filled(l: OverlayLayer): OverlayLayer {
-        val pattern = l.videoSource == SourceKind.ColorBar || l.videoSource == SourceKind.Color || l.isEmptySlot
-        val (cx, cy) = if (pattern) 0f to 0f
-        else com.yuklive.app.overlay.cropToFill(sourceRatio(l.videoSource), l.w * frameRatio / l.h.coerceAtLeast(0.01f))
+        val (cx, cy) = if (l.videoSource.isPattern) 0f to 0f
+        else com.yuklive.app.overlay.cropToFill(l.pictureRatio(frameRatio), boxRatio(l))
         return l.copy(cropL = cx, cropR = cx, cropT = cy, cropB = cy)
     }
 
@@ -375,12 +430,9 @@ class SceneEditorViewModel @Inject constructor(
         if (id != null) _selected.value = id
     }
 
-    /** Pas layar: ukuran 16:9 terbesar yang muat, di tengah. */
+    /** Pas layar: ukuran terbesar yang muat tanpa gepeng, di tengah. */
     fun fitToScreen(id: String) = update(id) { l ->
-        if (l.type != LayerType.Video) return@update l.copy(x = 0.5f, y = 0.5f, scale = 1f, rotation = 0f)
-        val src = sourceRatio(l.videoSource) * (1 - l.cropL - l.cropR) / (1 - l.cropT - l.cropB).coerceAtLeast(0.05f)
-        val (w, h) = if (src >= frameRatio) 1f to (frameRatio / src) else (src / frameRatio) to 1f
-        l.copy(x = 0.5f, y = 0.5f, w = w, h = h)
+        if (l.type == LayerType.Video) l.fittedTo(frameRatio) else l.copy(x = 0.5f, y = 0.5f, scale = 1f, rotation = 0f)
     }
 
     /** Regangkan memenuhi layar. */
@@ -392,7 +444,7 @@ class SceneEditorViewModel @Inject constructor(
 
     fun resetTransform(id: String) = update(id) { l ->
         when (l.type) {
-            LayerType.Video -> l.copy(x = 0.5f, y = 0.5f, w = 1f, h = 1f, rotation = 0f, cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f)
+            LayerType.Video -> l.copy(rotation = 0f, cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f).fittedTo(frameRatio)
             LayerType.Slideshow -> l.copy(w = LayerDefaults.SLIDE_BOX, h = LayerDefaults.SLIDE_BOX, scale = 1f, rotation = 0f)
             else -> l.copy(scale = 1f, rotation = 0f)
         }
@@ -411,23 +463,44 @@ class SceneEditorViewModel @Inject constructor(
         if (top) rest + l else listOf(l) + rest
     }
 
+    // ---------------------------------------------------------------- Geser
+
+    /**
+     * Layer yang sedang digeser, diubah ukurannya, atau dipotong. Panggung dan siaran menggambarnya langsung
+     * dari sini; dokumennya baru berubah saat jari diangkat, jadi Studio tidak disusun ulang tiap gerakan
+     * dan satu geseran = satu langkah Undo.
+     */
+    var dragging by mutableStateOf<OverlayLayer?>(null)
+        private set
+    private var settle: Job? = null
+
     /** Garis bantu yang sedang aktif saat menggeser (snap). x = garis vertikal, y = garis horizontal. */
     data class Guides(val xs: List<Float> = emptyList(), val ys: List<Float> = emptyList())
 
-    private val _guides = MutableStateFlow(Guides())
-    val guides: StateFlow<Guides> = _guides.asStateFlow()
+    var guides by mutableStateOf(Guides())
+        private set
 
     /** Posisi "mentah" selama drag, supaya snap tidak lengket. */
     private var raw: Pair<Float, Float>? = null
 
+    private fun dragTarget(id: String): OverlayLayer? {
+        val now = dragging?.takeIf { it.id == id } ?: editingScene.value.layers.firstOrNull { it.id == id }
+        return now?.takeIf { !it.locked }
+    }
+
+    private fun drag(l: OverlayLayer) {
+        settle?.cancel()
+        dragging = l
+        engine.dragLayer(l, _verticalEdit.value)
+        startMeasure()
+    }
+
     /** Geser layer (pecahan frame), menempel ke tengah & tepi layar. */
     fun moveBy(id: String, dx: Float, dy: Float) {
-        val l = editingScene.value.layers.firstOrNull { it.id == id } ?: return
-        if (l.locked) return
+        val l = dragTarget(id) ?: return
         val ratio = if (_verticalEdit.value) 9f / 16f else frameRatio
         val (rx, ry) = (raw ?: (renderer.shownX(l, ratio) to l.y)).let { (it.first + dx) to (it.second + dy) }
         raw = rx to ry
-        startMeasure()
         val halfW = if (l.isBox) l.w / 2 else 0f
         val halfH = if (l.isBox) l.h / 2 else 0f
         val others = editingScene.value.layers.filter { it.id != id && it.visible && it.isBox }
@@ -449,44 +522,62 @@ class SceneEditorViewModel @Inject constructor(
         }
         val nx = snap(rx, halfW, others.flatMap { listOf(it.x - it.w / 2, it.x + it.w / 2) }, xs).coerceIn(-0.5f, 1.5f)
         val ny = snap(ry, halfH, others.flatMap { listOf(it.y - it.h / 2, it.y + it.h / 2) }, ys).coerceIn(-0.5f, 1.5f)
-        _guides.value = Guides(xs, ys)
-        update(id) { it.copy(x = nx, y = ny) }
+        guides = Guides(xs, ys)
+        drag(l.copy(x = nx, y = ny))
     }
 
-    private val _measuring = MutableStateFlow(false)
     /** Tampilkan angka jarak & ukuran di sudut layer (selama digeser, dan sebentar sesudahnya). */
-    val measuring: StateFlow<Boolean> = _measuring.asStateFlow()
-    private var measureJob: kotlinx.coroutines.Job? = null
+    var measuring by mutableStateOf(false)
+        private set
+    private var measureJob: Job? = null
 
     private fun startMeasure() {
         measureJob?.cancel()
-        _measuring.value = true
+        if (!measuring) measuring = true
     }
 
     fun endDrag() {
         measureJob?.cancel()
         measureJob = viewModelScope.launch {
             kotlinx.coroutines.delay(1500)
-            _measuring.value = false
+            measuring = false
         }
         raw = null
-        _guides.value = Guides()
+        guides = Guides()
+        val l = dragging ?: return
+        repo.updateLayerIn(editingScene.value.id, l.id) {
+            it.copy(
+                x = l.x, y = l.y, w = l.w, h = l.h, scale = l.scale, cropL = l.cropL, cropT = l.cropT, cropR = l.cropR, cropB = l.cropB,
+            )
+        }
+        // Dilepas setelah dokumen yang baru sampai ke panggung, supaya tidak sempat melompat ke posisi lama.
+        settle?.cancel()
+        settle = viewModelScope.launch {
+            kotlinx.coroutines.delay(120)
+            dragging = null
+            engine.dragLayer(null, _verticalEdit.value)
+        }
     }
 
-    /**
+        /**
      * Tarik handle. [hx], [hy] = sisi handle (-1 kiri/atas, 0 tengah, 1 kanan/bawah). dx, dy dalam pecahan frame.
      * Video: sudut = ubah ukuran proporsional, sisi = regangkan. Overlay lain: skala seragam.
      * Mode crop: tepi dipotong tanpa mengubah skala isi.
      */
-    fun dragHandle(id: String, hx: Int, hy: Int, dx: Float, dy: Float, frameRatio: Float) = update(id) { l ->
-        if (l.locked) return@update l
-        startMeasure()
+    fun dragHandle(id: String, hx: Int, hy: Int, dx: Float, dy: Float, frameRatio: Float) {
+        val l = dragTarget(id) ?: return
+        drag(resized(l, hx, hy, dx, dy, frameRatio))
+    }
+
+    private fun resized(l: OverlayLayer, hx: Int, hy: Int, dx: Float, dy: Float, frameRatio: Float): OverlayLayer {
         if (!l.isBox) {
-            // Overlay: skala seragam mengikuti tarikan menjauh/mendekat dari tengah.
-            val grow = (hx * dx * frameRatio + hy * dy) / 0.25f
-            return@update l.copy(scale = (l.scale * (1f + grow)).coerceIn(0.1f, 8f))
+            // Overlay: titiknya mengikuti jari. Skala = jarak jari ke tengah dibanding setengah ukuran aslinya.
+            val b = renderer.bounds(l, 1000f * frameRatio, 1000f)
+            val half = (kotlin.math.abs(hx) * b.width() + kotlin.math.abs(hy) * b.height()) / 2000f
+            val grow = (hx * dx * frameRatio + hy * dy) / half.coerceAtLeast(0.02f)
+            return l.copy(scale = (l.scale * (1f + grow)).coerceIn(0.1f, 8f))
         }
-        if (_cropping.value == id) return@update crop(l, hx, hy, dx, dy)
+        if (_cropping.value == l.id) return crop(l, hx, hy, dx, dy)
         var left = l.x - l.w / 2
         var right = l.x + l.w / 2
         var top = l.y - l.h / 2
@@ -505,7 +596,7 @@ class SceneEditorViewModel @Inject constructor(
             if (hy < 0) top = minOf(top + dy, bottom - 0.05f)
             if (hy > 0) bottom = maxOf(bottom + dy, top + 0.05f)
         }
-        l.copy(x = (left + right) / 2, y = (top + bottom) / 2, w = right - left, h = bottom - top)
+        return l.copy(x = (left + right) / 2, y = (top + bottom) / 2, w = right - left, h = bottom - top)
     }
 
     private fun crop(l: OverlayLayer, hx: Int, hy: Int, dx: Float, dy: Float): OverlayLayer {
@@ -556,10 +647,64 @@ class SceneEditorViewModel @Inject constructor(
         _selected.value = layer.id
     }
 
+    /** Ubah layer. Yang terkunci hanya menerima perubahan yang diizinkan [guarded]. */
     fun update(id: String, transform: (OverlayLayer) -> OverlayLayer) =
-        repo.updateLayerIn(editingScene.value.id, id, transform)
+        repo.updateLayerIn(editingScene.value.id, id) { it.guarded(transform(it)) }
+
+    fun toggleLock(id: String) = update(id) { it.copy(locked = !it.locked) }
+
+    // ---------------------------------------------------------------- Pindah / salin antar scene
+
+    /** Scene lain yang bisa menerima layer [l]. */
+    fun targetsFor(l: OverlayLayer): List<Scene> {
+        val here = editingScene.value.id
+        return repo.document.value.scenes.filter { s ->
+            // Subtitle hanya satu per scene.
+            s.id != here && !(l.type == LayerType.Subtitle && (if (_verticalEdit.value) s.verticalLayers else s.layers).any { it.type == LayerType.Subtitle })
+        }
+    }
+
+    val canAddScene: Boolean get() = repo.document.value.scenes.size < OverlayDocument.MAX_SCENES
+
+    /**
+     * Kirim layer [id] ke scene [target]; null = scene baru. Satu langkah Undo.
+     * @return nama scene tujuan, atau null kalau gagal.
+     */
+    fun sendToScene(id: String, target: String?, move: Boolean): String? {
+        val here = editingScene.value.id
+        val layer = editingScene.value.layers.firstOrNull { it.id == id } ?: return null
+        val vertical = _verticalEdit.value
+        val fresh = if (target == null) {
+            if (!canAddScene) return null
+            Scene(name = context.getString(R.string.overlay_scene_default_name, repo.document.value.scenes.size + 1), source = SourceKind.None)
+        } else null
+        val to = fresh?.id ?: target
+        // Di tata letak 9:16, setiap scene punya satu gambar Program: yang dikirim hanya susunannya.
+        val feed = vertical && layer.type == LayerType.Video
+        val leaves = move && !feed
+        val sent = if (leaves) layer else layer.copy(id = UUID.randomUUID().toString())
+        repo.update { doc ->
+            val scenes = if (fresh != null) doc.scenes + fresh else doc.scenes
+            doc.copy(
+                scenes = scenes.map { s ->
+                    fun edit(change: (List<OverlayLayer>) -> List<OverlayLayer>) =
+                        if (vertical) s.copy(verticalLayers = change(s.verticalLayers).normalized()) else s.copy(layers = change(s.layers).normalized())
+                    when {
+                        s.id == to -> edit { list -> if (feed) listOf(sent) + list.filterNot { it.type == LayerType.Video } else list + sent }
+                        s.id == here && leaves -> edit { list -> list.filterNot { it.id == id } }
+                        else -> s
+                    }
+                },
+                activeSceneId = doc.activeSceneId ?: doc.activeScene.id,
+            )
+        }
+        if (leaves && _selected.value == id) _selected.value = null
+        if (leaves && _cropping.value == id) _cropping.value = null
+        return repo.document.value.scenes.firstOrNull { it.id == to }?.name
+    }
 
     fun deleteLayer(id: String) {
+        if (editingScene.value.layers.firstOrNull { it.id == id }?.locked == true) return
         repo.updateSceneLayers(editingScene.value.id) { list -> list.filterNot { it.id == id } }
         if (_selected.value == id) _selected.value = null
         stopSubtitleIfUnused()
@@ -583,20 +728,6 @@ class SceneEditorViewModel @Inject constructor(
         val i = list.indexOfFirst { it.id == id }
         val j = if (up) i + 1 else i - 1
         if (i < 0 || j !in list.indices) list else list.toMutableList().apply { add(j, removeAt(i)) }
-    }
-
-    /** Gestur: geser (pecahan lebar/tinggi), cubit (skala), putar (derajat). */
-    fun transformSelected(dx: Float, dy: Float, zoom: Float, rotation: Float) {
-        val id = _selected.value ?: return
-        update(id) { l ->
-            if (l.locked) l
-            else l.copy(
-                x = (l.x + dx).coerceIn(0f, 1f),
-                y = (l.y + dy).coerceIn(0f, 1f),
-                scale = (l.scale * zoom).coerceIn(0.1f, 6f),
-                rotation = (l.rotation + rotation) % 360f,
-            )
-        }
     }
 
     /** Tambah gambar ke slideshow [id]. */
@@ -648,6 +779,8 @@ class SceneEditorViewModel @Inject constructor(
             SourceKind.Color -> R.string.sources_color
             SourceKind.Web -> R.string.sources_web
             SourceKind.Phone -> R.string.sources_phone
+            SourceKind.Deck -> R.string.sources_deck
+            SourceKind.Call -> R.string.sources_call
             SourceKind.None -> R.string.no_input
         }
     }

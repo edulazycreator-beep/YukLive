@@ -1,5 +1,18 @@
 package com.yuklive.app.feature.studio
 
+import kotlin.math.roundToInt
+import com.yuklive.app.ui.theme.PillShape
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.clickable
+import com.yuklive.app.overlay.isBox
+import androidx.compose.runtime.withFrameNanos
 import android.os.SystemClock
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -77,7 +90,20 @@ class StageEditor(
     val measuring: () -> Boolean = { false },
     /** Ukuran video keluaran (piksel) untuk angka penepat. */
     val output: () -> Pair<Int, Int> = { 1920 to 1080 },
+    /** Layer yang sedang digeser dengan posisi barunya (belum disimpan). */
+    val live: () -> OverlayLayer? = { null },
+    /** Kunci / buka kunci layer dari panggung. */
+    val onToggleLock: (String) -> Unit = {},
 )
+
+/** Scene seperti yang terlihat sekarang: layer yang sedang digeser sudah di posisi barunya. */
+private fun StageEditor.shown(scene: Scene): Scene {
+    val l = live() ?: return scene
+    return if (scene.layers.none { it.id == l.id }) scene else scene.copy(layers = scene.layers.map { if (it.id == l.id) l else it })
+}
+
+/** Gambar di atas overlay yang hanya ada di jalur siaran: penutup transisi dan label putar ulang. */
+class StageCover(val active: () -> Boolean, val draw: (android.graphics.Canvas, Float, Float) -> Boolean)
 
 /**
  * Panggung Studio. Mode biasa: hanya PROGRAM (hasil pipeline asli).
@@ -105,8 +131,7 @@ fun StudioStage(
     onTransition: () -> Unit,
     transitionLabel: String,
     modifier: Modifier = Modifier,
-    /** Preview pipeline tanpa overlay (mode "Keduanya") → overlay digambar di UI. */
-    cleanPreview: Boolean = false,
+    cover: StageCover? = null,
     /** Putar ulang sedang tayang: overlay sudah ada di dalam rekamannya. */
     hideOverlay: Boolean = false,
     /** Tombol di kotak "NO INPUT": null = scene kosong, id = kotak split itu. */
@@ -115,8 +140,8 @@ fun StudioStage(
     if (!studioMode) {
         ProgramPanel(
             outputRatio, programScene, selectedKey, croppingId, renderer, editor, liveStartedAt,
-            editable = true, drawOverlay = cleanPreview && !hideOverlay, label = null, isLive = isLive,
-            onAttach, onDetach, onFocus, onZoom, modifier, onAddInput,
+            editable = true, drawOverlay = !hideOverlay, label = null, isLive = isLive,
+            onAttach, onDetach, onFocus, onZoom, modifier, onAddInput, cover,
         )
         return
     }
@@ -135,7 +160,7 @@ fun StudioStage(
                 editable = false, drawOverlay = !hideOverlay,
                 label = stringResource(R.string.studio_program_short), isLive = isLive,
                 onAttach, onDetach, onFocus, onZoom,
-                Modifier.weight(1f).fillMaxHeight(),
+                Modifier.weight(1f).fillMaxHeight(), cover = cover,
             )
         }
         Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
@@ -147,36 +172,49 @@ fun StudioStage(
 
 /**
  * Menentukan kapan overlay satu panel perlu digambar lagi. Overlay yang diam tidak digambar ulang sama
- * sekali; yang bergerak paling banyak 30 kali per detik, sama seperti di siaran.
+ * sekali; yang bergerak terus (jam, teks berjalan) paling banyak 30 kali per detik, sama seperti di
+ * siaran. Overlay yang sedang muncul, menghilang, atau digeser mengikuti kecepatan layar.
  */
-internal class OverlayTicker(private val renderer: OverlayRenderer) {
+internal class OverlayTicker(private val renderer: OverlayRenderer, private val cover: StageCover?) {
     private val tick = mutableLongStateOf(0L)
     private var dueAt = 0L
     private var subtitle = -1L
+    @Volatile private var smooth = false
 
     /** Baca di dalam gambar, supaya hanya gambarnya yang diulang, bukan seluruh susunan layar. */
-    fun DrawScope.draw(scene: Scene, liveStartedAt: Long?, slot: String?) {
+    fun DrawScope.draw(scene: Scene?, liveStartedAt: Long?, slot: String?) {
         @Suppress("UNUSED_VARIABLE") val again = tick.longValue
         val now = SystemClock.elapsedRealtime()
-        subtitle = renderer.subtitleFrame().version
-        drawSceneOverlay(scene, renderer, liveStartedAt, now, videoPlaceholders = false, slot = slot)
-        val wait = renderer.nextDelayMs
-        dueAt = if (wait == Long.MAX_VALUE) Long.MAX_VALUE else now + wait
+        var moving = false
+        dueAt = Long.MAX_VALUE
+        if (scene != null) {
+            subtitle = renderer.subtitleFrame().version
+            drawSceneOverlay(scene, renderer, liveStartedAt, now, videoPlaceholders = false, slot = slot)
+            val wait = renderer.nextDelayMs
+            if (wait != Long.MAX_VALUE) dueAt = now + wait
+            moving = renderer.transitioning
+        }
+        cover?.let { c -> drawIntoCanvas { if (c.draw(it.nativeCanvas, size.width, size.height)) moving = true } }
+        smooth = moving
     }
 
     suspend fun run(intervalMs: Long) {
         while (true) {
+            if (smooth) {
+                withFrameNanos { tick.longValue = SystemClock.elapsedRealtime() }
+                continue
+            }
             kotlinx.coroutines.delay(intervalMs)
             val now = SystemClock.elapsedRealtime()
-            if (now >= dueAt || renderer.subtitleFrame().version != subtitle) tick.longValue = now
+            if (now >= dueAt || renderer.subtitleFrame().version != subtitle || cover?.active() == true) tick.longValue = now
         }
     }
 }
 
 @Composable
-internal fun rememberOverlayTicker(renderer: OverlayRenderer, enabled: Boolean = true, intervalMs: Long = 33L): OverlayTicker {
-    val ticker = remember(renderer) { OverlayTicker(renderer) }
-    LaunchedEffect(ticker, enabled, intervalMs) { if (enabled) ticker.run(intervalMs) }
+internal fun rememberOverlayTicker(renderer: OverlayRenderer, intervalMs: Long = 33L, cover: StageCover? = null): OverlayTicker {
+    val ticker = remember(renderer, cover) { OverlayTicker(renderer, cover) }
+    LaunchedEffect(ticker, intervalMs) { ticker.run(intervalMs) }
     return ticker
 }
 
@@ -217,7 +255,7 @@ private fun DrawScope.drawSelection(
     val r = renderer.bounds(l, size.width, size.height)
     val crop = croppingId == l.id
     val color = when {
-        l.locked -> YukColors.TextSecondary
+        l.locked -> Color(0xFFBDBDBD)
         crop -> YukColors.Warning
         else -> YukColors.Live
     }
@@ -283,7 +321,9 @@ private fun Modifier.stageGestures(
             sc.layers.firstOrNull { it.id == sel && !it.locked && it.type != LayerType.Music }?.let { l ->
                 val r = renderer.bounds(l, w, h)
                 val handle = HANDLES.minByOrNull { (hx, hy) -> (handlePoint(r, hx, hy) - down.position).getDistance() }
-                if (handle != null && (handlePoint(r, handle.first, handle.second) - down.position).getDistance() < touch) {
+                // Di kotak kecil semua titik berdekatan: bagian dalamnya tetap untuk menggeser, bukan mengubah ukuran.
+                val reach = if (r.contains(down.position.x, down.position.y)) minOf(touch, minOf(r.width(), r.height()) * 0.28f) else touch
+                if (handle != null && (handlePoint(r, handle.first, handle.second) - down.position).getDistance() < reach) {
                     mode = DragMode.Handle(l.id, handle.first, handle.second)
                 } else if (r.contains(down.position.x, down.position.y)) {
                     mode = DragMode.Move(l.id)
@@ -311,14 +351,12 @@ private fun Modifier.stageGestures(
                 moved = true
                 if (mode == null && editable && w > 0f) {
                     // Mulai geser source lain langsung tanpa tap dulu.
-                    val hit = hitTest(sc, down.position.x, down.position.y, w, h, renderer)
-                    if (hit != null) {
-                        editor.onSelect(hit)
-                        val layer = sc.layers.firstOrNull { it.id == hit }
-                        mode = when {
-                            layer != null && !layer.locked -> DragMode.Move(hit)
-                            else -> null
-                        }
+                    val layer = hitTest(sc, down.position.x, down.position.y, w, h, renderer)?.let { hit -> sc.layers.firstOrNull { it.id == hit } }
+                    // Input selayar penuh harus dipilih dulu: menyentuh panggung tidak boleh menggesernya.
+                    val whole = layer != null && layer.isBox && layer.w >= 0.98f && layer.h >= 0.98f
+                    if (layer != null && !layer.locked && !whole) {
+                        editor.onSelect(layer.id)
+                        mode = DragMode.Move(layer.id)
                     }
                 }
                 // Yang sudah tergeser sebelum melewati batas sentuh ikut dihitung.
@@ -366,6 +404,7 @@ internal fun ProgramPanel(
     onZoom: (Float) -> Unit,
     modifier: Modifier,
     onAddInput: ((String?) -> Unit)? = null,
+    cover: StageCover? = null,
 ) {
     val currentScene by rememberUpdatedState(scene)
     val selected by rememberUpdatedState(selectedKey)
@@ -373,7 +412,7 @@ internal fun ProgramPanel(
     val zoom by rememberUpdatedState(onZoom)
     val detach by rememberUpdatedState(onDetach)
     var surface by remember { mutableStateOf<SurfaceView?>(null) }
-    val ticker = rememberOverlayTicker(renderer, enabled = drawOverlay)
+    val ticker = rememberOverlayTicker(renderer, cover = cover)
 
     BoxWithConstraints(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         val (w, h) = fit(maxWidth, maxHeight, ratio)
@@ -414,14 +453,16 @@ internal fun ProgramPanel(
                         onZoom = { zoom(it) },
                     ),
             ) {
-                drawNoInput(scene, renderer, withButton = onAddInput != null)
-                if (drawOverlay) with(ticker) { draw(scene, liveStartedAt, slot = "program") }
+                val now = if (editable) editor.shown(scene) else scene
+                drawNoInput(now, renderer, withButton = onAddInput != null)
+                with(ticker) { draw(if (drawOverlay) now else null, liveStartedAt, slot = "program") }
                 if (editable) {
-                    drawSelection(scene, selectedKey, croppingId, renderer, editor)
+                    drawSelection(now, selectedKey, croppingId, renderer, editor)
                     drawGuides(editor)
                 }
             }
             if (onAddInput != null) AddInputButtons(scene, w, h, onAddInput)
+            if (editable) StageLock(scene, selectedKey, renderer, editor, w, h)
             if (label != null) PanelLabel(label, live = isLive, modifier = Modifier.align(Alignment.TopStart))
         }
     }
@@ -488,14 +529,16 @@ internal fun PreviewPanel(
                         onZoom = {},
                     ),
             ) {
-                drawNoInput(scene, renderer, withButton = onAddInput != null)
-                with(ticker) { draw(scene, liveStartedAt, slot = "preview") }
+                val now = if (editable) editor.shown(scene) else scene
+                drawNoInput(now, renderer, withButton = onAddInput != null)
+                with(ticker) { draw(now, liveStartedAt, slot = "preview") }
                 if (editable) {
-                    drawSelection(scene, selectedKey, croppingId, renderer, editor)
+                    drawSelection(now, selectedKey, croppingId, renderer, editor)
                     drawGuides(editor)
                 }
             }
             if (onAddInput != null) AddInputButtons(scene, w, h, onAddInput)
+            if (editable) StageLock(scene, selectedKey, renderer, editor, w, h)
             PanelLabel(stringResource(R.string.studio_preview_label, scene.name), live = false, modifier = Modifier.align(Alignment.TopStart))
         }
     }
@@ -512,9 +555,46 @@ private fun PanelLabel(text: String, live: Boolean, modifier: Modifier = Modifie
         Text(
             text.uppercase(),
             style = YukType.LabelSmall,
-            color = YukColors.TextPrimary,
+            color = if (live) YukColors.OnLive else YukColors.TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * Gembok kecil di sudut overlay terpilih: sekali tekan, overlay-nya tidak bisa digeser atau diubah.
+ * Posisinya mengikuti geseran jari.
+ */
+@Composable
+private fun StageLock(scene: Scene, selectedKey: String?, renderer: OverlayRenderer, editor: StageEditor, w: Dp, h: Dp) {
+    val layer = scene.layers.firstOrNull { it.id == selectedKey && it.type != LayerType.Music && it.visible } ?: return
+    // Selama digeser tempat ini dipakai angka jarak.
+    if (editor.measuring()) return
+    val size = 30.dp
+    Box(
+        Modifier
+            .offset {
+                val fw = w.toPx()
+                val fh = h.toPx()
+                val r = renderer.bounds(editor.shown(scene).layers.firstOrNull { it.id == layer.id } ?: layer, fw, fh)
+                val s = size.toPx()
+                val gap = 6.dp.toPx()
+                // Di luar kotak kalau ada tempat; kalau tidak, di dalam sudut kanan atasnya.
+                val y = if (r.top - s - gap >= 0f) r.top - s - gap else r.top + gap * 2
+                val x = if (r.top - s - gap >= 0f) r.right - s else r.right - s - gap * 2
+                IntOffset(x.coerceIn(gap, (fw - s - gap).coerceAtLeast(gap)).roundToInt(), y.coerceIn(gap, (fh - s - gap).coerceAtLeast(gap)).roundToInt())
+            }
+            .size(size)
+            .clip(PillShape)
+            .background(if (layer.locked) YukColors.Accent else Color.Black.copy(alpha = 0.6f))
+            .clickable(role = Role.Button) { editor.onToggleLock(layer.id) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            if (layer.locked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+            stringResource(if (layer.locked) R.string.dock_unlock else R.string.dock_toggle_lock),
+            tint = if (layer.locked) YukColors.OnAccent else Color.White, modifier = Modifier.size(16.dp),
         )
     }
 }

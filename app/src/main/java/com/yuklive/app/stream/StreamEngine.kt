@@ -143,8 +143,6 @@ data class EngineState(
     val online: Boolean = true,
     val device: DeviceStatus = DeviceStatus(),
     val switching: Boolean = false,
-    /** Preview pipeline tanpa overlay (overlay hanya ke encoder) → UI menggambar overlay. */
-    val cleanPreview: Boolean = false,
     /** Perkiraan sisa baterai (menit) selama live/rekam; null = belum diketahui / dicas. */
     val batteryMinutesLeft: Int? = null,
     val cleanRecording: Boolean = false,
@@ -182,6 +180,8 @@ class StreamEngine @Inject constructor(
     private val luts: com.yuklive.app.stream.gl.LutLibrary,
     private val screen: com.yuklive.app.video.ScreenCapture,
     private val phones: com.yuklive.app.video.phone.PhoneCameraHub,
+    private val decks: com.yuklive.app.video.deck.DeckStore,
+    private val calls: com.yuklive.app.video.call.CallHub,
     val vertical: VerticalOutput,
     private val clean: CleanRecorder,
     private val destinationRepo: com.yuklive.app.core.destination.DestinationRepository,
@@ -235,6 +235,8 @@ class StreamEngine @Inject constructor(
 
     // Dideklarasikan sebelum init: dipakai collector yang langsung berjalan saat konstruksi.
     private var previewSceneId: String? = null
+    private val studioShown = MutableStateFlow(false)
+    private val gate = com.yuklive.app.stream.gl.PipelineGate { stream }
     private var multiviewOn = false
     private var multiviewSlots: List<MultiviewSlot> = emptyList()
     private var guardedScene: String? = null
@@ -268,12 +270,12 @@ class StreamEngine @Inject constructor(
                 if (st.dualOutput != last) {
                     last = st.dualOutput
                     _state.update { it.copy(settings = it.settings.copy(dualOutput = st.dualOutput)) }
-                    updateOverlayMode()
                 }
             }
         }
         scope.launch {
             settingsRepo.settings.collect { s ->
+                if (!_state.value.settingsReady) overlayRepo.keepPortraitLook(s.orientation == StreamOrientation.Portrait)
                 _state.update { it.copy(settings = s, settingsReady = true) }
                 replay.seconds = s.replaySeconds
                 if (!isBusy()) reprepareIfNeeded(s)
@@ -368,7 +370,10 @@ class StreamEngine @Inject constructor(
                 _perf.value = if (_state.value.previewing) sceneFilter.perf.latest else PreviewPerf()
             }
         }
-        scope.launch { state.collect { subtitles.setStudioOn(it.previewing || it.isActive || it.recording) } }
+        scope.launch {
+            combine(state, studioShown) { st, shown -> st.previewing && shown || st.isActive || st.recording }
+                .collect { subtitles.setStudioOn(it) }
+        }
         subtitles.voiceScenes = { overlayRepo.document.value.scenes.map { it.name } }
         scope.launch { subtitles.voiceCommands.collect { onVoiceCommand(it) } }
         // Studio Mode: scene Preview diedit → susun ulang panel PREVIEW (video langsung).
@@ -381,12 +386,14 @@ class StreamEngine @Inject constructor(
 
     // ---------------------------------------------------------------- Studio Mode
 
+    /** Studio sedang terlihat di layar HP (bukan di belakang aplikasi lain). */
+    fun setStudioShown(on: Boolean) {
+        studioShown.value = on
+    }
+
     fun setStudioMode(on: Boolean) {
         _studioMode.value = on
         programSnapshot.value = if (on) overlayRepo.document.value.activeScene else null
-        // Studio Mode: overlay hanya dibakar ke output (encoder). Kedua panel menampilkan
-        // video bersih dan overlay digambar di UI, supaya Preview & Program bisa beda.
-        updateOverlayMode()
         applyVideoLayout()
         compositor.programOverride = programSnapshot.value
         compositor.invalidate()
@@ -394,6 +401,16 @@ class StreamEngine @Inject constructor(
             composer.setTarget(null, 0, 0)
             composer.items = emptyList()
         }
+    }
+
+    /** Semua scene baru saja diganti (project dibuka): tayangkan scene aktifnya. */
+    fun showActiveScene() {
+        if (_studioMode.value) {
+            programSnapshot.value = overlayRepo.document.value.activeScene
+            compositor.programOverride = programSnapshot.value
+        }
+        applyVideoLayout()
+        compositor.invalidate()
     }
 
     /** Scene yang dipilih di PREVIEW (Studio Mode). */
@@ -453,7 +470,10 @@ class StreamEngine @Inject constructor(
             val still = if (item == null && l.videoSource == SourceKind.Media) l.mediaUri?.let(stills::get) else null
             if (item == null && still == null) null else drawItem(l, item, still)
         }
-        composer.items = previewScene()?.let(::items).orEmpty()
+        composer.items = previewScene()?.let(::withDrag)?.let(::items).orEmpty()
+        composer.solo = soloLayer?.let(::findLayer)?.let { l ->
+            videoItems[l.videoKey]?.let { DrawItem(l.videoKey, it.texture, VideoPlacement(0f, 0f, 1f, 1f)) }
+        }
         if (!multiviewOn) {
             composer.tiles = emptyList()
             return
@@ -512,16 +532,40 @@ class StreamEngine @Inject constructor(
         composer.clearTarget(surface)
     }
 
+    // ---------------------------------------------------------------- Geser langsung
+
+    /** Layer yang sedang digeser di Studio, belum disimpan. */
+    private var dragged: OverlayLayer? = null
+
     /**
-     * Overlay horizontal dibakar hanya ke encoder (preview bersih) saat Studio Mode atau
-     * output "Keduanya" — supaya umpan ke output vertikal tidak membawa overlay horizontal.
+     * Tampilkan [l] di posisi barunya, juga di siaran, tanpa menyimpan dulu. null = selesai. Menyimpan
+     * setiap gerakan jari memaksa seluruh Studio disusun ulang, dan itu yang membuat geseran tersendat.
+     * @param portrait yang digeser ada di tata letak 9:16.
      */
-    private fun updateOverlayMode() {
-        val cleanPv = _studioMode.value || _state.value.settings.dualOutput || clean.isRecording
-        compositor.filter.renderMode =
-            if (cleanPv) com.pedro.encoder.input.gl.render.RenderMode.OUTPUT else com.pedro.encoder.input.gl.render.RenderMode.ALL
-        _state.update { it.copy(cleanPreview = cleanPv) }
+    fun dragLayer(l: OverlayLayer?, portrait: Boolean) {
+        if (portrait) {
+            vertical.drag(l)
+            return
+        }
+        val before = dragged
+        dragged = l
+        val video = (l ?: before)?.type == LayerType.Video
+        if (_studioMode.value) {
+            if (video) updateComposer()
+        } else {
+            compositor.dragged = l
+            if (video) showItems()
+        }
     }
+
+    private fun withDrag(scene: Scene): Scene {
+        val d = dragged ?: return scene
+        return if (scene.layers.none { it.id == d.id }) scene else scene.copy(layers = scene.layers.map { if (it.id == d.id) d else it })
+    }
+
+    /** Penutup transisi dan label putar ulang di atas panel Program. @return true = masih bergerak. */
+    fun drawCover(canvas: android.graphics.Canvas, w: Float, h: Float): Boolean = compositor.drawCover(canvas, w, h)
+    val covering: Boolean get() = compositor.covering
 
     // Umpan gambar Program bersih (tanpa overlay) ke output vertikal & rekaman bersih.
     private val feeds = LinkedHashMap<String, Triple<android.view.Surface, Int, Int>>()
@@ -545,7 +589,8 @@ class StreamEngine @Inject constructor(
                 gl.addMultiPreviewSurface(
                     surf,
                     com.pedro.library.view.preview.MultiPreviewConfig(
-                        width = w, height = h, aspectRatioMode = AspectRatioMode.Adjust, isPortrait = false,
+                        width = w, height = h, aspectRatioMode = AspectRatioMode.Adjust,
+                        isPortrait = preparedSettings?.orientation == StreamOrientation.Portrait,
                     ),
                 )
             }
@@ -553,6 +598,7 @@ class StreamEngine @Inject constructor(
     }
 
     fun attachPreview(view: SurfaceView) {
+        callLinger?.cancel()
         val old = previewView
         previewView = view
         uvc.startMonitoring()
@@ -561,15 +607,16 @@ class StreamEngine @Inject constructor(
         runCatching {
             // Layar preview diganti (mis. Studio Mode dinyalakan): lepas yang lama dulu.
             if (s.isOnPreview && old != null && old !== view) {
-                s.stopPreview(true)
+                gate.closing { s.stopPreview(true) }
                 if (!isBusy()) camera.onClosed()
             }
+            // Didaftarkan sebelum callback pustaka, supaya yang ini dipanggil lebih dulu.
+            watchSurface(view)
             if (!s.isOnPreview) {
                 applyVideoLayout()
                 ensureOverlayFilter(s)
                 s.startPreview(view, true)
             }
-            watchSurface(view)
             view.holder.surfaceFrame.let { composer.programSize = it.width() to it.height() }
             addPvw()
             compositor.start()
@@ -614,7 +661,8 @@ class StreamEngine @Inject constructor(
                 composer.programSize = width to height
                 runCatching { stream?.getGlInterface()?.setPreviewResolution(width, height) }
             }
-            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {}
+            // Sesaat setelah ini pustaka menghentikan preview-nya sendiri.
+            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) = gate.note()
         })
     }
 
@@ -622,7 +670,7 @@ class StreamEngine @Inject constructor(
         if (previewView !== view) return
         previewView = null
         val s = stream ?: return
-        runCatching { if (s.isOnPreview) s.stopPreview(true) }
+        runCatching { if (s.isOnPreview) gate.closing { s.stopPreview(true) } }
         if (!isBusy()) {
             // Input lain ikut istirahat; menyala lagi saat pipeline memberi permukaan baru.
             stopInputs()
@@ -666,6 +714,7 @@ class StreamEngine @Inject constructor(
         runCatching {
             s.getStreamClient().setReTries(MAX_RETRIES)
             ensureOverlayFilter(s)
+            compositor.warmUp()
             s.startStream(url)
             // Tanpa encoder rekaman sendiri, rekaman yang sudah jalan mengikuti bitrate siaran.
             if (!s.splitRecord) s.setVideoBitrateOnFly(settings.videoBitrateKbps * 1000)
@@ -702,7 +751,7 @@ class StreamEngine @Inject constructor(
         val st = _state.value.settings
         runCatching { s.setVideoBitrateOnFly(st.videoBitrateKbps * 1000) }
         runCatching { s.getGlInterface().forceFpsLimit((preparedSettings ?: st).fps) }
-        runCatching { if (s.isStreaming) s.stopStream() }
+        runCatching { if (s.isStreaming) gate.closing { s.stopStream() } }
         routeEncoders()
     }
 
@@ -761,8 +810,51 @@ class StreamEngine @Inject constructor(
         }
     }
 
-    private fun stopInputs() = videoItems.values.forEach { item ->
-        if (item.source !== camera.source) runCatching { if (item.source.isRunning()) item.source.stop() }
+    private fun stopInputs() {
+        videoItems.values.forEach { item ->
+            if (item.source !== camera.source) runCatching { if (item.source.isRunning()) item.source.stop() }
+        }
+        closePages(calls = false)
+        // Keluar sebentar dari Studio (mis. ke Pengaturan) tidak boleh memutus tamu.
+        callLinger?.cancel()
+        callLinger = scope.launch {
+            delay(CALL_LINGER_MS)
+            closePages(calls = true)
+        }
+    }
+
+    // ---------------------------------------------------------------- Halaman web & panggilan yang tetap hidup
+
+    private var callLinger: Job? = null
+
+    /**
+     * Halaman web dan OPLCall yang scene-nya sedang tidak tampil. Dibiarkan hidup supaya pindah scene tidak
+     * memuat ulang halaman (dan mengeluarkan akun yang sudah masuk) atau memutus tamu.
+     */
+    private val resting = LinkedHashMap<String, com.yuklive.app.video.PageVideoSource>()
+
+    private fun retire(item: VideoItem) {
+        if (item.source === camera.source) return
+        runCatching { if (item.source.isRunning()) item.source.stop() }
+        (item.source as? com.yuklive.app.video.PageVideoSource)?.let { resting[item.key] = it }
+    }
+
+    /** Tutup halaman yang layernya sudah dihapus, dan yang paling lama kalau terlalu banyak. */
+    private fun prunePages(scenes: List<Scene>) {
+        if (resting.isEmpty()) return
+        val used = (scenes + programScene.value).flatMap { it.layers }.filter { it.type == LayerType.Video }.map { it.videoKey }.toSet()
+        val webs = resting.filterValues { it is com.yuklive.app.video.WebVideoSource }.keys.toList()
+        val drop = resting.keys.filter { it !in used } + webs.dropLast(MAX_RESTING_PAGES)
+        drop.toSet().forEach { key -> resting.remove(key)?.let { runCatching { it.close() } } }
+    }
+
+    private fun closePages(calls: Boolean) {
+        fun ends(s: VideoSource) = s is com.yuklive.app.video.WebVideoSource || (calls && s is com.yuklive.app.video.call.CallVideoSource)
+        resting.filterValues { ends(it) }.forEach { (key, page) ->
+            resting.remove(key)
+            runCatching { page.close() }
+        }
+        videoItems.values.forEach { if (ends(it.source) && !it.source.isRunning()) runCatching { it.source.release() } }
     }
 
     private var serviceRunning = false
@@ -822,7 +914,7 @@ class StreamEngine @Inject constructor(
         if (s.isRecording) {
             // Encoder memakai lagi nilai terakhirnya di sesi berikutnya, jadi kembalikan dulu.
             if (!s.isStreaming) runCatching { s.setVideoBitrateOnFly((preparedSettings ?: _state.value.settings).videoBitrateKbps * 1000) }
-            runCatching { s.stopRecord() }
+            runCatching { gate.closing { s.stopRecord() } }
             routeEncoders()
             stopCleanRecording()
             finishRecordMarkers()
@@ -885,6 +977,8 @@ class StreamEngine @Inject constructor(
             }
             if (fade) compositor.fade(0f, FADE_MS)
             _state.update { it.copy(switching = false) }
+            // Selama berganti, kamera bisa saja sudah ditampilkan atau disembunyikan lagi: cocokkan ulang.
+            applyVideoLayout()
         }
     }
 
@@ -1118,6 +1212,7 @@ class StreamEngine @Inject constructor(
         SourceKind.Ndi -> l.mediaUri?.let { ndi.isPlaying(it) } ?: false
         SourceKind.Screen -> screen.projection.value != null
         SourceKind.Phone -> l.mediaUri?.let { phones.isPlaying(it) } ?: false
+        SourceKind.Call -> l.mediaUri?.let { calls.isLive(it) } ?: false
         else -> null
     }
 
@@ -1272,6 +1367,13 @@ class StreamEngine @Inject constructor(
 
     fun resetScore(id: String) = editScores(id) { it.copy(scoreA = 0, scoreB = 0) }
 
+    /** Tampilkan atau sembunyikan satu layer di siaran (dari remote), termasuk saat Studio Mode. */
+    fun setLayerVisible(id: String, on: Boolean) {
+        fun fix(s: Scene) = s.copy(layers = s.layers.map { if (it.id == id) it.copy(visible = on) else it })
+        programSnapshot.update { it?.let(::fix) }
+        overlayRepo.update { doc -> doc.copy(scenes = doc.scenes.map(::fix)) }
+    }
+
     private fun editScores(id: String, change: (OverlayLayer) -> OverlayLayer) {
         val board = (overlayRepo.document.value.scenes + programScene.value).flatMap { it.layers + it.verticalLayers }
             .firstOrNull { it.id == id } ?: return
@@ -1330,6 +1432,7 @@ class StreamEngine @Inject constructor(
     private fun ensureOverlayFilter(s: LiveStream) {
         val gl = s.getGlInterface()
         if (gl.isRunning()) return
+        gate.settle()
         installFilters(s)
     }
 
@@ -1359,6 +1462,9 @@ class StreamEngine @Inject constructor(
     private val sceneFilter = SceneFilter(mark, cameraTexture)
 
     init {
+        // Overlay hanya ditempel ke gambar untuk encoder. Di layar HP, overlay digambar langsung di atas
+        // video: lebih ringan, dan geseran jari tidak menunggu pipeline.
+        compositor.filter.renderMode = com.pedro.encoder.input.gl.render.RenderMode.OUTPUT
         compositor.filter.reuse = mark.Reuse()
     }
 
@@ -1401,10 +1507,9 @@ class StreamEngine @Inject constructor(
         }
         val keys = active.map { it.videoKey }.toSet()
         videoItems.keys.filter { it !in keys }.forEach { key ->
-            videoItems.remove(key)?.let { item ->
-                if (item.source !== camera.source) runCatching { if (item.source.isRunning()) item.source.stop() }
-            }
+            videoItems.remove(key)?.let(::retire)
         }
+        prunePages(scenes)
         active.forEach { layer ->
             val item = videoItems.getOrPut(layer.videoKey) { createVideoItem(layer) }
             configure(item.source, layer)
@@ -1416,6 +1521,7 @@ class StreamEngine @Inject constructor(
                 is NetworkVideoSource -> src.audible = on
                 is com.yuklive.app.video.ndi.NdiVideoSource -> src.audible = on
                 is com.yuklive.app.video.WebVideoSource -> src.audible = on
+                is com.yuklive.app.video.call.CallVideoSource -> src.audible = on
                 else -> Unit
             }
         }
@@ -1425,12 +1531,16 @@ class StreamEngine @Inject constructor(
         // Tanpa kamera HP, siaran mengikuti irama input bergerak yang paling besar.
         val lead = programVideos.filter { !it.videoSource.isPattern }.maxByOrNull { it.w * it.h }?.let { videoItems[it.videoKey]?.texture }
         videoItems.values.forEach { (it.texture as? VideoInput)?.apply { onFrame = if (this === lead) blank::frameArrived else null } }
-        val list = programVideos.mapNotNull { l -> videoItems[l.videoKey]?.let { drawItem(l, it) } } + listOfNotNull(overItem)
         // Gerakan dimulai begitu scene tujuan benar-benar menjadi Program.
-        val animate = if (moveMs > 0 && scene.id == moveTarget) moveMs.also { moveMs = 0L } else 0L
-        sceneFilter.setItems(list, animate)
+        showItems(if (moveMs > 0 && scene.id == moveTarget) moveMs.also { moveMs = 0L } else 0L)
         updateTally()
         updateComposer()
+    }
+
+    /** Pasang susunan kotak video Program dari input yang sudah menyala. */
+    private fun showItems(animateMs: Long = 0L) {
+        val scene = if (_studioMode.value) programScene.value else withDrag(programScene.value)
+        sceneFilter.setItems(videosOf(scene).mapNotNull { l -> videoItems[l.videoKey]?.let { drawItem(l, it) } } + listOfNotNull(overItem), animateMs)
     }
 
     private var musicOn = false
@@ -1459,6 +1569,14 @@ class StreamEngine @Inject constructor(
         borderWidth = l.borderWidth, borderColor = l.borderColor, corner = l.corner,
     )
 
+    /** Bentuk gambar utuh yang pas di kotak [l] tanpa gepeng, sebelum dipotong. */
+    private fun shapeOf(l: OverlayLayer): Float {
+        val frame = _state.value.settings.let { it.outputWidth / it.outputHeight.toFloat() }
+        val box = l.w * frame / l.h.coerceAtLeast(0.01f)
+        val quarter = Math.round(l.rotation / 90f) % 2 != 0
+        return (if (quarter) 1 / box else box) * (1 - l.cropT - l.cropB) / (1 - l.cropL - l.cropR).coerceAtLeast(0.05f)
+    }
+
     /** Setelan input (isi color bar, volume, ulangi, mode hemat, …) mengikuti layer-nya. */
     private fun configure(source: VideoSource, l: OverlayLayer) {
         val volume = if (l.muted) 0f else l.volume
@@ -1471,6 +1589,7 @@ class StreamEngine @Inject constructor(
             is com.yuklive.app.video.MediaVideoSource -> {
                 source.volume = volume
                 source.loop = l.loop
+                source.shape = shapeOf(l)
             }
             is com.yuklive.app.video.ColorBarSource -> {
                 source.style = l.barStyle
@@ -1481,6 +1600,7 @@ class StreamEngine @Inject constructor(
                 source.volume = volume
                 source.url = l.mediaUri.orEmpty()
             }
+            is com.yuklive.app.video.call.CallVideoSource -> source.volume = volume
             else -> Unit
         }
     }
@@ -1507,10 +1627,26 @@ class StreamEngine @Inject constructor(
     fun toggleMedia(id: String) = mediaOf(id)?.togglePlay() ?: Unit
     fun seekMedia(id: String, ms: Long) = mediaOf(id)?.seekTo(ms) ?: Unit
 
-    /** Muat ulang halaman web layer [id] yang sedang menyala. */
-    fun reloadWeb(id: String) {
-        videoItems.values.forEach { if (it.key == "${SourceKind.Web.name}|$id") (it.source as? com.yuklive.app.video.WebVideoSource)?.reload() }
+    /** Halaman web layer [id]; null = belum menyala. */
+    fun webPage(id: String): com.yuklive.app.video.WebVideoSource? {
+        val key = "${SourceKind.Web.name}|$id"
+        return (videoItems[key]?.source ?: resting[key]) as? com.yuklive.app.video.WebVideoSource
     }
+
+    /** Tampilkan satu input saja, penuh tanpa potongan, di permukaan layar kontrol. */
+    fun attachSolo(id: String, surface: android.view.Surface, width: Int, height: Int) {
+        soloLayer = id
+        composer.setSoloTarget(surface, width, height)
+        updateComposer()
+    }
+
+    fun detachSolo(surface: android.view.Surface) {
+        composer.clearSoloTarget(surface)
+        soloLayer = null
+        updateComposer()
+    }
+
+    private var soloLayer: String? = null
 
     private fun createVideoItem(layer: OverlayLayer): VideoItem {
         if (layer.videoSource == SourceKind.Camera) {
@@ -1530,7 +1666,9 @@ class StreamEngine @Inject constructor(
                 if (camera.source.getCameraFacing() == com.pedro.encoder.input.video.CameraHelper.Facing.FRONT) Unit
                 else it.switchCamera()
             }
-            SourceKind.Web -> com.yuklive.app.video.WebVideoSource(context, mixer)
+            SourceKind.Web -> resting.remove(layer.videoKey) ?: com.yuklive.app.video.WebVideoSource(context, mixer)
+            SourceKind.Call -> resting.remove(layer.videoKey) ?: calls.source(layer.mediaUri.orEmpty())
+            SourceKind.Deck -> com.yuklive.app.video.deck.DeckVideoSource(decks, layer.mediaUri.orEmpty())
             SourceKind.Phone -> phones.source(layer.mediaUri.orEmpty())
             else -> com.yuklive.app.video.ColorBarSource()
         }
@@ -1552,7 +1690,7 @@ class StreamEngine @Inject constructor(
         if (preparedWith?.encoderKey == settings.encoderKey || isBusy()) return
         val view = previewView
         val wasPreview = s.isOnPreview
-        if (wasPreview) runCatching { s.stopPreview(true) }
+        if (wasPreview) runCatching { gate.closing { s.stopPreview(true) } }
         if (prepare(settings) && wasPreview && view != null) {
             runCatching {
                 ensureOverlayFilter(s)
@@ -1637,16 +1775,15 @@ class StreamEngine @Inject constructor(
      * Kalau layar belum selesai berputar (Studio baru dibuka), hasilnya miring atau gepeng.
      * Jadi orientasi dikunci eksplisit sesuai orientasi stream, bukan sesuai layar.
      *  - Kamera HP: buffer kamera sudah dikoreksi sensor → 270 (landscape) / 0 (portrait).
-     *  - USB / Wi-Fi: frame sudah tegak → tanpa rotasi.
+     * Tanpa kamera HP, sumber utamanya hanya detak hitam yang tidak perlu diputar ([ClockSource]).
      */
     private fun applyOrientation(
         s: LiveStream,
         kind: SourceKind,
         st: StreamSettings = preparedSettings ?: _state.value.settings,
     ) {
-        val portrait = st.orientation == StreamOrientation.Portrait
-        // USB / Wi-Fi / Color bar memakai konfigurasi orientasinya sendiri (landscape paksa).
         if (kind != SourceKind.Camera) return
+        val portrait = st.orientation == StreamOrientation.Portrait
         val cameraOrientation = if (portrait) 0 else 270
         runCatching {
             s.getGlInterface().setOrientationConfig(
@@ -1662,6 +1799,7 @@ class StreamEngine @Inject constructor(
         val name = "OPhoneLive_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4"
         val file = File(dir, name)
         runCatching {
+            compositor.warmUp()
             s.startRecord(file.absolutePath) { status ->
                 if (status == RecordController.Status.STARTED || status == RecordController.Status.RECORDING) {
                     _state.update { it.copy(recording = true) }
@@ -1676,7 +1814,6 @@ class StreamEngine @Inject constructor(
 
     private fun startCleanRecording(name: String, dir: File) {
         val ok = clean.start(File(dir, name), _state.value.settings)
-        updateOverlayMode()
         _state.update { it.copy(cleanRecording = ok) }
         if (!ok) message(R.string.msg_clean_failed, UiMessage.Level.Warning)
     }
@@ -1684,7 +1821,6 @@ class StreamEngine @Inject constructor(
     private fun stopCleanRecording() {
         if (!clean.isRecording) return
         val f = clean.stop()
-        updateOverlayMode()
         _state.update { it.copy(cleanRecording = false) }
         f?.let { scope.launch { publishRecording(it) } }
     }
@@ -2074,5 +2210,9 @@ class StreamEngine @Inject constructor(
         /** Batas menunggu input scene tujuan menyala sebelum transisi bergerak dimulai. */
         const val STAGE_TIMEOUT_MS = 1_500L
         const val REPLAY_FADE_MS = 250L
+        /** Tamu OPLCall ditunggu selama ini setelah Studio ditutup. */
+        const val CALL_LINGER_MS = 120_000L
+        /** Halaman web yang tetap dibuka walau scene-nya tidak tampil. */
+        const val MAX_RESTING_PAGES = 3
     }
 }

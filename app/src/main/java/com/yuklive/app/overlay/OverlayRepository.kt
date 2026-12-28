@@ -60,6 +60,26 @@ class OverlayRepository @Inject constructor(
         }
     }
 
+    /** Siaran berganti bentuk dari [from] ke [to] (lebar : tinggi): kotak di semua scene ikut menyesuaikan. */
+    fun reshape(from: Float, to: Float) {
+        if (kotlin.math.abs(from - to) < 0.01f) return
+        update { doc -> doc.copy(scenes = doc.scenes.map { s -> s.copy(layers = s.layers.map { it.reshaped(from, to) }) }) }
+    }
+
+    /**
+     * Sekali saja, untuk scene portrait buatan versi lama: input yang memenuhi frame dulu selalu tampil 16:9 di
+     * tengah. Kotaknya dibuat sebentuk itu supaya tampilannya tidak berubah.
+     */
+    fun keepPortraitLook(portrait: Boolean) {
+        val prefs = context.getSharedPreferences("overlay", Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_SHAPES, false)) return
+        prefs.edit().putBoolean(KEY_SHAPES, true).apply()
+        if (!portrait) return
+        update(track = false) { doc ->
+            doc.copy(scenes = doc.scenes.map { s -> s.copy(layers = s.layers.map { if (it.isUntouchedFull) it.fittedTo(9f / 16f) else it }) })
+        }
+    }
+
     fun undo() = step(history::undo)
     fun redo() = step(history::redo)
 
@@ -67,6 +87,10 @@ class OverlayRepository @Inject constructor(
         move(_doc.value)?.let { _doc.value = it }
         _undoState.value = history.canUndo to history.canRedo
     }
+
+    /** Untuk file project: scene ke dan dari JSON, alamat filenya apa adanya. */
+    fun scenesTo(scenes: List<Scene>) = JSONArray().apply { scenes.forEach { put(sceneTo(it)) } }
+    fun scenesFrom(arr: JSONArray): List<Scene> = (0 until arr.length()).map { sceneFrom(arr.getJSONObject(it)) }
 
     /** Cadangan: semua scene + gambar overlay (base64). */
     fun exportJson(): JSONObject {
@@ -263,6 +287,8 @@ class OverlayRepository @Inject constructor(
             SourceKind.Color -> R.string.sources_color
             SourceKind.Web -> R.string.sources_web
             SourceKind.Phone -> R.string.sources_phone
+            SourceKind.Deck -> R.string.sources_deck
+            SourceKind.Call -> R.string.sources_call
             SourceKind.None -> R.string.no_input
         },
     )
@@ -289,7 +315,7 @@ class OverlayRepository @Inject constructor(
         .put("mirror", l.mirror).put("key", l.chromaKey).put("keyColor", l.keyColor)
         .put("lut", l.lut).put("lutMix", l.lutMix.toDouble())
         .put("cut", l.cutout.name).put("follow", l.followFace)
-        .put("keySim", l.keySimilarity.toDouble()).put("keySmooth", l.keySmooth.toDouble())
+        .put("keySim", l.keySimilarity.toDouble()).put("keySmooth", l.keySmooth.toDouble()).put("keyOut", l.keyOutside).put("mediaRatio", l.mediaRatio.toDouble())
         .put("cl", l.cropL.toDouble()).put("ct", l.cropT.toDouble()).put("cr", l.cropR.toDouble()).put("cb", l.cropB.toDouble())
         .put("bw", l.borderWidth.toDouble()).put("bc", l.borderColor).put("corner", l.corner.toDouble())
         .put("bars", l.barStyle).put("fill", l.fillColor)
@@ -346,6 +372,7 @@ class OverlayRepository @Inject constructor(
             keyColor = o.optInt("keyColor", 0xFF00FF00.toInt()),
             keySimilarity = o.optDouble("keySim", 0.35).toFloat(),
             keySmooth = o.optDouble("keySmooth", 0.08).toFloat(),
+            keyOutside = o.optBoolean("keyOut", false), mediaRatio = o.optDouble("mediaRatio", 0.0).toFloat(),
             lut = o.optString("lut"),
             lutMix = o.optDouble("lutMix", 1.0).toFloat(),
             cutout = enumOr(o.optString("cut"), com.yuklive.app.stream.gl.Cutout.Off),
@@ -368,3 +395,5 @@ class OverlayRepository @Inject constructor(
         )
     }
 }
+
+private const val KEY_SHAPES = "shapes"

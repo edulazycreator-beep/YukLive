@@ -30,20 +30,27 @@ class SubtitleRenderer @Inject constructor(
         val words = frame.words
         if (words.isEmpty()) return false
         val style = frame.style
-        val textSize = min(width, height) * style.size
+        var textSize = min(width, height) * style.size
         paint.reset()
         paint.isAntiAlias = true
         paint.typeface = fonts.typeface(style.fontKey, style.fontWeight)
         paint.textSize = textSize
+        val sideMargin = width * 0.06f
+        val room = width - sideMargin * 2
+        val widest = words.maxOf { paint.measureText(it.text) }
+        if (widest > room) {
+            textSize *= room / widest
+            paint.textSize = textSize
+        }
 
         val space = paint.measureText(" ")
         val lineH = textSize * 1.18f
-        val lines = words.chunked(style.maxWordsPerLine.coerceAtLeast(1)).take(style.maxLines)
+        // Di siaran portrait satu baris bisa lebih lebar dari layarnya: dilipat, bukan terpotong di kiri-kanan.
+        val lines = words.chunked(style.maxWordsPerLine.coerceAtLeast(1)).take(style.maxLines).flatMap { fold(it, room, space) }
         val blockH = lineH * lines.size
         val top = baseTop(height, blockH, style) + style.offsetY * height
         val fm = paint.fontMetrics
         val lastIndex = words.lastIndex
-        val sideMargin = width * 0.06f
         var animating = false
         var globalIndex = 0
 
@@ -76,6 +83,23 @@ class SubtitleRenderer @Inject constructor(
             }
         }
         return animating
+    }
+
+    /** Bagi satu baris menjadi beberapa baris yang muat selebar [room]. */
+    private fun fold(line: List<DisplayWord>, room: Float, space: Float): List<List<DisplayWord>> {
+        val out = ArrayList<MutableList<DisplayWord>>()
+        var used = 0f
+        line.forEach { word ->
+            val w = paint.measureText(word.text)
+            if (out.isEmpty() || used + space + w > room) {
+                out += mutableListOf(word)
+                used = w
+            } else {
+                out.last() += word
+                used += space + w
+            }
+        }
+        return out
     }
 
     private fun drawWord(

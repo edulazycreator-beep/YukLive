@@ -77,6 +77,7 @@ class CleanRecorder @Inject constructor(
     }
 
     private var stream: GenericStream? = null
+    private val gate = com.yuklive.app.stream.gl.PipelineGate { stream }
     var file: File? = null
         private set
 
@@ -100,6 +101,7 @@ class CleanRecorder @Inject constructor(
         }.getOrDefault(false)
         if (!ok) return false
         return runCatching {
+            gate.settle()
             val gl = s.getGlInterface()
             gl.clearFilters()
             gl.addFilter(mark)
@@ -119,7 +121,7 @@ class CleanRecorder @Inject constructor(
     fun stop(): File? {
         val s = stream ?: return null
         val f = file
-        runCatching { if (s.isRecording) s.stopRecord() }
+        runCatching { if (s.isRecording) gate.closing { s.stopRecord() } }
         release()
         file = null
         return f

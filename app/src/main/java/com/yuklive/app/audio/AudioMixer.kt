@@ -25,7 +25,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.max
 
-enum class AudioChannel { Mic, Usb, Network, Music, Sfx, Screen }
+enum class AudioChannel { Mic, Usb, Network, Music, Sfx, Screen, Call }
 
 data class ChannelState(
     val gain: Float = 1f,
@@ -176,6 +176,13 @@ class AudioMixer @Inject constructor(
         /** Volume input ini saja (0..2), sebelum volume kanalnya. */
         @Volatile var gain: Float = 1f
 
+        /** Suara siaran tanpa suara input ini sendiri (sampel, panjang, rate, kanal): dikirim balik ke tamu telepon. */
+        @Volatile var onReturn: ((ShortArray, Int, Int, Int) -> Unit)? = null
+
+        /** Sumbangan input ini di potongan 20 ms yang sedang diproses. */
+        internal var part = ShortArray(0)
+        internal var partSize = 0
+
         fun push(samples: ShortArray, length: Int, sampleRate: Int, channels: Int) {
             if (!loopRunning) return
             ring.write(PcmUtils.convert(samples, length, sampleRate, channels, workRate, workChannels))
@@ -187,7 +194,7 @@ class AudioMixer @Inject constructor(
         fun close() {
             mediaInputs.remove(this)
             ring.clear()
-            if (channel == AudioChannel.Network && mediaInputs.none { it.channel == channel }) markActive(channel, false)
+            if ((channel == AudioChannel.Network || channel == AudioChannel.Call) && mediaInputs.none { it.channel == channel }) markActive(channel, false)
         }
     }
 
@@ -507,6 +514,7 @@ class AudioMixer @Inject constructor(
         val sfxBuf = ShortArray(samples)
         val mediaBuf = ShortArray(samples)
         val screenBuf = ShortArray(samples)
+        val callBuf = ShortArray(samples)
         var monitorTrack: android.media.AudioTrack? = null
         val out = ShortArray(samples)
         val mixed = FloatArray(samples)
@@ -528,7 +536,7 @@ class AudioMixer @Inject constructor(
         markActive(AudioChannel.Mic, mic != null)
 
         // Efek per kanal: delay (sinkron A/V) & EQ; reverb khusus mic.
-        val bufs = arrayOf(micBuf, usbBuf, netBuf, musicBuf, sfxBuf, screenBuf)
+        val bufs = arrayOf(micBuf, usbBuf, netBuf, musicBuf, sfxBuf, screenBuf, callBuf)
         val delays = Array(bufs.size) { DelayLine(workRate * workChannels + samples) }
         val eqs = Array(bufs.size) { ChannelEq(workRate, workChannels) }
         val reverb = SimpleReverb(workRate)
@@ -563,10 +571,20 @@ class AudioMixer @Inject constructor(
             usbRing.read(usbBuf, samples)
             netBuf.fill(0)
             musicRing.read(musicBuf, samples)
+            callBuf.fill(0)
             for (input in mediaInputs) {
                 val n = input.ring.read(mediaBuf, samples)
-                val bus = if (input.channel == AudioChannel.Network) netBuf else musicBuf
+                val bus = when (input.channel) {
+                    AudioChannel.Network -> netBuf
+                    AudioChannel.Call -> callBuf
+                    else -> musicBuf
+                }
                 val g = input.gain
+                if (input.onReturn != null) {
+                    if (input.part.size < samples) input.part = ShortArray(samples)
+                    input.partSize = if (g > 0f) n else 0
+                    for (i in 0 until input.partSize) input.part[i] = PcmUtils.clamp((mediaBuf[i] * g).toInt())
+                }
                 if (g == 1f) for (i in 0 until n) bus[i] = PcmUtils.clamp(bus[i] + mediaBuf[i])
                 else if (g > 0f) for (i in 0 until n) bus[i] = PcmUtils.clamp(bus[i] + (mediaBuf[i] * g).toInt())
             }
@@ -640,11 +658,13 @@ class AudioMixer @Inject constructor(
             val ps = lr(AudioChannel.Sfx, gSfx)
             val gScr = s.gainOf(AudioChannel.Screen)
             val pscr = lr(AudioChannel.Screen, gScr)
+            val gCall = s.gainOf(AudioChannel.Call)
+            val pcall = lr(AudioChannel.Call, gCall)
             var framePeak = 0f
             for (i in 0 until samples) {
                 val side = if (stereo) i and 1 else 0
                 val v = micBuf[i] * pm[side] + usbBuf[i] * pu[side] + netBuf[i] * pn[side] +
-                    musicBuf[i] * pmu[side] + sfxBuf[i] * ps[side] + screenBuf[i] * pscr[side]
+                    musicBuf[i] * pmu[side] + sfxBuf[i] * ps[side] + screenBuf[i] * pscr[side] + callBuf[i] * pcall[side]
                 mixed[i] = v
                 val a = kotlin.math.abs(v)
                 if (a > framePeak) framePeak = a
@@ -658,6 +678,15 @@ class AudioMixer @Inject constructor(
                 limiterGain = 1f
             }
             for (i in 0 until samples) out[i] = PcmUtils.clamp((mixed[i] * limiterGain).toInt())
+            // Tamu telepon mendengar semuanya kecuali dirinya sendiri; kalau tidak, suaranya kembali sebagai gema.
+            for (input in mediaInputs) {
+                val send = input.onReturn ?: continue
+                for (i in 0 until samples) {
+                    val own = if (i < input.partSize) input.part[i] * pcall[if (stereo) i and 1 else 0] else 0f
+                    mediaBuf[i] = PcmUtils.clamp(((mixed[i] - own) * limiterGain).toInt())
+                }
+                send(mediaBuf, samples, workRate, workChannels)
+            }
             // Subtitle tetap mendengar walau stream di-mute.
             for (l in pcmListeners) l.onPcm(out, samples, workRate, workChannels)
             if (s.masterMuted) out.fill(0)
@@ -668,6 +697,7 @@ class AudioMixer @Inject constructor(
             peaks[3] = max(peaks[3], PcmUtils.peak(musicBuf) * gMusic)
             peaks[4] = max(peaks[4], PcmUtils.peak(sfxBuf) * gSfx)
             peaks[5] = max(peaks[5], PcmUtils.peak(screenBuf) * gScr)
+            peaks[6] = max(peaks[6], PcmUtils.peak(callBuf) * gCall)
 
             // Monitor headset (non-blocking supaya tidak mengganggu tempo mixer).
             if (s.monitor) {

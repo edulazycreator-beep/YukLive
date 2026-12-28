@@ -1,5 +1,6 @@
 package com.yuklive.app.overlay
 
+import android.os.SystemClock
 import android.graphics.Bitmap
 import android.opengl.GLES20
 import android.opengl.GLUtils
@@ -36,6 +37,13 @@ class OverlayFilterRender(
     private var texWidth = 0
     private var texHeight = 0
 
+    /** Kapan filter ini terakhir ikut menggambar (elapsedRealtime). Tanpa live / rekam filter ini tidak dijalankan. */
+    @Volatile var usedAt = 0L
+        private set
+
+    /** Gambar di GPU berasal dari sebelum jeda panjang: jangan ditampilkan sampai kiriman utuh yang baru tiba. */
+    private var stale = true
+
     /** Diisi bila hasil untuk encoder boleh dipakai lagi untuk layar HP di frame yang sama. */
     var reuse: com.yuklive.app.stream.gl.FrameMark.Reuse? = null
 
@@ -52,6 +60,9 @@ class OverlayFilterRender(
 
     override fun drawFilter() {
         super.drawFilter() // menyiapkan shader + tekstur video; unit aktif = TEXTURE1
+        val now = SystemClock.elapsedRealtime()
+        if (now - usedAt > STALE_MS) stale = true
+        usedAt = now
         pending.getAndSet(null)?.let { u ->
             val fits = textureId[0] != -1 && u.width == texWidth && u.height == texHeight
             when {
@@ -70,11 +81,13 @@ class OverlayFilterRender(
                 // Potongan untuk gambar yang belum ada: minta gambar utuh.
                 else -> onNeedFrame()
             }
+            if (u.full) stale = false
             u.release()
         }
-        if (textureId[0] == -1) onNeedFrame()
+        val hidden = textureId[0] == -1 || stale
+        if (hidden) onNeedFrame()
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId[0])
-        GLES20.glUniform1f(uAlphaHandle, if (textureId[0] == -1) 0f else 1f)
+        GLES20.glUniform1f(uAlphaHandle, if (hidden) 0f else 1f)
     }
 
     override fun release() {
@@ -84,5 +97,9 @@ class OverlayFilterRender(
         texWidth = 0
         texHeight = 0
         pending.getAndSet(null)?.release()
+    }
+
+    private companion object {
+        const val STALE_MS = 1_000L
     }
 }

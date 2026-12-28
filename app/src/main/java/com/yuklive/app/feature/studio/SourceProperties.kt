@@ -152,6 +152,8 @@ fun CameraPresetSection(viewModel: StudioViewModel) {
     var naming by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     YukLabel(stringResource(R.string.cam_presets))
+    Spacer(Modifier.height(4.dp))
+    Text(stringResource(R.string.cam_presets_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
     Spacer(Modifier.height(6.dp))
     RowGroup {
         presets.forEachIndexed { i, p ->

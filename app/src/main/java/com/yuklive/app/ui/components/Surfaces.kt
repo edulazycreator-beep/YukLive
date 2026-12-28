@@ -228,14 +228,14 @@ fun StatusBadge(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         BlinkingDot(
-            color = if (active) YukColors.TextPrimary else YukColors.TextDisabled,
+            color = if (active) YukColors.OnLive else YukColors.TextDisabled,
             size = 6.dp,
             blinking = active,
         )
         Text(
             text.uppercase(),
             style = YukType.LabelSmall,
-            color = if (active) YukColors.TextPrimary else YukColors.TextSecondary,
+            color = if (active) YukColors.OnLive else YukColors.TextSecondary,
         )
     }
 }

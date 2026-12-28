@@ -1,7 +1,6 @@
 package com.yuklive.app.overlay
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -64,6 +63,7 @@ class OverlayRenderer @Inject constructor(
         slot: String? = "main",
     ): Boolean {
         nextDelayMs = Long.MAX_VALUE
+        transitioning = false
         if (slot == null) {
             layers.forEach {
                 if (it.visible) {
@@ -74,30 +74,50 @@ class OverlayRenderer @Inject constructor(
             return false
         }
         val vis = slots.getOrPut(slot) { HashMap() }
+        // Pertama kali digambar: yang sudah tampil langsung terlihat, animasi hanya untuk perubahan sesudahnya.
+        val fresh = vis.isEmpty()
         subtitleAnimating = false
         val ids = HashSet<String>()
         for (layer in layers) {
             ids += layer.id
             val prev = vis[layer.id]
             val state = when {
-                prev == null -> Vis(layer.visible, if (layer.visible) now else 0L).also { vis[layer.id] = it }
+                prev == null -> Vis(layer.visible, if (layer.visible && !fresh) now else 0L).also { vis[layer.id] = it }
                 prev.visible != layer.visible -> Vis(layer.visible, now).also { vis[layer.id] = it }
                 else -> prev
             }
             val t = ((now - state.changedAt) / ANIM_MS.toFloat()).coerceIn(0f, 1f)
             val anim = if (layer.visible) layer.animIn else layer.animOut
-            val progress = if (layer.visible) t else 1f - t // 1 = tampil penuh
-            if (progress <= 0f) continue
-            nextDelayMs = minOf(nextDelayMs, if (t < 1f && anim != LayerAnim.None) 0L else waitOf(layer, now))
-            drawLayer(canvas, width, height, layer, if (anim == LayerAnim.None) 1f else progress, anim, liveStartedAt, now)
+            val running = anim != LayerAnim.None && t < 1f
+            // Dicatat sebelum yang belum terlihat dilewati: di gambar pertama animasinya masih 0, dan tanpa ini
+            // gambar berikutnya tidak pernah diminta, jadi overlay-nya tidak kunjung muncul.
+            if (running) {
+                nextDelayMs = 0L
+                transitioning = true
+            }
+            val shown = when { // 1 = tampil penuh
+                !running -> if (layer.visible) 1f else 0f
+                layer.visible -> t
+                else -> 1f - t
+            }
+            if (shown <= 0f) continue
+            nextDelayMs = minOf(nextDelayMs, waitOf(layer, now))
+            drawLayer(canvas, width, height, layer, shown, if (running) anim else LayerAnim.None, liveStartedAt, now)
         }
         vis.keys.retainAll(ids)
         if (subtitleAnimating) nextDelayMs = 0L
         return nextDelayMs == 0L
     }
 
+    /** Lupakan apa yang sedang tampil: gambar berikutnya dimulai tanpa animasi. */
+    fun forget() = slots.clear()
+
     /** Setelah [draw]: berapa lama lagi gambarnya berubah sendiri. 0 = tiap frame, MAX_VALUE = diam. */
     var nextDelayMs = Long.MAX_VALUE
+        private set
+
+    /** Setelah [draw]: ada overlay yang sedang muncul atau menghilang. */
+    var transitioning = false
         private set
 
     /** Jeda sampai layer ini berubah dengan sendirinya (di luar animasi masuk / keluar). */
@@ -106,10 +126,15 @@ class OverlayRenderer @Inject constructor(
         LayerType.LiveBadge -> 100L
         LayerType.Clock -> 200L
         LayerType.Chat -> 250L
+        // Chroma key dihitung di latar: tengok lagi sampai hasilnya siap.
+        LayerType.Image -> if (layer.imagePath?.let { OverlayImages.pending(layer, it) } == true) 33L else Long.MAX_VALUE
         LayerType.Slideshow -> when {
+            layer.slides.any { OverlayImages.pending(layer, it) } && layer.slides.size < 2 -> 33L
             layer.slides.size < 2 -> Long.MAX_VALUE
-            slideFading(layer, now) -> 0L
-            else -> (layer.slideSeconds * 1000L - SLIDE_FADE_MS - 1100L - now % (layer.slideSeconds * 1000L)).coerceAtLeast(33L)
+            // Dijeda: gambarnya diam, tapi tetap ditengok supaya tombol jeda langsung terasa.
+            SlideClocks.paused(layer.id) -> 200L
+            slideFading(layer, SlideClocks.time(layer.id, now)) -> 0L
+            else -> (layer.slideSeconds * 1000L - SLIDE_FADE_MS - 1100L - SlideClocks.time(layer.id, now) % (layer.slideSeconds * 1000L)).coerceIn(33L, 200L)
         }
         else -> Long.MAX_VALUE
     }
@@ -314,7 +339,7 @@ class OverlayRenderer @Inject constructor(
     }
 
     private fun drawImage(canvas: Canvas, layer: OverlayLayer, w: Float, h: Float, alpha: Int) {
-        val bmp = layer.imagePath?.let { image(it) } ?: return
+        val bmp = layer.imagePath?.let { OverlayImages.of(layer, it) } ?: return
         val targetW = w * BASE_IMAGE_WIDTH
         val targetH = targetW * bmp.height / bmp.width
         drawBitmapBox(canvas, layer, bmp, RectF(-targetW / 2, -targetH / 2, targetW / 2, targetH / 2), h, alpha)
@@ -344,16 +369,19 @@ class OverlayRenderer @Inject constructor(
         layer.type == LayerType.Slideshow && layer.slides.size > 1 &&
             now % (layer.slideSeconds * 1000L) > layer.slideSeconds * 1000L - SLIDE_FADE_MS - 1100L
 
-    private fun drawSlideshow(canvas: Canvas, layer: OverlayLayer, w: Float, h: Float, alpha: Int, now: Long) {
+    private fun drawSlideshow(canvas: Canvas, layer: OverlayLayer, w: Float, h: Float, alpha: Int, real: Long) {
         val slides = layer.slides
+        val now = SlideClocks.time(layer.id, real)
         if (slides.isEmpty()) return
         val span = layer.slideSeconds * 1000L
         val i = ((now / span) % slides.size).toInt()
         val fade = ((now % span) - (span - SLIDE_FADE_MS)).coerceAtLeast(0L) / SLIDE_FADE_MS.toFloat()
         val box = RectF(-layer.w * w / 2, -layer.h * h / 2, layer.w * w / 2, layer.h * h / 2)
         framed(canvas, layer, box, h, alpha) {
-            image(slides[i])?.let { cover(canvas, it, box, alpha) }
-            if (slides.size > 1 && fade > 0f) image(slides[(i + 1) % slides.size])?.let { cover(canvas, it, box, (alpha * fade).toInt()) }
+            // Dengan chroma key, gambar lama ikut memudar; kalau tidak, ia terlihat di balik latar yang hilang.
+            val next = if (slides.size > 1 && fade > 0f) OverlayImages.of(layer, slides[(i + 1) % slides.size]) else null
+            OverlayImages.of(layer, slides[i])?.let { cover(canvas, it, box, if (layer.chromaKey && next != null) (alpha * (1f - fade)).toInt() else alpha) }
+            next?.let { cover(canvas, it, box, (alpha * fade).toInt()) }
         }
     }
 
@@ -514,7 +542,7 @@ class OverlayRenderer @Inject constructor(
                 Pair(maxW + pad * 2, paint.textSize * 1.2f * lines.size + pad * 1.2f)
             }
             LayerType.Image -> {
-                val bmp = layer.imagePath?.let { image(it) }
+                val bmp = layer.imagePath?.let { OverlayImages.load(it) }
                 val tw = (if (w > 0f) w else h * 16 / 9) * BASE_IMAGE_WIDTH
                 Pair(tw, if (bmp != null) tw * bmp.height / bmp.width else tw)
             }
@@ -629,13 +657,6 @@ class OverlayRenderer @Inject constructor(
         val fw = if (w > 0f) w else h * 16 / 9
         val bw = fw * PIP_WIDTH
         return bw to bw * 9f / 16f
-    }
-
-    private fun image(path: String): Bitmap? {
-        images.get(path)?.let { return it }
-        val bmp = runCatching { BitmapFactory.decodeFile(path) }.getOrNull() ?: return null
-        images.put(path, bmp)
-        return bmp
     }
 
     private fun easeOut(t: Float) = 1f - (1f - t) * (1f - t) * (1f - t)

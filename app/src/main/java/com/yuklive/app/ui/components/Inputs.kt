@@ -1,5 +1,18 @@
 package com.yuklive.app.ui.components
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.delay
+import com.yuklive.app.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,6 +59,8 @@ fun YukTextField(
     keyboardType: KeyboardType = KeyboardType.Text,
     error: String? = null,
     minLines: Int = 1,
+    /** Satuan di ujung kanan, mis. "kbps". */
+    suffix: String? = null,
 ) {
     Column(modifier.fillMaxWidth()) {
         if (label != null) {
@@ -59,6 +74,7 @@ fun YukTextField(
                 .border(Dimens.Hairline, if (error != null) YukColors.Live else YukColors.BorderStrong)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
+            if (suffix != null) Text(suffix, style = YukType.Body, color = YukColors.TextSecondary, modifier = Modifier.align(Alignment.CenterEnd))
             if (value.isEmpty() && placeholder != null) {
                 Text(placeholder, style = YukType.Body, color = YukColors.TextDisabled)
             }
@@ -79,6 +95,78 @@ fun YukTextField(
             Text(error, style = YukType.BodySmall, color = YukColors.Live)
         }
     }
+}
+
+/** "8000" → "8 Mbps", "4500" → "4,5 Mbps", "800" → "800 kbps". */
+fun bitrateLabel(kbps: Int): String = when {
+    kbps < 1000 -> "$kbps kbps"
+    kbps % 1000 == 0 -> "${kbps / 1000} Mbps"
+    else -> String.format(java.util.Locale.getDefault(), "%.1f Mbps", kbps / 1000f)
+}
+
+/** Bitrate bebas: ketik angkanya, naik-turunkan, atau pilih nilai siap pakai. [recommended] diberi tanda. */
+@Composable
+fun BitrateField(
+    kbps: Int,
+    onChange: (Int) -> Unit,
+    options: List<Int>,
+    range: IntRange,
+    recommended: Int? = null,
+    enabled: Boolean = true,
+) {
+    var text by remember { mutableStateOf("$kbps") }
+    var typed by remember { mutableStateOf(false) }
+    LaunchedEffect(kbps) { if (!typed) text = "$kbps" }
+    val number = text.toIntOrNull()
+    val valid = number != null && number in range
+    LaunchedEffect(text) {
+        if (!typed) return@LaunchedEffect
+        delay(700)
+        if (valid && number != kbps) onChange(number!!)
+        if (valid) typed = false
+    }
+    fun set(v: Int) {
+        typed = false
+        text = "$v"
+        onChange(v)
+    }
+    val step = when {
+        kbps < 2_000 -> 100
+        kbps < 12_000 -> 500
+        else -> 1_000
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StepButton("−", enabled && kbps > range.first) { set((kbps - step).coerceIn(range)) }
+            YukTextField(
+                text,
+                { v ->
+                    if (enabled) {
+                        text = v.filter { it.isDigit() }.take(6)
+                        typed = true
+                    }
+                },
+                Modifier.weight(1f), keyboardType = KeyboardType.Number, suffix = "kbps",
+                error = if (valid) null else stringResource(R.string.bitrate_range, range.first, range.last),
+            )
+            StepButton("+", enabled && kbps < range.last) { set((kbps + step).coerceIn(range)) }
+        }
+        Spacer(Modifier.height(8.dp))
+        val all = (options + listOfNotNull(recommended)).distinct().sorted()
+        ScrollPills(
+            all.map { if (it == recommended) stringResource(R.string.bitrate_recommended, bitrateLabel(it)) else bitrateLabel(it) },
+            all.indexOf(kbps), { set(all[it]) }, enabled = enabled,
+        )
+    }
+}
+
+@Composable
+private fun StepButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp).border(1.dp, YukColors.BorderStrong, PillShape).clip(PillShape)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, style = YukType.Title, color = if (enabled) YukColors.TextPrimary else YukColors.TextDisabled) }
 }
 
 /** Baris berisi judul + toggle pill. */
@@ -130,8 +218,26 @@ fun ScrollPills(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    Box(modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-        SegmentedPills(options, selectedIndex, onSelect, enabled = enabled)
+    val scroll = rememberScrollState()
+    var spot by remember { mutableStateOf(IntRange.EMPTY) }
+    var placed by remember { mutableStateOf(false) }
+    val peek = with(LocalDensity.current) { 28.dp.roundToPx() }
+    // Pilihan yang aktif digeser ke bagian yang terlihat, beserta sedikit tetangganya. Hanya ke samping.
+    LaunchedEffect(spot, scroll.viewportSize) {
+        if (spot.isEmpty() || scroll.viewportSize == 0) return@LaunchedEffect
+        val to = when {
+            spot.first - peek < scroll.value -> spot.first - peek
+            spot.last + peek > scroll.value + scroll.viewportSize -> spot.last + peek - scroll.viewportSize
+            else -> scroll.value
+        }.coerceIn(0, scroll.maxValue)
+        if (placed) scroll.animateScrollTo(to) else scroll.scrollTo(to)
+        placed = true
+    }
+    Box(modifier.fillMaxWidth().horizontalScroll(scroll)) {
+        SegmentedPills(
+            options, selectedIndex, onSelect, enabled = enabled,
+            active = Modifier.onPlaced { c -> c.positionInParent().x.roundToInt().let { spot = it..it + c.size.width } },
+        )
     }
 }
 

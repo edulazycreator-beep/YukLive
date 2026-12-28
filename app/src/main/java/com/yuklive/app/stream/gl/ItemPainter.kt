@@ -279,7 +279,9 @@ void main() {
     else c.rgb = mix(blurred(uv), c.rgb, person);
   }
   if (uKeyOn > 0.5) {
-    float d = distance(chromaUV(c.rgb), chromaUV(uKeyColor));
+    // Putih dan hitam tidak punya rona, jadi dibandingkan terang-gelapnya.
+    float tone = max(uKeyColor.r, max(uKeyColor.g, uKeyColor.b)) - min(uKeyColor.r, min(uKeyColor.g, uKeyColor.b));
+    float d = tone > 0.235 ? distance(chromaUV(c.rgb), chromaUV(uKeyColor)) : distance(c.rgb, uKeyColor) * 0.577;
     a *= smoothstep(uKeySim * 0.5, uKeySim * 0.5 + uKeySmooth, d);
   }
   vec3 rgb = (c.rgb - 0.5) * uContrast + 0.5 + uBright;
