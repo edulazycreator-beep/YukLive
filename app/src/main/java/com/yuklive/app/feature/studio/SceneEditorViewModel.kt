@@ -679,7 +679,10 @@ class SceneEditorViewModel @Inject constructor(
             Scene(name = context.getString(R.string.overlay_scene_default_name, repo.document.value.scenes.size + 1), source = SourceKind.None)
         } else null
         val to = fresh?.id ?: target
-        val sent = if (move) layer else layer.copy(id = UUID.randomUUID().toString())
+        // Di tata letak 9:16, setiap scene punya satu gambar Program: yang dikirim hanya susunannya.
+        val feed = vertical && layer.type == LayerType.Video
+        val leaves = move && !feed
+        val sent = if (leaves) layer else layer.copy(id = UUID.randomUUID().toString())
         repo.update { doc ->
             val scenes = if (fresh != null) doc.scenes + fresh else doc.scenes
             doc.copy(
@@ -687,16 +690,16 @@ class SceneEditorViewModel @Inject constructor(
                     fun edit(change: (List<OverlayLayer>) -> List<OverlayLayer>) =
                         if (vertical) s.copy(verticalLayers = change(s.verticalLayers).normalized()) else s.copy(layers = change(s.layers).normalized())
                     when {
-                        s.id == to -> edit { it + sent }
-                        s.id == here && move -> edit { list -> list.filterNot { it.id == id } }
+                        s.id == to -> edit { list -> if (feed) listOf(sent) + list.filterNot { it.type == LayerType.Video } else list + sent }
+                        s.id == here && leaves -> edit { list -> list.filterNot { it.id == id } }
                         else -> s
                     }
                 },
                 activeSceneId = doc.activeSceneId ?: doc.activeScene.id,
             )
         }
-        if (move && _selected.value == id) _selected.value = null
-        if (move && _cropping.value == id) _cropping.value = null
+        if (leaves && _selected.value == id) _selected.value = null
+        if (leaves && _cropping.value == id) _cropping.value = null
         return repo.document.value.scenes.firstOrNull { it.id == to }?.name
     }
 

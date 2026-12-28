@@ -1043,4 +1043,6 @@
     <string name="project_failed_title">That did not work</string>
     <string name="language_code">en</string>
     <string name="call_joined">%1$s connected</string>
+    <string name="deck_back">Back</string>
+    <string name="deck_forward">Next</string>
 </resources>

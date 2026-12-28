@@ -1,5 +1,7 @@
 package com.yuklive.app.feature.studio
 
+import com.yuklive.app.ui.components.rememberFitGroup
+import com.yuklive.app.ui.components.FitGroup
 import com.yuklive.app.overlay.OverlayImages
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -112,25 +114,26 @@ fun LayerSheet(layer: OverlayLayer, verticalFeed: Boolean, scenes: SceneEditorVi
             PropTab.Audio -> AudioTab(layer, vm)
         }
         Spacer(Modifier.height(Dimens.S1))
-        SceneButtons(actions, move = true)
+        val fit = rememberFitGroup()
+        SceneButtons(actions, move = !(verticalFeed && video), fit)
         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
             // Subtitle & Musik cukup satu: isinya sama di semua layer.
             if (layer.type != LayerType.Subtitle && layer.type != LayerType.Music) {
                 PillButton(stringResource(R.string.action_duplicate), onClick = { scenes.duplicate(layer.id) },
-                    variant = PillVariant.Secondary, modifier = Modifier.weight(1f))
+                    variant = PillVariant.Secondary, modifier = Modifier.weight(1f), fit = fit)
             }
             PillButton(stringResource(R.string.action_delete), onClick = actions.onDelete,
-                variant = PillVariant.Secondary, modifier = Modifier.weight(1f))
+                variant = PillVariant.Secondary, modifier = Modifier.weight(1f), fit = fit)
         }
     }
 }
 
 @Composable
-private fun SceneButtons(actions: LayerSheetActions, move: Boolean) = Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+private fun SceneButtons(actions: LayerSheetActions, move: Boolean, fit: FitGroup? = null) = Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
     if (move) PillButton(stringResource(R.string.move_to_scene), onClick = { actions.onSendToScene(true) },
-        variant = PillVariant.Secondary, modifier = Modifier.weight(1f))
+        variant = PillVariant.Secondary, modifier = Modifier.weight(1f), fit = fit)
     PillButton(stringResource(R.string.copy_to_scene), onClick = { actions.onSendToScene(false) },
-        variant = PillVariant.Secondary, modifier = Modifier.weight(1f))
+        variant = PillVariant.Secondary, modifier = Modifier.weight(1f), fit = fit)
 }
 
 /** Layer terkunci: hanya tombol yang dipakai selama siaran, tidak ada yang bisa mengubah tampilannya. */

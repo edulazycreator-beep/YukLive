@@ -58,17 +58,30 @@ private fun Modifier.pressScale(interaction: MutableInteractionSource): Modifier
     }
 }
 
+/** Tombol sekelompok memakai ukuran teks yang sama, mengikuti yang paling sempit. */
+class FitGroup {
+    internal var scale by mutableFloatStateOf(1f)
+}
+
+@Composable
+fun rememberFitGroup(vararg keys: Any?): FitGroup {
+    val width = LocalConfiguration.current.screenWidthDp
+    return remember(width, *keys) { FitGroup() }
+}
+
 /** Teks satu baris yang mengecil sendiri kalau tempatnya sempit, supaya tidak turun ke baris kedua. */
 @Composable
-fun FitText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
-    val width = LocalConfiguration.current.screenWidthDp
-    var scale by remember(text, width) { mutableFloatStateOf(1f) }
-    var ready by remember(text, width) { mutableStateOf(false) }
+fun FitText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier, group: FitGroup = rememberFitGroup(text)) {
+    var ready by remember(text, group) { mutableStateOf(false) }
+    val scale = group.scale
     Text(
         text, modifier.drawWithContent { if (ready) drawContent() },
         style = style.copy(fontSize = style.fontSize * scale), color = color,
         maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-        onTextLayout = { r -> if (r.hasVisualOverflow && scale > MIN_TEXT_SCALE) scale = (scale * 0.94f).coerceAtLeast(MIN_TEXT_SCALE) else ready = true },
+        onTextLayout = { r ->
+            if (r.hasVisualOverflow && scale > MIN_TEXT_SCALE) group.scale = minOf(group.scale, (scale * 0.94f).coerceAtLeast(MIN_TEXT_SCALE))
+            else ready = true
+        },
     )
 }
 
@@ -89,6 +102,8 @@ fun PillButton(
     icon: ImageVector? = null,
     height: Dp = 48.dp,
     leading: (@Composable () -> Unit)? = null,
+    /** Kelompok tombol yang ukuran teksnya disamakan. */
+    fit: FitGroup? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val background: Color
@@ -132,7 +147,8 @@ fun PillButton(
             Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
         }
-        FitText(text.uppercase(), YukType.Button, content)
+        val label = text.uppercase()
+        FitText(label, YukType.Button, content, group = fit ?: rememberFitGroup(label))
     }
 }
 
@@ -148,13 +164,14 @@ fun RecordLiveButtons(
     modifier: Modifier = Modifier,
     height: Dp = 44.dp,
 ) {
+    val fit = rememberFitGroup(recordText.length, liveText.length)
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PillButton(
-            recordText, onRecord, Modifier.weight(1f), PillVariant.Secondary, height = height,
+            recordText, onRecord, Modifier.weight(1f), PillVariant.Secondary, height = height, fit = fit,
             leading = { if (recording) BlinkingDot(YukColors.Live, 10.dp) else Box(Modifier.size(10.dp).background(YukColors.Live, PillShape)) },
         )
         PillButton(
-            liveText, onLive, Modifier.weight(1f), height = height,
+            liveText, onLive, Modifier.weight(1f), height = height, fit = fit,
             leading = if (isLive) ({ BlinkingDot(YukColors.Live, 10.dp) }) else null,
         )
     }

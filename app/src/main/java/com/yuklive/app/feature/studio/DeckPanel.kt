@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.studio
 
+import com.yuklive.app.ui.components.rememberFitGroup
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -67,12 +68,13 @@ internal fun DeckControls(layer: OverlayLayer, vm: StudioViewModel) {
         return
     }
     val place = places[deck.id] ?: DeckPlace()
+    val fit = rememberFitGroup()
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
-            PillButton(stringResource(R.string.deck_prev), onClick = { vm.stepSlide(deck.id, -1) }, modifier = Modifier.weight(1f),
+            PillButton(stringResource(R.string.deck_back), onClick = { vm.stepSlide(deck.id, -1) }, modifier = Modifier.weight(1f), fit = fit,
                 variant = PillVariant.Secondary, enabled = place.page > 0, icon = Icons.AutoMirrored.Outlined.KeyboardArrowLeft)
             Text("${place.page + 1} / ${deck.pages}", style = YukType.Title, color = YukColors.TextPrimary)
-            PillButton(stringResource(R.string.deck_next), onClick = { vm.stepSlide(deck.id, 1) }, modifier = Modifier.weight(1f),
+            PillButton(stringResource(R.string.deck_forward), onClick = { vm.stepSlide(deck.id, 1) }, modifier = Modifier.weight(1f), fit = fit,
                 enabled = place.page < deck.pages - 1, icon = Icons.AutoMirrored.Outlined.KeyboardArrowRight)
         }
         Slides(deck, place, vm)

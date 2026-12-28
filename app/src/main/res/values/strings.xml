@@ -1047,4 +1047,6 @@
     <string name="project_failed_title">Tidak berhasil</string>
     <string name="language_code">id</string>
     <string name="call_joined">%1$s tersambung</string>
+    <string name="deck_back">Mundur</string>
+    <string name="deck_forward">Lanjut</string>
 </resources>

@@ -658,7 +658,8 @@ class AudioMixer @Inject constructor(
             val ps = lr(AudioChannel.Sfx, gSfx)
             val gScr = s.gainOf(AudioChannel.Screen)
             val pscr = lr(AudioChannel.Screen, gScr)
-            val pcall = lr(AudioChannel.Call, s.gainOf(AudioChannel.Call))
+            val gCall = s.gainOf(AudioChannel.Call)
+            val pcall = lr(AudioChannel.Call, gCall)
             var framePeak = 0f
             for (i in 0 until samples) {
                 val side = if (stereo) i and 1 else 0
@@ -696,6 +697,7 @@ class AudioMixer @Inject constructor(
             peaks[3] = max(peaks[3], PcmUtils.peak(musicBuf) * gMusic)
             peaks[4] = max(peaks[4], PcmUtils.peak(sfxBuf) * gSfx)
             peaks[5] = max(peaks[5], PcmUtils.peak(screenBuf) * gScr)
+            peaks[6] = max(peaks[6], PcmUtils.peak(callBuf) * gCall)
 
             // Monitor headset (non-blocking supaya tidak mengganggu tempo mixer).
             if (s.monitor) {
