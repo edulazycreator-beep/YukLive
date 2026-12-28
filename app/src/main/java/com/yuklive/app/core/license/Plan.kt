@@ -1,0 +1,42 @@
+package com.yuklive.app.core.license
+
+import com.yuklive.app.R
+
+/**
+ * Paket lisensi. Semua harga dan lama berlakunya hanya diatur di sini.
+ * @param id nomor paket di dalam kode lisensi; jangan diubah setelah ada yang terjual.
+ * @param days lama berlaku; 0 = tanpa batas waktu.
+ */
+enum class Plan(val id: Int, val days: Int, val rupiah: Int, val ringgitBrunei: String, val label: Int) {
+    Free(0, 0, 0, "0", R.string.plan_free),
+    Month(1, 30, 29_000, "2,50", R.string.plan_month),
+    Year(2, 365, 199_000, "16", R.string.plan_year),
+    Lifetime(3, 0, 399_000, "32", R.string.plan_lifetime);
+
+    companion object {
+        val Paid = listOf(Month, Year, Lifetime)
+        fun of(id: Int): Plan? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/** Fitur yang memerlukan lisensi. Semua yang lain terbuka di paket Gratis. */
+enum class ProFeature(val label: Int, val description: Int) {
+    Both(R.string.pro_both, R.string.pro_both_desc),
+    Uhd(R.string.pro_uhd, R.string.pro_uhd_desc),
+    Ndi(R.string.pro_ndi, R.string.pro_ndi_desc),
+    AiCamera(R.string.pro_ai_camera, R.string.pro_ai_camera_desc),
+    Replay(R.string.pro_replay, R.string.pro_replay_desc),
+    Multiview(R.string.pro_multiview, R.string.pro_multiview_desc),
+    CleanRecord(R.string.pro_clean, R.string.pro_clean_desc),
+}
+
+/** Nomor WhatsApp penjual, tanpa tanda + dan spasi. */
+const val SELLER_WHATSAPP = "6737126597"
+
+/**
+ * Kunci publik untuk memeriksa kode lisensi (SPKI, base64). Aman dibaca siapa saja; pasangan rahasianya hanya ada di
+ * pembuat kode milik pengembang dan tidak pernah disimpan di sini.
+ *
+ * Kosong = penjualan belum dibuka: semua fitur PRO tetap terbuka dan kode belum bisa ditukarkan.
+ */
+const val LICENSE_PUBLIC_KEY = ""

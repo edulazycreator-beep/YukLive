@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.studio
 
+import kotlinx.coroutines.flow.first
 import android.os.SystemClock
 import android.view.SurfaceView
 import android.view.View
@@ -192,14 +193,13 @@ class StudioViewModel @Inject constructor(
         updateSettings { it.copy(stingerUri = uri.toString()) }
     }
 
-    fun selectDestination(id: String) {
-        viewModelScope.launch { destinations.select(id) }
-    }
-
-    fun selectDestinationAndGo(id: String) {
+    /** @param then dijalankan setelah tujuannya benar-benar terpilih. */
+    fun selectDestination(id: String, then: (() -> Unit)? = null) {
         viewModelScope.launch {
             destinations.select(id)
-            destinations.current().selected?.let { engine.goLive(it) }
+            if (then == null) return@launch
+            destinationState.first { it.selected?.id == id }
+            then()
         }
     }
 

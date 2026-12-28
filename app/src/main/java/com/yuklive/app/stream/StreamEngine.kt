@@ -1,5 +1,9 @@
 package com.yuklive.app.stream
 
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import com.yuklive.app.core.license.ProFeature
+import com.yuklive.app.core.license.LicenseManager
 import kotlinx.coroutines.flow.first
 import com.yuklive.app.overlay.isFile
 import com.yuklive.app.overlay.holding
@@ -192,6 +196,7 @@ class StreamEngine @Inject constructor(
     private val destinationRepo: com.yuklive.app.core.destination.DestinationRepository,
     private val radio: com.yuklive.app.audio.radio.RadioHub,
     private val recordings: RecordingStore,
+    private val license: LicenseManager,
     deviceMonitor: DeviceStatusMonitor,
 ) : ConnectChecker {
 
@@ -277,9 +282,14 @@ class StreamEngine @Inject constructor(
     init {
         vertical.onFeedSurface = { surf, w, h -> setFeed("vertical", surf, w, h) }
         clean.onFeedSurface = { surf, w, h -> setFeed("clean", surf, w, h) }
+        // Setelan yang boleh dipakai paket lisensi sekarang.
+        val allowed = combine(settingsRepo.settings, license.state) { s, _ -> license.limit(s) }
+        scope.launch { state.map { it.isActive || it.recording }.distinctUntilChanged().collect { license.busy = it } }
+        // Lisensi baru aktif atau habis: input yang dikunci ikut muncul atau hilang.
+        scope.launch { license.state.map { it.pro || it.open }.distinctUntilChanged().drop(1).collect { applyVideoLayout() } }
         scope.launch {
             var last: Boolean? = null
-            settingsRepo.settings.collect { st ->
+            allowed.collect { st ->
                 if (st.dualOutput != last) {
                     last = st.dualOutput
                     _state.update { it.copy(settings = it.settings.copy(dualOutput = st.dualOutput)) }
@@ -287,7 +297,7 @@ class StreamEngine @Inject constructor(
             }
         }
         scope.launch {
-            settingsRepo.settings.collect { s ->
+            allowed.collect { s ->
                 if (!_state.value.settingsReady) overlayRepo.keepPortraitLook(s.orientation == StreamOrientation.Portrait)
                 _state.update { it.copy(settings = s, settingsReady = true) }
                 replay.seconds = s.replaySeconds
@@ -469,10 +479,14 @@ class StreamEngine @Inject constructor(
 
     private val stills = MediaStills(context, scope) { updateComposer() }
 
-    private fun videosOf(scene: Scene) =
-        scene.layers.filter {
-            it.type == LayerType.Video && it.visible && it.videoSource != SourceKind.None && !it.needsAddress
+    private fun videosOf(scene: Scene): List<OverlayLayer> {
+        val videos = scene.layers.filter {
+            it.type == LayerType.Video && it.visible && it.videoSource != SourceKind.None && !it.needsAddress &&
+                (it.videoSource != SourceKind.Ndi || license.allows(ProFeature.Ndi))
         }
+        if (license.allows(ProFeature.AiCamera)) return videos
+        return videos.map { if (it.cutout != Cutout.Off || it.followFace) it.copy(cutout = Cutout.Off, followFace = false) else it }
+    }
 
     private fun previewScene(): Scene? {
         if (!_studioMode.value) return null
@@ -1250,6 +1264,10 @@ class StreamEngine @Inject constructor(
             replayJob?.cancel()
             return
         }
+        license.need(ProFeature.Replay, ::startReplay)
+    }
+
+    private fun startReplay() {
         val st = _state.value
         if (st.settings.replaySeconds <= 0) {
             message(R.string.msg_replay_off, UiMessage.Level.Info)

@@ -1,12 +1,16 @@
 package com.yuklive.app.feature.settings
 
-import com.yuklive.app.ui.theme.Palettes
+import androidx.compose.foundation.layout.size
+import com.yuklive.app.feature.license.proLabel
+import com.yuklive.app.feature.license.LocalLicense
+import com.yuklive.app.core.settings.Resolution
+import com.yuklive.app.core.license.ProFeature
+import kotlinx.coroutines.flow.combine
 import com.yuklive.app.ui.components.BitrateField
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.clickable
-import android.os.Environment
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -17,14 +21,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cast
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -81,11 +82,23 @@ import kotlin.math.roundToInt
 class SettingsViewModel @Inject constructor(
     private val repo: SettingsRepository,
     private val engine: StreamEngine,
-    private val speedTest: com.yuklive.app.core.diagnostics.SpeedTest,
     private val history: com.yuklive.app.stream.SessionHistory,
     private val destinationRepo: com.yuklive.app.core.destination.DestinationRepository,
     private val overlay: com.yuklive.app.overlay.OverlayRepository,
+    private val license: com.yuklive.app.core.license.LicenseManager,
+    private val youtube: com.yuklive.app.core.youtube.YouTubeApi,
+    val recordings: com.yuklive.app.stream.RecordingStore,
 ) : ViewModel() {
+    private val _keyCheck = kotlinx.coroutines.flow.MutableStateFlow(KeyCheck())
+    val keyCheck: StateFlow<KeyCheck> = _keyCheck
+
+    fun checkYouTubeKey(key: String) {
+        viewModelScope.launch {
+            _keyCheck.value = KeyCheck(busy = true)
+            _keyCheck.value = KeyCheck(problem = youtube.checkKey(key).orEmpty())
+        }
+    }
+
     /** 0 = landscape, 1 = portrait, 2 = keduanya. Kotak di semua scene ikut menyesuaikan supaya gambarnya tidak gepeng. */
     fun setOrientation(now: StreamSettings, choice: Int) {
         val next = when (choice) {
@@ -101,27 +114,7 @@ class SettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
     fun clearSessions() = history.clear()
 
-    sealed interface SpeedUi {
-        data object Idle : SpeedUi
-        data class Running(val progress: Float) : SpeedUi
-        data class Done(val result: com.yuklive.app.core.diagnostics.SpeedResult) : SpeedUi
-        data object Failed : SpeedUi
-    }
-
-    private val _speed = kotlinx.coroutines.flow.MutableStateFlow<SpeedUi>(SpeedUi.Idle)
-    val speed: StateFlow<SpeedUi> = _speed
-
-    fun runSpeedTest() {
-        if (_speed.value is SpeedUi.Running) return
-        _speed.value = SpeedUi.Running(0f)
-        viewModelScope.launch {
-            _speed.value = runCatching {
-                speedTest.run { p -> _speed.value = SpeedUi.Running(p) }
-            }.fold({ SpeedUi.Done(it) }, { SpeedUi.Failed })
-        }
-    }
-
-    val settings: StateFlow<StreamSettings> = repo.settings
+    val settings: StateFlow<StreamSettings> = combine(repo.settings, license.state) { s, _ -> license.limit(s) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StreamSettings())
     val live: StateFlow<Boolean> = engine.state.map { it.isActive }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
@@ -141,11 +134,13 @@ private const val DEVELOPER_SITE = "https://wartamimi.web.id"
 fun SettingsScreen(
     onOpenSubtitle: () -> Unit,
     onOpenDestinations: () -> Unit,
+    onOpenLicense: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val s by viewModel.settings.collectAsStateWithLifecycle()
     val live by viewModel.live.collectAsStateWithLifecycle()
     val locked = live
+    val license = LocalLicense.current
     val ai: com.yuklive.app.feature.ai.AiViewModel = hiltViewModel()
     var openSession by remember { mutableStateOf<Long?>(null) }
     openSession?.let { startedAt ->
@@ -166,8 +161,12 @@ fun SettingsScreen(
                 com.yuklive.app.ui.components.StatusBanner(stringResource(R.string.settings_locked_live), YukColors.Warning)
             }
 
+            // ---------------- Lisensi
+            Spacer(Modifier.height(Dimens.S1))
+            LicenseRow(onOpenLicense)
+
             // ---------------- Tema
-            SettingsSection(stringResource(R.string.settings_section_look), first = !locked)
+            SettingsSection(stringResource(R.string.settings_section_look))
             ThemePicker()
 
             // ---------------- Video
@@ -175,10 +174,15 @@ fun SettingsScreen(
             SettingsCard {
                 val resolutions = EncoderSupport.supportedResolutions()
                 Field(stringResource(R.string.settings_resolution)) {
-                    ScrollPills(resolutions.map { it.label }, resolutions.indexOf(s.resolution).coerceAtLeast(0), { i ->
-                        val r = resolutions[i]
-                        viewModel.update { it.withFormat(r, it.fps) }
-                    }, enabled = !locked)
+                    ScrollPills(
+                        resolutions.map { if (it == Resolution.UHD4K) proLabel(it.label) else it.label }, resolutions.indexOf(s.resolution).coerceAtLeast(0),
+                        { i ->
+                            val r = resolutions[i]
+                            val use = { viewModel.update { it.withFormat(r, it.fps) } }
+                            if (r == Resolution.UHD4K) license.need(ProFeature.Uhd, use) else use()
+                        },
+                        enabled = !locked,
+                    )
                 }
                 FieldDivider()
                 Field(stringResource(R.string.settings_orientation)) {
@@ -186,10 +190,10 @@ fun SettingsScreen(
                     SegmentedPills(
                         listOf(
                             stringResource(R.string.orientation_landscape), stringResource(R.string.orientation_portrait),
-                            stringResource(R.string.orientation_both),
+                            proLabel(stringResource(R.string.orientation_both)),
                         ),
                         if (s.dualOutput) 2 else s.orientation.ordinal,
-                        { i -> viewModel.setOrientation(s, i) },
+                        { i -> if (i == 2) license.need(ProFeature.Both) { viewModel.setOrientation(s, i) } else viewModel.setOrientation(s, i) },
                         enabled = !locked, wrap = true,
                     )
                     if (s.dualOutput) {
@@ -243,7 +247,7 @@ fun SettingsScreen(
             }
             Spacer(Modifier.height(Dimens.S2))
             SettingsCard {
-                SpeedTestField(viewModel, s, viewModel::setBitrate)
+                com.yuklive.app.feature.devicetest.DeviceTestSettings(hiltViewModel())
                 Advanced {
                     Field(stringResource(R.string.settings_codec)) {
                         ScrollPills(VideoCodecOption.entries.map { it.label }, s.codec.ordinal, { i ->
@@ -318,7 +322,8 @@ fun SettingsScreen(
                     )
                 }
                 HairlineDivider()
-                ToggleRow(stringResource(R.string.settings_clean_record), s.cleanRecord, { on -> viewModel.update { it.copy(cleanRecord = on) } },
+                ToggleRow(proLabel(stringResource(R.string.settings_clean_record)), s.cleanRecord,
+                    { on -> if (on) license.need(ProFeature.CleanRecord) { viewModel.update { it.copy(cleanRecord = true) } } else viewModel.update { it.copy(cleanRecord = false) } },
                     subtitle = stringResource(R.string.settings_clean_record_hint), enabled = !locked)
                 if (s.cleanRecord) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -341,11 +346,7 @@ fun SettingsScreen(
                         })
                 }
                 HairlineDivider()
-                ListRow(
-                    title = stringResource(R.string.settings_recording_folder),
-                    value = "${Environment.DIRECTORY_MOVIES}/OPhoneLive",
-                    icon = Icons.Outlined.Folder,
-                )
+                RecordingFolder(viewModel.recordings)
             }
 
             // ---------------- Kontrol
@@ -366,18 +367,8 @@ fun SettingsScreen(
             // ---------------- Integrasi
             SettingsSection(stringResource(R.string.settings_section_integration))
             SettingsCard {
-                Column(Modifier.padding(horizontal = Dimens.S2, vertical = 12.dp)) {
-                    var key by remember(s.youtubeApiKey) { mutableStateOf(s.youtubeApiKey) }
-                    com.yuklive.app.ui.components.YukTextField(
-                        key, { key = it.trim() }, label = stringResource(R.string.settings_youtube_key),
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(stringResource(R.string.settings_youtube_key_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
-                    androidx.compose.runtime.LaunchedEffect(key) {
-                        kotlinx.coroutines.delay(600)
-                        if (key != s.youtubeApiKey) viewModel.update { it.copy(youtubeApiKey = key) }
-                    }
-                }
+                val check by viewModel.keyCheck.collectAsStateWithLifecycle()
+                YouTubeKey(s.youtubeApiKey, check, onSave = { k -> viewModel.update { it.copy(youtubeApiKey = k) } }, onCheck = viewModel::checkYouTubeKey)
             }
 
             // ---------------- Diagnostik
@@ -405,12 +396,15 @@ fun SettingsScreen(
             // ---------------- Tentang
             SettingsSection(stringResource(R.string.settings_section_about))
             RowGroup {
-                ListRow(
-                    title = stringResource(R.string.app_name),
-                    subtitle = stringResource(R.string.settings_about_desc),
-                    value = BuildConfig.VERSION_NAME,
-                    icon = Icons.Outlined.Info,
-                )
+                Row(Modifier.fillMaxWidth().padding(Dimens.S2), verticalAlignment = Alignment.CenterVertically) {
+                    com.yuklive.app.ui.components.AppLogo(Modifier.size(40.dp))
+                    Spacer(Modifier.width(Dimens.S2))
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.app_name), style = YukType.TitleSmall, color = YukColors.TextPrimary)
+                        Text(stringResource(R.string.settings_about_desc), style = YukType.BodySmall, color = YukColors.TextSecondary)
+                    }
+                    Text(BuildConfig.VERSION_NAME, style = YukType.BodySmall, color = YukColors.TextSecondary)
+                }
                 HairlineDivider()
                 val browser = androidx.compose.ui.platform.LocalUriHandler.current
                 ListRow(
@@ -448,48 +442,14 @@ private fun LanguagePicker() {
     )
 }
 
-/** Pilihan tema dengan contoh warnanya; langsung berlaku. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun ThemePicker() {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val now = YukColors.palette
-    androidx.compose.foundation.layout.FlowRow(
-        Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.S1), verticalArrangement = Arrangement.spacedBy(Dimens.S1), maxItemsInEachRow = 3,
-    ) {
-        Palettes.All.forEach { p ->
-            val on = p === now
-            Column(
-                Modifier.weight(1f).border(if (on) 2.dp else 1.dp, if (on) YukColors.Accent else YukColors.Border)
-                    .clickable(role = androidx.compose.ui.semantics.Role.RadioButton) { YukColors.choose(context, p) },
-            ) {
-                // Contoh kecil: latar, panel, dan tombol tema itu.
-                Column(Modifier.fillMaxWidth().height(52.dp).background(p.background).padding(8.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                    Spacer(Modifier.fillMaxWidth(0.7f).height(10.dp).background(p.surface).border(1.dp, p.border))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Spacer(Modifier.width(30.dp).height(12.dp).background(p.accent, com.yuklive.app.ui.theme.PillShape))
-                        Spacer(Modifier.width(18.dp).height(12.dp).background(p.textPrimary, com.yuklive.app.ui.theme.PillShape))
-                    }
-                }
-                Text(
-                    stringResource(p.label), style = YukType.BodySmall, color = if (on) YukColors.TextPrimary else YukColors.TextSecondary,
-                    modifier = Modifier.fillMaxWidth().background(YukColors.Surface).padding(horizontal = 8.dp, vertical = 6.dp), maxLines = 1,
-                )
-            }
-        }
-    }
-    Spacer(Modifier.height(6.dp))
-    Text(stringResource(R.string.settings_theme_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
-}
-
 /** Judul bagian pengaturan: lebih besar dari label isian supaya hierarkinya jelas. */
 @Composable
-private fun SettingsSection(title: String, first: Boolean = false) {
+private fun SettingsSection(title: String) {
     Text(
         title,
         style = YukType.TitleSmall,
         color = YukColors.TextPrimary,
-        modifier = Modifier.padding(top = if (first) Dimens.S1 else Dimens.S4, bottom = Dimens.S1),
+        modifier = Modifier.padding(top = Dimens.S4, bottom = Dimens.S1),
     )
 }
 
@@ -549,54 +509,6 @@ private fun Advanced(hint: Int = R.string.settings_advanced_hint, value: String?
         if (open) {
             HairlineDivider()
             content()
-        }
-    }
-}
-
-@Composable
-private fun SpeedTestField(viewModel: SettingsViewModel, s: StreamSettings, onUse: (Int) -> Unit) {
-    val speed by viewModel.speed.collectAsStateWithLifecycle()
-    Column(Modifier.padding(horizontal = Dimens.S2, vertical = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.speed_title), style = YukType.Body, color = YukColors.TextPrimary)
-                val line = when (val sp = speed) {
-                    SettingsViewModel.SpeedUi.Idle -> stringResource(R.string.speed_hint)
-                    is SettingsViewModel.SpeedUi.Running -> stringResource(R.string.speed_running, (sp.progress * 100).roundToInt())
-                    is SettingsViewModel.SpeedUi.Done -> stringResource(
-                        R.string.speed_result,
-                        sp.result.uploadKbps / 1000f,
-                        sp.result.pingMs,
-                    )
-                    SettingsViewModel.SpeedUi.Failed -> stringResource(R.string.speed_failed)
-                }
-                Text(
-                    line, style = YukType.BodySmall,
-                    color = if (speed is SettingsViewModel.SpeedUi.Failed) YukColors.Live else YukColors.TextSecondary,
-                )
-            }
-            Spacer(Modifier.width(Dimens.S1))
-            PillButton(
-                stringResource(R.string.speed_run), onClick = viewModel::runSpeedTest,
-                variant = PillVariant.Secondary, height = 32.dp,
-                enabled = speed !is SettingsViewModel.SpeedUi.Running,
-            )
-        }
-        (speed as? SettingsViewModel.SpeedUi.Done)?.let { d ->
-            val suggestion = d.result.suggestedVideoKbps(
-                s.audioBitrateKbps, StreamSettings.MinVideoBitrate, StreamSettings.recommendedBitrate(s.resolution, s.fps) * 3 / 2,
-            )
-            Spacer(Modifier.height(6.dp))
-            val tooSlow = d.result.uploadKbps < 1500
-            Text(
-                stringResource(if (tooSlow) R.string.speed_too_slow else R.string.speed_suggest, suggestion),
-                style = YukType.BodySmall, color = if (tooSlow) YukColors.Warning else YukColors.Success,
-            )
-            if (!tooSlow && suggestion != s.videoBitrateKbps) {
-                Spacer(Modifier.height(6.dp))
-                PillButton(stringResource(R.string.speed_use, suggestion), onClick = { onUse(suggestion) },
-                    variant = PillVariant.Secondary, height = 32.dp)
-            }
         }
     }
 }

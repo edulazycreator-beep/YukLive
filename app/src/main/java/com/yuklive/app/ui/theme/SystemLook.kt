@@ -1,5 +1,7 @@
 package com.yuklive.app.ui.theme
 
+import androidx.compose.ui.graphics.toArgb
+import android.graphics.drawable.ColorDrawable
 import androidx.compose.runtime.remember
 import android.app.Activity
 import android.os.Build
@@ -31,10 +33,11 @@ object SystemLook {
         }
     }
 
-    /** Splash bawaan Android 12+ berikutnya memakai warna tema ini. */
-    fun applySplash(activity: Activity, light: Boolean) {
+    /** Bagian yang digambar sistem di luar layar aplikasi: latar jendela saat berputar, dan splash berikutnya (Android 12+). */
+    fun applyTheme(activity: Activity, palette: Palette) {
+        activity.window?.setBackgroundDrawable(ColorDrawable(palette.background.toArgb()))
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        runCatching { activity.splashScreen.setSplashScreenTheme(if (light) R.style.Theme_YukLive_Light else R.style.Theme_YukLive) }
+        runCatching { activity.splashScreen.setSplashScreenTheme(if (palette.light) R.style.Theme_YukLive_Light else R.style.Theme_YukLive) }
     }
 
     /**

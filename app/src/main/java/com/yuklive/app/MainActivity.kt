@@ -1,5 +1,6 @@
 package com.yuklive.app
 
+import com.yuklive.app.ui.theme.SystemLook
 import com.yuklive.app.ui.theme.YukColors
 import android.graphics.Color
 import android.os.Bundle
@@ -41,11 +42,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val light = YukColors.palette.light
+        val light = YukColors.chosen.light
         if (light) setTheme(R.style.Theme_YukLive_Light)
         val bars = if (light) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         super.onCreate(savedInstanceState)
+        SystemLook.applyTheme(this, YukColors.chosen)
         // Bukan saat activity dibuat ulang: file yang sama jangan dibuka dua kali.
         if (savedInstanceState == null) {
             projects.cleanUp()

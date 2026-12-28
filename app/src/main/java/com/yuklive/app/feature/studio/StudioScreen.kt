@@ -1,5 +1,10 @@
 package com.yuklive.app.feature.studio
 
+import com.yuklive.app.feature.license.LocalLicense
+import com.yuklive.app.core.license.ProFeature
+import com.yuklive.app.feature.devicetest.DeviceTestViewModel
+import com.yuklive.app.feature.devicetest.DeviceTestSheet
+import com.yuklive.app.core.device.TestNeed
 import com.yuklive.app.ui.util.CalmDisplay
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -112,6 +117,7 @@ private fun StudioContent(
 ) {
     val vm: StudioViewModel = hiltViewModel()
     val scenes: SceneEditorViewModel = hiltViewModel()
+    val license = LocalLicense.current
 
     val engine by vm.engineState.collectAsStateWithLifecycle()
     // Level suara, statistik, dan zoom kamera berubah berkali-kali per detik: dibaca di bagian yang
@@ -278,7 +284,7 @@ private fun StudioContent(
                 SourceKind.Call -> callStatusText(callStates[l.mediaUri])
                 SourceKind.Phone -> if (l.mediaUri == null) stringResource(R.string.phone_pick) else phoneStatusText(phoneLinks[l.mediaUri])
                 SourceKind.None -> stringResource(R.string.no_input)
-                SourceKind.Ndi -> l.mediaUri?.let { ndiStatusText(it, ndiLinks[it]) } ?: stringResource(R.string.ndi_pick)
+                SourceKind.Ndi -> if (!license.allows(ProFeature.Ndi)) stringResource(R.string.pro_needed) else l.mediaUri?.let { ndiStatusText(it, ndiLinks[it]) } ?: stringResource(R.string.ndi_pick)
                 SourceKind.SecondCamera -> stringResource(if (dualSupported) R.string.second_camera_status else R.string.second_camera_unsupported)
             }
             com.yuklive.app.overlay.LayerType.Music -> music.current?.title?.let {
@@ -334,11 +340,24 @@ private fun StudioContent(
     val withLocalNetwork = rememberLocalNetworkAccess {
         message = UiMessage(UiText.res(R.string.local_network_denied), UiMessage.Level.Warning)
     }
-    val onGoLive: () -> Unit = {
-        val start: () -> Unit = {
-            if (engine.settings.countdown) countdown = 3
-            else if (!vm.goLive()) pickDestination = true
+    val deviceTest: DeviceTestViewModel = hiltViewModel()
+    var testing by remember { mutableStateOf<TestNeed?>(null) }
+    val startNow: () -> Unit = {
+        if (engine.settings.countdown) countdown = 3
+        else if (!vm.goLive()) pickDestination = true
+    }
+    testing?.let { need ->
+        DeviceTestSheet(need, deviceTest, forLive = true, onDismiss = { testing = null }) {
+            testing = null
+            startNow()
         }
+    }
+    // Kemampuan HP dan internet dites dulu kalau belum diketahui.
+    val start: () -> Unit = {
+        val need = deviceTest.due()
+        if (need == TestNeed.None) startNow() else testing = need
+    }
+    val onGoLive: () -> Unit = {
         val target = destinations.selected
         val second = destinations.destinations.firstOrNull { dual && it.id == engine.settings.verticalDestinationId }
         when {
@@ -364,13 +383,14 @@ private fun StudioContent(
     var multiviewOn by rememberSaveable { mutableStateOf(false) }
     // Multiview hanya untuk Program utama; panggung 9:16 kembali setelah ditutup.
     val multiview = multiviewOn
-    val setMultiview: (Boolean) -> Unit = { on ->
+    val showMultiview: (Boolean) -> Unit = { on ->
         if (on) scenes.setVerticalEdit(false)
         if (on) scenes.select(null)
         multiviewOn = on
         collapsed = on // panel dikecilkan supaya kotaknya besar
         bigStage = false
     }
+    val setMultiview: (Boolean) -> Unit = { on -> if (on) license.need(ProFeature.Multiview) { showMultiview(true) } else showMultiview(false) }
     val noSignal by vm.noSignalScenes.collectAsStateWithLifecycle()
     val multiviewHost = remember(vm) {
         MultiviewHost(vm::setMultiview, vm::setMultiviewSlots, vm::attachMultiview, vm::detachMultiview)
@@ -409,7 +429,7 @@ private fun StudioContent(
     )
 
     // Pilih input video: id = isi / ganti kotak itu, null = tambah kotak baru.
-    val pickVideo: (String?, SourceKind) -> Unit = { target, k ->
+    val useVideo: (String?, SourceKind) -> Unit = { target, k ->
         if (k == SourceKind.Media) {
             mediaTarget = target
             mediaPicker.launch(arrayOf("image/*", "video/*"))
@@ -424,6 +444,9 @@ private fun StudioContent(
             // Masih perlu diisi pengguna (pengirim NDI / Wi-Fi, alamat web): langsung buka propertinya.
             if (k == SourceKind.Ndi || k == SourceKind.Wifi || k == SourceKind.Web || k == SourceKind.Phone || k == SourceKind.Call) (target ?: scenes.selected.value)?.let { openProps = it }
         }
+    }
+    val pickVideo: (String?, SourceKind) -> Unit = { target, k ->
+        if (k == SourceKind.Ndi) license.need(ProFeature.Ndi) { useVideo(target, k) } else useVideo(target, k)
     }
     val onAddInput: (String?) -> Unit = { target -> sheet = if (target == null) Sheet.AddOverlay else Sheet.PickInput(target) }
 
@@ -1013,8 +1036,8 @@ private fun StudioContent(
                         if (i > 0) HairlineDivider()
                         ListRow(title = d.name, subtitle = d.platform.displayName, showChevron = true, onClick = {
                             pickDestination = false
-                            if (isLocalAddress(d.server)) withLocalNetwork { vm.selectDestinationAndGo(d.id) }
-                            else vm.selectDestinationAndGo(d.id)
+                            if (isLocalAddress(d.server)) withLocalNetwork { vm.selectDestination(d.id, start) }
+                            else vm.selectDestination(d.id, start)
                         })
                     }
                 }

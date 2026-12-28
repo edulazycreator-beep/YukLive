@@ -1,5 +1,7 @@
 package com.yuklive.app.feature.studio
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.yuklive.app.feature.license.LocalLicense
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -127,13 +129,20 @@ fun AddSourceSheet(
 fun VideoInputList(used: (SourceKind) -> Boolean, onPick: (SourceKind) -> Unit) = TileGrid(videoItems(used, onPick))
 
 @Composable
-private fun videoItems(used: (SourceKind) -> Boolean, onPick: (SourceKind) -> Unit): List<AddItem> =
-    VideoInputs.map { k ->
+private fun videoItems(used: (SourceKind) -> Boolean, onPick: (SourceKind) -> Unit): List<AddItem> {
+    val license by LocalLicense.current.state.collectAsStateWithLifecycle()
+    return VideoInputs.map { k ->
         AddItem(
             videoIcon(k), stringResource(SceneEditorViewModel.sourceName(k)),
-            note = if (used(k)) stringResource(R.string.add_used_short) else null, onPick = { onPick(k) },
+            note = when {
+                used(k) -> stringResource(R.string.add_used_short)
+                k == SourceKind.Ndi && !license.pro -> "PRO"
+                else -> null
+            },
+            onPick = { onPick(k) },
         )
     }
+}
 
 /** Kotak ikon; jumlah kolom mengikuti lebar. */
 @Composable

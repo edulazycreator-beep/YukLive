@@ -24,6 +24,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Meminta izin bekerja di layar belakang tanpa dibatasi penghemat baterai -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Fitur opsional: aplikasi tetap bisa dipasang di HP tanpa OTG/kamera tertentu -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />

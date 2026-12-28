@@ -1,0 +1,138 @@
+package com.yuklive.app.core.license
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.provider.Settings
+import com.yuklive.app.core.settings.Resolution
+import com.yuklive.app.core.settings.StreamSettings
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+
+data class LicenseState(
+    /** Nomor HP ini untuk ditulis di kode lisensi. */
+    val device: String,
+    val plan: Plan = Plan.Free,
+    /** Hari terakhir berlaku (hari sejak 1970); null = tanpa batas waktu atau paket Gratis. */
+    val lastDay: Long? = null,
+    /** Lisensi yang dulu aktif dan sudah habis masa berlakunya. */
+    val ended: Plan? = null,
+    /** Penjualan belum dibuka: semua fitur PRO terbuka untuk semua orang. */
+    val open: Boolean = false,
+) {
+    val pro: Boolean get() = plan != Plan.Free
+}
+
+enum class RedeemResult { Done, NotCode, OtherPhone, Ended, NotOpenYet }
+
+/**
+ * Lisensi aplikasi. Diperiksa di HP tanpa server: kodenya ditandatangani pengembang dan hanya berlaku untuk nomor HP
+ * yang tertulis di dalamnya.
+ */
+@Singleton
+class LicenseManager @Inject constructor(@ApplicationContext private val context: Context) {
+    private val prefs = context.getSharedPreferences("license", Context.MODE_PRIVATE)
+
+    /** Berubah kalau HP disetel ulang pabrik, atau kalau aplikasi ditandatangani dengan kunci lain. */
+    @SuppressLint("HardwareIds")
+    private val device = DeviceCode.of(Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID).orEmpty())
+    private val key = LICENSE_PUBLIC_KEY.takeIf { it.isNotBlank() }?.let { runCatching { LicenseCode.publicKey(it) }.getOrNull() }
+
+    private val _state = MutableStateFlow(read())
+    val state: StateFlow<LicenseState> = _state.asStateFlow()
+
+    private val _asked = MutableStateFlow<ProFeature?>(null)
+    /** Fitur PRO yang baru saja disentuh tanpa lisensi. */
+    val asked: StateFlow<ProFeature?> = _asked.asStateFlow()
+
+    /** Sedang live atau merekam: lisensi yang habis di tengah jalan tidak boleh mematikan apa pun. */
+    @Volatile var busy = false
+        set(on) {
+            field = on
+            if (!on) refresh()
+        }
+
+    @Suppress("UNUSED_PARAMETER")
+    fun allows(f: ProFeature): Boolean = _state.value.let { it.open || it.pro }
+
+    /** Jalankan [then] kalau fiturnya terbuka; kalau tidak, tawarkan lisensi. */
+    fun need(f: ProFeature, then: () -> Unit) {
+        if (allows(f)) then() else _asked.value = f
+    }
+
+    fun dismissAsk() {
+        _asked.value = null
+    }
+
+    /** Setelan yang boleh dipakai sekarang. Pilihan PRO yang tersimpan tidak dihapus, jadi kembali setelah lisensi aktif. */
+    fun limit(s: StreamSettings): StreamSettings {
+        val r = if (s.resolution == Resolution.UHD4K && !allows(ProFeature.Uhd)) s.withFormat(Resolution.FHD1080, s.fps) else s
+        return r.copy(dualOutput = r.dualOutput && allows(ProFeature.Both), cleanRecord = r.cleanRecord && allows(ProFeature.CleanRecord))
+    }
+
+    /** Periksa lagi masa berlakunya; dipanggil saat aplikasi dibuka dan setelah live selesai. */
+    fun refresh() {
+        if (!busy) _state.value = read()
+    }
+
+    /** @param message kode, atau seluruh isi pesan yang memuat kodenya. */
+    fun redeem(message: String): RedeemResult {
+        if (LicenseCode.find(message) == null) return RedeemResult.NotCode
+        val k = key ?: return RedeemResult.NotOpenYet
+        val code = LicenseCode.read(message, k) ?: return RedeemResult.NotCode
+        if (code.device != DeviceCode.parse(device)) return RedeemResult.OtherPhone
+        if (code.endDay?.let { it <= today() } == true) return RedeemResult.Ended
+        prefs.edit().putString("code", message).apply()
+        _state.value = read()
+        return RedeemResult.Done
+    }
+
+    private fun read(): LicenseState {
+        val free = LicenseState(device, open = key == null)
+        val code = prefs.getString("code", null)?.let { m -> key?.let { LicenseCode.read(m, it) } }?.takeIf { it.device == DeviceCode.parse(device) } ?: return free
+        val end = code.endDay
+        return if (end != null && end <= today()) free.copy(ended = code.plan) else free.copy(plan = code.plan, lastDay = end?.minus(1))
+    }
+
+    /** Hari ini. Jam yang dimundurkan tidak memperpanjang lisensi: hari terakhir yang pernah terlihat tetap dipakai. */
+    private fun today(): Long {
+        val now = dayOf(System.currentTimeMillis())
+        val seen = prefs.getLong("seen", 0L)
+        if (now < seen) checkClock()
+        if (now > seen) prefs.edit().putLong("seen", now).apply()
+        return maxOf(now, seen)
+    }
+
+    private fun dayOf(ms: Long) = TimeUnit.MILLISECONDS.toDays(ms + java.util.TimeZone.getDefault().getOffset(ms))
+
+    private var clockChecked = false
+
+    /**
+     * Jam HP lebih awal dari yang pernah terlihat. Bisa jadi dulu tidak sengaja disetel ke masa depan, jadi tanggal yang
+     * benar ditanyakan ke internet supaya lisensi yang masih berlaku tidak hilang.
+     */
+    private fun checkClock() {
+        if (clockChecked) return
+        clockChecked = true
+        Thread({
+            val real = runCatching {
+                val c = java.net.URL("https://www.google.com/generate_204").openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 8_000
+                c.readTimeout = 8_000
+                try {
+                    c.responseCode
+                    c.date
+                } finally {
+                    c.disconnect()
+                }
+            }.getOrDefault(0L)
+            if (real <= 0L) return@Thread
+            prefs.edit().putLong("seen", dayOf(real)).apply()
+            refresh()
+        }, "LicenseClock").start()
+    }
+}

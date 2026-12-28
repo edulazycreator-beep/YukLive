@@ -1,5 +1,8 @@
 package com.yuklive.app.feature.studio
 
+import com.yuklive.app.feature.license.proLabel
+import com.yuklive.app.feature.license.LocalLicense
+import com.yuklive.app.core.license.ProFeature
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -60,11 +63,11 @@ fun AutomationSection(vm: StudioViewModel, s: StreamSettings, scenes: List<Scene
         if (s.autoScene && scenes.size > 1) {
             val names = scenes.map { it.name }
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
-                Label(R.string.auto_scene_talk)
+                Label(stringResource(R.string.auto_scene_talk))
                 ScrollPills(names, scenes.indexOfFirst { it.id == s.autoTalkScene }, { i -> vm.updateSettings { it.copy(autoTalkScene = scenes[i].id) } })
-                Label(R.string.auto_scene_quiet)
+                Label(stringResource(R.string.auto_scene_quiet))
                 ScrollPills(names, scenes.indexOfFirst { it.id == s.autoQuietScene }, { i -> vm.updateSettings { it.copy(autoQuietScene = scenes[i].id) } })
-                Label(R.string.auto_scene_after)
+                Label(stringResource(R.string.auto_scene_after))
                 ScrollPills(
                     StreamSettings.AutoQuietOptions.map { stringResource(R.string.auto_seconds, it) },
                     StreamSettings.AutoQuietOptions.indexOf(s.autoQuietSec), { i -> vm.updateSettings { it.copy(autoQuietSec = StreamSettings.AutoQuietOptions[i]) } },
@@ -121,6 +124,7 @@ fun AiModeSection(
     vm: StudioViewModel, editor: SceneEditorViewModel, s: StreamSettings, scenes: List<Scene>, scene: Scene, mixer: MixerState,
 ) {
     val voice by vm.voice.collectAsStateWithLifecycle()
+    val license = LocalLicense.current
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
         // Input yang bisa berisi orang di scene yang sedang diedit; yang sama cukup sekali.
         val people = scene.layers.filter { it.type == LayerType.Video && it.visible && it.videoSource.canSeePeople }
@@ -128,14 +132,21 @@ fun AiModeSection(
             RowGroup {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
                     Text(l.name, style = YukType.Body, color = YukColors.TextPrimary)
-                    Label(R.string.cutout_title)
+                    Label(proLabel(stringResource(R.string.cutout_title)))
                     ScrollPills(
                         listOf(stringResource(R.string.cutout_off), stringResource(R.string.cutout_remove), stringResource(R.string.cutout_blur)),
-                        l.cutout.ordinal, { i -> editor.update(l.id) { it.copy(cutout = Cutout.entries[i]) } },
+                        l.cutout.ordinal,
+                        { i ->
+                            val use = { editor.update(l.id) { it.copy(cutout = Cutout.entries[i]) } }
+                            if (i == 0) use() else license.need(ProFeature.AiCamera, use)
+                        },
                     )
                 }
                 HairlineDivider()
-                ToggleRow(stringResource(R.string.follow_title), l.followFace, { on -> editor.setFollowFace(l.id, on, verticalFeed = false) })
+                ToggleRow(proLabel(stringResource(R.string.follow_title)), l.followFace, { on ->
+                    if (on) license.need(ProFeature.AiCamera) { editor.setFollowFace(l.id, true, verticalFeed = false) }
+                    else editor.setFollowFace(l.id, false, verticalFeed = false)
+                })
             }
         }
         if (people.isEmpty()) Text(stringResource(R.string.ai_mode_no_camera), style = YukType.BodySmall, color = YukColors.TextSecondary)
@@ -157,8 +168,8 @@ fun AiModeSection(
 }
 
 @Composable
-private fun Label(text: Int) {
+private fun Label(text: String) {
     Spacer(Modifier.height(Dimens.S1))
-    Text(stringResource(text), style = YukType.LabelSmall, color = YukColors.TextSecondary)
+    Text(text, style = YukType.LabelSmall, color = YukColors.TextSecondary)
     Spacer(Modifier.height(6.dp))
 }
