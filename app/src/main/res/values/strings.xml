@@ -984,11 +984,11 @@
     <string name="web_control">Kontrol halaman</string>
     <string name="call_guest">Tamu</string>
     <string name="call_opening">Menyiapkan panggilan…</string>
-    <string name="call_waiting">Siap. Menunggu tamu membuka tautannya.</string>
+    <string name="call_waiting">Menunggu tamu</string>
     <string name="call_live">%1$s tersambung · %2$dp</string>
     <string name="call_live_audio">%1$s tersambung, kameranya mati</string>
-    <string name="call_recovering">Sambungan tamu tersendat, menyambung lagi…</string>
-    <string name="call_left">Tamu keluar. Tautannya masih bisa dipakai lagi.</string>
+    <string name="call_recovering">Sambungan tamu tersendat…</string>
+    <string name="call_left">Tamu keluar, tautannya masih berlaku</string>
     <string name="call_offline">Tidak ada internet di HP ini.</string>
     <string name="call_failed">Panggilan tidak bisa dibuka di HP ini. Perbarui Android System WebView di Play Store.</string>
     <string name="call_invite">Undang tamu</string>

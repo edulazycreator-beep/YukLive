@@ -980,11 +980,11 @@
     <string name="web_control">Control page</string>
     <string name="call_guest">Guest</string>
     <string name="call_opening">Preparing the call…</string>
-    <string name="call_waiting">Ready. Waiting for your guest to open the link.</string>
+    <string name="call_waiting">Waiting for the guest</string>
     <string name="call_live">%1$s connected · %2$dp</string>
     <string name="call_live_audio">%1$s connected, camera off</string>
-    <string name="call_recovering">The guest’s connection dropped, reconnecting…</string>
-    <string name="call_left">The guest left. The link still works.</string>
+    <string name="call_recovering">Guest connection is unstable…</string>
+    <string name="call_left">Guest left, the link still works</string>
     <string name="call_offline">No internet on this phone.</string>
     <string name="call_failed">Calls cannot run on this phone. Update Android System WebView in the Play Store.</string>
     <string name="call_invite">Invite guest</string>

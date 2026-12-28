@@ -1,5 +1,7 @@
 package com.yuklive.app.video
 
+import android.graphics.Bitmap
+import android.webkit.WebChromeClient
 import android.annotation.SuppressLint
 import android.app.Presentation
 import android.content.Context
@@ -148,8 +150,12 @@ abstract class PageVideoSource(protected val context: Context, private val pageW
             v.isVerticalScrollBarEnabled = false
             v.isHorizontalScrollBarEnabled = false
             v.setBackgroundColor(Color.BLACK)
+            // Tanpa ini, video yang belum diputar tampil sebagai kotak abu-abu bergambar tombol putar.
+            v.webChromeClient = object : WebChromeClient() {
+                override fun getDefaultVideoPoster(): Bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            }
             v.webViewClient = object : WebViewClient() {
-                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) = pageStarted(view)
+                override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) = pageStarted(view)
                 override fun onPageFinished(view: WebView, url: String?) = pageFinished(view, url.orEmpty())
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = intercept(request)
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = !allow(request)

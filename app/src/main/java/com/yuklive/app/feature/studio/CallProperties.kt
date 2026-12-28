@@ -1,5 +1,9 @@
 package com.yuklive.app.feature.studio
 
+import androidx.compose.foundation.layout.fillMaxSize
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.produceState
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.Image
@@ -72,7 +76,7 @@ internal fun CallProperties(layer: OverlayLayer, vm: StudioViewModel) {
     val states by vm.callStates.collectAsStateWithLifecycle()
     val state = states[id]
     val link = remember(id) { vm.callLink(id) }
-    val qr = remember(link) { NetworkUtils.qrBitmap(link, 480) }
+    val qr by produceState<android.graphics.Bitmap?>(null, link) { value = withContext(Dispatchers.Default) { NetworkUtils.qrBitmap(link, 480) } }
     val context = LocalContext.current
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val invite = stringResource(R.string.call_invite_text, link)
@@ -85,10 +89,8 @@ internal fun CallProperties(layer: OverlayLayer, vm: StudioViewModel) {
             PillButton(stringResource(R.string.call_copy), onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(link)) },
                 icon = Icons.Outlined.ContentCopy, variant = PillVariant.Secondary, modifier = Modifier.weight(1f))
         }
-        qr?.let {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Image(it.asImageBitmap(), stringResource(R.string.call_qr), Modifier.background(Color.White).padding(8.dp).size(168.dp))
-            }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(Modifier.background(Color.White).padding(8.dp).size(168.dp)) { qr?.let { Image(it.asImageBitmap(), stringResource(R.string.call_qr), Modifier.fillMaxSize()) } }
         }
         Text(stringResource(R.string.call_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
     }
