@@ -1,11 +1,11 @@
 package com.yuklive.app.stream
 
+import com.yuklive.app.core.destination.RoutePlan
 import android.content.Context
 import android.view.SurfaceView
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.audio.GetMicrophoneData
 import com.pedro.encoder.input.sources.audio.AudioSource
-import com.pedro.library.generic.GenericStream
 import com.yuklive.app.audio.AudioMixer
 import com.yuklive.app.core.settings.StreamSettings
 import com.yuklive.app.core.settings.VideoCodecOption
@@ -101,10 +101,10 @@ class VerticalOutput @Inject constructor(
         override fun release() = Unit
     }
 
-    private var stream: GenericStream? = null
+    private var stream: LiveStream? = null
     private val gate = com.yuklive.app.stream.gl.PipelineGate { stream }
     private var prepared: StreamSettings? = null
-    private var url: String? = null
+    private var plan: RoutePlan? = null
     private var retries = 0
     private var previewView: SurfaceView? = null
 
@@ -112,14 +112,17 @@ class VerticalOutput @Inject constructor(
         override fun onConnectionStarted(url: String) = Unit
         override fun onConnectionSuccess() {
             retries = 0
+            plan?.connected()
             _state.update { it.copy(phase = VerticalPhase.Live) }
         }
         override fun onConnectionFailed(reason: String) {
             val s = stream ?: return
-            if (url != null && retries < 30) {
+            val p = plan
+            if (p != null && retries < 30) {
                 retries++
+                p.failed()
                 _state.update { it.copy(phase = VerticalPhase.Connecting) }
-                s.getStreamClient().reTry(5000, reason)
+                s.getStreamClient().reTry(5000, reason, p.current)
             } else {
                 _state.update { it.copy(phase = VerticalPhase.Failed) }
             }
@@ -139,8 +142,8 @@ class VerticalOutput @Inject constructor(
         scope.launch { overlayRepo.document.collect { applyLayout() } }
     }
 
-    private fun ensure(): GenericStream =
-        stream ?: GenericStream(context, checker, clock, audio).also { stream = it }
+    private fun ensure(): LiveStream =
+        stream ?: LiveStream(context, checker, clock, audio).also { stream = it }
 
     private fun prepare(st: StreamSettings): Boolean {
         val s = ensure()
@@ -164,7 +167,7 @@ class VerticalOutput @Inject constructor(
         return ok
     }
 
-    private fun installFilters(s: GenericStream) {
+    private fun installFilters(s: LiveStream) {
         gate.settle()
         val gl = s.getGlInterface()
         gl.clearFilters()
@@ -258,7 +261,7 @@ class VerticalOutput @Inject constructor(
         _state.update { it.copy(previewing = false) }
     }
 
-    fun startStream(endpoint: String, st: StreamSettings, liveStartedAt: Long?) {
+    fun startStream(routes: List<String>, st: StreamSettings, liveStartedAt: Long?) {
         val s = ensure()
         // Tab 9:16 sedang terbuka dan pengaturan encoder berubah: lepas preview sebentar,
         // siapkan encoder, lalu pasang lagi.
@@ -268,7 +271,8 @@ class VerticalOutput @Inject constructor(
             _state.update { it.copy(phase = VerticalPhase.Failed) }
             return
         }
-        url = endpoint
+        val p = RoutePlan(routes)
+        plan = p
         retries = 0
         compositor.liveStartedAt = liveStartedAt
         compositor.start()
@@ -277,13 +281,13 @@ class VerticalOutput @Inject constructor(
             if (!s.isOnPreview) installFilters(s)
             s.getStreamClient().setReTries(30)
             compositor.warmUp()
-            s.startStream(endpoint)
+            s.startStream(p.current)
             if (view != null) s.startPreview(view, true)
         }.onFailure { _state.update { it.copy(phase = VerticalPhase.Failed) } }
     }
 
     fun stopStream() {
-        url = null
+        plan = null
         val s = stream ?: return
         if (s.isStreaming) runCatching { gate.closing { s.stopStream() } }
         compositor.liveStartedAt = null

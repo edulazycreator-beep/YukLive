@@ -1,5 +1,16 @@
 package com.yuklive.app.feature.destinations
 
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import com.yuklive.app.core.youtube.YouTubePrivacy
+import com.yuklive.app.core.youtube.YouTubeError
+import com.yuklive.app.core.youtube.YouTubeApi
+import com.yuklive.app.core.diagnostics.RouteResult
+import com.yuklive.app.core.diagnostics.ConnectionTest
+import com.yuklive.app.core.destination.Ingest
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,6 +76,8 @@ import javax.inject.Inject
 @HiltViewModel
 class DestinationsViewModel @Inject constructor(
     private val repo: DestinationRepository,
+    private val youtubeApi: YouTubeApi,
+    private val connectionTest: ConnectionTest,
 ) : ViewModel() {
     val state: StateFlow<DestinationState> = repo.state
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DestinationState())
@@ -72,6 +85,59 @@ class DestinationsViewModel @Inject constructor(
     fun save(d: Destination) = viewModelScope.launch { repo.save(d) }
     fun delete(id: String) = viewModelScope.launch { repo.delete(id) }
     fun select(id: String) = viewModelScope.launch { repo.select(id) }
+
+    // ---------------------------------------------------------------- YouTube
+
+    private val _youtube = MutableStateFlow(YouTubeState())
+    val youtube: StateFlow<YouTubeState> = _youtube.asStateFlow()
+
+    /** Izin akses, hanya di memori selama dialognya terbuka. */
+    private var token = ""
+
+    fun youtubeLogin(accessToken: String) {
+        token = accessToken
+        _youtube.value = YouTubeState(busy = true)
+        viewModelScope.launch {
+            _youtube.value = runCatching { youtubeApi.stream(token) }.fold({ YouTubeState(stream = it) }, { YouTubeState(error = codeOf(it)) })
+        }
+    }
+
+    /** [code] null = pengguna membatalkan. */
+    fun youtubeFailed(code: String?) = _youtube.update { it.copy(busy = false, error = code) }
+
+    fun youtubeBroadcast(title: String, privacy: YouTubePrivacy, forKids: Boolean) {
+        val stream = _youtube.value.stream ?: return
+        _youtube.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            runCatching { youtubeApi.broadcast(token, stream.streamId, title, privacy, forKids) }.fold(
+                { link -> _youtube.update { it.copy(busy = false, link = link) } },
+                { e -> _youtube.update { it.copy(busy = false, error = codeOf(e)) } },
+            )
+        }
+    }
+
+    private fun codeOf(e: Throwable): String = when (e) {
+        is YouTubeError -> e.reason
+        is java.io.IOException -> "network"
+        else -> e.javaClass.simpleName
+    }
+
+    // ---------------------------------------------------------------- Tes koneksi
+
+    private val _routes = MutableStateFlow<List<RouteResult>?>(null)
+    /** null = belum dites, kosong = sedang dites. */
+    val routes: StateFlow<List<RouteResult>?> = _routes.asStateFlow()
+
+    fun testConnection(server: String) {
+        _routes.value = emptyList()
+        viewModelScope.launch { _routes.value = connectionTest.run(Ingest.servers(server)) }
+    }
+
+    fun forget() {
+        token = ""
+        _youtube.value = YouTubeState()
+        _routes.value = null
+    }
 }
 
 @Composable
@@ -128,12 +194,17 @@ fun DestinationsScreen(onBack: () -> Unit, viewModel: DestinationsViewModel = hi
 
     editing?.let { d ->
         DestinationDialog(
+            viewModel = viewModel,
             initial = d,
             isNew = state.destinations.none { it.id == d.id },
-            onDismiss = { editing = null },
+            onDismiss = {
+                editing = null
+                viewModel.forget()
+            },
             onSave = {
                 viewModel.save(it)
                 editing = null
+                viewModel.forget()
             },
         )
     }
@@ -174,6 +245,7 @@ private fun maskKey(key: String): String =
 
 @Composable
 private fun DestinationDialog(
+    viewModel: DestinationsViewModel,
     initial: Destination,
     isNew: Boolean,
     onDismiss: () -> Unit,
@@ -188,7 +260,18 @@ private fun DestinationDialog(
     var pass by remember { mutableStateOf(initial.srtPassphrase) }
     var error by remember { mutableStateOf<DestinationError?>(null) }
 
-    val draft = initial.copy(platform = platform, name = name.trim(), server = server.trim(), streamKey = key.trim(),
+    val youtube by viewModel.youtube.collectAsStateWithLifecycle()
+    val routes by viewModel.routes.collectAsStateWithLifecycle()
+    LaunchedEffect(youtube.stream) {
+        val s = youtube.stream ?: return@LaunchedEffect
+        key = s.key
+        server = s.server
+        if (s.channel.isNotBlank() && (name.isBlank() || name == Platform.YouTube.displayName)) name = s.channel
+    }
+
+    val srt = platform == Platform.CustomSrt
+    val draft = initial.copy(platform = platform, name = name.trim(),
+        server = if (srt) server.trim() else Ingest.cleanServer(server), streamKey = if (srt) key.trim() else Ingest.cleanKey(key, server),
         srtLatencyMs = if (platform == Platform.CustomSrt) latency.toIntOrNull()?.coerceIn(0, 8000) ?: 0 else 0,
         srtPassphrase = if (platform == Platform.CustomSrt) pass.trim() else "")
 
@@ -210,6 +293,7 @@ private fun DestinationDialog(
                     if (server.isBlank() || Platform.entries.any { it.defaultServer == server }) server = p.defaultServer
                     platform = p
                 })
+                if (platform == Platform.YouTube) YouTubeSection(viewModel, youtube)
                 YukTextField(name, { name = it }, label = stringResource(R.string.destinations_name),
                     error = if (error == DestinationError.EmptyName) stringResource(R.string.err_dest_name) else null)
                 YukTextField(server, { server = it }, label = stringResource(R.string.destinations_server),
@@ -226,6 +310,9 @@ private fun DestinationDialog(
                     if (platform == Platform.CustomSrt) R.string.destinations_streamid else R.string.destinations_key,
                 ), password = !showKey,
                     error = if (error == DestinationError.EmptyKey) stringResource(R.string.err_dest_key) else null)
+                if (platform == Platform.YouTube && key.isNotBlank() && !Ingest.looksLikeYoutubeKey(key)) {
+                    Text(stringResource(R.string.destinations_key_odd), style = YukType.BodySmall, color = YukColors.Warning)
+                }
                 if (platform == Platform.CustomSrt) {
                     YukTextField(latency, { v -> latency = v.filter { it.isDigit() }.take(4) },
                         label = stringResource(R.string.destinations_srt_latency), placeholder = "120",
@@ -238,6 +325,14 @@ private fun DestinationDialog(
                     Text(stringResource(R.string.destinations_show_key), style = YukType.BodySmall, color = YukColors.TextSecondary,
                         modifier = Modifier.weight(1f))
                     PillToggle(showKey, { showKey = it })
+                }
+                if (draft.server.startsWith("rtmp", ignoreCase = true) && draft.server.substringAfter("://").isNotBlank()) {
+                    PillButton(
+                        stringResource(if (routes?.isEmpty() == true) R.string.route_testing else R.string.route_test),
+                        onClick = { viewModel.testConnection(draft.server) }, enabled = routes?.isEmpty() != true,
+                        variant = PillVariant.Secondary, icon = Icons.Outlined.NetworkCheck, height = 40.dp,
+                    )
+                    routes?.forEach { r -> RouteRow(r) }
                 }
             }
         },
@@ -252,4 +347,18 @@ private fun DestinationDialog(
             PillButton(stringResource(R.string.action_cancel), onClick = onDismiss, variant = PillVariant.Secondary, height = 40.dp)
         },
     )
+}
+
+@Composable
+private fun RouteRow(r: RouteResult) {
+    val secure = r.server.startsWith("rtmps", ignoreCase = true)
+    val ok = r.ms != null
+    Column {
+        Text(
+            stringResource(if (secure) R.string.route_secure else R.string.route_plain) + ": " +
+                (r.ms?.let { stringResource(R.string.route_ok, it) } ?: stringResource(R.string.route_blocked)),
+            style = YukType.Body, color = if (ok) YukColors.Success else YukColors.Live,
+        )
+        Text(if (ok) r.server.substringAfter("://").substringBefore('/') else r.problem.orEmpty(), style = YukType.BodySmall, color = YukColors.TextSecondary)
+    }
 }

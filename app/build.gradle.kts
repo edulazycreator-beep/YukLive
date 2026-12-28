@@ -62,6 +62,8 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            // Kunci tetap: bisa dipasang menimpa versi lama, dan sidik jarinya dikenali login Google.
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
         }
         release {
             isMinifyEnabled = true
@@ -141,6 +143,8 @@ dependencies {
     // AI di HP: memisahkan orang dari latar dan mencari wajah (modelnya ikut di dalam aplikasi)
     implementation(libs.mlkit.segmentation)
     implementation(libs.mlkit.face)
+    // Masuk dengan Google untuk mengambil stream key YouTube
+    implementation(libs.play.services.auth)
     // QR code mode "Terima dari HP lain"
     implementation(libs.zxing.core)
 

@@ -8,7 +8,7 @@ enum class Platform(
     val defaultServer: String,
     val protocolLabel: String,
 ) {
-    YouTube("YouTube", "rtmps://a.rtmps.youtube.com:443/live2", "RTMPS"),
+    YouTube("YouTube", Ingest.YOUTUBE_SECURE, "RTMPS"),
     Facebook("Facebook", "rtmps://live-api-s.facebook.com:443/rtmp", "RTMPS"),
     TikTok("TikTok", "", "RTMP"),
     Twitch("Twitch", "rtmp://live.twitch.tv/app", "RTMP"),
@@ -30,8 +30,8 @@ data class Destination(
     /** URL lengkap yang dikirim ke encoder. */
     fun endpoint(): String {
         val base = server.trim().trimEnd('/')
-        val key = streamKey.trim()
         if (base.startsWith("srt://", ignoreCase = true)) {
+            val key = streamKey.trim()
             val params = buildList {
                 if (key.isNotEmpty()) add("streamid=$key")
                 if (srtLatencyMs > 0) add("latency=$srtLatencyMs")
@@ -41,9 +41,12 @@ data class Destination(
             val sep = if (base.contains('?')) "&" else "?"
             return base + sep + params.joinToString("&")
         }
-        if (key.isEmpty()) return base
-        return "$base/$key"
+        return Ingest.routes(server, streamKey).first()
     }
+
+    /** [endpoint] ditambah jalur lain ke tujuan yang sama, dipakai kalau yang pertama gagal. */
+    fun routes(): List<String> =
+        if (server.trim().startsWith("srt://", ignoreCase = true)) listOf(endpoint()) else Ingest.routes(server, streamKey)
 
     fun validate(): DestinationError? {
         val s = server.trim()

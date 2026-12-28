@@ -79,7 +79,18 @@ Setiap push ke `main`, tag `v*`, pull request, atau tombol **Run workflow** meng
    ```
 3. GitHub → **Settings → Secrets and variables → Actions**, isi `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
 
-Tanpa secret, APK release tetap dibangun tapi tidak ditandatangani.
+Tanpa secret, APK release tetap dibangun tapi tidak ditandatangani. APK debug memakai kunci yang sama kalau secret-nya ada; kalau tidak, kuncinya bisa berbeda di setiap build.
+
+### Login Google (stream key YouTube)
+
+Tombol **Masuk dengan Google** memakai layanan Google di HP (`AuthorizationClient`) dengan izin `https://www.googleapis.com/auth/youtube`. Tidak ada client ID atau rahasia di dalam aplikasi: Google mengenali aplikasi dari nama paket dan SHA-1 tanda tangannya. Jadi signing di atas harus diisi dulu, supaya SHA-1-nya tetap.
+
+1. [Google Cloud Console](https://console.cloud.google.com): buat proyek, lalu aktifkan **YouTube Data API v3**.
+2. **Google Auth Platform → Branding / Audience / Data Access**: isi nama aplikasi dan email, pilih **External**, tambahkan scope `.../auth/youtube`.
+3. **Clients → Create client → Android**: nama paket `com.yuklive.app` dan SHA-1 dari `keytool -list -v -keystore yuklive-release.jks`. Untuk APK debug, buat satu client lagi dengan `com.yuklive.app.debug`.
+4. Selama status **Testing**, tambahkan email penguji. Untuk umum, tekan **Publish app** dan ajukan verifikasi.
+
+Kalau pendaftarannya belum cocok, dialognya menampilkan nama paket dan SHA-1 APK yang sedang terpasang.
 
 ## Build lokal
 

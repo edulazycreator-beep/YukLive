@@ -58,7 +58,7 @@ jobs:
       - name: Build debug & release
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleDebug assembleRelease --stacktrace
+          ./gradlew testDebugUnitTest assembleDebug assembleRelease --stacktrace
 
       # Pustaka AI dan JNI yang hilang baru ketahuan saat aplikasi dijalankan, jadi diperiksa di sini.
       - name: Periksa isi APK

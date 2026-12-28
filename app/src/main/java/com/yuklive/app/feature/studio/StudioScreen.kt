@@ -333,6 +333,12 @@ private fun StudioContent(
 
     var tab by rememberSaveable { mutableStateOf(DockTab.Scenes) }
     var collapsed by rememberSaveable { mutableStateOf(false) }
+    /** Panggung sebesar mungkin: panel tertutup, kontrol di bawah panggung disembunyikan. */
+    var bigStage by rememberSaveable { mutableStateOf(false) }
+    val setBigStage: (Boolean) -> Unit = { on ->
+        bigStage = on
+        collapsed = on
+    }
     var multiviewOn by rememberSaveable { mutableStateOf(false) }
     // Tata letak 9:16 punya panggung sendiri, jadi multiview hanya untuk Program utama.
     val multiview = multiviewOn && !verticalEdit
@@ -341,6 +347,7 @@ private fun StudioContent(
         if (on) scenes.select(null)
         multiviewOn = on
         collapsed = on // panel dikecilkan supaya kotaknya besar
+        bigStage = false
     }
     val noSignal by vm.noSignalScenes.collectAsStateWithLifecycle()
     val multiviewHost = remember(vm) {
@@ -354,7 +361,10 @@ private fun StudioContent(
     val setCameraPanel: (Boolean) -> Unit = {
         cameraPanelOn = it
         // Kontrolnya ada di tempat panel, jadi panelnya harus terbuka.
-        if (it) collapsed = false
+        if (it) {
+            collapsed = false
+            bigStage = false
+        }
     }
 
     androidx.activity.compose.BackHandler(enabled = cameraPanel == true) { setCameraPanel(false) }
@@ -478,7 +488,7 @@ private fun StudioContent(
                     }
                 }
             }
-            Banners(vm, engine.phase, engine.online, isLive, engine.throttled, message, { message = null },
+            Banners(vm, engine.phase, engine.problem, engine.online, isLive, engine.throttled, message, { message = null },
                 Modifier.align(Alignment.TopCenter).padding(Dimens.S1))
             if (prompter.visible) {
                 TeleprompterPanel(
@@ -579,29 +589,43 @@ private fun StudioContent(
             DockTab.Controls -> controlsPanel(m)
         }
     }
+    val setCollapsed: (Boolean) -> Unit = {
+        collapsed = it
+        if (!it) bigStage = false
+    }
     val pickTab: (DockTab) -> Unit = {
         tab = it
         cameraPanelOn = false
         collapsed = false
+        bigStage = false
     }
 
-    val statusBar: @Composable (Boolean) -> Unit = { stacked ->
+    val statusBar: @Composable () -> Unit = {
         val stats by vm.stats.collectAsStateWithLifecycle()
         val elapsed by vm.elapsedMillis.collectAsStateWithLifecycle()
         val perf by vm.perf.collectAsStateWithLifecycle()
         StudioStatusBar(
             engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay, multiview, setMultiview, cameraPanel, setCameraPanel,
-            undoState, scenes::undo, scenes::redo, vm::playReplay, aiOn, { aiOpen = true }, perf, stacked,
+            undoState, scenes::undo, scenes::redo, vm::playReplay, aiOn, { aiOpen = true }, perf, bigStage, setBigStage,
+        )
+    }
+    val toolRail: @Composable () -> Unit = {
+        val stats by vm.stats.collectAsStateWithLifecycle()
+        val elapsed by vm.elapsedMillis.collectAsStateWithLifecycle()
+        val perf by vm.perf.collectAsStateWithLifecycle()
+        ToolRail(
+            engine, stats, perf, elapsed, onExit, multiview, setMultiview, cameraPanel, setCameraPanel, aiOn, { aiOpen = true },
+            bigStage, setBigStage, undoState, scenes::undo, scenes::redo,
         )
     }
     val footer: @Composable () -> Unit = {
         val recordElapsed by vm.recordElapsed.collectAsStateWithLifecycle()
         StudioFooter(engine, recordElapsed, vm::toggleRecording, onGoLive)
     }
-    val chips: @Composable () -> Unit = {
+    val chips: @Composable (Modifier) -> Unit = { m ->
         SceneChips(
             scenes = doc.scenes, programId = programScene.id, editingId = editingScene.id,
-            studioMode = studioMode, isLive = isLive, onSelect = scenes::selectScene,
+            studioMode = studioMode, isLive = isLive, onSelect = scenes::selectScene, modifier = m,
         )
     }
 
@@ -614,34 +638,37 @@ private fun StudioContent(
             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
     ) {
         val landscape = maxWidth > maxHeight
-        // Ganti scene sekali tap, tanpa membuka tab Scene.
-        val under: @Composable () -> Unit = {
-            if (!multiview) MediaBar(
-                editingScene.layers, selectedKey, vm,
+        val media = if (multiview) emptyList() else rememberMediaInputs(editingScene.layers, vm)
+        val mediaBar: @Composable (Modifier) -> Unit = { m ->
+            MediaBar(
+                media, selectedKey, vm,
                 onOpen = { sheet = Sheet.Properties(it.id) }, onWebControl = { webControl = it.id }, onShareCall = { sheet = Sheet.Properties(it.id) },
+                modifier = m,
             )
-            if (!multiview && doc.scenes.size > 1) chips()
         }
+        // Ganti scene sekali tap, tanpa membuka tab Scene.
+        val showChips = !multiview && doc.scenes.size > 1
         val shownTab = if (cameraPanel == true || collapsed) null else tab
         if (landscape) {
             SideStudio(
-                collapsed, { collapsed = it },
+                collapsed, setCollapsed,
                 left = { m ->
-                    Column(m) {
-                        statusBar(false)
+                    Row(m) {
+                      toolRail()
+                      Column(Modifier.weight(1f).fillMaxHeight()) {
                         stage(Modifier.weight(1f).fillMaxWidth(), true)
-                        under()
+                        if (!bigStage) StageBar(
+                            chips = if (showChips) chips else null, media = media,
+                            actions = if (!engine.isActive && !engine.recording) null else LiveActions(
+                                markers.size, vm::addMarker, engine.settings.replaySeconds, vm::saveReplay, engine.replaying, vm::playReplay,
+                            ),
+                            mediaBar = mediaBar,
+                        )
+                      }
                     }
                 },
-                rail = {
-                    // Dock diperkecil: panggung hampir selebar layar.
-                    CollapsedDockRail(
-                        engine = engine,
-                        labels = tabLabels,
-                        onExpand = { t -> if (t != null) pickTab(t) else collapsed = false },
-                        onRecord = vm::toggleRecording,
-                        onGoLive = onGoLive,
-                    )
+                rail = { m ->
+                    DockRail(engine, tabLabels, onExpand = pickTab, onRecord = vm::toggleRecording, onGoLive = onGoLive, modifier = m)
                 },
                 dock = { control, m ->
                     Column(m) {
@@ -656,10 +683,15 @@ private fun StudioContent(
             )
         } else {
             StackedStudio(
-                collapsed, { collapsed = it },
-                status = { statusBar(true) },
+                collapsed, setCollapsed,
+                status = statusBar,
                 stage = { m -> stage(m, false) },
-                under = under,
+                under = {
+                    if (!bigStage) {
+                        if (media.isNotEmpty()) mediaBar(Modifier.fillMaxWidth())
+                        if (showChips) chips(Modifier.fillMaxWidth())
+                    }
+                },
                 tabs = { control ->
                     Column {
                         DockTabs(shownTab, pickTab, tabLabels, control, growIcon = Icons.Outlined.KeyboardArrowUp, shrinkIcon = Icons.Outlined.KeyboardArrowDown)
@@ -987,6 +1019,7 @@ private val DECK_TYPES = arrayOf(
 private fun Banners(
     vm: StudioViewModel,
     phase: StreamPhase,
+    problem: String?,
     online: Boolean,
     isLive: Boolean,
     throttled: Boolean,
@@ -1003,6 +1036,7 @@ private fun Banners(
                 else stringResource(R.string.studio_reconnecting, phase.secondsLeft, phase.attempt),
                 YukColors.Warning,
             )
+            if (!phase.waitingNetwork) problem?.let { StatusBanner(it, YukColors.Warning) }
         }
         if (!online && isLive) StatusBanner(stringResource(R.string.msg_network_lost), YukColors.Warning)
         if (weak && isLive && phase is StreamPhase.Live && online) StatusBanner(stringResource(R.string.studio_weak_connection), YukColors.Warning)

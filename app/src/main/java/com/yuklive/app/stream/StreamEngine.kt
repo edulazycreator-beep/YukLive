@@ -1,5 +1,7 @@
 package com.yuklive.app.stream
 
+import com.yuklive.app.core.destination.RoutePlan
+import com.yuklive.app.core.destination.Ingest
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -140,6 +142,8 @@ data class EngineState(
     val settings: StreamSettings = StreamSettings(),
     val throttled: Boolean = false,
     val destinationName: String? = null,
+    /** Kenapa siaran terputus atau belum tersambung; tampil selama menyambung ulang. */
+    val problem: String? = null,
     val online: Boolean = true,
     val device: DeviceStatus = DeviceStatus(),
     val switching: Boolean = false,
@@ -210,7 +214,10 @@ class StreamEngine @Inject constructor(
     private var preparedWith: StreamSettings? = null
     private var previewView: SurfaceView? = null
 
-    private var endpoint: String? = null
+    private var plan = RoutePlan(listOf(""))
+    private var liveTo: Destination? = null
+    private var connectedAt = 0L
+    private var shortLives = 0
     private var userEnding = false
     private var reconnectAttempt = 0
     private var countdownJob: Job? = null
@@ -605,72 +612,87 @@ class StreamEngine @Inject constructor(
         val s = ensureStream()
         if (preparedWith == null && !prepare(_state.value.settings)) return
         runCatching {
-            // Layar preview diganti (mis. Studio Mode dinyalakan): lepas yang lama dulu.
-            if (s.isOnPreview && old != null && old !== view) {
-                gate.closing { s.stopPreview(true) }
-                if (!isBusy()) camera.onClosed()
-            }
-            // Didaftarkan sebelum callback pustaka, supaya yang ini dipanggil lebih dulu.
             watchSurface(view)
-            if (!s.isOnPreview) {
-                applyVideoLayout()
-                ensureOverlayFilter(s)
-                s.startPreview(view, true)
-            }
+            // Permukaannya belum ada kalau panggung baru dibuat; [watchSurface] yang menyambungnya nanti.
+            if (view.holder.surface.isValid) showPreview(s, view)
             view.holder.surfaceFrame.let { composer.programSize = it.width() to it.height() }
-            addPvw()
             compositor.start()
             _state.update { it.copy(previewing = true) }
             applyMusic()
-            if (_state.value.source == SourceKind.Camera) scope.launch {
-                delay(600)
-                camera.applySelectedLens()
-            }
         }.onFailure { message(R.string.msg_preview_failed, UiMessage.Level.Error) }
     }
 
     /**
-     * RootEncoder melepas callback-nya saat surface hancur (aplikasi ke background),
-     * jadi preview tidak menyala lagi saat kembali. Callback ini yang menyalakan ulang.
+     * Tampilkan gambar di permukaan ini. Kalau pipeline masih jalan (panel digeser, layar diputar, atau tata letak
+     * berganti), cukup permukaannya yang ditukar: kamera, video, dan input lain tidak dimulai ulang.
      */
+    private fun showPreview(s: LiveStream, view: SurfaceView) {
+        previewEnd?.cancel()
+        val surface = view.holder.surface
+        val size = view.holder.surfaceFrame
+        val gl = s.getGlInterface()
+        if (s.isOnPreview && gl.isRunning) {
+            gate.onWorker { gl.attachPreview(surface) }
+            gl.setPreviewResolution(size.width(), size.height())
+            compositor.invalidate()
+        } else {
+            applyVideoLayout()
+            ensureOverlayFilter(s)
+            s.startPreview(surface, size.width(), size.height())
+            applyOrientation(s, _state.value.source)
+            compositor.invalidate()
+            if (_state.value.source == SourceKind.Camera) scope.launch {
+                delay(600)
+                camera.applySelectedLens()
+            }
+        }
+        addPvw()
+    }
+
     private val watchedViews = java.util.WeakHashMap<SurfaceView, Boolean>()
 
+    /** Permukaan panggung diurus sendiri: pustaka selalu mematikan semua input begitu permukaannya hilang. */
     private fun watchSurface(view: SurfaceView) {
-        if (watchedViews.containsKey(view)) return
-        watchedViews[view] = true
+        if (watchedViews.put(view, true) != null) return
         view.holder.addCallback(object : android.view.SurfaceHolder.Callback {
             override fun surfaceCreated(holder: android.view.SurfaceHolder) {
-                view.post {
-                    val s = stream ?: return@post
-                    if (previewView !== view || s.isOnPreview || preparedWith == null) return@post
-                    runCatching {
-                        ensureOverlayFilter(s)
-                        s.startPreview(view, true)
-                        applyOrientation(s, _state.value.source)
-                        addPvw()
-                        compositor.invalidate()
-                    }
-                    if (_state.value.source == SourceKind.Camera) scope.launch {
-                        delay(600)
-                        camera.applySelectedLens()
-                    }
-                }
+                val s = stream ?: return
+                if (previewView !== view || preparedWith == null) return
+                runCatching { showPreview(s, view) }
             }
             override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) {
                 if (previewView !== view) return
                 composer.programSize = width to height
                 runCatching { stream?.getGlInterface()?.setPreviewResolution(width, height) }
             }
-            // Sesaat setelah ini pustaka menghentikan preview-nya sendiri.
-            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) = gate.note()
+            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {
+                if (previewView === view) hidePreview()
+            }
         })
     }
 
-    fun detachPreview(view: SurfaceView) {
-        if (previewView !== view) return
-        previewView = null
+    private var previewEnd: Job? = null
+
+    /**
+     * Permukaannya hilang. Gambarnya dilepas saat itu juga, tapi input baru dihentikan kalau dalam
+     * [PREVIEW_LINGER_MS] tidak ada permukaan pengganti.
+     */
+    private fun hidePreview() {
         val s = stream ?: return
-        runCatching { if (s.isOnPreview) gate.closing { s.stopPreview(true) } }
+        gate.onWorker { s.getGlInterface().deAttachPreview() }
+        previewEnd?.cancel()
+        previewEnd = scope.launch {
+            // Studio masih terlihat berarti panggungnya hanya sedang tertutup, bukan ditinggalkan.
+            do delay(PREVIEW_LINGER_MS) while (previewView != null && studioShown.value)
+            endPreview(s)
+        }
+    }
+
+    private fun endPreview(s: LiveStream) {
+        previewEnd = null
+        runCatching { if (s.isOnPreview) gate.closing { s.stopPreview() } }
+        // Aplikasi hanya pindah ke belakang: halaman web dan panggilan dibiarkan, Studio-nya masih ada.
+        if (previewView != null) return
         if (!isBusy()) {
             // Input lain ikut istirahat; menyala lagi saat pipeline memberi permukaan baru.
             stopInputs()
@@ -681,6 +703,12 @@ class StreamEngine @Inject constructor(
         applyMusic()
     }
 
+    fun detachPreview(view: SurfaceView) {
+        if (previewView !== view) return
+        previewView = null
+        hidePreview()
+    }
+
     // ---------------------------------------------------------------- Live
 
     fun goLive(destination: Destination) {
@@ -688,13 +716,16 @@ class StreamEngine @Inject constructor(
         val s = ensureStream()
         val settings = _state.value.settings
         if (preparedWith == null && !prepare(settings)) return
-        val url = destination.endpoint()
-        endpoint = url
+        plan = RoutePlan(destination.routes())
+        liveTo = destination
+        connectedAt = 0L
+        shortLives = 0
+        silentSeconds = 0
         userEnding = false
         reconnectAttempt = 0
         batteryWarned = false
         subtitles.resetTranscript()
-        _state.update { it.copy(phase = StreamPhase.Connecting, destinationName = destination.name) }
+        _state.update { it.copy(phase = StreamPhase.Connecting, destinationName = destination.name, problem = null) }
         _stats.value = StreamStats(targetBitrateKbps = settings.videoBitrateKbps)
         weakCount = 0
         if (_state.value.recording) earlierRecordMarkers = earlierRecordMarkers + _markers.value
@@ -715,7 +746,7 @@ class StreamEngine @Inject constructor(
             s.getStreamClient().setReTries(MAX_RETRIES)
             ensureOverlayFilter(s)
             compositor.warmUp()
-            s.startStream(url)
+            s.startStream(plan.current)
             // Tanpa encoder rekaman sendiri, rekaman yang sudah jalan mengikuti bitrate siaran.
             if (!s.splitRecord) s.setVideoBitrateOnFly(settings.videoBitrateKbps * 1000)
             if (settings.recordLocally && !s.isRecording) startRecording(s)
@@ -725,12 +756,48 @@ class StreamEngine @Inject constructor(
                 val dest = destinationRepo.current().destinations.firstOrNull { it.id == settings.verticalDestinationId }
                 if (!_state.value.isActive) return@launch // siaran utama keburu berakhir
                 if (dest == null) message(R.string.msg_vertical_no_dest, UiMessage.Level.Warning)
-                else vertical.startStream(dest.endpoint(), settings, compositor.liveStartedAt ?: SystemClock.elapsedRealtime())
+                else vertical.startStream(dest.routes(), settings, compositor.liveStartedAt ?: SystemClock.elapsedRealtime())
             }
         }.onFailure {
+            if (saferEncoder(s)) return@onFailure
             message(UiText.res(R.string.msg_start_failed, it.message.orEmpty()), UiMessage.Level.Error)
             cleanupAfterEnd()
         }
+    }
+
+    /**
+     * Mode encoder. Sebagian HP menerima setelan terbaik tapi encoder-nya tidak pernah mengirim gambar, jadi
+     * servernya tersambung tanpa isi. 0 = setelan terbaik, 1 = satu encoder dengan profil dasar, 2 = ditambah 720p 30 fps.
+     */
+    private var encoderSafety = 0
+    private var silentSeconds = 0
+    private var sentFrames = 0L
+
+    /** Ulangi siaran dengan encoder yang lebih sederhana. @return false kalau sudah yang paling sederhana. */
+    private fun saferEncoder(s: LiveStream): Boolean {
+        val to = liveTo ?: return false
+        if (encoderSafety >= 2) return false
+        encoderSafety++
+        message(if (encoderSafety == 1) R.string.msg_encoder_basic else R.string.msg_encoder_720, UiMessage.Level.Warning)
+        userEnding = true
+        session.active = false
+        stopMainStream(s)
+        if (s.isRecording) toggleRecording()
+        preparedWith = null
+        cleanupAfterEnd() // sekalian menyiapkan ulang encoder
+        goLive(to)
+        return true
+    }
+
+    /** Siaran tersambung dan jaringan lancar, tapi beberapa detik tidak ada gambar yang terkirim. */
+    private fun watchEncoder(s: LiveStream, congested: Boolean) {
+        val sent = runCatching { s.getStreamClient().getSentVideoFrames() }.getOrDefault(0L)
+        val stuck = sent == sentFrames && !congested && _state.value.phase is StreamPhase.Live && _state.value.online
+        sentFrames = sent
+        silentSeconds = if (stuck) silentSeconds + 1 else 0
+        if (silentSeconds < SILENT_LIMIT_S) return
+        silentSeconds = 0
+        scope.launch { if (_state.value.isActive) saferEncoder(s) }
     }
 
     fun endLive() {
@@ -1688,25 +1755,20 @@ class StreamEngine @Inject constructor(
     private fun reprepareIfNeeded(settings: StreamSettings) {
         val s = stream ?: return
         if (preparedWith?.encoderKey == settings.encoderKey || isBusy()) return
+        // Pengguna memilih setelan lain: beri kesempatan lagi pada encoder terbaik.
+        if (preparedWith != null) encoderSafety = 0
         val view = previewView
-        val wasPreview = s.isOnPreview
-        if (wasPreview) runCatching { gate.closing { s.stopPreview(true) } }
-        if (prepare(settings) && wasPreview && view != null) {
-            runCatching {
-                ensureOverlayFilter(s)
-                s.startPreview(view, true)
-            }
-            if (_state.value.source == SourceKind.Camera) scope.launch {
-                delay(600)
-                camera.applySelectedLens()
-            }
-        }
+        if (s.isOnPreview) runCatching { gate.closing { s.stopPreview() } }
+        // Panggung yang sedang dibuat ulang (layar berputar) menyambung sendiri lewat [watchSurface].
+        if (prepare(settings) && view != null && view.holder.surface.isValid) runCatching { showPreview(s, view) }
     }
 
     private fun prepare(requested: StreamSettings): Boolean {
         uvc.prefer(requested.resolution.height, requested.fps)
         val s = ensureStream()
-        var settings = requested
+        var settings = if (encoderSafety < 2) requested else requested.copy(
+            resolution = com.yuklive.app.core.settings.Resolution.HD720, fps = minOf(requested.fps, 30),
+        )
         val ok = runCatching { prepareWith(s, settings) }.getOrElse { false }
         if (!ok && settings.resolution != com.yuklive.app.core.settings.Resolution.HD720) {
             // Fallback: resolusi/fps tidak didukung sumber / encoder.
@@ -1746,7 +1808,7 @@ class StreamEngine @Inject constructor(
         val split = st.recordBitrateKbps > st.videoBitrateKbps && st.splitRecordLoad <= EncoderSupport.pixelBudget
         val high = if (st.codec == VideoCodecOption.H264) EncoderSupport.highProfile else -1
         // Dari yang terbaik; HP yang menolak salah satunya tetap mendapat yang paling dasar.
-        val video = listOf(split to high, false to high, false to -1).distinct().any { (separate, profile) ->
+        val video = (if (encoderSafety > 0) listOf(false to -1) else listOf(split to high, false to high, false to -1)).distinct().any { (separate, profile) ->
             s.getGlInterface().setEncoderRecordSize(0, 0)
             s.splitRecord = separate
             runCatching {
@@ -1989,6 +2051,9 @@ class StreamEngine @Inject constructor(
             // tetap dihitung sebagai awal live (durasi, statistik, timer overlay).
             val wasReconnect = liveSession.state.value.isLive
             reconnectAttempt = 0
+            plan.connected()
+            connectedAt = SystemClock.elapsedRealtime()
+            silentSeconds = 0
             _state.update { it.copy(phase = StreamPhase.Live) }
             if (!wasReconnect) {
                 liveSession.start()
@@ -2013,13 +2078,18 @@ class StreamEngine @Inject constructor(
                 _state.update { it.copy(phase = StreamPhase.Reconnecting(0, reconnectAttempt, waitingNetwork = true)) }
                 return@launch
             }
-            val canRetry = runCatching { s.getStreamClient().reTry(RETRY_DELAY_MS, reason) }.getOrDefault(false)
+            if (connectedAt > 0 && SystemClock.elapsedRealtime() - connectedAt < SHORT_LIVE_MS) shortLives++
+            connectedAt = 0L
+            val problem = friendlyReason(reason)
+            _state.update { it.copy(problem = problem) }
+            if (plan.failed()) message(R.string.msg_route_changed, UiMessage.Level.Info)
+            val canRetry = runCatching { s.getStreamClient().reTry(RETRY_DELAY_MS, reason, plan.current) }.getOrDefault(false)
             if (canRetry) {
                 startCountdown(reconnectAttempt)
             } else {
                 stopMainStream(s)
                 cleanupAfterEnd()
-                message(UiText.res(R.string.msg_connection_failed, friendlyReason(reason)), UiMessage.Level.Error)
+                message(UiText.res(R.string.msg_connection_failed, problem), UiMessage.Level.Error)
             }
         }
     }
@@ -2051,7 +2121,7 @@ class StreamEngine @Inject constructor(
     private fun retryNow(attempt: Int) {
         val s = stream ?: return
         if (userEnding || !_state.value.isActive) return
-        val ok = runCatching { s.getStreamClient().reTry(500, "network back") }.getOrDefault(false)
+        val ok = runCatching { s.getStreamClient().reTry(500, "network back", plan.current) }.getOrDefault(false)
         if (ok) startCountdown(attempt) else {
             stopMainStream(s)
             cleanupAfterEnd()
@@ -2157,6 +2227,7 @@ class StreamEngine @Inject constructor(
                 val s = stream ?: break
                 val dropped = runCatching { s.getStreamClient().getDroppedVideoFrames() }.getOrDefault(0L)
                 val congested = runCatching { s.getStreamClient().hasCongestion() }.getOrDefault(false)
+                watchEncoder(s, congested)
                 _stats.update { st ->
                     val target = max(1, st.targetBitrateKbps)
                     val live = _state.value.phase is StreamPhase.Live
@@ -2186,12 +2257,16 @@ class StreamEngine @Inject constructor(
 
     private fun friendlyReason(reason: String): String {
         val r = reason.lowercase()
+        val refusedKey = "badname" in r || "rejected" in r || "publish.failed" in r
         return when {
+            // YouTube menerima sambungan apa saja, lalu memutusnya kalau key-nya salah atau kanalnya belum boleh live.
+            Ingest.isYoutube(plan.current) && (refusedKey || shortLives >= 2) -> context.getString(R.string.reason_youtube_key)
+            refusedKey -> context.getString(R.string.reason_key)
             "timeout" in r || "timed out" in r -> context.getString(R.string.reason_timeout)
             "refused" in r -> context.getString(R.string.reason_refused)
             "unknownhost" in r || "unable to resolve" in r || "no address" in r -> context.getString(R.string.reason_host)
             "ssl" in r || "tls" in r || "certificate" in r -> context.getString(R.string.reason_tls)
-            "broken pipe" in r || "reset" in r || "closed" in r -> context.getString(R.string.reason_closed)
+            "broken pipe" in r || "reset" in r || "closed" in r || "handshake" in r || "eof" in r || "end of stream" in r -> context.getString(R.string.reason_closed)
             else -> reason
         }
     }
@@ -2205,6 +2280,11 @@ class StreamEngine @Inject constructor(
     private companion object {
         const val MAX_RETRIES = 30
         const val RETRY_DELAY_MS = 5000L
+        /** Siaran yang putus secepat ini berarti ditolak server, bukan gangguan sinyal. */
+        const val SHORT_LIVE_MS = 20_000L
+        const val SILENT_LIMIT_S = 8
+        /** Jeda sebelum input dimatikan setelah panggung hilang; cukup untuk layar yang berputar. */
+        const val PREVIEW_LINGER_MS = 4_000L
         const val FADE_MS = 250L
         const val MOVE_MS = 600L
         /** Batas menunggu input scene tujuan menyala sebelum transisi bergerak dimulai. */
