@@ -65,14 +65,16 @@ jobs:
         run: |
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
           unzip -l "$APK" | grep -E "ophone_denoise|mlkit|tflite|face" || true
-          for ABI in arm64-v8a armeabi-v7a; do
-            for LIB in ophone_denoise ophone_ndi ndi; do unzip -l "$APK" | grep -q "lib/$ABI/lib$LIB.so"; done
-          done
-          for F in call/host.js deck/deck.js remote/index.html; do unzip -l "$APK" | grep -q "assets/$F"; done
+          unzip -l "$APK" > isi.txt
           MAP=app/build/outputs/mapping/release/mapping.txt
-          for C in com.yuklive.app.audio.RnNoise com.yuklive.app.video.ndi.Ndi; do grep -q "^$C -> $C:" $MAP; done
+          ada() { grep -qE "$1" "$2" || { echo "::error::Tidak ada di APK: $1"; exit 1; }; }
+          for ABI in arm64-v8a armeabi-v7a; do
+            for LIB in ophone_denoise ophone_ndi ndi; do ada "lib/$ABI/lib$LIB.so" isi.txt; done
+          done
+          for F in call/host.js deck/deck.js remote/index.html; do ada "assets/$F" isi.txt; done
+          for C in com.yuklive.app.audio.RnNoise com.yuklive.app.video.ndi.Ndi; do ada "^$C -> $C:" $MAP; done
           # Fungsi yang dipanggil dari JavaScript tidak boleh berganti nama.
-          for M in exchange event opened; do grep -E "\) -> $M$" $MAP | head -1 | grep -q .; done
+          for M in exchange event opened; do ada " $M\(.* -> $M$" $MAP; done
 
       - name: Upload APK debug
         uses: actions/upload-artifact@v4
