@@ -118,7 +118,7 @@ class CallVideoSource internal constructor(
                     change { it.copy(status = s) }
                 }
                 "name" -> change { it.copy(guest = o.optString("name").take(40)) }
-                "video" -> change { it.copy(videoOn = o.optBoolean("on"), width = o.optInt("width"), height = o.optInt("height")) }
+                "video" -> change { it.copy(videoOn = o.optBoolean("on"), cameraOff = o.optBoolean("off"), width = o.optInt("width"), height = o.optInt("height")) }
                 "latency" -> change { it.copy(latencyMs = o.optInt("ms")) }
             }
         }

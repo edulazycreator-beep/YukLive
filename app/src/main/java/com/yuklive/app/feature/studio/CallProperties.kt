@@ -48,7 +48,11 @@ internal fun callStatusText(state: CallState?): String = when (state?.status) {
     CallStatus.Waiting -> stringResource(R.string.call_waiting)
     CallStatus.Live -> {
         val name = state.guest.ifBlank { stringResource(R.string.call_guest) }
-        if (state.width > 0) stringResource(R.string.call_live, name, state.height) else stringResource(R.string.call_live_audio, name)
+        when {
+            state.width > 0 -> stringResource(R.string.call_live, name, state.height)
+            state.cameraOff -> stringResource(R.string.call_live_audio, name)
+            else -> stringResource(R.string.call_joined, name)
+        }
     }
     CallStatus.Recovering -> stringResource(R.string.call_recovering)
     CallStatus.Left -> stringResource(R.string.call_left)

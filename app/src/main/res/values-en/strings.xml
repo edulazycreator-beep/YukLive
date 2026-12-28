@@ -1042,4 +1042,5 @@
     <string name="project_added_some">Only %1$d scenes were added because 8 is the most.</string>
     <string name="project_failed_title">That did not work</string>
     <string name="language_code">en</string>
+    <string name="call_joined">%1$s connected</string>
 </resources>

@@ -32,6 +32,8 @@ data class CallState(
     val height: Int = 0,
     val latencyMs: Int = 0,
     val videoOn: Boolean = false,
+    /** Tamu mematikan kameranya (atau memang tidak punya). */
+    val cameraOff: Boolean = false,
 )
 
 /**
