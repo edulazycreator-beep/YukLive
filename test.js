@@ -8,7 +8,7 @@ http.createServer((q, s) => { const f = path.join('web', q.url.split('?')[0]); i
   const A = await puppeteer.launch({ executablePath: chrome, args, headless: true, defaultViewport: { width: 1280, height: 720 } });
   const B = await puppeteer.launch({ executablePath: chrome, args, headless: true, defaultViewport: { width: 1280, height: 720 } });
   const host = await A.newPage();
-  const DBG=[]; host.on('console',(m)=>{const t=m.text(); if(/Sending|OUT|IN |offer|publish|seed|answer|error|fail/i.test(t)) DBG.push(t.slice(0,260))}); host.on('pageerror', (e) => console.log('HOST ERR', e.message)); host.on('console', (m) => ['error', 'warn'].includes(m.type()) && console.log('HOST', m.type(), m.text().slice(0, 200)));
+  const DBG=[]; host.on('console',(m)=>{const t=m.text(); if(/Sending|OUT|IN |offer|publish|seed|answer|error|fail/i.test(t)) DBG.push(t.slice(0,700))}); host.on('pageerror', (e) => console.log('HOST ERR', e.message)); host.on('console', (m) => ['error', 'warn'].includes(m.type()) && console.log('HOST', m.type(), m.text().slice(0, 200)));
   await host.evaluateOnNewDocument(() => {
     window.LOG = []; window.IN = { chunks: 0, peak: 0, voiced: 0 }; let phase = 0;
     window.CallHost = {
@@ -36,7 +36,7 @@ http.createServer((q, s) => { const f = path.join('web', q.url.split('?')[0]); i
     if (i === 3) { await host.screenshot({ path: 'out/host.png' }); await page.screenshot({ path: 'out/tamu.png' }); }
   }
   console.log('PCS tamu', JSON.stringify(await page.evaluate(()=>PCS.map(p=>[p.connectionState,p.signalingState,p.getReceivers().length,p.getSenders().length]))), 'PCS host', JSON.stringify(await host.evaluate(()=>PCS.map(p=>[p.connectionState,p.signalingState,p.getReceivers().length,p.getSenders().length]))));
-  console.log('DBG host\n'+DBG.slice(0,60).join('\n')); console.log('LOG tamu\n'+GL.slice(0,60).join('\n'));
+  console.log('DBG host\n'+DBG.slice(28,150).join('\n')); console.log('LOG tamu\n'+GL.slice(0,90).join('\n'));
   process.exit(0);
 
   await page.close(); await sleep(12000);
