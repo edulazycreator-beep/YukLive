@@ -1059,4 +1059,22 @@
     <string name="web_scroll_up">Scroll up</string>
     <string name="web_scroll_down">Scroll down</string>
     <string name="web_backspace">Delete one letter</string>
+    <string name="eleven_hint">The most accurate, but it needs internet and your own ElevenLabs API key. It uses your quota while there is sound; long silence is not sent. The key is encrypted on this phone and is not part of backups.</string>
+    <string name="eleven_key">ElevenLabs API key</string>
+    <string name="eleven_save">Save &amp; test</string>
+    <string name="eleven_checking">Testing…</string>
+    <string name="eleven_get_key">Get an API key</string>
+    <string name="eleven_language">Spoken language</string>
+    <string name="eleven_ok">Connected. ElevenLabs subtitles are ready.</string>
+    <string name="eleven_no_key">Enter your ElevenLabs API key first.</string>
+    <string name="eleven_wrong_key">ElevenLabs rejected the API key. Check it, and make sure Speech to Text is allowed for that key.</string>
+    <string name="eleven_quota">Your ElevenLabs quota is used up.</string>
+    <string name="eleven_terms">Open elevenlabs.io and accept the Speech to Text terms first.</string>
+    <string name="eleven_network">Could not reach ElevenLabs. Check your internet and try again.</string>
+    <string name="filter_key_white">White</string>
+    <string name="filter_key_black">Black</string>
+    <string name="filter_key_from_image">From image</string>
+    <string name="filter_key_outside">Only the outer background</string>
+    <string name="filter_key_outside_hint">The same colour inside the object, like white letters in a logo, stays.</string>
+    <string name="filter_chroma_image_hint">Remove a plain background: green, blue, white, or whatever is in the corners.</string>
 </resources>

@@ -1,5 +1,7 @@
 package com.yuklive.app.subtitle
 
+import com.yuklive.app.subtitle.engine.ElevenLabsKey
+import com.yuklive.app.subtitle.engine.ElevenLabsEngine
 import android.content.Context
 import android.os.SystemClock
 import com.yuklive.app.audio.AudioMixer
@@ -39,6 +41,7 @@ class SubtitleEngine @Inject constructor(
     private val repository: SubtitleRepository,
     private val mixer: AudioMixer,
     private val voskModels: VoskModelManager,
+    private val elevenLabs: ElevenLabsKey,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -95,12 +98,12 @@ class SubtitleEngine @Inject constructor(
     init {
         scope.launch {
             var lastKey: Any? = null
-            combine(repository.config, studioOn) { c, on -> c to on }.collect { (c, on) ->
+            combine(repository.config, studioOn, elevenLabs.key) { c, on, key -> Triple(c, on, key) }.collect { (c, on, apiKey) ->
                 config = c
                 offsetOverride?.let { o -> if (o.first == c.style.offsetX && o.second == c.style.offsetY) offsetOverride = null }
                 synchronized(lock) { version++ }
                 val listen = c.enabled || c.voiceCommands && on
-                val key = listOf(listen, c.engine, c.language, c.voskModel)
+                val key = listOf(listen, c.engine, c.language, c.voskModel, if (c.engine == SpeechEngineType.ElevenLabs) apiKey else null)
                 if (key != lastKey) {
                     lastKey = key
                     if (listen) startRecognition() else stopRecognition()
@@ -202,6 +205,14 @@ class SubtitleEngine @Inject constructor(
                 }
                 VoskEngine(voskModels.modelDir(name), listener)
             }
+            SpeechEngineType.ElevenLabs -> {
+                val key = elevenLabs.key.value ?: return // masih dibaca; dimulai lagi begitu siap
+                if (key.isEmpty()) {
+                    _recognizer.value = RecognizerState(RecognizerStatus.Error, errorCode = "nokey")
+                    return
+                }
+                ElevenLabsEngine(key, listener)
+            }
         }
         engine = e
         _recognizer.value = RecognizerState(RecognizerStatus.Starting)
@@ -210,7 +221,8 @@ class SubtitleEngine @Inject constructor(
             mixer.acquireMonitor()
             monitoring = true
         }
-        e.start(c.language)
+        // "Otomatis" hanya dikenal ElevenLabs.
+        e.start(if (c.language == SubtitleConfig.AUTO && c.engine != SpeechEngineType.ElevenLabs) "id-ID" else c.language)
     }
 
     private fun stopRecognition() {

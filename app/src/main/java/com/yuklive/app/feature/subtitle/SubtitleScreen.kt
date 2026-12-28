@@ -119,12 +119,14 @@ fun SubtitleScreen(onBack: () -> Unit, viewModel: SubtitleViewModel = hiltViewMo
             }
             Spacer(Modifier.height(Dimens.S1))
             ScrollPills(
-                listOf(stringResource(R.string.engine_android), stringResource(R.string.engine_vosk)),
+                listOf(stringResource(R.string.engine_android), stringResource(R.string.engine_vosk), "ElevenLabs"),
                 config.engine.ordinal,
                 { viewModel.setEngine(SpeechEngineType.entries[it]) },
             )
             Spacer(Modifier.height(Dimens.S1))
-            if (config.engine == SpeechEngineType.Android) {
+            if (config.engine == SpeechEngineType.ElevenLabs) {
+                ElevenLabsSection(viewModel, config.language)
+            } else if (config.engine == SpeechEngineType.Android) {
                 ScrollPills(
                     SubtitleConfig.Languages.map { it.second },
                     SubtitleConfig.Languages.indexOfFirst { it.first == config.language }.coerceAtLeast(0),
@@ -287,6 +289,7 @@ private fun recognizerText(status: RecognizerStatus, error: String?): String = w
         "network" -> stringResource(R.string.rec_err_network)
         "model" -> stringResource(R.string.rec_err_model)
         "unavailable" -> stringResource(R.string.rec_err_unavailable)
+        "nokey", "auth", "quota", "terms" -> stringResource(elevenLabsError(error))
         else -> stringResource(R.string.rec_err_generic)
     }
 }
@@ -316,6 +319,46 @@ private fun SubtitlePreview(viewModel: SubtitleViewModel, modifier: Modifier = M
             }
             drawIntoCanvas { c -> viewModel.renderer.draw(c.nativeCanvas, size.width, size.height, frame, t) }
         }
+    }
+}
+
+private fun elevenLabsError(code: String): Int = when (code) {
+    "nokey" -> R.string.eleven_no_key
+    "auth" -> R.string.eleven_wrong_key
+    "quota" -> R.string.eleven_quota
+    "terms" -> R.string.eleven_terms
+    else -> R.string.eleven_network
+}
+
+/** Subtitle lewat ElevenLabs: API key milik pengguna dan pilihan bahasa. */
+@Composable
+private fun ElevenLabsSection(viewModel: SubtitleViewModel, language: String) {
+    val saved by viewModel.elevenLabsKey.collectAsStateWithLifecycle()
+    val check by viewModel.keyCheck.collectAsStateWithLifecycle()
+    val checking by viewModel.checking.collectAsStateWithLifecycle()
+    var key by remember(saved) { mutableStateOf(saved.orEmpty()) }
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    Column {
+        Text(stringResource(R.string.eleven_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+        Spacer(Modifier.height(Dimens.S1))
+        YukTextField(key, { key = it.trim() }, label = stringResource(R.string.eleven_key), placeholder = "sk_…", password = true)
+        Spacer(Modifier.height(Dimens.S1))
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+            PillButton(stringResource(if (checking) R.string.eleven_checking else R.string.eleven_save), onClick = { viewModel.saveElevenLabsKey(key) },
+                enabled = !checking && saved != null && (key.isNotEmpty() || !saved.isNullOrEmpty()), height = 40.dp)
+            PillButton(stringResource(R.string.eleven_get_key), onClick = { runCatching { uri.openUri("https://elevenlabs.io/app/settings/api-keys") } },
+                variant = PillVariant.Secondary, height = 40.dp)
+        }
+        check?.let { code ->
+            Spacer(Modifier.height(Dimens.S1))
+            if (code.isEmpty()) StatusBanner(stringResource(R.string.eleven_ok), YukColors.Success)
+            else StatusBanner(stringResource(elevenLabsError(code)), YukColors.Live)
+        }
+        Spacer(Modifier.height(Dimens.S2))
+        YukLabel(stringResource(R.string.eleven_language))
+        Spacer(Modifier.height(6.dp))
+        val languages = listOf(SubtitleConfig.AUTO to stringResource(R.string.cam_mode_auto)) + SubtitleConfig.Languages
+        ScrollPills(languages.map { it.second }, languages.indexOfFirst { it.first == language }.coerceAtLeast(0), { viewModel.setLanguage(languages[it].first) })
     }
 }
 

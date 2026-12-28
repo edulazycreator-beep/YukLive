@@ -89,6 +89,8 @@ data class OverlayLayer(
     val keyColor: Int = 0xFF00FF00.toInt(),
     val keySimilarity: Float = 0.35f,
     val keySmooth: Float = 0.08f,
+    /** Gambar: hanya hapus latar yang menyambung dari tepi, jadi warna yang sama di dalam objek tetap utuh. */
+    val keyOutside: Boolean = false,
     /** LUT warna: "preset:<id>" / "file:<nama>" / kosong. */
     val lut: String = "",
     val lutMix: Float = 1f,

@@ -1063,4 +1063,22 @@
     <string name="web_scroll_up">Gulir ke atas</string>
     <string name="web_scroll_down">Gulir ke bawah</string>
     <string name="web_backspace">Hapus satu huruf</string>
+    <string name="eleven_hint">Paling akurat, tapi perlu internet dan API key ElevenLabs milikmu sendiri. Kuotanya terpakai selama ada suara; hening yang lama tidak dikirim. Key disimpan terenkripsi di HP ini dan tidak ikut cadangan.</string>
+    <string name="eleven_key">API key ElevenLabs</string>
+    <string name="eleven_save">Simpan &amp; tes</string>
+    <string name="eleven_checking">Mencoba…</string>
+    <string name="eleven_get_key">Buat API key</string>
+    <string name="eleven_language">Bahasa yang diucapkan</string>
+    <string name="eleven_ok">Tersambung. Subtitle ElevenLabs siap dipakai.</string>
+    <string name="eleven_no_key">Isi API key ElevenLabs dulu.</string>
+    <string name="eleven_wrong_key">API key ElevenLabs ditolak. Periksa lagi, dan pastikan izin Speech to Text menyala untuk key itu.</string>
+    <string name="eleven_quota">Kuota ElevenLabs habis.</string>
+    <string name="eleven_terms">Buka elevenlabs.io dan setujui ketentuan Speech to Text dulu.</string>
+    <string name="eleven_network">ElevenLabs tidak bisa dihubungi. Periksa internet lalu coba lagi.</string>
+    <string name="filter_key_white">Putih</string>
+    <string name="filter_key_black">Hitam</string>
+    <string name="filter_key_from_image">Dari gambar</string>
+    <string name="filter_key_outside">Hanya latar luar</string>
+    <string name="filter_key_outside_hint">Warna yang sama di dalam objek (mis. huruf putih di logo) tetap utuh.</string>
+    <string name="filter_chroma_image_hint">Hapus latar satu warna: hijau, biru, putih, atau warna lain di pojok gambar.</string>
 </resources>

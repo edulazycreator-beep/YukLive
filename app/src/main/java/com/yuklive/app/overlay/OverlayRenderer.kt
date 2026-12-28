@@ -1,7 +1,6 @@
 package com.yuklive.app.overlay
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -127,7 +126,10 @@ class OverlayRenderer @Inject constructor(
         LayerType.LiveBadge -> 100L
         LayerType.Clock -> 200L
         LayerType.Chat -> 250L
+        // Chroma key dihitung di latar: tengok lagi sampai hasilnya siap.
+        LayerType.Image -> if (layer.imagePath?.let { OverlayImages.pending(layer, it) } == true) 33L else Long.MAX_VALUE
         LayerType.Slideshow -> when {
+            layer.slides.any { OverlayImages.pending(layer, it) } && layer.slides.size < 2 -> 33L
             layer.slides.size < 2 -> Long.MAX_VALUE
             // Dijeda: gambarnya diam, tapi tetap ditengok supaya tombol jeda langsung terasa.
             SlideClocks.paused(layer.id) -> 200L
@@ -337,7 +339,7 @@ class OverlayRenderer @Inject constructor(
     }
 
     private fun drawImage(canvas: Canvas, layer: OverlayLayer, w: Float, h: Float, alpha: Int) {
-        val bmp = layer.imagePath?.let { image(it) } ?: return
+        val bmp = layer.imagePath?.let { OverlayImages.of(layer, it) } ?: return
         val targetW = w * BASE_IMAGE_WIDTH
         val targetH = targetW * bmp.height / bmp.width
         drawBitmapBox(canvas, layer, bmp, RectF(-targetW / 2, -targetH / 2, targetW / 2, targetH / 2), h, alpha)
@@ -376,8 +378,10 @@ class OverlayRenderer @Inject constructor(
         val fade = ((now % span) - (span - SLIDE_FADE_MS)).coerceAtLeast(0L) / SLIDE_FADE_MS.toFloat()
         val box = RectF(-layer.w * w / 2, -layer.h * h / 2, layer.w * w / 2, layer.h * h / 2)
         framed(canvas, layer, box, h, alpha) {
-            image(slides[i])?.let { cover(canvas, it, box, alpha) }
-            if (slides.size > 1 && fade > 0f) image(slides[(i + 1) % slides.size])?.let { cover(canvas, it, box, (alpha * fade).toInt()) }
+            // Dengan chroma key, gambar lama ikut memudar; kalau tidak, ia terlihat di balik latar yang hilang.
+            val next = if (slides.size > 1 && fade > 0f) OverlayImages.of(layer, slides[(i + 1) % slides.size]) else null
+            OverlayImages.of(layer, slides[i])?.let { cover(canvas, it, box, if (layer.chromaKey && next != null) (alpha * (1f - fade)).toInt() else alpha) }
+            next?.let { cover(canvas, it, box, (alpha * fade).toInt()) }
         }
     }
 
@@ -538,7 +542,7 @@ class OverlayRenderer @Inject constructor(
                 Pair(maxW + pad * 2, paint.textSize * 1.2f * lines.size + pad * 1.2f)
             }
             LayerType.Image -> {
-                val bmp = layer.imagePath?.let { image(it) }
+                val bmp = layer.imagePath?.let { OverlayImages.load(it) }
                 val tw = (if (w > 0f) w else h * 16 / 9) * BASE_IMAGE_WIDTH
                 Pair(tw, if (bmp != null) tw * bmp.height / bmp.width else tw)
             }
@@ -653,13 +657,6 @@ class OverlayRenderer @Inject constructor(
         val fw = if (w > 0f) w else h * 16 / 9
         val bw = fw * PIP_WIDTH
         return bw to bw * 9f / 16f
-    }
-
-    private fun image(path: String): Bitmap? {
-        images.get(path)?.let { return it }
-        val bmp = runCatching { BitmapFactory.decodeFile(path) }.getOrNull() ?: return null
-        images.put(path, bmp)
-        return bmp
     }
 
     private fun easeOut(t: Float) = 1f - (1f - t) * (1f - t) * (1f - t)

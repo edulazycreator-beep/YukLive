@@ -33,7 +33,7 @@ import com.pedro.encoder.input.sources.video.VideoSource
  * [stop] hanya melepas permukaannya; halamannya sendiri tetap hidup sampai [close], jadi pindah scene atau
  * mulai live tidak memuat ulang halaman dan tidak memutus panggilan.
  */
-abstract class PageVideoSource(protected val context: Context, private val width: Int, private val height: Int) : VideoSource() {
+abstract class PageVideoSource(protected val context: Context, private val pageWidth: Int, private val pageHeight: Int) : VideoSource() {
     protected val main = Handler(Looper.getMainLooper())
     private var display: VirtualDisplay? = null
     private var surface: Surface? = null
@@ -58,7 +58,7 @@ abstract class PageVideoSource(protected val context: Context, private val width
     override fun create(width: Int, height: Int, fps: Int, rotation: Int): Boolean = true
 
     override fun start(surfaceTexture: SurfaceTexture) {
-        surfaceTexture.setDefaultBufferSize(width, height)
+        surfaceTexture.setDefaultBufferSize(pageWidth, pageHeight)
         val old = surface
         val s = Surface(surfaceTexture)
         surface = s
@@ -72,7 +72,7 @@ abstract class PageVideoSource(protected val context: Context, private val width
             val manager = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
             // 160 dpi: 1 piksel halaman = 1 piksel video.
             val v = manager.createVirtualDisplay(
-                "OPhoneLive-page", width, height, 160, s, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY,
+                "OPhoneLive-page", pageWidth, pageHeight, 160, s, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY,
             ) ?: error("layar virtual ditolak")
             display = v
             openPage(v.display)

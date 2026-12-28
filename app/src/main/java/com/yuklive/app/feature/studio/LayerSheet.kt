@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.studio
 
+import com.yuklive.app.overlay.OverlayImages
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -549,16 +550,7 @@ private fun VideoLookTab(layer: OverlayLayer, verticalFeed: Boolean, upd: Edit, 
                 subtitle = stringResource(R.string.filter_chroma_hint))
         }
     }
-    if (layer.chromaKey && !web) {
-        ScrollPills(
-            listOf(stringResource(R.string.filter_key_green), stringResource(R.string.filter_key_blue)),
-            if (layer.keyColor == KEY_BLUE) 1 else 0, { i -> upd { it.copy(keyColor = if (i == 1) KEY_BLUE else KEY_GREEN) } },
-        )
-        LabeledSlider(stringResource(R.string.filter_similarity), "${(layer.keySimilarity * 100).roundToInt()}",
-            layer.keySimilarity, { v -> upd { it.copy(keySimilarity = v) } }, valueRange = 0.05f..0.8f)
-        LabeledSlider(stringResource(R.string.filter_smooth), "${(layer.keySmooth * 100).roundToInt()}",
-            layer.keySmooth, { v -> upd { it.copy(keySmooth = v) } }, valueRange = 0.01f..0.3f)
-    }
+    if (layer.chromaKey && !web) KeyControls(layer, upd, image = null)
     LabeledSlider(stringResource(R.string.filter_brightness), "${(layer.brightness * 100).roundToInt()}",
         layer.brightness, { v -> upd { it.copy(brightness = v) } }, valueRange = -0.5f..0.5f)
     LabeledSlider(stringResource(R.string.filter_contrast), String.format(Locale.US, "%.2f", layer.contrast),
@@ -570,6 +562,30 @@ private fun VideoLookTab(layer: OverlayLayer, verticalFeed: Boolean, upd: Edit, 
 
 private const val KEY_GREEN = 0xFF00FF00.toInt()
 private const val KEY_BLUE = 0xFF0000FF.toInt()
+private const val KEY_WHITE = 0xFFFFFFFF.toInt()
+private const val KEY_BLACK = 0xFF000000.toInt()
+
+/** Warna latar yang dihapus dan ketelitiannya. [image] = gambar yang warnanya bisa diambil dari pojoknya. */
+@Composable
+private fun KeyControls(layer: OverlayLayer, upd: Edit, image: String?) {
+    val fixed = listOf(KEY_GREEN, KEY_BLUE, KEY_WHITE, KEY_BLACK)
+    val names = listOf(R.string.filter_key_green, R.string.filter_key_blue, R.string.filter_key_white, R.string.filter_key_black)
+        .map { stringResource(it) } + if (image != null) listOf(stringResource(R.string.filter_key_from_image)) else emptyList()
+    ScrollPills(names, fixed.indexOf(layer.keyColor).let { if (it < 0 && image != null) fixed.size else it }, { i ->
+        val color = fixed.getOrNull(i) ?: image?.let(OverlayImages::cornerColor) ?: return@ScrollPills
+        // Putih dan hitam sering juga ada di dalam gambarnya, jadi bawaannya hanya latar luar.
+        val tone = OverlayImages.isColored(color)
+        upd { it.copy(keyColor = color, keyOutside = image != null && !tone, keySimilarity = if (tone) 0.35f else 0.22f, keySmooth = if (tone) 0.08f else 0.12f) }
+    })
+    LabeledSlider(stringResource(R.string.filter_similarity), "${(layer.keySimilarity * 100).roundToInt()}",
+        layer.keySimilarity, { v -> upd { it.copy(keySimilarity = v) } }, valueRange = 0.02f..0.8f)
+    LabeledSlider(stringResource(R.string.filter_smooth), "${(layer.keySmooth * 100).roundToInt()}",
+        layer.keySmooth, { v -> upd { it.copy(keySmooth = v) } }, valueRange = 0.01f..0.3f)
+    if (image != null) RowGroup {
+        ToggleRow(stringResource(R.string.filter_key_outside), layer.keyOutside, { on -> upd { it.copy(keyOutside = on) } },
+            subtitle = stringResource(R.string.filter_key_outside_hint))
+    }
+}
 
 @Composable
 private fun LayerLookTab(layer: OverlayLayer, upd: Edit, scenes: SceneEditorViewModel) {
@@ -583,6 +599,21 @@ private fun LayerLookTab(layer: OverlayLayer, upd: Edit, scenes: SceneEditorView
         ColorSwatches(layer.textColor, { c -> upd { it.copy(textColor = c) } })
         YukLabel(stringResource(R.string.prop_background_color))
         ColorSwatches(layer.bgColor, { c -> upd { it.copy(bgColor = c) } })
+    }
+    if (layer.type == LayerType.Image || layer.type == LayerType.Slideshow) {
+        val image = layer.imagePath ?: layer.slides.firstOrNull()
+        RowGroup {
+            ToggleRow(stringResource(R.string.filter_chroma), layer.chromaKey, { on ->
+                // Langsung memakai warna pojok gambarnya, supaya biasanya tidak perlu mengatur apa-apa.
+                val color = if (on && layer.keyColor == KEY_GREEN) image?.let(OverlayImages::cornerColor) else null
+                val tone = color?.let(OverlayImages::isColored) ?: true
+                upd {
+                    if (color == null) it.copy(chromaKey = on)
+                    else it.copy(chromaKey = on, keyColor = color, keyOutside = !tone, keySimilarity = if (tone) 0.35f else 0.22f, keySmooth = if (tone) 0.08f else 0.12f)
+                }
+            }, subtitle = stringResource(R.string.filter_chroma_image_hint))
+        }
+        if (layer.chromaKey && image != null) KeyControls(layer, upd, image)
     }
     if (layer.canFrame) Column { FrameProperties(layer, upd) } else TextLook(layer, upd, scenes)
     OpacitySlider(layer, upd)

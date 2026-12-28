@@ -291,7 +291,7 @@ class OverlayRepository @Inject constructor(
         .put("mirror", l.mirror).put("key", l.chromaKey).put("keyColor", l.keyColor)
         .put("lut", l.lut).put("lutMix", l.lutMix.toDouble())
         .put("cut", l.cutout.name).put("follow", l.followFace)
-        .put("keySim", l.keySimilarity.toDouble()).put("keySmooth", l.keySmooth.toDouble())
+        .put("keySim", l.keySimilarity.toDouble()).put("keySmooth", l.keySmooth.toDouble()).put("keyOut", l.keyOutside)
         .put("cl", l.cropL.toDouble()).put("ct", l.cropT.toDouble()).put("cr", l.cropR.toDouble()).put("cb", l.cropB.toDouble())
         .put("bw", l.borderWidth.toDouble()).put("bc", l.borderColor).put("corner", l.corner.toDouble())
         .put("bars", l.barStyle).put("fill", l.fillColor)
@@ -348,6 +348,7 @@ class OverlayRepository @Inject constructor(
             keyColor = o.optInt("keyColor", 0xFF00FF00.toInt()),
             keySimilarity = o.optDouble("keySim", 0.35).toFloat(),
             keySmooth = o.optDouble("keySmooth", 0.08).toFloat(),
+            keyOutside = o.optBoolean("keyOut", false),
             lut = o.optString("lut"),
             lutMix = o.optDouble("lutMix", 1.0).toFloat(),
             cutout = enumOr(o.optString("cut"), com.yuklive.app.stream.gl.Cutout.Off),
