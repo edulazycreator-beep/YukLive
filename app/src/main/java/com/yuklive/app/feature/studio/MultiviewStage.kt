@@ -78,7 +78,7 @@ fun MultiviewStage(
     editor: StageEditor,
     liveStartedAt: Long?,
     isLive: Boolean,
-    cleanPreview: Boolean,
+    cover: StageCover?,
     hideOverlay: Boolean,
     host: MultiviewHost,
     onSelectScene: (String) -> Unit,
@@ -148,9 +148,9 @@ fun MultiviewStage(
             }
             ProgramPanel(
                 outputRatio, programScene, null, null, renderer, editor, liveStartedAt,
-                editable = false, drawOverlay = (studioMode || cleanPreview) && !hideOverlay,
+                editable = false, drawOverlay = !hideOverlay,
                 label = stringResource(R.string.studio_program_short), isLive = isLive,
-                onAttach, onDetach, onFocus, onZoom, layout.big.last().place(),
+                onAttach, onDetach, onFocus, onZoom, layout.big.last().place(), cover = cover,
             )
             scenes.zip(layout.scenes).forEachIndexed { i, (scene, rect) ->
                 val onAir = scene.id == programScene.id

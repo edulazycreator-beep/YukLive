@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.studio
 
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
@@ -35,7 +36,6 @@ import com.yuklive.app.overlay.LayerAnim
 import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.PropTab
-import com.yuklive.app.overlay.VideoInputs
 import com.yuklive.app.overlay.bgAlpha
 import com.yuklive.app.overlay.canFrame
 import com.yuklive.app.overlay.canSeePeople
@@ -65,7 +65,6 @@ import com.yuklive.app.ui.theme.Dimens
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
 import com.yuklive.app.video.UvcStatus
-import com.yuklive.app.video.WhiteBalance
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -74,7 +73,10 @@ private typealias Edit = ((OverlayLayer) -> OverlayLayer) -> Unit
 
 /** Aksi di properti yang butuh pemilih file, layar lain, atau dialog milik Studio. */
 class LayerSheetActions(
-    val onChangeSource: (SourceKind) -> Unit,
+    /** Isi kotak yang masih kosong. */
+    val onPickInput: () -> Unit,
+    /** Pindahkan (true) atau salin (false) ke scene lain. */
+    val onSendToScene: (Boolean) -> Unit,
     val onPickMedia: () -> Unit,
     val onPickMusic: () -> Unit,
     val onOpenCameraPanel: () -> Unit,
@@ -96,6 +98,10 @@ fun LayerSheet(layer: OverlayLayer, verticalFeed: Boolean, scenes: SceneEditorVi
     val tab = if (picked in tabs) picked else tabs.first()
     val upd: Edit = { t -> scenes.update(layer.id, t) }
 
+    if (layer.locked) {
+        LockedContent(layer, videoFile, upd, scenes, vm, actions)
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
         ScrollPills(tabs.map { stringResource(tabName(it)) }, tabs.indexOf(tab), { picked = tabs[it] })
         Spacer(Modifier.height(4.dp))
@@ -106,6 +112,7 @@ fun LayerSheet(layer: OverlayLayer, verticalFeed: Boolean, scenes: SceneEditorVi
             PropTab.Audio -> AudioTab(layer, vm)
         }
         Spacer(Modifier.height(Dimens.S1))
+        SceneButtons(actions, move = true)
         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
             // Subtitle & Musik cukup satu: isinya sama di semua layer.
             if (layer.type != LayerType.Subtitle && layer.type != LayerType.Music) {
@@ -116,6 +123,30 @@ fun LayerSheet(layer: OverlayLayer, verticalFeed: Boolean, scenes: SceneEditorVi
                 variant = PillVariant.Secondary, modifier = Modifier.weight(1f))
         }
     }
+}
+
+@Composable
+private fun SceneButtons(actions: LayerSheetActions, move: Boolean) = Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+    if (move) PillButton(stringResource(R.string.move_to_scene), onClick = { actions.onSendToScene(true) },
+        variant = PillVariant.Secondary, modifier = Modifier.weight(1f))
+    PillButton(stringResource(R.string.copy_to_scene), onClick = { actions.onSendToScene(false) },
+        variant = PillVariant.Secondary, modifier = Modifier.weight(1f))
+}
+
+/** Layer terkunci: hanya tombol yang dipakai selama siaran, tidak ada yang bisa mengubah tampilannya. */
+@Composable
+private fun LockedContent(
+    layer: OverlayLayer, videoFile: Boolean, upd: Edit, scenes: SceneEditorViewModel, vm: StudioViewModel, actions: LayerSheetActions,
+) = Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+    StatusBanner(stringResource(R.string.prop_locked), YukColors.AccentSoft)
+    PillButton(stringResource(R.string.dock_unlock), onClick = { scenes.toggleLock(layer.id) }, icon = Icons.Outlined.LockOpen, modifier = Modifier.fillMaxWidth())
+    Spacer(Modifier.height(4.dp))
+    when {
+        layer.type == LayerType.Scoreboard -> RowGroup { QuickScore(layer) { teamB, d -> scenes.changeScore(layer.id, teamB, d) } }
+        layer.type == LayerType.Clock -> TimerButtons(layer, upd)
+        videoFile -> Column { MediaControls(layer, vm) }
+    }
+    SceneButtons(actions, move = false)
 }
 
 private fun tabName(t: PropTab): Int = when (t) {
@@ -140,15 +171,15 @@ private fun NameField(layer: OverlayLayer, upd: Edit) =
 private fun VideoInputTab(
     layer: OverlayLayer, videoFile: Boolean, upd: Edit, scenes: SceneEditorViewModel, vm: StudioViewModel, actions: LayerSheetActions,
 ) {
-    YukLabel(stringResource(R.string.prop_input_kind))
-    ScrollPills(
-        VideoInputs.map { stringResource(SceneEditorViewModel.sourceName(it)) }, VideoInputs.indexOf(layer.videoSource),
-        { actions.onChangeSource(VideoInputs[it]) },
-    )
     NameField(layer, upd)
     Column {
         when (layer.videoSource) {
-            SourceKind.None -> Hint(R.string.no_input_hint)
+            // Hanya kotak kosong yang boleh memilih jenis input, supaya input yang sudah jalan tidak terganti tanpa sengaja.
+            SourceKind.None -> {
+                Hint(R.string.no_input_hint)
+                Spacer(Modifier.height(Dimens.S1))
+                PillButton(stringResource(R.string.add_input), onClick = actions.onPickInput, modifier = Modifier.fillMaxWidth())
+            }
             SourceKind.Camera -> CameraInput(vm, actions.onOpenCameraPanel)
             SourceKind.SecondCamera -> {
                 val cam by vm.cameraState.collectAsStateWithLifecycle()
@@ -181,31 +212,8 @@ private fun CameraInput(vm: StudioViewModel, onOpenPanel: () -> Unit) {
     if (cam.lenses.isEmpty()) Hint(R.string.sources_no_camera)
     else ScrollPills(cam.lenses.map { stringResource(lensName(it.kind)) }, cam.lenses.indexOf(cam.selected).coerceAtLeast(0), { vm.selectLens(cam.lenses[it]) })
     Spacer(Modifier.height(Dimens.S2))
-    // ISO, shutter, fokus, EV, dan zoom ada di panel kamera.
+    // Zoom, fokus, terang, warna, dan preset ada di satu tempat: kontrol kamera.
     PillButton(stringResource(R.string.cam_panel_open), onClick = onOpenPanel, modifier = Modifier.fillMaxWidth())
-    Spacer(Modifier.height(Dimens.S2))
-    YukLabel(stringResource(R.string.quick_white_balance))
-    Spacer(Modifier.height(6.dp))
-    ScrollPills(
-        listOf(R.string.wb_auto, R.string.wb_daylight, R.string.wb_cloudy, R.string.wb_indoor, R.string.wb_fluorescent, R.string.wb_locked)
-            .map { stringResource(it) },
-        // Suhu warna manual dari panel kamera mengalahkan pilihan ini.
-        if (cam.manual.kelvin != null) -1 else WhiteBalance.entries.indexOf(cam.whiteBalance),
-        { i ->
-            if (cam.manual.kelvin != null) vm.setManual { it.copy(kelvin = null) }
-            vm.setWhiteBalance(WhiteBalance.entries[i])
-        },
-    )
-    Spacer(Modifier.height(Dimens.S1))
-    RowGroup {
-        ToggleRow(stringResource(R.string.quick_torch), cam.torch, vm::setTorch, enabled = cam.torchAvailable)
-        HairlineDivider()
-        ToggleRow(stringResource(R.string.quick_focus_lock), cam.focusLocked, vm::setFocusLocked, subtitle = stringResource(R.string.quick_focus_hint))
-        HairlineDivider()
-        ToggleRow(stringResource(R.string.quick_stabilization), cam.stabilization, vm::setStabilization)
-    }
-    Spacer(Modifier.height(Dimens.S2))
-    CameraPresetSection(vm)
 }
 
 @Composable
@@ -396,24 +404,7 @@ private fun ClockInput(layer: OverlayLayer, upd: Edit) {
         YukTextField(layer.timerEndText, { v -> upd { it.copy(timerEndText = v.take(40)) } },
             label = stringResource(R.string.prop_timer_end_text), placeholder = stringResource(R.string.prop_timer_end_placeholder))
     }
-    if (layer.clockMode == ClockMode.Countdown || layer.clockMode == ClockMode.Stopwatch) {
-        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
-            PillButton(
-                stringResource(if (layer.timerPaused) R.string.timer_start else R.string.timer_pause),
-                onClick = {
-                    upd {
-                        val nowMs = System.currentTimeMillis()
-                        if (it.timerPaused) it.copy(timerPaused = false, timerStartedAt = nowMs)
-                        else it.copy(timerPaused = true, timerAccumMs = it.timerAccumMs + (nowMs - it.timerStartedAt))
-                    }
-                },
-                height = 36.dp,
-            )
-            PillButton(stringResource(R.string.timer_reset), onClick = {
-                upd { it.copy(timerAccumMs = 0L, timerStartedAt = System.currentTimeMillis(), timerPaused = true) }
-            }, variant = PillVariant.Secondary, height = 36.dp)
-        }
-    }
+    TimerButtons(layer, upd)
     if (layer.clockMode != ClockMode.Clock) {
         YukTextField(layer.text, { v -> upd { it.copy(text = v.take(60)) } },
             label = stringResource(R.string.prop_timer_label), placeholder = stringResource(R.string.prop_timer_label_placeholder))
@@ -421,17 +412,33 @@ private fun ClockInput(layer: OverlayLayer, upd: Edit) {
     if (layer.clockMode == ClockMode.Timer) Hint(R.string.prop_timer_hint)
 }
 
+/** Mulai / jeda dan ulang untuk hitung mundur dan stopwatch. */
+@Composable
+private fun TimerButtons(layer: OverlayLayer, upd: Edit) {
+    if (layer.clockMode != ClockMode.Countdown && layer.clockMode != ClockMode.Stopwatch) return
+    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+        PillButton(
+            stringResource(if (layer.timerPaused) R.string.timer_start else R.string.timer_pause),
+            onClick = {
+                upd {
+                    val nowMs = System.currentTimeMillis()
+                    if (it.timerPaused) it.copy(timerPaused = false, timerStartedAt = nowMs)
+                    else it.copy(timerPaused = true, timerAccumMs = it.timerAccumMs + (nowMs - it.timerStartedAt))
+                }
+            },
+            height = 40.dp,
+        )
+        PillButton(stringResource(R.string.timer_reset), onClick = {
+            upd { it.copy(timerAccumMs = 0L, timerStartedAt = System.currentTimeMillis(), timerPaused = true) }
+        }, variant = PillVariant.Secondary, height = 40.dp)
+    }
+}
+
 // =============================================================== Posisi
 
 @Composable
 private fun PositionTab(layer: OverlayLayer, verticalFeed: Boolean, upd: Edit, scenes: SceneEditorViewModel, vm: StudioViewModel) {
     val id = layer.id
-    if (layer.locked) {
-        StatusBanner(stringResource(R.string.prop_locked), YukColors.Warning)
-        PillButton(stringResource(R.string.prop_unlock), onClick = { upd { it.copy(locked = false) } }, variant = PillVariant.Secondary,
-            modifier = Modifier.fillMaxWidth())
-        return
-    }
     val video = layer.type == LayerType.Video
     val pattern = video && !verticalFeed && layer.videoSource.isPattern
     val ticker = layer.type == LayerType.Ticker

@@ -55,23 +55,32 @@ class StreamCompositor @Inject constructor(
     /** Studio Mode: scene Program yang "dibekukan" saat transisi; null = ikut scene aktif. */
     @Volatile var programOverride: com.yuklive.app.overlay.Scene? = null
 
+    /** Layer yang sedang digeser di Studio; menggantikan layer tersimpan dengan id yang sama. */
+    @Volatile var dragged: com.yuklive.app.overlay.OverlayLayer? = null
+
     /** Sedang menayangkan putar ulang: overlay diganti label kecil (rekamannya sudah berisi overlay). */
     @Volatile var replayLabel: String? = null
-    private val badgeText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
-        letterSpacing = 0.1f
+    /** Kuas untuk label putar ulang dan penutup transisi. Thread siaran dan layar HP punya sendiri-sendiri. */
+    private class Brushes {
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+            letterSpacing = 0.1f
+        }
+        val back = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFF3B30.toInt() }
+        val black = Paint().apply { color = Color.BLACK }
     }
-    private val badgeBack = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFF3B30.toInt() }
+    private val brushes = Brushes()
+    private val screenBrushes = Brushes()
 
-    private fun drawReplayBadge(canvas: Canvas, label: String, w: Float, h: Float) {
+    private fun drawReplayBadge(canvas: Canvas, label: String, w: Float, h: Float, b: Brushes) {
         val m = min(w, h) * 0.05f
-        badgeText.textSize = min(w, h) * 0.045f
-        val pad = badgeText.textSize * 0.6f
-        val tw = badgeText.measureText(label)
-        val fm = badgeText.fontMetrics
-        canvas.drawRect(m, m, m + tw + pad * 2, m + (fm.descent - fm.ascent) + pad, badgeBack)
-        canvas.drawText(label, m + pad, m + pad / 2 - fm.ascent, badgeText)
+        b.text.textSize = min(w, h) * 0.045f
+        val pad = b.text.textSize * 0.6f
+        val tw = b.text.measureText(label)
+        val fm = b.text.fontMetrics
+        canvas.drawRect(m, m, m + tw + pad * 2, m + (fm.descent - fm.ascent) + pad, b.back)
+        canvas.drawText(label, m + pad, m + pad / 2 - fm.ascent, b.text)
     }
 
     // Transisi: 0 = video terlihat, 1 = layar hitam penuh.
@@ -85,8 +94,6 @@ class StreamCompositor @Inject constructor(
     @Volatile private var running = false
     private var thread: Thread? = null
     @Volatile private var forceRedraw = true
-
-    private val blackPaint = Paint().apply { color = Color.BLACK }
 
     @Synchronized
     fun setOutputSize(outputWidth: Int, outputHeight: Int) {
@@ -122,6 +129,14 @@ class StreamCompositor @Inject constructor(
         forceRedraw = true
     }
 
+    @Volatile private var awakeUntil = 0L
+
+    /** Live atau rekam segera mulai: siapkan gambar utuh supaya overlay sudah ada sejak gambar pertama. */
+    fun warmUp() {
+        awakeUntil = SystemClock.elapsedRealtime() + 3_000
+        forceRedraw = true
+    }
+
     /** Fade ke hitam (target 1f) atau kembali ke video (target 0f). */
     fun fade(target: Float, durationMs: Long) {
         fadeFrom = currentFade(SystemClock.elapsedRealtime())
@@ -136,6 +151,21 @@ class StreamCompositor @Inject constructor(
         return fadeFrom + (fadeTo - fadeFrom) * t
     }
 
+    /**
+     * Gambar yang hanya ada di jalur siaran (penutup transisi, label putar ulang) ke layar HP.
+     * @return true = masih bergerak, perlu digambar lagi.
+     */
+    fun drawCover(canvas: Canvas, w: Float, h: Float): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        replayLabel?.let { drawReplayBadge(canvas, it, w, h, screenBrushes) }
+        val fade = currentFade(now)
+        if (fade > 0f) drawFade(canvas, w, h, fade, screenBrushes.black)
+        return fade != fadeTo
+    }
+
+    /** Ada penutup atau label yang harus terlihat di layar HP. */
+    val covering: Boolean get() = replayLabel != null || fadeTo > 0f || currentFade(SystemClock.elapsedRealtime()) > 0f
+
     private fun loop() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY)
         var lastSubtitle = com.yuklive.app.subtitle.SubtitleFrame()
@@ -146,14 +176,29 @@ class StreamCompositor @Inject constructor(
         var lastFull = 0L
         var lastReplay: String? = null
         var shown = emptyList<OverlayRenderer.Extent>()
+        var rested = true
 
         while (running) {
             val frameStart = SystemClock.elapsedRealtime()
             val now = frameStart
+            // Hanya preview: overlay digambar langsung di layar HP, jadi di sini tidak ada yang perlu dikerjakan.
+            if (now - filter.usedAt > IDLE_MS && now > awakeUntil) {
+                rested = true
+                Thread.sleep(FRAME_MS)
+                continue
+            }
+            if (rested) {
+                // Yang ditampilkan atau disembunyikan selama istirahat tidak boleh beranimasi di awal siaran.
+                rested = false
+                overlayRenderer.forget()
+                shown = emptyList()
+                forceRedraw = true
+            }
             val doc = overlayRepo.document.value
             val program = programOverride ?: doc.activeScene
             val replay = replayLabel
-            val layers = if (!overlayEnabled || replay != null) emptyList() else if (vertical) program.verticalLayers else program.layers
+            val stored = if (!overlayEnabled || replay != null) emptyList() else if (vertical) program.verticalLayers else program.layers
+            val layers = dragged?.let { d -> stored.map { if (it.id == d.id) d else it } } ?: stored
             val subtitle = subtitleEngine.frame()
             val fade = currentFade(now)
             subtitleNow = subtitle
@@ -218,8 +263,8 @@ class StreamCompositor @Inject constructor(
             val canvas = Canvas(bmp)
             canvas.translate(-r.l.toFloat(), -r.t.toFloat())
             overlayRenderer.draw(canvas, w.toFloat(), h.toFloat(), layers, liveStartedAt, now)
-            if (replay != null) drawReplayBadge(canvas, replay, w.toFloat(), h.toFloat())
-            if (fade > 0f) drawFade(canvas, w.toFloat(), h.toFloat(), fade)
+            if (replay != null) drawReplayBadge(canvas, replay, w.toFloat(), h.toFloat(), brushes)
+            if (fade > 0f) drawFade(canvas, w.toFloat(), h.toFloat(), fade, brushes.black)
             patches += OverlayFilterRender.Patch(bmp, r.l, r.t)
         }
         filter.submit(OverlayFilterRender.Update(w, h, full, patches))
@@ -228,24 +273,24 @@ class StreamCompositor @Inject constructor(
 
     private val idleCanvas = Canvas(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888))
 
-    private fun drawFade(canvas: Canvas, w: Float, h: Float, fade: Float) {
+    private fun drawFade(canvas: Canvas, w: Float, h: Float, fade: Float, black: Paint) {
         val covering = fadeTo >= fadeFrom
         when (transitionStyle) {
             com.yuklive.app.core.settings.TransitionType.Slide -> {
                 // Panel hitam masuk dari kanan, lalu keluar ke kiri.
-                blackPaint.alpha = 255
-                if (covering) canvas.drawRect(w * (1f - fade), 0f, w, h, blackPaint)
-                else canvas.drawRect(0f, 0f, w * fade, h, blackPaint)
+                black.alpha = 255
+                if (covering) canvas.drawRect(w * (1f - fade), 0f, w, h, black)
+                else canvas.drawRect(0f, 0f, w * fade, h, black)
             }
             com.yuklive.app.core.settings.TransitionType.Wipe -> {
                 // Sapuan dari atas ke bawah.
-                blackPaint.alpha = 255
-                if (covering) canvas.drawRect(0f, 0f, w, h * fade, blackPaint)
-                else canvas.drawRect(0f, h * (1f - fade), w, h, blackPaint)
+                black.alpha = 255
+                if (covering) canvas.drawRect(0f, 0f, w, h * fade, black)
+                else canvas.drawRect(0f, h * (1f - fade), w, h, black)
             }
             else -> {
-                blackPaint.alpha = (fade * 255).toInt()
-                canvas.drawRect(0f, 0f, w, h, blackPaint)
+                black.alpha = (fade * 255).toInt()
+                canvas.drawRect(0f, 0f, w, h, black)
             }
         }
     }
@@ -257,5 +302,6 @@ class StreamCompositor @Inject constructor(
         /** Selama ada yang bergerak, gambar utuh dikirim sesekali sebagai pengaman. */
         const val REFRESH_MS = 10_000L
         const val FRAME_MS = 33L
+        const val IDLE_MS = 1_000L
     }
 }

@@ -143,8 +143,6 @@ data class EngineState(
     val online: Boolean = true,
     val device: DeviceStatus = DeviceStatus(),
     val switching: Boolean = false,
-    /** Preview pipeline tanpa overlay (overlay hanya ke encoder) → UI menggambar overlay. */
-    val cleanPreview: Boolean = false,
     /** Perkiraan sisa baterai (menit) selama live/rekam; null = belum diketahui / dicas. */
     val batteryMinutesLeft: Int? = null,
     val cleanRecording: Boolean = false,
@@ -268,7 +266,6 @@ class StreamEngine @Inject constructor(
                 if (st.dualOutput != last) {
                     last = st.dualOutput
                     _state.update { it.copy(settings = it.settings.copy(dualOutput = st.dualOutput)) }
-                    updateOverlayMode()
                 }
             }
         }
@@ -384,9 +381,6 @@ class StreamEngine @Inject constructor(
     fun setStudioMode(on: Boolean) {
         _studioMode.value = on
         programSnapshot.value = if (on) overlayRepo.document.value.activeScene else null
-        // Studio Mode: overlay hanya dibakar ke output (encoder). Kedua panel menampilkan
-        // video bersih dan overlay digambar di UI, supaya Preview & Program bisa beda.
-        updateOverlayMode()
         applyVideoLayout()
         compositor.programOverride = programSnapshot.value
         compositor.invalidate()
@@ -453,7 +447,7 @@ class StreamEngine @Inject constructor(
             val still = if (item == null && l.videoSource == SourceKind.Media) l.mediaUri?.let(stills::get) else null
             if (item == null && still == null) null else drawItem(l, item, still)
         }
-        composer.items = previewScene()?.let(::items).orEmpty()
+        composer.items = previewScene()?.let(::withDrag)?.let(::items).orEmpty()
         if (!multiviewOn) {
             composer.tiles = emptyList()
             return
@@ -512,16 +506,40 @@ class StreamEngine @Inject constructor(
         composer.clearTarget(surface)
     }
 
+    // ---------------------------------------------------------------- Geser langsung
+
+    /** Layer yang sedang digeser di Studio, belum disimpan. */
+    private var dragged: OverlayLayer? = null
+
     /**
-     * Overlay horizontal dibakar hanya ke encoder (preview bersih) saat Studio Mode atau
-     * output "Keduanya" — supaya umpan ke output vertikal tidak membawa overlay horizontal.
+     * Tampilkan [l] di posisi barunya, juga di siaran, tanpa menyimpan dulu. null = selesai. Menyimpan
+     * setiap gerakan jari memaksa seluruh Studio disusun ulang, dan itu yang membuat geseran tersendat.
+     * @param portrait yang digeser ada di tata letak 9:16.
      */
-    private fun updateOverlayMode() {
-        val cleanPv = _studioMode.value || _state.value.settings.dualOutput || clean.isRecording
-        compositor.filter.renderMode =
-            if (cleanPv) com.pedro.encoder.input.gl.render.RenderMode.OUTPUT else com.pedro.encoder.input.gl.render.RenderMode.ALL
-        _state.update { it.copy(cleanPreview = cleanPv) }
+    fun dragLayer(l: OverlayLayer?, portrait: Boolean) {
+        if (portrait) {
+            vertical.drag(l)
+            return
+        }
+        val before = dragged
+        dragged = l
+        val video = (l ?: before)?.type == LayerType.Video
+        if (_studioMode.value) {
+            if (video) updateComposer()
+        } else {
+            compositor.dragged = l
+            if (video) showItems()
+        }
     }
+
+    private fun withDrag(scene: Scene): Scene {
+        val d = dragged ?: return scene
+        return if (scene.layers.none { it.id == d.id }) scene else scene.copy(layers = scene.layers.map { if (it.id == d.id) d else it })
+    }
+
+    /** Penutup transisi dan label putar ulang di atas panel Program. @return true = masih bergerak. */
+    fun drawCover(canvas: android.graphics.Canvas, w: Float, h: Float): Boolean = compositor.drawCover(canvas, w, h)
+    val covering: Boolean get() = compositor.covering
 
     // Umpan gambar Program bersih (tanpa overlay) ke output vertikal & rekaman bersih.
     private val feeds = LinkedHashMap<String, Triple<android.view.Surface, Int, Int>>()
@@ -666,6 +684,7 @@ class StreamEngine @Inject constructor(
         runCatching {
             s.getStreamClient().setReTries(MAX_RETRIES)
             ensureOverlayFilter(s)
+            compositor.warmUp()
             s.startStream(url)
             // Tanpa encoder rekaman sendiri, rekaman yang sudah jalan mengikuti bitrate siaran.
             if (!s.splitRecord) s.setVideoBitrateOnFly(settings.videoBitrateKbps * 1000)
@@ -885,6 +904,8 @@ class StreamEngine @Inject constructor(
             }
             if (fade) compositor.fade(0f, FADE_MS)
             _state.update { it.copy(switching = false) }
+            // Selama berganti, kamera bisa saja sudah ditampilkan atau disembunyikan lagi: cocokkan ulang.
+            applyVideoLayout()
         }
     }
 
@@ -1359,6 +1380,9 @@ class StreamEngine @Inject constructor(
     private val sceneFilter = SceneFilter(mark, cameraTexture)
 
     init {
+        // Overlay hanya ditempel ke gambar untuk encoder. Di layar HP, overlay digambar langsung di atas
+        // video: lebih ringan, dan geseran jari tidak menunggu pipeline.
+        compositor.filter.renderMode = com.pedro.encoder.input.gl.render.RenderMode.OUTPUT
         compositor.filter.reuse = mark.Reuse()
     }
 
@@ -1425,12 +1449,16 @@ class StreamEngine @Inject constructor(
         // Tanpa kamera HP, siaran mengikuti irama input bergerak yang paling besar.
         val lead = programVideos.filter { !it.videoSource.isPattern }.maxByOrNull { it.w * it.h }?.let { videoItems[it.videoKey]?.texture }
         videoItems.values.forEach { (it.texture as? VideoInput)?.apply { onFrame = if (this === lead) blank::frameArrived else null } }
-        val list = programVideos.mapNotNull { l -> videoItems[l.videoKey]?.let { drawItem(l, it) } } + listOfNotNull(overItem)
         // Gerakan dimulai begitu scene tujuan benar-benar menjadi Program.
-        val animate = if (moveMs > 0 && scene.id == moveTarget) moveMs.also { moveMs = 0L } else 0L
-        sceneFilter.setItems(list, animate)
+        showItems(if (moveMs > 0 && scene.id == moveTarget) moveMs.also { moveMs = 0L } else 0L)
         updateTally()
         updateComposer()
+    }
+
+    /** Pasang susunan kotak video Program dari input yang sudah menyala. */
+    private fun showItems(animateMs: Long = 0L) {
+        val scene = if (_studioMode.value) programScene.value else withDrag(programScene.value)
+        sceneFilter.setItems(videosOf(scene).mapNotNull { l -> videoItems[l.videoKey]?.let { drawItem(l, it) } } + listOfNotNull(overItem), animateMs)
     }
 
     private var musicOn = false
@@ -1662,6 +1690,7 @@ class StreamEngine @Inject constructor(
         val name = "OPhoneLive_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4"
         val file = File(dir, name)
         runCatching {
+            compositor.warmUp()
             s.startRecord(file.absolutePath) { status ->
                 if (status == RecordController.Status.STARTED || status == RecordController.Status.RECORDING) {
                     _state.update { it.copy(recording = true) }
@@ -1676,7 +1705,6 @@ class StreamEngine @Inject constructor(
 
     private fun startCleanRecording(name: String, dir: File) {
         val ok = clean.start(File(dir, name), _state.value.settings)
-        updateOverlayMode()
         _state.update { it.copy(cleanRecording = ok) }
         if (!ok) message(R.string.msg_clean_failed, UiMessage.Level.Warning)
     }
@@ -1684,7 +1712,6 @@ class StreamEngine @Inject constructor(
     private fun stopCleanRecording() {
         if (!clean.isRecording) return
         val f = clean.stop()
-        updateOverlayMode()
         _state.update { it.copy(cleanRecording = false) }
         f?.let { scope.launch { publishRecording(it) } }
     }

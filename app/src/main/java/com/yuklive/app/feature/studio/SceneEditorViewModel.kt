@@ -1,5 +1,11 @@
 package com.yuklive.app.feature.studio
 
+import kotlinx.coroutines.Job
+import com.yuklive.app.overlay.normalized
+import com.yuklive.app.overlay.guarded
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -411,23 +417,44 @@ class SceneEditorViewModel @Inject constructor(
         if (top) rest + l else listOf(l) + rest
     }
 
+    // ---------------------------------------------------------------- Geser
+
+    /**
+     * Layer yang sedang digeser, diubah ukurannya, atau dipotong. Panggung dan siaran menggambarnya langsung
+     * dari sini; dokumennya baru berubah saat jari diangkat, jadi Studio tidak disusun ulang tiap gerakan
+     * dan satu geseran = satu langkah Undo.
+     */
+    var dragging by mutableStateOf<OverlayLayer?>(null)
+        private set
+    private var settle: Job? = null
+
     /** Garis bantu yang sedang aktif saat menggeser (snap). x = garis vertikal, y = garis horizontal. */
     data class Guides(val xs: List<Float> = emptyList(), val ys: List<Float> = emptyList())
 
-    private val _guides = MutableStateFlow(Guides())
-    val guides: StateFlow<Guides> = _guides.asStateFlow()
+    var guides by mutableStateOf(Guides())
+        private set
 
     /** Posisi "mentah" selama drag, supaya snap tidak lengket. */
     private var raw: Pair<Float, Float>? = null
 
+    private fun dragTarget(id: String): OverlayLayer? {
+        val now = dragging?.takeIf { it.id == id } ?: editingScene.value.layers.firstOrNull { it.id == id }
+        return now?.takeIf { !it.locked }
+    }
+
+    private fun drag(l: OverlayLayer) {
+        settle?.cancel()
+        dragging = l
+        engine.dragLayer(l, _verticalEdit.value)
+        startMeasure()
+    }
+
     /** Geser layer (pecahan frame), menempel ke tengah & tepi layar. */
     fun moveBy(id: String, dx: Float, dy: Float) {
-        val l = editingScene.value.layers.firstOrNull { it.id == id } ?: return
-        if (l.locked) return
+        val l = dragTarget(id) ?: return
         val ratio = if (_verticalEdit.value) 9f / 16f else frameRatio
         val (rx, ry) = (raw ?: (renderer.shownX(l, ratio) to l.y)).let { (it.first + dx) to (it.second + dy) }
         raw = rx to ry
-        startMeasure()
         val halfW = if (l.isBox) l.w / 2 else 0f
         val halfH = if (l.isBox) l.h / 2 else 0f
         val others = editingScene.value.layers.filter { it.id != id && it.visible && it.isBox }
@@ -449,44 +476,62 @@ class SceneEditorViewModel @Inject constructor(
         }
         val nx = snap(rx, halfW, others.flatMap { listOf(it.x - it.w / 2, it.x + it.w / 2) }, xs).coerceIn(-0.5f, 1.5f)
         val ny = snap(ry, halfH, others.flatMap { listOf(it.y - it.h / 2, it.y + it.h / 2) }, ys).coerceIn(-0.5f, 1.5f)
-        _guides.value = Guides(xs, ys)
-        update(id) { it.copy(x = nx, y = ny) }
+        guides = Guides(xs, ys)
+        drag(l.copy(x = nx, y = ny))
     }
 
-    private val _measuring = MutableStateFlow(false)
     /** Tampilkan angka jarak & ukuran di sudut layer (selama digeser, dan sebentar sesudahnya). */
-    val measuring: StateFlow<Boolean> = _measuring.asStateFlow()
-    private var measureJob: kotlinx.coroutines.Job? = null
+    var measuring by mutableStateOf(false)
+        private set
+    private var measureJob: Job? = null
 
     private fun startMeasure() {
         measureJob?.cancel()
-        _measuring.value = true
+        if (!measuring) measuring = true
     }
 
     fun endDrag() {
         measureJob?.cancel()
         measureJob = viewModelScope.launch {
             kotlinx.coroutines.delay(1500)
-            _measuring.value = false
+            measuring = false
         }
         raw = null
-        _guides.value = Guides()
+        guides = Guides()
+        val l = dragging ?: return
+        repo.updateLayerIn(editingScene.value.id, l.id) {
+            it.copy(
+                x = l.x, y = l.y, w = l.w, h = l.h, scale = l.scale, cropL = l.cropL, cropT = l.cropT, cropR = l.cropR, cropB = l.cropB,
+            )
+        }
+        // Dilepas setelah dokumen yang baru sampai ke panggung, supaya tidak sempat melompat ke posisi lama.
+        settle?.cancel()
+        settle = viewModelScope.launch {
+            kotlinx.coroutines.delay(120)
+            dragging = null
+            engine.dragLayer(null, _verticalEdit.value)
+        }
     }
 
-    /**
+        /**
      * Tarik handle. [hx], [hy] = sisi handle (-1 kiri/atas, 0 tengah, 1 kanan/bawah). dx, dy dalam pecahan frame.
      * Video: sudut = ubah ukuran proporsional, sisi = regangkan. Overlay lain: skala seragam.
      * Mode crop: tepi dipotong tanpa mengubah skala isi.
      */
-    fun dragHandle(id: String, hx: Int, hy: Int, dx: Float, dy: Float, frameRatio: Float) = update(id) { l ->
-        if (l.locked) return@update l
-        startMeasure()
+    fun dragHandle(id: String, hx: Int, hy: Int, dx: Float, dy: Float, frameRatio: Float) {
+        val l = dragTarget(id) ?: return
+        drag(resized(l, hx, hy, dx, dy, frameRatio))
+    }
+
+    private fun resized(l: OverlayLayer, hx: Int, hy: Int, dx: Float, dy: Float, frameRatio: Float): OverlayLayer {
         if (!l.isBox) {
-            // Overlay: skala seragam mengikuti tarikan menjauh/mendekat dari tengah.
-            val grow = (hx * dx * frameRatio + hy * dy) / 0.25f
-            return@update l.copy(scale = (l.scale * (1f + grow)).coerceIn(0.1f, 8f))
+            // Overlay: titiknya mengikuti jari. Skala = jarak jari ke tengah dibanding setengah ukuran aslinya.
+            val b = renderer.bounds(l, 1000f * frameRatio, 1000f)
+            val half = (kotlin.math.abs(hx) * b.width() + kotlin.math.abs(hy) * b.height()) / 2000f
+            val grow = (hx * dx * frameRatio + hy * dy) / half.coerceAtLeast(0.02f)
+            return l.copy(scale = (l.scale * (1f + grow)).coerceIn(0.1f, 8f))
         }
-        if (_cropping.value == id) return@update crop(l, hx, hy, dx, dy)
+        if (_cropping.value == l.id) return crop(l, hx, hy, dx, dy)
         var left = l.x - l.w / 2
         var right = l.x + l.w / 2
         var top = l.y - l.h / 2
@@ -505,7 +550,7 @@ class SceneEditorViewModel @Inject constructor(
             if (hy < 0) top = minOf(top + dy, bottom - 0.05f)
             if (hy > 0) bottom = maxOf(bottom + dy, top + 0.05f)
         }
-        l.copy(x = (left + right) / 2, y = (top + bottom) / 2, w = right - left, h = bottom - top)
+        return l.copy(x = (left + right) / 2, y = (top + bottom) / 2, w = right - left, h = bottom - top)
     }
 
     private fun crop(l: OverlayLayer, hx: Int, hy: Int, dx: Float, dy: Float): OverlayLayer {
@@ -556,10 +601,61 @@ class SceneEditorViewModel @Inject constructor(
         _selected.value = layer.id
     }
 
+    /** Ubah layer. Yang terkunci hanya menerima perubahan yang diizinkan [guarded]. */
     fun update(id: String, transform: (OverlayLayer) -> OverlayLayer) =
-        repo.updateLayerIn(editingScene.value.id, id, transform)
+        repo.updateLayerIn(editingScene.value.id, id) { it.guarded(transform(it)) }
+
+    fun toggleLock(id: String) = update(id) { it.copy(locked = !it.locked) }
+
+    // ---------------------------------------------------------------- Pindah / salin antar scene
+
+    /** Scene lain yang bisa menerima layer [l]. */
+    fun targetsFor(l: OverlayLayer): List<Scene> {
+        val here = editingScene.value.id
+        return repo.document.value.scenes.filter { s ->
+            // Subtitle hanya satu per scene.
+            s.id != here && !(l.type == LayerType.Subtitle && (if (_verticalEdit.value) s.verticalLayers else s.layers).any { it.type == LayerType.Subtitle })
+        }
+    }
+
+    val canAddScene: Boolean get() = repo.document.value.scenes.size < OverlayDocument.MAX_SCENES
+
+    /**
+     * Kirim layer [id] ke scene [target]; null = scene baru. Satu langkah Undo.
+     * @return nama scene tujuan, atau null kalau gagal.
+     */
+    fun sendToScene(id: String, target: String?, move: Boolean): String? {
+        val here = editingScene.value.id
+        val layer = editingScene.value.layers.firstOrNull { it.id == id } ?: return null
+        val vertical = _verticalEdit.value
+        val fresh = if (target == null) {
+            if (!canAddScene) return null
+            Scene(name = context.getString(R.string.overlay_scene_default_name, repo.document.value.scenes.size + 1), source = SourceKind.None)
+        } else null
+        val to = fresh?.id ?: target
+        val sent = if (move) layer else layer.copy(id = UUID.randomUUID().toString())
+        repo.update { doc ->
+            val scenes = if (fresh != null) doc.scenes + fresh else doc.scenes
+            doc.copy(
+                scenes = scenes.map { s ->
+                    fun edit(change: (List<OverlayLayer>) -> List<OverlayLayer>) =
+                        if (vertical) s.copy(verticalLayers = change(s.verticalLayers).normalized()) else s.copy(layers = change(s.layers).normalized())
+                    when {
+                        s.id == to -> edit { it + sent }
+                        s.id == here && move -> edit { list -> list.filterNot { it.id == id } }
+                        else -> s
+                    }
+                },
+                activeSceneId = doc.activeSceneId ?: doc.activeScene.id,
+            )
+        }
+        if (move && _selected.value == id) _selected.value = null
+        if (move && _cropping.value == id) _cropping.value = null
+        return repo.document.value.scenes.firstOrNull { it.id == to }?.name
+    }
 
     fun deleteLayer(id: String) {
+        if (editingScene.value.layers.firstOrNull { it.id == id }?.locked == true) return
         repo.updateSceneLayers(editingScene.value.id) { list -> list.filterNot { it.id == id } }
         if (_selected.value == id) _selected.value = null
         stopSubtitleIfUnused()
@@ -583,20 +679,6 @@ class SceneEditorViewModel @Inject constructor(
         val i = list.indexOfFirst { it.id == id }
         val j = if (up) i + 1 else i - 1
         if (i < 0 || j !in list.indices) list else list.toMutableList().apply { add(j, removeAt(i)) }
-    }
-
-    /** Gestur: geser (pecahan lebar/tinggi), cubit (skala), putar (derajat). */
-    fun transformSelected(dx: Float, dy: Float, zoom: Float, rotation: Float) {
-        val id = _selected.value ?: return
-        update(id) { l ->
-            if (l.locked) l
-            else l.copy(
-                x = (l.x + dx).coerceIn(0f, 1f),
-                y = (l.y + dy).coerceIn(0f, 1f),
-                scale = (l.scale * zoom).coerceIn(0.1f, 6f),
-                rotation = (l.rotation + rotation) % 360f,
-            )
-        }
     }
 
     /** Tambah gambar ke slideshow [id]. */

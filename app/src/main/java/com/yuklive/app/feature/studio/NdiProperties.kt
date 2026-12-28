@@ -53,7 +53,7 @@ fun NdiProperties(layer: OverlayLayer, scenes: SceneEditorViewModel, viewModel: 
     val link = links[source]
     when {
         denied -> StatusBanner(stringResource(R.string.local_network_denied), YukColors.Warning)
-        ndi.unsupported -> StatusBanner(stringResource(R.string.ndi_unsupported), YukColors.Live)
+        ndi.unsupported -> StatusBanner(stringResource(R.string.ndi_failed, ndi.problem.orEmpty().take(160)), YukColors.Live)
         source == null -> StatusBanner(stringResource(R.string.ndi_pick), YukColors.TextSecondary)
         else -> StatusBanner(ndiStatusText(source, link), ndiStatusColor(link?.status))
     }
@@ -69,7 +69,7 @@ fun NdiProperties(layer: OverlayLayer, scenes: SceneEditorViewModel, viewModel: 
             if (i > 0) HairlineDivider()
             ListRow(
                 title = n,
-                subtitle = if (n !in ndi.sources) stringResource(R.string.ndi_offline) else null,
+                subtitle = if (n !in ndi.sources) stringResource(R.string.ndi_offline) else ndi.addresses[n]?.takeIf { it != n },
                 onClick = { scenes.setNdi(layer.id, n) },
                 trailing = { PillToggle(n == source, { scenes.setNdi(layer.id, n) }) },
             )
@@ -84,11 +84,17 @@ fun NdiProperties(layer: OverlayLayer, scenes: SceneEditorViewModel, viewModel: 
     }
     Spacer(Modifier.height(Dimens.S1))
     YukTextField(
-        ndi.manualIp, { v -> viewModel.setNdiIp(v.filter { c -> c.isDigit() || c in "., " }.take(80)) },
-        label = stringResource(R.string.ndi_ip), placeholder = "192.168.1.20", keyboardType = KeyboardType.Decimal,
+        ndi.manualIp, { v -> viewModel.setNdiIp(v.filter { c -> c.isDigit() || c in "., :" }.take(80)) },
+        label = stringResource(R.string.ndi_ip), placeholder = "192.168.1.20", keyboardType = KeyboardType.Uri,
     )
     Text(stringResource(R.string.ndi_ip_hint), style = YukType.BodySmall, color = YukColors.TextSecondary, modifier = Modifier.padding(top = 4.dp))
     Spacer(Modifier.height(Dimens.S1))
+    if (ndi.version.isNotEmpty()) {
+        Text(
+            stringResource(R.string.ndi_diagnose, ndi.version.removePrefix("NDI SDK ANDROID ").take(40), viewModel.localIp ?: "—", ndi.sources.size),
+            style = YukType.BodySmall, color = YukColors.TextSecondary,
+        )
+    }
     val uri = LocalUriHandler.current
     Text(
         stringResource(R.string.ndi_trademark), style = YukType.BodySmall, color = YukColors.TextSecondary,

@@ -59,7 +59,11 @@ class VerticalOutput @Inject constructor(
 
     private val mark = FrameMark()
     val compositor = StreamCompositor(overlayRepo, rendererProvider.get(), subtitleEngine, subtitleRendererProvider.get())
-        .apply { vertical = true }.also { it.filter.reuse = mark.Reuse() }
+        .apply { vertical = true }.also {
+            // Sama seperti pipeline utama: overlay di layar HP digambar langsung oleh Studio.
+            it.filter.renderMode = com.pedro.encoder.input.gl.render.RenderMode.OUTPUT
+            it.filter.reuse = mark.Reuse()
+        }
 
     /** Dihubungkan oleh StreamEngine: daftarkan/lepaskan permukaan umpan di pipeline utama. */
     var onFeedSurface: ((android.view.Surface?, Int, Int) -> Unit)? = null
@@ -170,11 +174,21 @@ class VerticalOutput @Inject constructor(
         applyLayout()
     }
 
+    private var dragged: com.yuklive.app.overlay.OverlayLayer? = null
+
+    /** Layer yang sedang digeser di tab 9:16; null = selesai. */
+    fun drag(l: com.yuklive.app.overlay.OverlayLayer?) {
+        val before = dragged
+        dragged = l
+        compositor.dragged = l
+        if ((l ?: before)?.type == LayerType.Video) applyLayout()
+    }
+
     /** Posisi gambar Program di frame 9:16 = layer Video pertama di tata letak vertikal. */
     fun applyLayout() {
         val doc = overlayRepo.document.value
         val program = compositor.programOverride ?: doc.activeScene
-        val l = program.verticalLayers.firstOrNull { it.type == LayerType.Video && it.visible }
+        val l = program.verticalLayers.firstOrNull { it.type == LayerType.Video && it.visible }?.let { l -> dragged?.takeIf { it.id == l.id } ?: l }
         val follow = l?.followFace == true
         if (follow && vision == null) vision = VisionInput(feed, portrait = false) {}.apply { needFaces = true }
         if (!follow) vision = null
@@ -237,6 +251,7 @@ class VerticalOutput @Inject constructor(
         runCatching {
             if (!s.isOnPreview) installFilters(s)
             s.getStreamClient().setReTries(30)
+            compositor.warmUp()
             s.startStream(endpoint)
             if (view != null) s.startPreview(view, true)
         }.onFailure { _state.update { it.copy(phase = VerticalPhase.Failed) } }

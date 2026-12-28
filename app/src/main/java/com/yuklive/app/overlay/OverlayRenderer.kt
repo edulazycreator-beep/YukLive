@@ -64,6 +64,7 @@ class OverlayRenderer @Inject constructor(
         slot: String? = "main",
     ): Boolean {
         nextDelayMs = Long.MAX_VALUE
+        transitioning = false
         if (slot == null) {
             layers.forEach {
                 if (it.visible) {
@@ -74,30 +75,50 @@ class OverlayRenderer @Inject constructor(
             return false
         }
         val vis = slots.getOrPut(slot) { HashMap() }
+        // Pertama kali digambar: yang sudah tampil langsung terlihat, animasi hanya untuk perubahan sesudahnya.
+        val fresh = vis.isEmpty()
         subtitleAnimating = false
         val ids = HashSet<String>()
         for (layer in layers) {
             ids += layer.id
             val prev = vis[layer.id]
             val state = when {
-                prev == null -> Vis(layer.visible, if (layer.visible) now else 0L).also { vis[layer.id] = it }
+                prev == null -> Vis(layer.visible, if (layer.visible && !fresh) now else 0L).also { vis[layer.id] = it }
                 prev.visible != layer.visible -> Vis(layer.visible, now).also { vis[layer.id] = it }
                 else -> prev
             }
             val t = ((now - state.changedAt) / ANIM_MS.toFloat()).coerceIn(0f, 1f)
             val anim = if (layer.visible) layer.animIn else layer.animOut
-            val progress = if (layer.visible) t else 1f - t // 1 = tampil penuh
-            if (progress <= 0f) continue
-            nextDelayMs = minOf(nextDelayMs, if (t < 1f && anim != LayerAnim.None) 0L else waitOf(layer, now))
-            drawLayer(canvas, width, height, layer, if (anim == LayerAnim.None) 1f else progress, anim, liveStartedAt, now)
+            val running = anim != LayerAnim.None && t < 1f
+            // Dicatat sebelum yang belum terlihat dilewati: di gambar pertama animasinya masih 0, dan tanpa ini
+            // gambar berikutnya tidak pernah diminta, jadi overlay-nya tidak kunjung muncul.
+            if (running) {
+                nextDelayMs = 0L
+                transitioning = true
+            }
+            val shown = when { // 1 = tampil penuh
+                !running -> if (layer.visible) 1f else 0f
+                layer.visible -> t
+                else -> 1f - t
+            }
+            if (shown <= 0f) continue
+            nextDelayMs = minOf(nextDelayMs, waitOf(layer, now))
+            drawLayer(canvas, width, height, layer, shown, if (running) anim else LayerAnim.None, liveStartedAt, now)
         }
         vis.keys.retainAll(ids)
         if (subtitleAnimating) nextDelayMs = 0L
         return nextDelayMs == 0L
     }
 
+    /** Lupakan apa yang sedang tampil: gambar berikutnya dimulai tanpa animasi. */
+    fun forget() = slots.clear()
+
     /** Setelah [draw]: berapa lama lagi gambarnya berubah sendiri. 0 = tiap frame, MAX_VALUE = diam. */
     var nextDelayMs = Long.MAX_VALUE
+        private set
+
+    /** Setelah [draw]: ada overlay yang sedang muncul atau menghilang. */
+    var transitioning = false
         private set
 
     /** Jeda sampai layer ini berubah dengan sendirinya (di luar animasi masuk / keluar). */

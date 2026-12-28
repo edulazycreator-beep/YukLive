@@ -76,6 +76,9 @@ class StudioViewModel @Inject constructor(
     val messages: SharedFlow<UiMessage> = engine.messages
     val cameraState: StateFlow<CameraUiState> = camera.state
     val mixerState: StateFlow<MixerState> = mixer.state
+    /** Peredam bising AI menyala. Dipisah karena [mixerState] berubah terus mengikuti level suara. */
+    val noiseAi: StateFlow<Boolean> = mixer.state.map { it.noiseAi }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), mixer.state.value.noiseAi)
     val overlay: StateFlow<OverlayDocument> = overlayRepo.document
     val recognizer = subtitleEngine.recognizer
     val uvcState: StateFlow<UvcState> = uvc.state
@@ -118,6 +121,8 @@ class StudioViewModel @Inject constructor(
 
     fun attachPreview(view: SurfaceView) = engine.attachPreview(view)
     fun detachPreview(view: SurfaceView) = engine.detachPreview(view)
+    fun drawCover(canvas: android.graphics.Canvas, w: Float, h: Float): Boolean = engine.drawCover(canvas, w, h)
+    val covering: Boolean get() = engine.covering
 
     fun focusAt(view: View, x: Float, y: Float) {
         if (engine.state.value.source == SourceKind.Camera) camera.focusAt(view, x, y)
@@ -306,6 +311,9 @@ class StudioViewModel @Inject constructor(
     // Kamera
     fun selectLens(lens: CameraLens) = camera.selectLens(lens)
     fun setZoom(z: Float) = camera.setZoom(z)
+    fun zoomTo(z: Float) = camera.zoomTo(z)
+    fun zoomHold(direction: Int) = camera.zoomHold(direction)
+    fun setZoomSpeed(s: com.yuklive.app.video.ZoomSpeed) = camera.setZoomSpeed(s)
     fun setExposure(e: Int) = camera.setExposure(e)
     fun setTorch(on: Boolean) = camera.setTorch(on)
     fun setFocusLocked(on: Boolean) = camera.setFocusLocked(on)

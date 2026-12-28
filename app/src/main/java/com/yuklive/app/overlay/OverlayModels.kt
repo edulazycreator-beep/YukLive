@@ -242,6 +242,14 @@ fun OverlayLayer.propTabs(verticalFeed: Boolean = false, isVideoFile: Boolean = 
 /** Ganti warna latar tanpa mengubah kepekatannya. */
 fun OverlayLayer.withBgColor(color: Int): OverlayLayer = copy(bgColor = (color and 0x00FFFFFF) or (bgColor and 0xFF000000.toInt()))
 
+/**
+ * Hasil edit [next] yang boleh diterapkan. Layer terkunci tidak bisa diubah; yang tetap boleh hanya
+ * kuncinya, tampil / sembunyi, dan tombol timer yang dipakai selama siaran.
+ */
+fun OverlayLayer.guarded(next: OverlayLayer): OverlayLayer = if (!locked) next else copy(
+    locked = next.locked, visible = next.visible, timerPaused = next.timerPaused, timerStartedAt = next.timerStartedAt, timerAccumMs = next.timerAccumMs,
+)
+
 /** Kepekatan latar (0..1). */
 val OverlayLayer.bgAlpha: Float get() = (bgColor ushr 24) / 255f
 fun OverlayLayer.withBgAlpha(a: Float): OverlayLayer =

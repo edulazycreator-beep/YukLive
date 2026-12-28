@@ -1,5 +1,7 @@
 package com.yuklive.app.feature.settings
 
+import com.yuklive.app.ui.theme.Palettes
+import com.yuklive.app.ui.components.BitrateField
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material3.Icon
@@ -37,7 +39,6 @@ import androidx.lifecycle.viewModelScope
 import com.yuklive.app.BuildConfig
 import com.yuklive.app.R
 import com.yuklive.app.core.settings.SettingsRepository
-import com.yuklive.app.core.settings.QualityPreset
 import com.yuklive.app.core.settings.StreamOrientation
 import com.yuklive.app.core.settings.StreamSettings
 import com.yuklive.app.core.settings.VideoCodecOption
@@ -79,7 +80,7 @@ import kotlin.math.roundToInt
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val repo: SettingsRepository,
-    engine: StreamEngine,
+    private val engine: StreamEngine,
     private val speedTest: com.yuklive.app.core.diagnostics.SpeedTest,
     private val history: com.yuklive.app.stream.SessionHistory,
     private val backup: com.yuklive.app.core.backup.BackupManager,
@@ -126,12 +127,16 @@ class SettingsViewModel @Inject constructor(
     val live: StateFlow<Boolean> = engine.state.map { it.isActive }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    /** Bitrate siaran; saat live langsung berlaku tanpa memutus siaran. */
+    fun setBitrate(kbps: Int) = engine.setLiveBitrate(kbps)
+
     fun update(transform: (StreamSettings) -> StreamSettings) {
         viewModelScope.launch { repo.update(transform) }
     }
 }
 
 private val LanguageTags = listOf("id", "en")
+private const val DEVELOPER_SITE = "https://wartamimi.web.id"
 
 @Composable
 fun SettingsScreen(
@@ -162,29 +167,13 @@ fun SettingsScreen(
                 com.yuklive.app.ui.components.StatusBanner(stringResource(R.string.settings_locked_live), YukColors.Warning)
             }
 
-            // ---------------- Tampilan Studio
-            SettingsSection(stringResource(R.string.settings_section_studio), first = !locked)
-            com.yuklive.app.feature.studio.ModeCards(s.easyMode, { on -> viewModel.update { it.copy(easyMode = on) } })
+            // ---------------- Tema
+            SettingsSection(stringResource(R.string.settings_section_look), first = !locked)
+            ThemePicker()
 
             // ---------------- Video
             SettingsSection(stringResource(R.string.settings_section_video))
             SettingsCard {
-                Field(stringResource(R.string.quality_preset)) {
-                    ScrollPills(
-                        listOf(stringResource(R.string.quality_saver), stringResource(R.string.quality_balanced), stringResource(R.string.quality_sharp)),
-                        s.preset?.ordinal ?: -1, { i -> viewModel.update { it.withPreset(QualityPreset.entries[i]) } }, enabled = !locked,
-                    )
-                    Spacer(Modifier.height(Dimens.S1))
-                    val outputs = if (s.dualOutput) 2 else 1
-                    Text(
-                        stringResource(
-                            R.string.quality_preset_hint, "%.1f".format(java.util.Locale.US, s.videoBitrateKbps / 1000f),
-                            s.recordBitrateKbps / 1000, Math.round(s.videoBitrateKbps * 1.4f * outputs / 1000f),
-                        ),
-                        style = YukType.BodySmall, color = YukColors.TextSecondary,
-                    )
-                }
-                FieldDivider()
                 val resolutions = EncoderSupport.supportedResolutions()
                 Field(stringResource(R.string.settings_resolution)) {
                     ScrollPills(resolutions.map { it.label }, resolutions.indexOf(s.resolution).coerceAtLeast(0), { i ->
@@ -236,11 +225,33 @@ fun SettingsScreen(
                         val f = StreamSettings.FpsOptions[i]
                         viewModel.update { it.withFormat(it.resolution, f) }
                     }, enabled = !locked)
+                    if (s.fps > 30) {
+                        Spacer(Modifier.height(Dimens.S1))
+                        Text(stringResource(R.string.settings_fps_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+                    }
+                }
+                FieldDivider()
+                val recommended = StreamSettings.recommendedBitrate(s.resolution, s.fps)
+                Field(stringResource(R.string.settings_video_bitrate)) {
+                    // Boleh diganti kapan saja, juga saat live.
+                    BitrateField(
+                        s.videoBitrateKbps, viewModel::setBitrate, StreamSettings.BitrateOptions,
+                        StreamSettings.MinVideoBitrate..StreamSettings.MaxVideoBitrate, recommended,
+                    )
+                    Spacer(Modifier.height(Dimens.S1))
+                    val outputs = if (s.dualOutput) 2 else 1
+                    Text(
+                        stringResource(
+                            R.string.settings_bitrate_need, Math.round(s.videoBitrateKbps * 1.4f * outputs / 1000f).coerceAtLeast(1),
+                            EncoderSupport.dataPerHour(s.videoBitrateKbps * outputs, s.audioBitrateKbps * outputs),
+                        ),
+                        style = YukType.BodySmall, color = YukColors.TextSecondary,
+                    )
                 }
             }
             Spacer(Modifier.height(Dimens.S2))
             SettingsCard {
-                SpeedTestField(viewModel, s) { kbps -> viewModel.update { it.copy(videoBitrateKbps = kbps) } }
+                SpeedTestField(viewModel, s, viewModel::setBitrate)
                 Advanced {
                     Field(stringResource(R.string.settings_codec)) {
                         ScrollPills(VideoCodecOption.entries.map { it.label }, s.codec.ordinal, { i ->
@@ -252,35 +263,6 @@ fun SettingsScreen(
                         ScrollPills(StreamSettings.KeyframeOptions.map { "$it s" }, StreamSettings.KeyframeOptions.indexOf(s.keyframeSec).coerceAtLeast(0), { i ->
                             viewModel.update { it.copy(keyframeSec = StreamSettings.KeyframeOptions[i]) }
                         }, enabled = !locked)
-                    }
-                    FieldDivider()
-                    var bitrate by remember(s.videoBitrateKbps) { mutableFloatStateOf(s.videoBitrateKbps.toFloat()) }
-                    val recommended = StreamSettings.recommendedBitrate(s.resolution, s.fps)
-                    Column(Modifier.padding(horizontal = Dimens.S2, vertical = 12.dp)) {
-                        LabeledSlider(
-                            stringResource(R.string.settings_video_bitrate),
-                            stringResource(R.string.studio_bitrate_value, bitrate.roundToInt()),
-                            bitrate,
-                            { bitrate = (it / 100f).roundToInt() * 100f },
-                            valueRange = StreamSettings.MinVideoBitrate.toFloat()..StreamSettings.MaxVideoBitrate.toFloat(),
-                        )
-                        Text(
-                            stringResource(
-                                R.string.settings_bitrate_hint,
-                                recommended,
-                                EncoderSupport.dataPerHour(bitrate.roundToInt(), s.audioBitrateKbps),
-                            ),
-                            style = YukType.BodySmall, color = YukColors.TextSecondary,
-                        )
-                        if (bitrate.roundToInt() != recommended) {
-                            Spacer(Modifier.height(6.dp))
-                            PillButton(stringResource(R.string.settings_use_recommended), onClick = { bitrate = recommended.toFloat() },
-                                variant = PillVariant.Secondary, height = 32.dp)
-                        }
-                    }
-                    androidx.compose.runtime.LaunchedEffect(bitrate) {
-                        kotlinx.coroutines.delay(400)
-                        if (bitrate.roundToInt() != s.videoBitrateKbps) viewModel.update { it.copy(videoBitrateKbps = bitrate.roundToInt()) }
                     }
                     FieldDivider()
                     ToggleRow(stringResource(R.string.quick_adaptive), s.adaptiveBitrate, { on -> viewModel.update { it.copy(adaptiveBitrate = on) } },
@@ -329,11 +311,10 @@ fun SettingsScreen(
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                     Text(stringResource(R.string.record_bitrate), style = YukType.Body, color = YukColors.TextPrimary)
                     Spacer(Modifier.height(6.dp))
-                    // Nilai dari pilihan mutu bisa di luar daftar (mis. 12 Mbps di 720p): tetap ditampilkan.
-                    val opts = (StreamSettings.RecordBitrateOptions + s.recordBitrateKbps).distinct().sorted()
-                    ScrollPills(opts.map { "${it / 1000} Mbps" }, opts.indexOf(s.recordBitrateKbps), { i ->
-                        viewModel.update { it.copy(recordBitrateKbps = opts[i]) }
-                    }, enabled = !locked)
+                    BitrateField(
+                        s.recordBitrateKbps, { v -> viewModel.update { it.copy(recordBitrateKbps = v) } }, StreamSettings.RecordBitrateOptions,
+                        1_000..StreamSettings.MaxRecordBitrate, StreamSettings.recommendedRecordBitrate(s.resolution, s.fps), enabled = !locked,
+                    )
                     Spacer(Modifier.height(6.dp))
                     val split = s.recordBitrateKbps > s.videoBitrateKbps && s.splitRecordLoad <= EncoderSupport.pixelBudget
                     Text(
@@ -439,10 +420,14 @@ fun SettingsScreen(
                     icon = Icons.Outlined.Info,
                 )
                 HairlineDivider()
+                val browser = androidx.compose.ui.platform.LocalUriHandler.current
                 ListRow(
                     title = stringResource(R.string.settings_developer),
+                    subtitle = DEVELOPER_SITE.removePrefix("https://"),
                     value = stringResource(R.string.settings_developer_name),
                     icon = Icons.Outlined.Person,
+                    showChevron = true,
+                    onClick = { runCatching { browser.openUri(DEVELOPER_SITE) } },
                 )
                 HairlineDivider()
                 ListRow(title = stringResource(R.string.settings_licenses), subtitle = stringResource(R.string.settings_licenses_desc))
@@ -469,6 +454,40 @@ private fun LanguagePicker() {
             }
         },
     )
+}
+
+/** Pilihan tema dengan contoh warnanya; langsung berlaku. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ThemePicker() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val now = YukColors.palette
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.S1), verticalArrangement = Arrangement.spacedBy(Dimens.S1), maxItemsInEachRow = 3,
+    ) {
+        Palettes.All.forEach { p ->
+            val on = p === now
+            Column(
+                Modifier.weight(1f).border(if (on) 2.dp else 1.dp, if (on) YukColors.Accent else YukColors.Border)
+                    .clickable(role = androidx.compose.ui.semantics.Role.RadioButton) { YukColors.choose(context, p) },
+            ) {
+                // Contoh kecil: latar, panel, dan tombol tema itu.
+                Column(Modifier.fillMaxWidth().height(52.dp).background(p.background).padding(8.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                    Spacer(Modifier.fillMaxWidth(0.7f).height(10.dp).background(p.surface).border(1.dp, p.border))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Spacer(Modifier.width(30.dp).height(12.dp).background(p.accent, com.yuklive.app.ui.theme.PillShape))
+                        Spacer(Modifier.width(18.dp).height(12.dp).background(p.textPrimary, com.yuklive.app.ui.theme.PillShape))
+                    }
+                }
+                Text(
+                    stringResource(p.label), style = YukType.BodySmall, color = if (on) YukColors.TextPrimary else YukColors.TextSecondary,
+                    modifier = Modifier.fillMaxWidth().background(YukColors.Surface).padding(horizontal = 8.dp, vertical = 6.dp), maxLines = 1,
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    Text(stringResource(R.string.settings_theme_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
 }
 
 /** Judul bagian pengaturan: lebih besar dari label isian supaya hierarkinya jelas. */
@@ -561,7 +580,9 @@ private fun SpeedTestField(viewModel: SettingsViewModel, s: StreamSettings, onUs
             )
         }
         (speed as? SettingsViewModel.SpeedUi.Done)?.let { d ->
-            val suggestion = d.result.suggestedVideoKbps(s.audioBitrateKbps, StreamSettings.MinVideoBitrate, StreamSettings.MaxVideoBitrate)
+            val suggestion = d.result.suggestedVideoKbps(
+                s.audioBitrateKbps, StreamSettings.MinVideoBitrate, StreamSettings.recommendedBitrate(s.resolution, s.fps) * 3 / 2,
+            )
             Spacer(Modifier.height(6.dp))
             val tooSlow = d.result.uploadKbps < 1500
             Text(

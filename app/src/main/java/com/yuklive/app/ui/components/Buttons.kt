@@ -1,5 +1,12 @@
 package com.yuklive.app.ui.components
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -51,6 +58,22 @@ private fun Modifier.pressScale(interaction: MutableInteractionSource): Modifier
     }
 }
 
+/** Teks satu baris yang mengecil sendiri kalau tempatnya sempit, supaya tidak turun ke baris kedua. */
+@Composable
+fun FitText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    val width = LocalConfiguration.current.screenWidthDp
+    var scale by remember(text, width) { mutableFloatStateOf(1f) }
+    var ready by remember(text, width) { mutableStateOf(false) }
+    Text(
+        text, modifier.drawWithContent { if (ready) drawContent() },
+        style = style.copy(fontSize = style.fontSize * scale), color = color,
+        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        onTextLayout = { r -> if (r.hasVisualOverflow && scale > MIN_TEXT_SCALE) scale = (scale * 0.94f).coerceAtLeast(MIN_TEXT_SCALE) else ready = true },
+    )
+}
+
+private const val MIN_TEXT_SCALE = 0.68f
+
 /**
  * Tombol pill.
  * - Primary: putih, teks hitam.
@@ -97,46 +120,45 @@ fun PillButton(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = if (height < 48.dp) 14.dp else 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         if (leading != null) {
             leading()
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
         }
         if (icon != null) {
             Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text = text.uppercase(), style = YukType.Button, color = content)
+        FitText(text.uppercase(), YukType.Button, content)
     }
 }
 
-/**
- * Tombol GO LIVE besar (pill putih).
- * Saat live berubah jadi "AKHIRI" dengan titik merah berkedip.
- */
+/** Sepasang tombol Rekam dan Go Live yang ukurannya selalu persis sama. */
 @Composable
-fun GoLiveButton(
+fun RecordLiveButtons(
+    recording: Boolean,
+    recordText: String,
+    onRecord: () -> Unit,
     isLive: Boolean,
-    goLiveText: String,
-    endText: String,
-    onClick: () -> Unit,
+    liveText: String,
+    onLive: () -> Unit,
     modifier: Modifier = Modifier,
-    height: Dp = 56.dp,
+    height: Dp = 44.dp,
 ) {
-    PillButton(
-        text = if (isLive) endText else goLiveText,
-        onClick = onClick,
-        modifier = modifier,
-        variant = PillVariant.Primary,
-        height = height,
-        leading = if (isLive) LiveDot else null,
-    )
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PillButton(
+            recordText, onRecord, Modifier.weight(1f), PillVariant.Secondary, height = height,
+            leading = { if (recording) BlinkingDot(YukColors.Live, 10.dp) else Box(Modifier.size(10.dp).background(YukColors.Live, PillShape)) },
+        )
+        PillButton(
+            liveText, onLive, Modifier.weight(1f), height = height,
+            leading = if (isLive) ({ BlinkingDot(YukColors.Live, 10.dp) }) else null,
+        )
+    }
 }
-
-private val LiveDot: @Composable () -> Unit = { BlinkingDot(color = YukColors.Live, size = 10.dp) }
 
 /** Tombol ikon bulat (pill) untuk toolbar Studio. Aktif = putih. */
 @Composable

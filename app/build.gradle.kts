@@ -88,8 +88,10 @@ android {
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
-        // Pustaka NDI dicari sebagai file di penyimpanan, jadi library native harus diekstrak saat dipasang.
+        // Pustaka native dikompres di dalam APK supaya unduhannya kecil, lalu diekstrak saat dipasang.
         jniLibs.useLegacyPackaging = true
+        // Jembatan bawaan devolay tidak bisa dimuat di Android; yang dipakai hanya libndi.so-nya (lihat cpp/ndi_jni.c).
+        jniLibs.excludes += "**/libdevolay-natives.so"
     }
 }
 
