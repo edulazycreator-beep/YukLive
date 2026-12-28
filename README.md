@@ -62,6 +62,7 @@ Audio: Mic / USB / Wi-Fi ─> AudioMixer (gain, mute, VU) ─> AAC encoder
 - **NDI.** Yang dipakai dari Devolay hanya `libndi.so`. Jembatan JNI bawaannya (`libdevolay-natives.so`) tidak membawa pustaka standar C++, jadi tidak pernah bisa dimuat di Android; gantinya ada di `cpp/ndi_jni.c`.
 - **OPLCall** bergantung pada layanan gratis VDO.Ninja untuk mempertemukan kedua perangkat. Gambar dan suaranya dikirim langsung antar perangkat.
 - **TikTok & Instagram** memberi server URL baru tiap sesi; salin dari Live Producer / Live Studio sebelum siaran.
+- **Plugin VST 3 tidak bisa dipakai di Android.** SDK-nya tidak mendukung Android, dan plugin yang dijual hanya dikompilasi untuk Windows, macOS, dan Linux. Efek suara karena itu dibuat langsung di `audio/`.
 
 ## Build lewat GitHub Actions
 

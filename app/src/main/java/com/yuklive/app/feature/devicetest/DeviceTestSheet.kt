@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.devicetest
 
+import androidx.compose.ui.platform.LocalConfiguration
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -164,8 +165,19 @@ fun DeviceTestSheet(need: TestNeed, vm: DeviceTestViewModel, forLive: Boolean, o
                 )
                 return@Column
             }
-            Result(now.report, advice, engine.settings)
-            BackgroundRow()
+            Facts(now.report)
+            // Di layar mendatar tempatnya pendek: dua kolom, supaya tombolnya terlihat tanpa digulir.
+            if (LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }) Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S2)) {
+                Suggestion(advice, engine.settings, Modifier.weight(1f))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.S2)) {
+                    Notes(advice)
+                    BackgroundRow()
+                }
+            } else {
+                Suggestion(advice, engine.settings)
+                Notes(advice)
+                BackgroundRow()
+            }
             val same = advice.matches(engine.settings)
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
                 if (forLive) {
@@ -252,17 +264,22 @@ private fun cameraText(r: DeviceReport): String = stringResource(if (r.camera60)
 @Composable
 private fun uploadText(r: DeviceReport): String? = r.uploadKbps?.let { String.format(Locale.getDefault(), "%.1f Mbps", it / 1000f) }
 
+/** Hasil ukur dalam satu baris. */
 @Composable
-private fun Result(r: DeviceReport, advice: SettingsAdvice, s: StreamSettings) {
+private fun Facts(r: DeviceReport) {
     val facts = listOfNotNull(
         if (r.measured) stringResource(R.string.test_step_encoder) + " " + encoderText(r) else null,
         if (r.measured) stringResource(R.string.test_step_camera) + " " + cameraText(r) else null,
         uploadText(r)?.let { stringResource(R.string.test_upload_value, it) },
     )
     if (facts.isNotEmpty()) Text(facts.joinToString("  ·  "), style = YukType.BodySmall, color = YukColors.TextSecondary)
+}
+
+@Composable
+private fun Suggestion(advice: SettingsAdvice, s: StreamSettings, modifier: Modifier = Modifier) {
     val same = advice.matches(s)
     Column(
-        Modifier.fillMaxWidth().background(YukColors.Black).border(1.dp, YukColors.Accent).padding(Dimens.S2),
+        modifier.fillMaxWidth().background(YukColors.Black).border(1.dp, YukColors.Accent).padding(Dimens.S2),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         YukLabel(stringResource(if (same) R.string.test_already_good else R.string.test_suggested), color = YukColors.AccentSoft)
@@ -273,6 +290,11 @@ private fun Result(r: DeviceReport, advice: SettingsAdvice, s: StreamSettings) {
             style = YukType.BodySmall, color = YukColors.TextSecondary,
         )
     }
+}
+
+/** Alasan di balik sarannya. */
+@Composable
+private fun Notes(advice: SettingsAdvice) {
     val notes = advice.notes.map {
         stringResource(
             when (it) {
