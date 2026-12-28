@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.ai
 
+import com.yuklive.app.overlay.isSound
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -225,7 +226,7 @@ class AiViewModel @Inject constructor(
     val overlay: StateFlow<AiWork<List<OverlayLayer>>> = overlayTask.state.asStateFlow()
 
     fun makeOverlay(request: String, ratio: Float, current: List<OverlayLayer>) = overlayTask.run {
-        val taken = current.filter { it.visible && it.type != com.yuklive.app.overlay.LayerType.Video && it.type != com.yuklive.app.overlay.LayerType.Music }
+        val taken = current.filter { it.visible && it.type != com.yuklive.app.overlay.LayerType.Video && !it.type.isSound }
             .map { "${it.type.name} at x=${"%.2f".format(java.util.Locale.US, it.x)}, y=${"%.2f".format(java.util.Locale.US, it.y)}" }
         AiTasks.readOverlay(askJson(AiTasks.overlay(request, ratio, taken))) { type ->
             context.getString(com.yuklive.app.feature.studio.SceneEditorViewModel.layerTypeName(type))

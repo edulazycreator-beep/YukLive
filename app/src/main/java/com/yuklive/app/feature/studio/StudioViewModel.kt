@@ -71,6 +71,7 @@ class StudioViewModel @Inject constructor(
     private val phones: com.yuklive.app.video.phone.PhoneCameraHub,
     private val decks: com.yuklive.app.video.deck.DeckStore,
     private val calls: com.yuklive.app.video.call.CallHub,
+    val radio: com.yuklive.app.audio.radio.RadioHub,
 ) : ViewModel() {
 
     val engineState: StateFlow<EngineState> = engine.state
@@ -213,10 +214,12 @@ class StudioViewModel @Inject constructor(
     fun setLimiter(on: Boolean) = mixer.setLimiter(on)
     fun setMonitor(on: Boolean): Boolean = mixer.setMonitor(on)
 
-    // Output vertikal (mode "Keduanya")
-    val verticalState = engine.vertical.state
-    fun attachVertical(view: android.view.SurfaceView) = engine.vertical.attachPreview(view, engine.state.value.settings)
-    fun detachVertical(@Suppress("UNUSED_PARAMETER") view: android.view.SurfaceView) = engine.vertical.detachPreview()
+    // Panggung 9:16 (output "Keduanya")
+    fun attachPortrait(surface: android.view.Surface, width: Int, height: Int) = engine.attachPortrait(surface, width, height)
+    fun detachPortrait(surface: android.view.Surface) = engine.detachPortrait(surface)
+
+    /** Puncak suara keluar (kiri, kanan) sejak terakhir dibaca. */
+    fun readMaster(into: FloatArray) = mixer.readMaster(into)
 
     // Remote control lewat Wi-Fi
     val remoteState = remote.state
@@ -265,7 +268,17 @@ class StudioViewModel @Inject constructor(
     fun mediaStatus(id: String) = engine.mediaStatus(id)
     fun toggleMedia(id: String) = engine.toggleMedia(id)
     fun seekMedia(id: String, ms: Long) = engine.seekMedia(id, ms)
+    /** Setelan layer suara (radio): berlaku juga untuk scene yang sedang tayang di Studio Mode. */
+    fun editLayer(id: String, change: (com.yuklive.app.overlay.OverlayLayer) -> com.yuklive.app.overlay.OverlayLayer) = engine.editLayer(id, change)
+    fun toggleRadio(l: com.yuklive.app.overlay.OverlayLayer) {
+        l.mediaUri?.let { radio.toggle(it, if (l.muted) 0f else l.volume) }
+    }
+    fun stepMedia(id: String, by: Int) = engine.stepMedia(id, by)
+    fun jumpMedia(id: String, index: Int) = engine.jumpMedia(id, index)
     fun isVideoFile(uri: String?) = uri != null && com.yuklive.app.video.MediaVideoSource.isVideo(context, uri)
+
+    /** Seperti [isVideoFile], tapi null kalau filenya belum bisa dibaca. Jangan dari main thread. */
+    fun mediaKind(uri: String): Boolean? = com.yuklive.app.video.MediaVideoSource.kindOf(context, uri)
 
     // Presentasi (PowerPoint / PDF)
     val deckList = decks.decks

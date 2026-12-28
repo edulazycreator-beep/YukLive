@@ -223,7 +223,8 @@ class StreamCompositor @Inject constructor(
                 )
                 // Dimatikan sebelum menggambar: permintaan yang datang selama menggambar tidak boleh hilang.
                 if (force) forceRedraw = false
-                if (render(w, h, regions ?: listOf(PatchRect(0, 0, w, h)), regions == null, layers, replay, fade, now)) {
+                val blank = extents.isEmpty() && replay == null && fade == 0f && fadeTo == 0f
+                if (render(w, h, regions ?: listOf(PatchRect(0, 0, w, h)), regions == null, layers, replay, fade, now, blank)) {
                     if (regions == null) lastFull = now
                     val wait = if (fade != fadeTo) 0L else overlayRenderer.nextDelayMs
                     dueAt = if (wait == Long.MAX_VALUE) Long.MAX_VALUE else now + wait
@@ -244,7 +245,7 @@ class StreamCompositor @Inject constructor(
     /** Gambar [regions] ke bitmap dari pool dan kirim. @return false = pool sedang kosong, coba lagi nanti. */
     private fun render(
         w: Int, h: Int, regions: List<PatchRect>, full: Boolean, layers: List<com.yuklive.app.overlay.OverlayLayer>,
-        replay: String?, fade: Float, now: Long,
+        replay: String?, fade: Float, now: Long, blank: Boolean,
     ): Boolean {
         val patches = ArrayList<OverlayFilterRender.Patch>(regions.size)
         // Tidak ada yang terlihat berubah: tetap jalankan draw supaya status animasi layer ikut maju.
@@ -267,7 +268,7 @@ class StreamCompositor @Inject constructor(
             if (fade > 0f) drawFade(canvas, w.toFloat(), h.toFloat(), fade, brushes.black)
             patches += OverlayFilterRender.Patch(bmp, r.l, r.t)
         }
-        filter.submit(OverlayFilterRender.Update(w, h, full, patches))
+        filter.submit(OverlayFilterRender.Update(w, h, full, patches, blank))
         return true
     }
 

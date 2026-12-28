@@ -1,15 +1,12 @@
 package com.yuklive.app.stream
 
-import android.content.ContentValues
 import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
-import android.provider.MediaStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,6 +22,7 @@ import javax.inject.Singleton
 @Singleton
 class ClipCutter @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val store: RecordingStore,
 ) {
     /** Panjang rekaman (ms), atau null kalau filenya sudah tidak ada. */
     suspend fun length(uri: String): Long? = withContext(Dispatchers.IO) {
@@ -42,27 +40,15 @@ class ClipCutter @Inject constructor(
     /** @return false kalau gagal; file yang setengah jadi sudah dibuang. */
     suspend fun cut(uri: String, startMs: Long, endMs: Long, name: String): Boolean = withContext(Dispatchers.IO) {
         val file = "$name.mp4"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val resolver = context.contentResolver
-            val target = runCatching {
-                resolver.insert(
-                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-                    ContentValues().apply {
-                        put(MediaStore.Video.Media.DISPLAY_NAME, file)
-                        put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                        put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/OPhoneLive")
-                        put(MediaStore.Video.Media.IS_PENDING, 1)
-                    },
-                )
-            }.getOrNull() ?: return@withContext false
+        val target = store.open(file)
+        if (target != null) {
             val ok = runCatching {
-                resolver.openFileDescriptor(target, "rw")!!.use { fd ->
-                    copy(Uri.parse(uri), startMs * 1000, endMs * 1000, MediaMuxer(fd.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4))
-                }
-                resolver.update(target, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+                copy(Uri.parse(uri), startMs * 1000, endMs * 1000, MediaMuxer(target.file.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4))
             }.isSuccess
-            if (!ok) runCatching { resolver.delete(target, null, null) }
-            ok
+            if (ok) store.finish(target) != null else {
+                store.cancel(target)
+                false
+            }
         } else {
             val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "OPhoneLive").apply { mkdirs() }
             val out = File(dir, file)

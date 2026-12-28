@@ -92,44 +92,6 @@ class OverlayRepository @Inject constructor(
     fun scenesTo(scenes: List<Scene>) = JSONArray().apply { scenes.forEach { put(sceneTo(it)) } }
     fun scenesFrom(arr: JSONArray): List<Scene> = (0 until arr.length()).map { sceneFrom(arr.getJSONObject(it)) }
 
-    /** Cadangan: semua scene + gambar overlay (base64). */
-    fun exportJson(): JSONObject {
-        val doc = _doc.value
-        val images = JSONObject()
-        doc.scenes.flatMap { it.layers + it.verticalLayers }.flatMap { listOfNotNull(it.imagePath) + it.slides }.distinct().forEach { path ->
-            runCatching {
-                val f = File(path)
-                if (f.exists()) images.put(f.name, android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP))
-            }
-        }
-        return JSONObject()
-            .put("active", doc.activeSceneId ?: "")
-            .put("scenes", JSONArray().apply { doc.scenes.forEach { put(sceneTo(it)) } })
-            .put("images", images)
-    }
-
-    fun importJson(o: JSONObject) {
-        val images = o.optJSONObject("images")
-        val restored = HashMap<String, String>()
-        images?.keys()?.forEach { name ->
-            runCatching {
-                val f = File(imageDir, File(name).name)
-                f.writeBytes(android.util.Base64.decode(images.getString(name), android.util.Base64.NO_WRAP))
-                restored[name] = f.absolutePath
-            }
-        }
-        val scenes = o.getJSONArray("scenes").let { arr -> (0 until arr.length()).map { sceneFrom(arr.getJSONObject(it)) } }
-            .map { s ->
-                fun relink(list: List<OverlayLayer>) = list.map { l ->
-                    fun fix(p: String) = restored[File(p).name] ?: p
-                    l.copy(imagePath = l.imagePath?.let(::fix), slides = l.slides.map(::fix))
-                }
-                s.copy(layers = relink(s.layers), verticalLayers = relink(s.verticalLayers))
-            }
-        if (scenes.isEmpty()) return
-        _doc.value = OverlayDocument(scenes = scenes.take(OverlayDocument.MAX_SCENES), activeSceneId = o.optString("active").ifBlank { null })
-    }
-
     fun updateActiveLayers(transform: (List<OverlayLayer>) -> List<OverlayLayer>) =
         updateSceneLayers(_doc.value.activeScene.id, transform)
 
@@ -289,6 +251,7 @@ class OverlayRepository @Inject constructor(
             SourceKind.Phone -> R.string.sources_phone
             SourceKind.Deck -> R.string.sources_deck
             SourceKind.Call -> R.string.sources_call
+            SourceKind.Playlist -> R.string.sources_playlist
             SourceKind.None -> R.string.no_input
         },
     )
@@ -320,6 +283,8 @@ class OverlayRepository @Inject constructor(
         .put("bw", l.borderWidth.toDouble()).put("bc", l.borderColor).put("corner", l.corner.toDouble())
         .put("bars", l.barStyle).put("fill", l.fillColor)
         .put("slides", JSONArray(l.slides)).put("slideSec", l.slideSeconds)
+        .put("tracks", JSONArray().apply { l.tracks.forEach { t -> put(JSONObject().put("i", t.id).put("u", t.uri).put("n", t.name).put("v", t.video)) } })
+        .put("shuffle", l.shuffle).put("fillBox", l.fill)
         .put("scoreA", l.scoreA).put("scoreB", l.scoreB)
         .put("chat", l.chatVideo).put("chatLines", l.chatLines)
 
@@ -388,6 +353,11 @@ class OverlayRepository @Inject constructor(
             fillColor = o.optInt("fill", d.fillColor),
             slides = o.optJSONArray("slides")?.let { arr -> List(arr.length()) { arr.getString(it) } }.orEmpty(),
             slideSeconds = o.optInt("slideSec", 5).coerceIn(2, 60),
+            tracks = o.optJSONArray("tracks")?.let { arr ->
+                List(arr.length()) { arr.getJSONObject(it) }.map { t -> MediaTrack(t.optString("i").ifBlank { UUID.randomUUID().toString() }, t.optString("u"), t.optString("n"), t.optBoolean("v", true)) }
+            }.orEmpty(),
+            shuffle = o.optBoolean("shuffle", false),
+            fill = o.optBoolean("fillBox", false),
             scoreA = o.optInt("scoreA", 0),
             scoreB = o.optInt("scoreB", 0),
             chatVideo = o.optString("chat"),

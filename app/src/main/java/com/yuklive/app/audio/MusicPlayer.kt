@@ -4,22 +4,15 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.audio.AudioSink
-import androidx.media3.exoplayer.audio.DefaultAudioSink
-import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import org.json.JSONArray
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -128,17 +121,11 @@ class MusicPlayer @Inject constructor(
     }
 
     private fun build(): ExoPlayer {
-        val renderers = object : DefaultRenderersFactory(context) {
-            override fun buildAudioSink(
-                context: Context,
-                enableFloatOutput: Boolean,
-                enableAudioOutputPlaybackParams: Boolean,
-            ): AudioSink = DefaultAudioSink.Builder(context)
-                .setAudioProcessors(arrayOf(TeeAudioProcessor(tap)))
-                .build()
-        }
-        return ExoPlayer.Builder(context, renderers).build().apply {
-            volume = 0f // tidak berbunyi dari speaker; hanya ke mixer
+        return MixerPlayer.build(context) { shorts, count, rate, channels ->
+            val g = _state.value.volume
+            if (g != 1f) for (i in 0 until count) shorts[i] = PcmUtils.clamp((shorts[i] * g).toInt())
+            mixer.pushMusicPcm(shorts, count, rate, channels)
+        }.apply {
             repeatMode = Player.REPEAT_MODE_ALL
             addListener(object : Player.Listener {
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -148,41 +135,6 @@ class MusicPlayer @Inject constructor(
                     if (!isPlaying && !playWhenReady) mixer.clearMusicAudio()
                 }
             })
-        }
-    }
-
-    private val tap = object : TeeAudioProcessor.AudioBufferSink {
-        private var rate = 44_100
-        private var channels = 2
-        private var encoding = C.ENCODING_PCM_16BIT
-        private var shorts = ShortArray(0)
-
-        override fun flush(sampleRateHz: Int, channelCount: Int, encoding: Int) {
-            rate = sampleRateHz
-            channels = channelCount
-            this.encoding = encoding
-        }
-
-        override fun handleBuffer(buffer: ByteBuffer) {
-            val b = buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
-            val count: Int
-            when (encoding) {
-                C.ENCODING_PCM_16BIT -> {
-                    count = b.remaining() / 2
-                    if (shorts.size < count) shorts = ShortArray(count)
-                    b.asShortBuffer().get(shorts, 0, count)
-                }
-                C.ENCODING_PCM_FLOAT -> {
-                    count = b.remaining() / 4
-                    if (shorts.size < count) shorts = ShortArray(count)
-                    val fb = b.asFloatBuffer()
-                    for (i in 0 until count) shorts[i] = (fb.get(i).coerceIn(-1f, 1f) * 32767f).toInt().toShort()
-                }
-                else -> return
-            }
-            val g = _state.value.volume
-            if (g != 1f) for (i in 0 until count) shorts[i] = PcmUtils.clamp((shorts[i] * g).toInt())
-            if (count > 0) mixer.pushMusicPcm(shorts, count, rate, channels)
         }
     }
 

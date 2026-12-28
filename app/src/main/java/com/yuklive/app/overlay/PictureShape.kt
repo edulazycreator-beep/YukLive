@@ -2,8 +2,8 @@ package com.yuklive.app.overlay
 
 import com.yuklive.app.core.settings.SourceKind
 
-/** Kamera HP dan layar HP selalu sebentuk frame siaran. */
-private val SourceKind.followsFrame: Boolean get() = this == SourceKind.Camera || this == SourceKind.Screen
+/** Kamera HP dan layar HP selalu sebentuk frame siaran. Isi playlist bermacam-macam, jadi kotaknya mengikuti frame. */
+private val SourceKind.followsFrame: Boolean get() = this == SourceKind.Camera || this == SourceKind.Screen || this == SourceKind.Playlist
 
 /** Bentuk gambar input ini sebelum dipotong (lebar : tinggi). [frame] = bentuk frame siaran. */
 fun OverlayLayer.pictureRatio(frame: Float): Float = when {
@@ -13,9 +13,9 @@ fun OverlayLayer.pictureRatio(frame: Float): Float = when {
 }
 
 /** Ukuran terbesar yang muat di frame tanpa gepeng, di tengah. Warna polos dan color bar memenuhi frame. */
-fun OverlayLayer.fittedTo(frame: Float): OverlayLayer {
+fun OverlayLayer.fittedTo(frame: Float, picture: Float = pictureRatio(frame)): OverlayLayer {
     if (videoSource.isPattern) return copy(x = 0.5f, y = 0.5f, w = 1f, h = 1f)
-    val seen = pictureRatio(frame) * (1 - cropL - cropR) / (1 - cropT - cropB).coerceAtLeast(0.05f)
+    val seen = picture * (1 - cropL - cropR) / (1 - cropT - cropB).coerceAtLeast(0.05f)
     val (w, h) = if (seen >= frame) 1f to frame / seen else seen / frame to 1f
     return copy(x = 0.5f, y = 0.5f, w = w, h = h)
 }
@@ -39,5 +39,22 @@ private fun OverlayLayer.shrunk() = if (h > 1f) copy(w = w / h, h = 1f) else thi
 internal val OverlayLayer.isUntouchedFull: Boolean
     get() = type == LayerType.Video && !videoSource.isPattern && !videoSource.followsFrame && rotation == 0f &&
         w > 0.995f && h > 0.995f && cropL + cropT + cropR + cropB < EPS
+
+/**
+ * Letak gambar berbentuk [picture] di kotak layer ini: seluruhnya terlihat di tengah, atau memenuhi kotak dengan
+ * tepi terpotong kalau [OverlayLayer.fill]. Dipakai playlist, yang bentuk isinya berganti-ganti.
+ */
+fun OverlayLayer.holding(picture: Float, frame: Float): OverlayLayer {
+    val quarter = Math.round(rotation / 90f) % 2 != 0
+    val box = (w * frame / h.coerceAtLeast(0.01f)).let { if (quarter) 1f / it else it }
+    if (kotlin.math.abs(box / picture - 1f) < EPS) return this
+    if (fill) {
+        val (cx, cy) = cropToFill(picture, box)
+        return copy(cropL = cx, cropR = cx, cropT = cy, cropB = cy)
+    }
+    val keep = if (picture > box) box / picture else picture / box
+    // Sisi yang menyusut: tinggi kalau gambarnya lebih lebar dari kotaknya (terbalik kalau diputar 90 derajat).
+    return if ((picture > box) != quarter) copy(h = h * keep) else copy(w = w * keep)
+}
 
 private const val EPS = 0.01f

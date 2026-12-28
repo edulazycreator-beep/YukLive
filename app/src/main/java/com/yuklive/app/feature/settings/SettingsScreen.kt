@@ -83,7 +83,6 @@ class SettingsViewModel @Inject constructor(
     private val engine: StreamEngine,
     private val speedTest: com.yuklive.app.core.diagnostics.SpeedTest,
     private val history: com.yuklive.app.stream.SessionHistory,
-    private val backup: com.yuklive.app.core.backup.BackupManager,
     private val destinationRepo: com.yuklive.app.core.destination.DestinationRepository,
     private val overlay: com.yuklive.app.overlay.OverlayRepository,
 ) : ViewModel() {
@@ -101,17 +100,6 @@ class SettingsViewModel @Inject constructor(
     val destinations = destinationRepo.state.map { it.destinations }
         .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
     fun clearSessions() = history.clear()
-
-    private val _backupMsg = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
-    val backupMsg: StateFlow<Int?> = _backupMsg
-
-    fun exportBackup(uri: android.net.Uri) = viewModelScope.launch {
-        _backupMsg.value = if (backup.export(uri)) R.string.backup_exported else R.string.backup_failed
-    }
-
-    fun importBackup(uri: android.net.Uri) = viewModelScope.launch {
-        _backupMsg.value = if (backup.import(uri)) R.string.backup_imported else R.string.backup_failed
-    }
 
     sealed interface SpeedUi {
         data object Idle : SpeedUi
@@ -398,12 +386,9 @@ fun SettingsScreen(
             Spacer(Modifier.height(Dimens.S2))
             SessionsCard(viewModel) { openSession = it }
 
-            // ---------------- Project & cadangan
+            // ---------------- Project
             SettingsSection(stringResource(R.string.project_title))
             ProjectCard()
-
-            SettingsSection(stringResource(R.string.settings_section_backup))
-            BackupCard(viewModel)
 
             // ---------------- Bahasa
             SettingsSection(stringResource(R.string.settings_section_language))
@@ -664,34 +649,6 @@ private fun SessionsCard(viewModel: SettingsViewModel, onOpen: (Long) -> Unit) {
             if (items.isNotEmpty()) {
                 Spacer(Modifier.height(Dimens.S1))
                 PillButton(stringResource(R.string.crash_clear), onClick = viewModel::clearSessions, variant = PillVariant.Secondary, height = 32.dp)
-            }
-        }
-    }
-}
-
-@Composable
-private fun BackupCard(viewModel: SettingsViewModel) {
-    val msg by viewModel.backupMsg.collectAsStateWithLifecycle()
-    val exporter = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri -> uri?.let { viewModel.exportBackup(it) } }
-    val importer = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
-    ) { uri -> uri?.let { viewModel.importBackup(it) } }
-    SettingsCard {
-        Column(Modifier.padding(horizontal = Dimens.S2, vertical = 12.dp)) {
-            Text(stringResource(R.string.backup_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
-            Spacer(Modifier.height(Dimens.S1))
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
-                PillButton(stringResource(R.string.backup_export), onClick = { exporter.launch("ophonelive-backup.json") },
-                    variant = PillVariant.Secondary, height = 32.dp)
-                PillButton(stringResource(R.string.backup_import), onClick = { importer.launch(arrayOf("application/json", "*/*")) },
-                    variant = PillVariant.Secondary, height = 32.dp)
-            }
-            msg?.let {
-                Spacer(Modifier.height(6.dp))
-                Text(stringResource(it), style = YukType.BodySmall,
-                    color = if (it == R.string.backup_failed) YukColors.Live else YukColors.Success)
             }
         }
     }

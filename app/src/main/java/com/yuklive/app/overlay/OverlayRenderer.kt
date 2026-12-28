@@ -149,7 +149,7 @@ class OverlayRenderer @Inject constructor(
     fun extents(width: Float, height: Float, layers: List<OverlayLayer>, liveStartedAt: Long?, now: Long, slot: String = "main"): List<Extent> {
         val vis = slots[slot]
         return layers.mapNotNull { l ->
-            if (l.type == LayerType.Video || l.type == LayerType.Music) return@mapNotNull null
+            if (l.type == LayerType.Video || l.type.isSound) return@mapNotNull null
             val v = vis?.get(l.id)
             val changing = v == null || v.visible != l.visible || now - v.changedAt < ANIM_MS
             if (!l.visible && !changing) return@mapNotNull null
@@ -199,7 +199,7 @@ class OverlayRenderer @Inject constructor(
             return RectF((layer.x - layer.w / 2) * width, (layer.y - layer.h / 2) * height,
                 (layer.x + layer.w / 2) * width, (layer.y + layer.h / 2) * height)
         }
-        if (layer.type == LayerType.Music) return RectF()
+        if (layer.type.isSound) return RectF()
         if (layer.type == LayerType.Subtitle) {
             return subtitles?.area(width, height, subtitleStyle(layer, 1f, subtitleFrame().style)) ?: RectF()
         }
@@ -259,7 +259,7 @@ class OverlayRenderer @Inject constructor(
             LayerType.LiveBadge -> drawLiveBadge(canvas, layer, h, a, now)
             LayerType.Ticker -> drawTicker(canvas, layer, w, h, a, now)
             LayerType.Video -> if (drawVideoPlaceholders) drawVideoPlaceholder(canvas, layer, w, h, a)
-            LayerType.Music, LayerType.Subtitle -> Unit
+            LayerType.Music, LayerType.Radio, LayerType.Subtitle -> Unit
             LayerType.Chat -> drawChat(canvas, layer, w, h, a)
         }
         canvas.restore()
@@ -568,7 +568,7 @@ class OverlayRenderer @Inject constructor(
             LayerType.QrCode -> ((if (w > 0f) w else h * 16 / 9) * BASE_IMAGE_WIDTH).let { Pair(it, it) }
             LayerType.Scoreboard -> Pair(scoreWidths(layer, h).sum(), layer.textSize * h * 1.7f)
             LayerType.Video, LayerType.Slideshow -> Pair(layer.w * (if (w > 0f) w else h * 16 / 9), layer.h * h)
-            LayerType.Music, LayerType.Subtitle -> Pair(0f, 0f)
+            LayerType.Music, LayerType.Radio, LayerType.Subtitle -> Pair(0f, 0f)
             LayerType.Chat -> {
                 preparePaint(layer, h)
                 val lineH = paint.textSize * 1.35f

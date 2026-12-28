@@ -67,6 +67,7 @@ fun AddSourceSheet(
     usedLayer: (LayerType) -> Boolean = { false },
     outputRatio: Float = 16f / 9f,
     onSplit: (SplitLayout) -> Unit = {},
+    onAddRadio: () -> Unit = {},
 ) {
     fun pick(action: () -> Unit): () -> Unit = {
         action()
@@ -77,7 +78,7 @@ fun AddSourceSheet(
     val layerTypes = listOf(LayerType.Text, LayerType.Image, LayerType.LowerThird, LayerType.Ticker, LayerType.Subtitle) +
         LayerType.entries.filter {
             it !in setOf(
-                LayerType.Video, LayerType.Music, LayerType.Text, LayerType.Image, LayerType.LowerThird, LayerType.Ticker, LayerType.Subtitle,
+                LayerType.Video, LayerType.Music, LayerType.Radio, LayerType.Text, LayerType.Image, LayerType.LowerThird, LayerType.Ticker, LayerType.Subtitle,
             )
         }
     val overlay = layerTypes.map { t ->
@@ -92,6 +93,7 @@ fun AddSourceSheet(
     }
     val audio = listOf(
         AddItem(layerIcon(LayerType.Music), stringResource(R.string.layer_music), onPick = pick { onAddLayer(LayerType.Music) }),
+        AddItem(layerIcon(LayerType.Radio), stringResource(R.string.layer_radio), onPick = pick(onAddRadio)),
     )
 
     StudioSheet(stringResource(R.string.dock_add_source), onDismiss) {

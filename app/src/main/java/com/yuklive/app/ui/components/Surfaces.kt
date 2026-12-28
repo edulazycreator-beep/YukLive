@@ -1,10 +1,11 @@
 package com.yuklive.app.ui.components
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import com.yuklive.app.ui.util.VisibleEffect
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,7 +30,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -42,6 +42,15 @@ import com.yuklive.app.ui.theme.PillShape
 import com.yuklive.app.ui.theme.SharpShape
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
+
+/** Logo OPhoneLive: versi putih untuk tema gelap, versi gelap untuk tema terang. */
+@Composable
+fun AppLogo(modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Image(
+        androidx.compose.ui.res.painterResource(if (YukColors.palette.light) R.drawable.ic_logo_light else R.drawable.ic_logo),
+        contentDescription = null, modifier = modifier,
+    )
+}
 
 /** Kartu/panel: #0A0A0A, border 1px #1F1F1F, sudut tajam. */
 @Composable
@@ -189,26 +198,20 @@ fun HairlineDivider(modifier: Modifier = Modifier) {
     )
 }
 
-/** Titik status yang berkedip (dipakai untuk ON-AIR / AKHIRI). */
+/**
+ * Titik status yang berkedip (dipakai untuk ON-AIR / AKHIRI). Hanya berganti antara terang dan redup: animasi halus
+ * memaksa seluruh layar digambar ulang 60-120 kali per detik selama siaran, dan itu yang membuat HP panas.
+ */
 @Composable
 fun BlinkingDot(color: Color, size: Dp = 8.dp, blinking: Boolean = true) {
-    val alpha = if (blinking) {
-        val transition = rememberInfiniteTransition(label = "blink")
-        val a by transition.animateFloat(
-            initialValue = 1f,
-            targetValue = 0.25f,
-            animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse),
-            label = "blink-alpha",
-        )
-        a
-    } else 1f
-    Box(
-        Modifier
-            .size(size)
-            .alpha(alpha)
-            .clip(PillShape)
-            .background(color),
-    )
+    var dim by remember { mutableStateOf(false) }
+    if (blinking) VisibleEffect {
+        while (true) {
+            delay(700)
+            dim = !dim
+        }
+    }
+    Canvas(Modifier.size(size)) { drawCircle(color, alpha = if (blinking && dim) 0.35f else 1f) }
 }
 
 /** Badge status persegi (sudut tajam). */

@@ -100,27 +100,6 @@ class SettingsRepository @Inject constructor(
         }
     }
 
-    /** Cadangan: semua pengaturan stream sebagai JSON (nama kunci = nama preferensi). */
-    suspend fun exportJson(): org.json.JSONObject {
-        val o = org.json.JSONObject()
-        // API key YouTube rahasia seperti stream key: tidak ikut ke file cadangan.
-        context.settingsStore.data.first().asMap().forEach { (k, v) -> if (k != Keys.YoutubeKey) o.put(k.name, v) }
-        return o
-    }
-
-    suspend fun importJson(o: org.json.JSONObject) {
-        context.settingsStore.edit { prefs ->
-            o.keys().forEach { name ->
-                when (val v = o.get(name)) {
-                    is Boolean -> prefs[booleanPreferencesKey(name)] = v
-                    is Int -> prefs[intPreferencesKey(name)] = v
-                    is String -> prefs[stringPreferencesKey(name)] = v
-                    is Number -> prefs[intPreferencesKey(name)] = v.toInt()
-                }
-            }
-        }
-    }
-
     private fun Preferences.toSettings(): StreamSettings {
         val d = StreamSettings()
         val resolution = enumOr(this[Keys.Resolution], d.resolution)

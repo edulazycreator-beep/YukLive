@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.studio
 
+import com.yuklive.app.overlay.isSound
 import com.yuklive.app.ui.components.rememberFitGroup
 import com.yuklive.app.ui.components.FitGroup
 import com.yuklive.app.overlay.OverlayImages
@@ -81,6 +82,7 @@ class LayerSheetActions(
     val onPickDeck: () -> Unit,
     val onWebControl: () -> Unit,
     val onPickMusic: () -> Unit,
+    val onPickRadio: () -> Unit,
     val onOpenCameraPanel: () -> Unit,
     val onOpenSubtitle: () -> Unit,
     val onDelete: () -> Unit,
@@ -94,7 +96,8 @@ class LayerSheetActions(
 @Composable
 fun LayerSheet(layer: OverlayLayer, verticalFeed: Boolean, scenes: SceneEditorViewModel, vm: StudioViewModel, actions: LayerSheetActions) {
     val video = layer.type == LayerType.Video
-    val videoFile = remember(layer.videoSource, layer.mediaUri) { video && layer.videoSource == SourceKind.Media && vm.isVideoFile(layer.mediaUri) }
+    // Kalau pemutarnya sudah jalan, filenya pasti video walau jenisnya tidak bisa dibaca dari namanya.
+    val videoFile = remember(layer.videoSource, layer.mediaUri) { video && layer.videoSource == SourceKind.Media && (vm.isVideoFile(layer.mediaUri) || vm.mediaStatus(layer.id) != null) }
     val tabs = layer.propTabs(verticalFeed && video, videoFile)
     var picked by rememberSaveable(layer.id) { mutableStateOf(PropTab.Input) }
     val tab = if (picked in tabs) picked else tabs.first()
@@ -118,7 +121,7 @@ fun LayerSheet(layer: OverlayLayer, verticalFeed: Boolean, scenes: SceneEditorVi
         SceneButtons(actions, move = !(verticalFeed && video), fit)
         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
             // Subtitle & Musik cukup satu: isinya sama di semua layer.
-            if (layer.type != LayerType.Subtitle && layer.type != LayerType.Music) {
+            if (layer.type != LayerType.Subtitle && !layer.type.isSound) {
                 PillButton(stringResource(R.string.action_duplicate), onClick = { scenes.duplicate(layer.id) },
                     variant = PillVariant.Secondary, modifier = Modifier.weight(1f), fit = fit)
             }
@@ -148,6 +151,7 @@ private fun LockedContent(
         layer.type == LayerType.Scoreboard -> RowGroup { QuickScore(layer) { teamB, d -> scenes.changeScore(layer.id, teamB, d) } }
         layer.type == LayerType.Clock -> TimerButtons(layer, upd)
         videoFile -> Column { MediaControls(layer, vm) }
+        layer.videoSource == SourceKind.Playlist && layer.type == LayerType.Video -> PlaylistProperties(layer, scenes, vm)
         layer.type != LayerType.Video -> Unit
         layer.videoSource == SourceKind.Deck -> DeckControls(layer, vm)
         layer.videoSource == SourceKind.Call -> CallProperties(layer, vm)
@@ -203,6 +207,7 @@ private fun VideoInputTab(
                 Spacer(Modifier.height(Dimens.S1))
                 if (videoFile) MediaControls(layer, vm) else Hint(R.string.media_image_hint)
             }
+            SourceKind.Playlist -> PlaylistProperties(layer, scenes, vm)
             SourceKind.Screen -> ScreenInput(vm)
             SourceKind.ColorBar -> ColorBarProperties(layer, upd)
             SourceKind.Color -> ColorSwatches(layer.fillColor, { c -> upd { it.copy(fillColor = c) } })
@@ -317,6 +322,7 @@ private fun LayerInputTab(layer: OverlayLayer, upd: Edit, scenes: SceneEditorVie
                 onAdd = actions.onPickMusic, onRemove = vm.music::removeTrack,
             )
         }
+        LayerType.Radio -> RadioProperties(layer, vm, actions.onPickRadio)
         LayerType.Subtitle -> {
             val on by vm.subtitleEnabled.collectAsStateWithLifecycle()
             RowGroup {
@@ -684,6 +690,11 @@ private fun AudioTab(layer: OverlayLayer, vm: StudioViewModel) {
         layer.type == LayerType.Music -> {
             val music by vm.music.state.collectAsStateWithLifecycle()
             VolumeSlider(music.volume, vm.music::setVolume)
+            RowGroup { ToggleRow(stringResource(R.string.music_ducking), mixer.ducking, vm::setDucking, subtitle = stringResource(R.string.music_ducking_hint)) }
+        }
+        layer.type == LayerType.Radio -> {
+            RowGroup { ToggleRow(stringResource(R.string.prop_sound_on), !layer.muted, { on -> vm.editLayer(layer.id) { it.copy(muted = !on) } }) }
+            VolumeSlider(layer.volume) { v -> vm.editLayer(layer.id) { it.copy(volume = v) } }
             RowGroup { ToggleRow(stringResource(R.string.music_ducking), mixer.ducking, vm::setDucking, subtitle = stringResource(R.string.music_ducking_hint)) }
         }
         layer.videoSource == SourceKind.Usb -> {

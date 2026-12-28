@@ -1,5 +1,7 @@
 package com.yuklive.app.video
 
+import java.util.concurrent.ConcurrentHashMap
+import com.yuklive.app.audio.MixerPlayer
 import kotlin.math.roundToInt
 import kotlin.math.abs
 import android.graphics.Matrix
@@ -19,25 +21,22 @@ import android.view.Surface
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.audio.AudioSink
-import androidx.media3.exoplayer.audio.DefaultAudioSink
-import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import com.pedro.encoder.input.sources.OrientationConfig
 import com.pedro.encoder.input.sources.OrientationForced
 import com.pedro.encoder.input.sources.video.VideoSource
 import com.yuklive.app.audio.AudioMixer
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.math.max
 
-/** Keadaan pemutar file video, untuk tombol putar di properti. */
-data class MediaStatus(val playing: Boolean, val positionMs: Long, val durationMs: Long)
+/** Keadaan pemutar file video, untuk tombol putar di properti. [index] dan [title] hanya berguna untuk playlist. */
+data class MediaStatus(
+    val playing: Boolean, val positionMs: Long, val durationMs: Long,
+    val index: Int = 0, val count: Int = 1, val title: String = "",
+)
 
 /**
  * Sumber "Gambar / Video": file dari galeri dipakai sebagai video.
- * - Gambar: digambar (memenuhi frame) ke surface tiap 500 ms.
+ * - Gambar: digambar (memenuhi frame) ke surface saat dimuat atau kotaknya berubah.
  * - Video: diputar lewat ExoPlayer (berulang kecuali [loop] dimatikan); suaranya masuk kanal Musik & media di mixer.
  * Bukan singleton: sumber utama dan picture-in-picture punya instance masing-masing.
  */
@@ -50,7 +49,7 @@ class MediaVideoSource(
     private val startMs: Long = 0L,
     private val silent: Boolean = false,
     private val onEnded: () -> Unit = {},
-) : VideoSource() {
+) : VideoSource(), MediaControl {
 
     private val main = Handler(Looper.getMainLooper())
     private var barW = 1920
@@ -113,14 +112,14 @@ class MediaVideoSource(
     }
 
     /** null = gambar, atau videonya belum siap. */
-    fun status(): MediaStatus? {
+    override fun status(): MediaStatus? {
         val p = player ?: return null
         if (p.playbackState == Player.STATE_IDLE) return null
         // Bukan isPlaying: itu sempat false selama memuat, padahal tombolnya harus tetap "Jeda".
         return MediaStatus(p.playWhenReady && p.playbackState != Player.STATE_ENDED, p.currentPosition.coerceAtLeast(0L), p.duration.coerceAtLeast(0L))
     }
 
-    fun togglePlay() {
+    override fun togglePlay() {
         val p = player ?: return
         when {
             p.playbackState == Player.STATE_ENDED -> {
@@ -135,7 +134,7 @@ class MediaVideoSource(
         }
     }
 
-    fun seekTo(ms: Long) {
+    override fun seekTo(ms: Long) {
         player?.seekTo(ms.coerceAtLeast(0L))
         audio?.clear()
     }
@@ -148,17 +147,20 @@ class MediaVideoSource(
         bitmap = null
         val u = uri
         when {
-            u == null -> drawImage.run()
+            u == null -> redraw()
             isVideo(context, u) -> playVideo(u)
             else -> {
                 bitmap = decode(u)
-                drawImage.run()
+                redraw()
             }
         }
     }
 
+    private var drawn = 0
+
     private fun redraw() {
         main.removeCallbacks(drawImage)
+        drawn = 0
         drawImage.run()
     }
 
@@ -182,7 +184,8 @@ class MediaVideoSource(
             } finally {
                 runCatching { s.unlockCanvasAndPost(canvas) }
             }
-            main.postDelayed(this, 500)
+            // Foto tidak berubah, jadi tidak perlu dikirim terus. Sesekali saja, kalau-kalau gambar pertamanya terlewat.
+            if (++drawn < 3) main.postDelayed(this, 400)
         }
     }
 
@@ -205,17 +208,7 @@ class MediaVideoSource(
     }.getOrNull()
 
     private fun playVideo(u: String) {
-        val renderers = object : DefaultRenderersFactory(context) {
-            override fun buildAudioSink(
-                context: Context,
-                enableFloatOutput: Boolean,
-                enableAudioOutputPlaybackParams: Boolean,
-            ): AudioSink = DefaultAudioSink.Builder(context)
-                .setAudioProcessors(arrayOf(TeeAudioProcessor(tap)))
-                .build()
-        }
-        player = ExoPlayer.Builder(context, renderers).build().apply {
-            this.volume = 0f
+        player = MixerPlayer.build(context) { shorts, count, rate, channels -> audio?.push(shorts, count, rate, channels) }.apply {
             repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             setVideoSurface(surface)
             setMediaItem(MediaItem.fromUri(u), startMs)
@@ -264,6 +257,7 @@ class MediaVideoSource(
 
     companion object {
         private val VIDEO_FILES = setOf("mp4", "mov", "m4v", "mkv", "webm", "3gp", "ts", "avi")
+        private val IMAGE_FILES = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif")
 
         /** Bentuk foto atau video (lebar : tinggi) seperti yang terlihat; 0 = tidak bisa dibaca. */
         fun ratioOf(context: Context, u: String): Float = runCatching {
@@ -300,42 +294,46 @@ class MediaVideoSource(
             }
         }
 
-        fun isVideo(context: Context, u: String): Boolean {
-            val type = runCatching { context.contentResolver.getType(Uri.parse(u)) }.getOrNull().orEmpty()
-            return type.startsWith("video/") || u.substringAfterLast('.', "").lowercase() in VIDEO_FILES
-        }
-    }
+        private val kinds = ConcurrentHashMap<String, Boolean>()
 
-    private val tap = object : TeeAudioProcessor.AudioBufferSink {
-        private var rate = 48_000
-        private var channels = 2
-        private var encoding = C.ENCODING_PCM_16BIT
-        private var shorts = ShortArray(0)
+        fun isVideo(context: Context, u: String): Boolean = kindOf(context, u) == true
 
-        override fun flush(sampleRateHz: Int, channelCount: Int, encoding: Int) {
-            rate = sampleRateHz
-            channels = channelCount
-            this.encoding = encoding
-        }
+        /**
+         * true = video, false = foto, null = belum bisa dibaca (coba lagi nanti). Aplikasi galeri kadang tidak
+         * menjawab jenis filenya; dulu jawaban kosong itu dianggap foto, sehingga videonya hitam dan tombol
+         * kontrolnya tidak muncul.
+         */
+        fun kindOf(context: Context, u: String): Boolean? = kinds[u] ?: detect(context, u)?.also { kinds[u] = it }
 
-        override fun handleBuffer(buffer: ByteBuffer) {
-            val b = buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
-            val count: Int
-            when (encoding) {
-                C.ENCODING_PCM_16BIT -> {
-                    count = b.remaining() / 2
-                    if (shorts.size < count) shorts = ShortArray(count)
-                    b.asShortBuffer().get(shorts, 0, count)
-                }
-                C.ENCODING_PCM_FLOAT -> {
-                    count = b.remaining() / 4
-                    if (shorts.size < count) shorts = ShortArray(count)
-                    val fb = b.asFloatBuffer()
-                    for (i in 0 until count) shorts[i] = (fb.get(i).coerceIn(-1f, 1f) * 32767f).toInt().toShort()
-                }
-                else -> return
+        private fun detect(context: Context, u: String): Boolean? {
+            val uri = Uri.parse(u)
+            val type = runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty()
+            if (type.startsWith("video/")) return true
+            if (type.startsWith("image/")) return false
+            fun byName(name: String?): Boolean? = when (name?.substringAfterLast('.', "")?.lowercase()) {
+                in VIDEO_FILES -> true
+                in IMAGE_FILES -> false
+                else -> null
             }
-            if (count > 0) audio?.push(shorts, count, rate, channels)
+            byName(uri.lastPathSegment)?.let { return it }
+            val name = runCatching {
+                context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            }.getOrNull()
+            byName(name)?.let { return it }
+            // Nama dan jenisnya tidak membantu: lihat isinya.
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            runCatching { context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) } }
+            if (o.outWidth > 0) return false
+            val r = MediaMetadataRetriever()
+            return try {
+                r.setDataSource(context, uri)
+                if (r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes") true else null
+            } catch (_: Exception) {
+                null
+            } finally {
+                runCatching { r.release() }
+            }
         }
     }
 }

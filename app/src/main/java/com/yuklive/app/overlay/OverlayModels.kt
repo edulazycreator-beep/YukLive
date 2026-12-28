@@ -9,7 +9,15 @@ enum class LayerType {
     /** Subtitle live. Gayanya global (layar Subtitle); posisi & ukuran per layer. */
     Subtitle,
     Slideshow, QrCode, Scoreboard,
+    /** Radio internet: hanya suara, berbunyi selama scene-nya tayang. */
+    Radio,
 }
+
+/** Hanya terdengar, tidak ada gambarnya di panggung. */
+val LayerType.isSound: Boolean get() = this == LayerType.Music || this == LayerType.Radio
+
+/** Satu file di input Playlist. */
+data class MediaTrack(val id: String = UUID.randomUUID().toString(), val uri: String, val name: String, val video: Boolean)
 
 enum class ClockMode { Clock, Timer, Countdown, Stopwatch }
 
@@ -62,7 +70,7 @@ data class OverlayLayer(
     val videoSource: SourceKind = SourceKind.Camera,
     /**
      * Alamat input: URI file, alamat web, nama source NDI, tanda pengenal HP kamera, atau tanda
-     * pengenal pengirim Wi-Fi (pengaturannya disimpan terenkripsi, tidak di sini).
+     * pengenal pengirim Wi-Fi (pengaturannya disimpan terenkripsi, tidak di sini). Radio: alamat siarannya.
      */
     val mediaUri: String? = null,
     /** Bentuk asli foto atau videonya (lebar : tinggi). 0 = belum diketahui. */
@@ -110,9 +118,14 @@ data class OverlayLayer(
     val barStyle: Int = 0,
     /** Warna input "Warna polos". */
     val fillColor: Int = 0xFF0A84FF.toInt(),
-    // Slideshow
+    // Slideshow; [slideSeconds] juga dipakai foto di Playlist
     val slides: List<String> = emptyList(),
     val slideSeconds: Int = 5,
+    // Playlist
+    val tracks: List<MediaTrack> = emptyList(),
+    val shuffle: Boolean = false,
+    /** Penuhi kotak dengan memotong tepinya; false = seluruh gambar terlihat. */
+    val fill: Boolean = false,
     // Papan skor
     val scoreA: Int = 0,
     val scoreB: Int = 0,
@@ -166,7 +179,7 @@ object LayerDefaults {
         )
         // Titik (0,5 ; 0,5) = posisi dasar dari pengaturan subtitle (atas / tengah / bawah).
         LayerType.Subtitle -> OverlayLayer(type = type, name = name, animIn = LayerAnim.None, animOut = LayerAnim.None)
-        LayerType.Music -> OverlayLayer(type = type, name = name, animIn = LayerAnim.None, animOut = LayerAnim.None)
+        LayerType.Music, LayerType.Radio -> OverlayLayer(type = type, name = name, animIn = LayerAnim.None, animOut = LayerAnim.None)
         LayerType.Slideshow -> OverlayLayer(type = type, name = name, x = 0.8f, y = 0.24f, w = SLIDE_BOX, h = SLIDE_BOX)
         LayerType.QrCode -> OverlayLayer(
             type = type, name = name, x = 0.88f, y = 0.78f, scale = 0.6f,
@@ -203,7 +216,7 @@ fun List<OverlayLayer>.normalized(): List<OverlayLayer> {
 
 /** Kunci sumber video: layer dengan kunci yang sama memakai satu input bersama. */
 val OverlayLayer.videoKey: String get() = when (videoSource) {
-    SourceKind.Media, SourceKind.Ndi, SourceKind.Wifi, SourceKind.Phone, SourceKind.Deck, SourceKind.Call -> "${videoSource.name}|$mediaUri"
+    SourceKind.Media, SourceKind.Ndi, SourceKind.Wifi, SourceKind.Phone, SourceKind.Deck, SourceKind.Call, SourceKind.Playlist -> "${videoSource.name}|$mediaUri"
     // Dibuat sendiri oleh aplikasi, jadi boleh dipakai berkali-kali.
     SourceKind.ColorBar, SourceKind.Color, SourceKind.Web, SourceKind.None -> "${videoSource.name}|$id"
     else -> videoSource.name
@@ -211,7 +224,7 @@ val OverlayLayer.videoKey: String get() = when (videoSource) {
 
 /** Input video yang bisa dipilih pengguna (tanpa kotak kosong), yang paling umum di depan. */
 val VideoInputs: List<SourceKind> = listOf(
-    SourceKind.Camera, SourceKind.Media, SourceKind.Deck, SourceKind.Screen, SourceKind.Web, SourceKind.Call,
+    SourceKind.Camera, SourceKind.Media, SourceKind.Playlist, SourceKind.Deck, SourceKind.Screen, SourceKind.Web, SourceKind.Call,
     SourceKind.Phone, SourceKind.Usb, SourceKind.Ndi, SourceKind.Wifi, SourceKind.SecondCamera, SourceKind.Color, SourceKind.ColorBar,
 )
 
@@ -222,7 +235,10 @@ val OverlayLayer.needsAddress: Boolean get() = mediaUri.isNullOrBlank() &&
 
 /** Input dengan volume sendiri per input. */
 val SourceKind.hasOwnVolume: Boolean get() =
-    this == SourceKind.Wifi || this == SourceKind.Ndi || this == SourceKind.Media || this == SourceKind.Web || this == SourceKind.Call
+    this == SourceKind.Wifi || this == SourceKind.Ndi || this == SourceKind.Media || this == SourceKind.Web || this == SourceKind.Call || this == SourceKind.Playlist
+
+/** Diputar dari file: suaranya ikut tayang, jadi hanya dinyalakan di scene yang tayang. */
+val SourceKind.isFile: Boolean get() = this == SourceKind.Media || this == SourceKind.Playlist
 
 /** Bagian properti sebuah layer. */
 enum class PropTab { Input, Position, Look, Audio }
@@ -233,7 +249,7 @@ enum class PropTab { Input, Position, Look, Audio }
  * @param isVideoFile file yang dipilih adalah video (gambar tidak punya suara).
  */
 fun OverlayLayer.propTabs(verticalFeed: Boolean = false, isVideoFile: Boolean = false): List<PropTab> = when {
-    type == LayerType.Music -> listOf(PropTab.Input, PropTab.Audio)
+    type.isSound -> listOf(PropTab.Input, PropTab.Audio)
     type != LayerType.Video -> listOf(PropTab.Input, PropTab.Position, PropTab.Look)
     verticalFeed -> listOf(PropTab.Position, PropTab.Look)
     videoSource == SourceKind.None -> listOf(PropTab.Input, PropTab.Position)
@@ -288,10 +304,10 @@ val OverlayLayer.isBox: Boolean get() = type == LayerType.Video || type == Layer
 val OverlayLayer.canFrame: Boolean get() = isBox || type == LayerType.Image || type == LayerType.QrCode
 
 /** Belum ada input sama sekali di scene ini. */
-val Scene.isEmpty: Boolean get() = layers.none { it.type != LayerType.Music }
+val Scene.isEmpty: Boolean get() = layers.none { !it.type.isSound }
 
 /** Ada sesuatu yang benar-benar tampil di scene. */
-val Scene.hasInput: Boolean get() = layers.any { it.visible && !it.isEmptySlot && it.type != LayerType.Music }
+val Scene.hasInput: Boolean get() = layers.any { it.visible && !it.isEmptySlot && !it.type.isSound }
 
 /** Template overlay siap pakai (sekali tap → beberapa layer tersusun). */
 enum class OverlayTemplate { Title, NameTitle, Promo, LiveClock, StartingSoon, BeRightBack, ThankYou }

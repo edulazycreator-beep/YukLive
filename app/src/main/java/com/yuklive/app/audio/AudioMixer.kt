@@ -690,6 +690,7 @@ class AudioMixer @Inject constructor(
             // Subtitle tetap mendengar walau stream di-mute.
             for (l in pcmListeners) l.onPcm(out, samples, workRate, workChannels)
             if (s.masterMuted) out.fill(0)
+            noteMaster(out, samples, stereo)
 
             peaks[0] = max(peaks[0], PcmUtils.peak(micBuf) * gMic)
             peaks[1] = max(peaks[1], PcmUtils.peak(usbBuf) * gUsb)
@@ -735,6 +736,38 @@ class AudioMixer @Inject constructor(
             it.release()
         }
         _state.update { st -> st.copy(channels = st.channels.mapValues { it.value.copy(level = 0f) }) }
+    }
+
+    // ---------------------------------------------------------------- Meter master
+
+    /** Puncak suara keluar sejak terakhir dibaca. Ditulis thread mixer, dibaca layar. */
+    @Volatile private var masterL = 0f
+    @Volatile private var masterR = 0f
+
+    private fun noteMaster(out: ShortArray, samples: Int, stereo: Boolean) {
+        var l = 0
+        var r = 0
+        var i = 0
+        while (i < samples) {
+            val a = kotlin.math.abs(out[i].toInt())
+            if (a > l) l = a
+            if (stereo) {
+                val b = kotlin.math.abs(out[i + 1].toInt())
+                if (b > r) r = b
+                i += 2
+            } else i++
+        }
+        if (!stereo) r = l
+        if (l / 32768f > masterL) masterL = l / 32768f
+        if (r / 32768f > masterR) masterR = r / 32768f
+    }
+
+    /** Isi [into] dengan puncak kiri dan kanan (0..1) sejak panggilan sebelumnya. */
+    fun readMaster(into: FloatArray) {
+        into[0] = masterL
+        into[1] = masterR
+        masterL = 0f
+        masterR = 0f
     }
 
     // ---------------------------------------------------------------- Helper

@@ -23,6 +23,8 @@ enum class SourceKind {
     Deck,
     /** OPLCall: tamu jarak jauh lewat tautan. */
     Call,
+    /** Beberapa video dan foto diputar bergantian. */
+    Playlist,
 }
 
 data class StreamSettings(

@@ -3,4 +3,6 @@
     <color name="yuk_black">#FF14080E</color>
     <color name="yuk_white">#FFFFFFFF</color>
     <color name="ic_launcher_background">#FF14080E</color>
+    <color name="yuk_light">#FFF5F3F4</color>
+    <color name="yuk_ink">#FF1B1216</color>
 </resources>

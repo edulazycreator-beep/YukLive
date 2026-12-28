@@ -36,14 +36,6 @@ class SubtitleRepository @Inject constructor(
     fun styleJson(style: SubtitleStyle): JSONObject = styleTo(style)
     fun styleOf(json: JSONObject): SubtitleStyle = styleFrom(json)
 
-    /** Cadangan: konfigurasi subtitle sebagai JSON. */
-    suspend fun exportJson(): String = encode(current())
-
-    suspend fun importJson(json: String) {
-        val c = decode(json)
-        context.subtitleStore.edit { it[key] = encode(c) }
-    }
-
     // ---------------------------------------------------------------- JSON
 
     private fun encode(c: SubtitleConfig): String = JSONObject()

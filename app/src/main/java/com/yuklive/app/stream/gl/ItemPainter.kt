@@ -35,6 +35,17 @@ class DrawItem(
     val follow: Boolean = false,
 ) {
     fun at(p: VideoPlacement) = DrawItem(key, source, p, still, lut, lutMix, vision, cutout, follow)
+
+    /** Tidak ada warna, bentuk, atau latar yang diubah: cukup disalin ke tempatnya. */
+    internal val isPlain: Boolean get() = lut == null && cutout == Cutout.Off && placement.run {
+        !chromaKey && brightness == 0f && contrast == 1f && saturation == 1f && corner <= 0f && borderWidth <= 0f
+    }
+
+    /** Seluruh gambar [texture] memenuhi seluruh frame apa adanya, jadi tidak perlu digambar lagi. */
+    internal fun isPlainFrameOf(texture: SourceTexture?): Boolean = texture != null && source === texture && !follow && isPlain && placement.run {
+        left == 0f && top == 0f && right == 1f && bottom == 1f && cropL == 0f && cropT == 0f && cropR == 0f && cropB == 0f &&
+            rotation == 0 && !mirror && alpha >= 1f
+    }
 }
 
 /**
@@ -55,8 +66,11 @@ class ItemPainter(
 
     private var oes: Program? = null
     private var flat: Program? = null
+    private var plainOes: Program? = null
+    private var plainFlat: Program? = null
     private val verts = ByteBuffer.allocateDirect(4 * 4 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val matrix = FloatArray(16)
+    private val corners = FloatArray(16)
 
     /** Tekstur gambar diam & LUT di konteks ini. */
     private val textures = HashMap<String, Int>()
@@ -65,12 +79,14 @@ class ItemPainter(
     fun reset() {
         oes = null
         flat = null
+        plainOes = null
+        plainFlat = null
         textures.clear()
     }
 
     /** Hapus semua milik konteks yang masih aktif. */
     fun release() {
-        listOfNotNull(oes, flat).forEach { GLES20.glDeleteProgram(it.id) }
+        listOfNotNull(oes, flat, plainOes, plainFlat).forEach { GLES20.glDeleteProgram(it.id) }
         textures.values.forEach { GLES20.glDeleteTextures(1, intArrayOf(it), 0) }
         reset()
     }
@@ -82,6 +98,8 @@ class ItemPainter(
     }
 
     fun end() = GLES20.glDisable(GLES20.GL_BLEND)
+
+    val holdsTextures: Boolean get() = textures.isNotEmpty()
 
     /** Buang gambar diam & LUT yang sudah tidak dipakai. */
     fun trim(items: List<DrawItem>) {
@@ -105,6 +123,10 @@ class ItemPainter(
         }
         if (texId <= 0) return
         val external = s?.isExternal == true
+        if (item.isPlain) {
+            drawPlain(p, s, texId, external, frameW, frameH)
+            return
+        }
         // Unggah LUT sebelum tekstur video diikat, supaya ikatan unit 0 tidak tertimpa.
         val lutTex = item.lut?.let { lutTexture(it) } ?: 0
         val prog = if (external) oes ?: Program(GlUtil.createProgram(VERTEX, fragment(true))).also { oes = it }
@@ -120,13 +142,7 @@ class ItemPainter(
         verts.position(2)
         GLES20.glVertexAttribPointer(prog.uv, 2, GLES20.GL_FLOAT, false, 16, verts)
         GLES20.glEnableVertexAttribArray(prog.uv)
-        if (s != null) s.copyMatrix(matrix)
-        else {
-            // Bitmap Android: baris pertama = atas, jadi v dibalik.
-            Matrix.setIdentityM(matrix, 0)
-            Matrix.translateM(matrix, 0, 0f, 1f, 0f)
-            Matrix.scaleM(matrix, 0, 1f, -1f, 1f)
-        }
+        if (s != null) s.copyMatrix(matrix) else flipped(matrix)
         GLES20.glUniformMatrix4fv(prog.u("uTexMatrix"), 1, false, matrix, 0)
         GLES20.glUniform4f(prog.u("uCrop"), p.cropL, p.cropT, p.cropR, p.cropB)
         GLES20.glUniform1f(prog.u("uRot"), ((p.rotation / 90) % 4).toFloat())
@@ -172,6 +188,74 @@ class ItemPainter(
         GLES20.glDisableVertexAttribArray(prog.uv)
     }
 
+    /**
+     * Kotak tanpa filter. Letak titik gambarnya dihitung sekali per sudut, bukan per piksel, dan shader-nya hanya
+     * mengambil warna: jauh lebih ringan untuk GPU, hasilnya sama persis.
+     */
+    private fun drawPlain(p: VideoPlacement, s: SourceTexture?, texId: Int, external: Boolean, frameW: Int, frameH: Int) {
+        val prog = if (external) plainOes ?: Program(GlUtil.createProgram(PLAIN_VERTEX, plainFragment(true, smooth))).also { plainOes = it }
+        else plainFlat ?: Program(GlUtil.createProgram(PLAIN_VERTEX, plainFragment(false, smooth))).also { plainFlat = it }
+        GLES20.glUseProgram(prog.id)
+        if (s != null) s.copyMatrix(matrix) else flipped(matrix)
+        val turn = ((p.rotation / 90) % 4 + 4) % 4
+        /** Titik gambar sumber untuk sudut kotak ([x], [y]) dengan (0,0) = kiri bawah. */
+        fun put(at: Int, px: Float, py: Float, x: Float, y: Float) {
+            var u = x
+            var v = y
+            when (turn) {
+                1 -> { u = y; v = 1f - x }
+                2 -> { u = 1f - x; v = 1f - y }
+                3 -> { u = 1f - y; v = x }
+            }
+            if (p.mirror) u = 1f - u
+            u = p.cropL + u * (1f - p.cropR - p.cropL)
+            v = p.cropB + v * (1f - p.cropT - p.cropB)
+            corners[at] = px
+            corners[at + 1] = py
+            corners[at + 2] = matrix[0] * u + matrix[4] * v + matrix[12]
+            corners[at + 3] = matrix[1] * u + matrix[5] * v + matrix[13]
+        }
+        val l = p.left * 2 - 1; val r = p.right * 2 - 1
+        val top = 1 - p.top * 2; val bottom = 1 - p.bottom * 2
+        put(0, l, bottom, 0f, 0f)
+        put(4, r, bottom, 1f, 0f)
+        put(8, l, top, 0f, 1f)
+        put(12, r, top, 1f, 1f)
+        verts.clear()
+        verts.put(corners).position(0)
+        GLES20.glVertexAttribPointer(prog.position, 2, GLES20.GL_FLOAT, false, 16, verts)
+        GLES20.glEnableVertexAttribArray(prog.position)
+        verts.position(2)
+        GLES20.glVertexAttribPointer(prog.uv, 2, GLES20.GL_FLOAT, false, 16, verts)
+        GLES20.glEnableVertexAttribArray(prog.uv)
+        GLES20.glUniform1f(prog.u("uAlpha"), p.alpha)
+        if (smooth) {
+            // Seperempat piksel layar ke arah x dan y, dinyatakan dalam koordinat gambar sumber.
+            val bw = ((p.right - p.left) * frameW).coerceAtLeast(1f)
+            val bh = ((p.bottom - p.top) * frameH).coerceAtLeast(1f)
+            GLES20.glUniform4f(
+                prog.u("uSoft"), 0.25f * (corners[6] - corners[2]) / bw, 0.25f * (corners[7] - corners[3]) / bw,
+                0.25f * (corners[10] - corners[2]) / bh, 0.25f * (corners[11] - corners[3]) / bh,
+            )
+        }
+        GLES20.glUniform1i(prog.u("uObject"), 0)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(if (external) GLES11Ext.GL_TEXTURE_EXTERNAL_OES else GLES20.GL_TEXTURE_2D, texId)
+        // Tanpa tembus pandang tidak perlu dicampur dengan yang di bawahnya.
+        if (p.alpha >= 1f) GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        if (p.alpha >= 1f) GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glDisableVertexAttribArray(prog.position)
+        GLES20.glDisableVertexAttribArray(prog.uv)
+    }
+
+    /** Bitmap Android: baris pertama = atas, jadi v dibalik. */
+    private fun flipped(m: FloatArray) {
+        Matrix.setIdentityM(m, 0)
+        Matrix.translateM(m, 0, 0f, 1f, 0f)
+        Matrix.scaleM(m, 0, 1f, -1f, 1f)
+    }
+
     private fun lutTexture(lut: LutData): Int = textures.getOrPut(lut.key) {
         val bmp = android.graphics.Bitmap.createBitmap(lut.pixels, lut.size * lut.size, lut.size, android.graphics.Bitmap.Config.ARGB_8888)
         upload(bmp).also { bmp.recycle() }
@@ -190,6 +274,33 @@ class ItemPainter(
     }
 
     private companion object {
+        const val PLAIN_VERTEX = """
+attribute vec4 aPosition;
+attribute vec2 aUv;
+varying vec2 vUv;
+void main() { gl_Position = aPosition; vUv = aUv; }
+"""
+
+        fun plainFragment(external: Boolean, smooth: Boolean) = """
+${if (external) "#extension GL_OES_EGL_image_external : require" else ""}
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+#define FINE highp
+#else
+#define FINE mediump
+#endif
+precision mediump float;
+${if (external) "uniform samplerExternalOES uObject;" else "uniform sampler2D uObject;"}
+uniform float uAlpha;
+${if (smooth) "uniform FINE vec4 uSoft;" else ""}
+varying FINE vec2 vUv;
+void main() {
+  ${if (smooth) """FINE vec2 a = uSoft.xy + uSoft.zw;
+  FINE vec2 b = uSoft.xy - uSoft.zw;
+  vec3 c = 0.25 * (texture2D(uObject, vUv + a).rgb + texture2D(uObject, vUv - a).rgb + texture2D(uObject, vUv + b).rgb + texture2D(uObject, vUv - b).rgb);""" else "vec3 c = texture2D(uObject, vUv).rgb;"}
+  gl_FragColor = vec4(c, uAlpha);
+}
+"""
+
         const val VERTEX = """
 attribute vec4 aPosition;
 attribute vec2 aUv;

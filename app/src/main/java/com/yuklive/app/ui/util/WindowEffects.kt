@@ -1,5 +1,10 @@
 package com.yuklive.app.ui.util
 
+import kotlinx.coroutines.CoroutineScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.compose.runtime.LaunchedEffect
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -44,6 +49,13 @@ fun LockOrientation(portrait: Boolean) {
         }
         onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
     }
+}
+
+/** Seperti LaunchedEffect, tapi berhenti selama aplikasi di layar belakang supaya tidak memakan baterai percuma. */
+@Composable
+fun VisibleEffect(vararg keys: Any?, block: suspend CoroutineScope.() -> Unit) {
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner, *keys) { owner.repeatOnLifecycle(Lifecycle.State.STARTED, block) }
 }
 
 /** Format milidetik menjadi HH:MM:SS. */

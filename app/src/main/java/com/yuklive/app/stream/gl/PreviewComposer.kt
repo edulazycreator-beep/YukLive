@@ -47,6 +47,18 @@ class PreviewComposer : BaseFilterRender() {
     private val preview = Window()
     private val multiview = Window()
     private val soloWindow = Window()
+    private val portraitWindow = Window()
+
+    /** Tata letak 9:16 (output Keduanya): gambar Program di kotaknya. */
+    @Volatile var portrait: DrawItem? = null
+
+    fun setPortraitTarget(surface: Surface, width: Int, height: Int) {
+        portraitWindow.target = Target(surface, width, height)
+    }
+
+    fun clearPortraitTarget(surface: Surface) {
+        if (portraitWindow.target?.surface === surface) portraitWindow.target = null
+    }
 
     /** Satu input yang ditampilkan penuh di layar kontrol (halaman web). */
     @Volatile var solo: DrawItem? = null
@@ -106,13 +118,8 @@ class PreviewComposer : BaseFilterRender() {
             }
         }
         runCatching { compose(multiview, MULTIVIEW_INTERVAL_NS) { drawTiles(it) } }
-        runCatching {
-            compose(soloWindow, PREVIEW_INTERVAL_NS) { t ->
-                clear(0f, 0f, 0f)
-                GLES20.glViewport(0, 0, t.width, t.height)
-                solo?.let { painter.draw(it, t.width, t.height) }
-            }
-        }
+        runCatching { compose(soloWindow, PREVIEW_INTERVAL_NS) { single(it, solo) } }
+        runCatching { compose(portraitWindow, PREVIEW_INTERVAL_NS) { single(it, portrait) } }
         onDone?.invoke()
     }
 
@@ -152,12 +159,18 @@ class PreviewComposer : BaseFilterRender() {
             if (fresh) EGL14.eglSwapInterval(display, 0)
             painter.begin()
             content(t)
-            painter.trim(tiles.flatMap { it.items } + items + listOfNotNull(solo))
+            if (painter.holdsTextures) painter.trim(tiles.flatMap { it.items } + items + listOfNotNull(solo))
             painter.end()
             EGL14.eglSwapBuffers(display, win.surface)
         } finally {
             EGL14.eglMakeCurrent(curDisplay, curDraw, curRead, curCtx)
         }
+    }
+
+    private fun single(t: Target, item: DrawItem?) {
+        clear(0f, 0f, 0f)
+        GLES20.glViewport(0, 0, t.width, t.height)
+        item?.let { painter.draw(it, t.width, t.height) }
     }
 
     private fun clear(r: Float, g: Float, b: Float) {
@@ -220,6 +233,7 @@ class PreviewComposer : BaseFilterRender() {
         destroyWindow(preview)
         destroyWindow(multiview)
         destroyWindow(soloWindow)
+        destroyWindow(portraitWindow)
         if (ctx != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, ctx)
         ctx = EGL14.EGL_NO_CONTEXT
         painter.reset()

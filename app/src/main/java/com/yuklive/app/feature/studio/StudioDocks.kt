@@ -1,5 +1,10 @@
 package com.yuklive.app.feature.studio
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
+import androidx.compose.material.icons.outlined.Radio
+import com.yuklive.app.overlay.isSound
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.Videocam
@@ -587,7 +592,9 @@ fun SourcesPanel(
                 com.yuklive.app.ui.components.PillButton(stringResource(R.string.add_input), onClick = onAdd, icon = Icons.Outlined.Add, height = 40.dp)
             }
         }
-        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+        // Menekan bagian kosong di bawah daftar melepas pilihan; tekanan di barisnya sudah ditangani baris itu sendiri.
+        val clear by androidx.compose.runtime.rememberUpdatedState(onSelect)
+        LazyColumn(Modifier.fillMaxWidth().weight(1f).pointerInput(Unit) { detectTapGestures { clear(null) } }) {
             items(items, key = { it.key }) { item ->
                 val sel = item.key == selectedKey
                 val layer = (item as? SourceItem.Layer)?.layer
@@ -630,7 +637,7 @@ fun SourcesPanel(
                             Text(subtitle, style = YukType.BodySmall, color = YukColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         // Gembok kecil: sekali tekan, overlay ini tidak bisa digeser, diubah, atau dihapus.
-                        if (layer != null && layer.type != LayerType.Music) Box(
+                        if (layer != null && !layer.type.isSound) Box(
                             Modifier.size(width = 40.dp, height = 48.dp).toggleable(layer.locked, role = Role.Switch) { onToggleLock(layer.id) },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -669,7 +676,7 @@ private fun SourceMenu(
     val layer = (item as? SourceItem.Layer)?.layer
     val isVideo = layer?.type == LayerType.Video
     val locked = layer?.locked == true
-    val visual = layer != null && layer.type != LayerType.Music && !locked
+    val visual = layer != null && !layer.type.isSound && !locked
     StudioMenu(expanded, onDismiss) {
         @Composable
         fun entry(label: Int, action: SourceAction, danger: Boolean = false) = StudioMenuItem(stringResource(label), danger) { onAction(action) }
@@ -727,6 +734,7 @@ fun layerIcon(type: LayerType): ImageVector = when (type) {
     LayerType.Video -> Icons.Outlined.PictureInPicture
     LayerType.Chat -> Icons.Outlined.Forum
     LayerType.Music -> Icons.Outlined.MusicNote
+    LayerType.Radio -> Icons.Outlined.Radio
     LayerType.Subtitle -> Icons.Outlined.Subtitles
     LayerType.Slideshow -> Icons.Outlined.Slideshow
     LayerType.QrCode -> Icons.Outlined.QrCode2
@@ -739,6 +747,7 @@ fun videoIcon(kind: SourceKind): ImageVector = when (kind) {
     SourceKind.Wifi -> Icons.Outlined.Wifi
     SourceKind.ColorBar -> Icons.Outlined.ViewWeek
     SourceKind.Media -> Icons.Outlined.PermMedia
+    SourceKind.Playlist -> Icons.AutoMirrored.Outlined.PlaylistPlay
     SourceKind.Screen -> Icons.Outlined.ScreenShare
     SourceKind.SecondCamera -> Icons.Outlined.Cameraswitch
     SourceKind.Ndi -> Icons.Outlined.Lan

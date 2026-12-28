@@ -1,5 +1,12 @@
 package com.yuklive.app.feature.studio
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import com.yuklive.app.audio.radio.RadioStatus
+import com.yuklive.app.overlay.isSound
+import com.yuklive.app.ui.util.VisibleEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -31,7 +38,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,10 +65,12 @@ import java.util.Locale
 private fun OverlayLayer.hasControls(isVideoFile: (String?) -> Boolean): Boolean = when (type) {
     LayerType.Video -> when (videoSource) {
         SourceKind.Media -> isVideoFile(mediaUri)
+        SourceKind.Playlist -> tracks.isNotEmpty()
         SourceKind.Deck, SourceKind.Web, SourceKind.Call -> mediaUri != null
         else -> false
     }
     LayerType.Music -> true
+    LayerType.Radio -> !mediaUri.isNullOrBlank()
     LayerType.Slideshow -> slides.size > 1
     else -> false
 }
@@ -76,9 +84,10 @@ internal fun clock(ms: Long): String {
 /** Keadaan pemutar file video, diperbarui empat kali per detik. */
 @Composable
 internal fun rememberMediaStatus(layer: OverlayLayer, vm: StudioViewModel): MediaStatus? {
-    val status by produceState(vm.mediaStatus(layer.id), layer.id, layer.mediaUri) {
+    var status by remember(layer.id, layer.mediaUri) { mutableStateOf(vm.mediaStatus(layer.id)) }
+    VisibleEffect(layer.id, layer.mediaUri) {
         while (true) {
-            value = vm.mediaStatus(layer.id)
+            status = vm.mediaStatus(layer.id)
             delay(250)
         }
     }
@@ -99,12 +108,26 @@ internal fun rememberSeek(key: Any?, onSeek: (Long) -> Unit): Pair<Float?, (Floa
     return target to { target = it }
 }
 
-/** Input di scene ini yang punya tombol sendiri. */
+/**
+ * Input yang punya tombol sendiri: yang sedang tayang dulu, lalu yang sedang disiapkan di scene lain. Musik dan radio
+ * paling akhir, karena video atau presentasi lebih sering dikontrol.
+ */
 @Composable
-internal fun rememberMediaInputs(layers: List<OverlayLayer>, vm: StudioViewModel): List<OverlayLayer> {
-    val files = remember { HashMap<String?, Boolean>() }
-    // Musik paling akhir: kalau ada video atau presentasi, itulah yang lebih sering dikontrol.
-    return layers.filter { l -> l.hasControls { uri -> files.getOrPut(uri) { vm.isVideoFile(uri) } } }.reversed().sortedBy { it.type == LayerType.Music }
+internal fun rememberMediaInputs(onAir: List<OverlayLayer>, other: List<OverlayLayer>, vm: StudioViewModel): List<OverlayLayer> {
+    val all = (onAir + other).distinctBy { it.id }
+    // Jenis filenya dibaca di belakang layar. Yang belum bisa dibaca dicoba lagi, tidak dianggap foto.
+    val files = remember { mutableStateMapOf<String, Boolean>() }
+    val unknown = all.filter { it.type == LayerType.Video && it.videoSource == SourceKind.Media }.mapNotNull { it.mediaUri }.filter { it !in files }.distinct()
+    LaunchedEffect(unknown) {
+        repeat(20) {
+            val left = unknown.filter { it !in files }
+            if (left.isEmpty()) return@LaunchedEffect
+            left.forEach { u -> withContext(Dispatchers.IO) { vm.mediaKind(u) }?.let { files[u] = it } }
+            if (left.any { it !in files }) delay(700)
+        }
+    }
+    fun pick(list: List<OverlayLayer>) = list.filter { l -> l.hasControls { files[it] == true } }.reversed().sortedBy { it.type.isSound }
+    return pick(all.take(onAir.size)) + pick(all.drop(onAir.size))
 }
 
 /**
@@ -117,6 +140,8 @@ internal fun MediaBar(
     list: List<OverlayLayer>,
     selectedKey: String?,
     vm: StudioViewModel,
+    /** Layer di scene yang sedang tayang. */
+    onAir: Set<String>,
     onOpen: (OverlayLayer) -> Unit,
     onWebControl: (OverlayLayer) -> Unit,
     onShareCall: (OverlayLayer) -> Unit,
@@ -133,8 +158,9 @@ internal fun MediaBar(
             Which(layer, list, wide, onPick = { picked = it }, onOpen = { onOpen(layer) })
             when {
                 layer.type == LayerType.Music -> MusicButtons(vm)
+                layer.type == LayerType.Radio -> RadioButtons(layer, vm)
                 layer.type == LayerType.Slideshow -> SlideshowButtons(layer)
-                layer.videoSource == SourceKind.Media -> VideoButtons(layer, vm, wide, tight)
+                layer.videoSource == SourceKind.Media || layer.videoSource == SourceKind.Playlist -> VideoButtons(layer, vm, wide, tight, layer.id in onAir)
                 layer.videoSource == SourceKind.Deck -> DeckButtons(layer, vm) { onOpen(layer) }
                 layer.videoSource == SourceKind.Web -> {
                     Spacer(Modifier.weight(1f))
@@ -185,27 +211,50 @@ private fun TextTool(icon: ImageVector, label: String, onClick: () -> Unit) {
     }
 }
 
+/** Tombolnya selalu ada; selama videonya belum siap hanya diredupkan, tidak diganti tulisan. */
 @Composable
-private fun RowScope.VideoButtons(layer: OverlayLayer, vm: StudioViewModel, wide: Boolean, tight: Boolean) {
+private fun RowScope.VideoButtons(layer: OverlayLayer, vm: StudioViewModel, wide: Boolean, tight: Boolean, onAir: Boolean) {
     val st = rememberMediaStatus(layer, vm)
-    if (st == null) {
-        Text(stringResource(R.string.media_not_on_air), style = YukType.BodySmall, color = YukColors.TextSecondary, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        return
-    }
-    val (target, drag) = rememberSeek(layer.id to layer.mediaUri) { vm.seekMedia(layer.id, it) }
-    val length = st.durationMs.coerceAtLeast(1L).toFloat()
-    val at = (target ?: st.positionMs.toFloat()).coerceIn(0f, length)
-    Tool(Icons.Outlined.SkipPrevious, stringResource(R.string.media_restart)) { vm.seekMedia(layer.id, 0L) }
-    if (wide) Tool(Icons.Outlined.Replay10, stringResource(R.string.media_back10)) { vm.seekMedia(layer.id, (st.positionMs - 10_000).coerceAtLeast(0L)) }
-    Tool(if (st.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, stringResource(if (st.playing) R.string.media_pause else R.string.media_play)) { vm.toggleMedia(layer.id) }
-    if (wide) Tool(Icons.Outlined.Forward10, stringResource(R.string.media_forward10)) { vm.seekMedia(layer.id, (st.positionMs + 10_000).coerceAtMost(st.durationMs)) }
-    YukSlider(at, drag, Modifier.weight(1f), valueRange = 0f..length)
+    val ready = st != null
+    val list = layer.videoSource == SourceKind.Playlist
+    val (target, drag) = rememberSeek(Triple(layer.id, layer.mediaUri, st?.index)) { vm.seekMedia(layer.id, it) }
+    val total = st?.durationMs ?: 0L
+    val position = st?.positionMs ?: 0L
+    val length = total.coerceAtLeast(1L).toFloat()
+    val at = (target ?: position.toFloat()).coerceIn(0f, length)
+    val playing = st?.playing == true
+    if (list) Tool(Icons.Outlined.SkipPrevious, stringResource(R.string.music_prev), ready) { vm.stepMedia(layer.id, -1) }
+    else Tool(Icons.Outlined.SkipPrevious, stringResource(R.string.media_restart), ready) { vm.seekMedia(layer.id, 0L) }
+    if (wide && !list) Tool(Icons.Outlined.Replay10, stringResource(R.string.media_back10), ready) { vm.seekMedia(layer.id, (position - 10_000).coerceAtLeast(0L)) }
+    Tool(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, stringResource(if (playing) R.string.media_pause else R.string.media_play), ready) { vm.toggleMedia(layer.id) }
+    if (wide && !list) Tool(Icons.Outlined.Forward10, stringResource(R.string.media_forward10), ready) { vm.seekMedia(layer.id, (position + 10_000).coerceAtMost(total)) }
+    if (list) Tool(Icons.Outlined.SkipNext, stringResource(R.string.music_next), ready) { vm.stepMedia(layer.id, 1) }
+    YukSlider(at, drag, Modifier.weight(1f), valueRange = 0f..length, enabled = ready)
     Spacer(Modifier.width(6.dp))
-    Text(if (wide) "${clock(at.toLong())} / ${clock(st.durationMs)}" else clock((length - at).toLong()), style = YukType.Mono, color = YukColors.TextSecondary, maxLines = 1)
+    Text(
+        when {
+            !ready -> if (onAir) "0:00" else stringResource(R.string.media_not_on_air_short)
+            list -> "${st!!.index + 1}/${st.count}" + if (wide) " · ${clock(at.toLong())}" else ""
+            wide -> "${clock(at.toLong())} / ${clock(total)}"
+            else -> clock((length - at).toLong())
+        },
+        style = YukType.Mono, color = YukColors.TextSecondary, maxLines = 1,
+    )
     // Tempat sempit: penggeser waktunya lebih penting; ulang tetap ada di properti.
     if (!tight) Tool(Icons.Outlined.Repeat, stringResource(R.string.media_loop), on = layer.loop) { vm.editInput(layer.id) { it.copy(loop = !it.loop) } }
     MuteTool(layer.muted) { vm.editInput(layer.id) { it.copy(muted = !it.muted) } }
+}
+
+@Composable
+private fun RowScope.RadioButtons(layer: OverlayLayer, vm: StudioViewModel) {
+    val states by vm.radio.states.collectAsStateWithLifecycle()
+    val st = states[layer.mediaUri]
+    val line = st?.title?.takeIf { it.isNotBlank() && st.status == RadioStatus.Playing } ?: (layer.name + " · " + stringResource(radioStatusText(st?.status)))
+    Text(line, style = YukType.BodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        color = if (st?.status == RadioStatus.Playing) YukColors.TextPrimary else YukColors.TextSecondary, modifier = Modifier.weight(1f))
+    val on = st?.status == RadioStatus.Playing || st?.status == RadioStatus.Connecting
+    Tool(if (on) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, stringResource(if (on) R.string.media_pause else R.string.media_play), st != null) { vm.toggleRadio(layer) }
+    MuteTool(layer.muted) { vm.editLayer(layer.id) { it.copy(muted = !it.muted) } }
 }
 
 @Composable
@@ -227,9 +276,10 @@ private fun RowScope.MusicButtons(vm: StudioViewModel) {
 @Composable
 private fun RowScope.SlideshowButtons(layer: OverlayLayer) {
     @Suppress("UNUSED_VARIABLE") val changed = SlideClocks.version
-    val index by produceState(SlideClocks.index(layer), layer.id, layer.slides, layer.slideSeconds, changed) {
+    var index by remember(layer.id) { mutableIntStateOf(SlideClocks.index(layer)) }
+    VisibleEffect(layer.id, layer.slides, layer.slideSeconds, changed) {
         while (true) {
-            value = SlideClocks.index(layer)
+            index = SlideClocks.index(layer)
             delay(300)
         }
     }

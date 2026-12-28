@@ -2,7 +2,6 @@ package com.yuklive.app.stream
 
 import com.yuklive.app.core.destination.RoutePlan
 import android.content.Context
-import android.view.SurfaceView
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.audio.GetMicrophoneData
 import com.pedro.encoder.input.sources.audio.AudioSource
@@ -37,7 +36,7 @@ import javax.inject.Singleton
 
 enum class VerticalPhase { Idle, Connecting, Live, Failed }
 
-data class VerticalState(val phase: VerticalPhase = VerticalPhase.Idle, val previewing: Boolean = false, val bitrateKbps: Int = 0)
+data class VerticalState(val phase: VerticalPhase = VerticalPhase.Idle, val bitrateKbps: Int = 0)
 
 /**
  * Output kedua 9:16 untuk mode "Keduanya". Pipeline GL kedua menerima gambar Program horizontal
@@ -69,17 +68,26 @@ class VerticalOutput @Inject constructor(
     var onFeedSurface: ((android.view.Surface?, Int, Int) -> Unit)? = null
 
     private var feedSurface: android.view.Surface? = null
+
+    /** Sebesar gambar Program (maks 1080p): 9:16 hanya memakai sebagian lebarnya, jadi jangan dikecilkan dulu. */
+    private var feedSize = 1280 to 720
     private val feed = VideoInput { tex ->
-        tex.setDefaultBufferSize(FEED_W, FEED_H)
+        val (w, h) = feedSize
+        tex.setDefaultBufferSize(w, h)
         feedSurface?.release()
         val s = android.view.Surface(tex)
         feedSurface = s
-        onFeedSurface?.invoke(s, FEED_W, FEED_H)
+        onFeedSurface?.invoke(s, w, h)
     }
     private val scene = SceneFilter(mark).also { it.inputs = listOf(feed) }
 
-    /** Mencari wajah di gambar Program, supaya potongan 9:16 bisa mengikutinya. */
-    private var vision: VisionInput? = null
+    /** Pencari wajah di gambar Program, dijalankan pipeline utama; di sini hanya hasilnya yang dipakai. */
+    var follow: VisionInput? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            applyLayout()
+        }
 
     /** Pipeline ini menggambar tiap kali gambar Program tiba. */
     private val clock = ClockSource().also { c -> feed.onFrame = c::frameArrived }
@@ -106,7 +114,6 @@ class VerticalOutput @Inject constructor(
     private var prepared: StreamSettings? = null
     private var plan: RoutePlan? = null
     private var retries = 0
-    private var previewView: SurfaceView? = null
 
     private val checker = object : ConnectChecker {
         override fun onConnectionStarted(url: String) = Unit
@@ -150,7 +157,7 @@ class VerticalOutput @Inject constructor(
         // Hanya pengaturan encoder yang penting. Saat sedang berjalan encoder tidak boleh disiapkan
         // ulang (pustaka melempar error), jadi dipakai apa adanya sampai live berakhir.
         if (prepared?.encoderKey == st.encoderKey) return true
-        if (s.isStreaming || s.isOnPreview) return prepared != null
+        if (s.isStreaming) return prepared != null
         prepared = null
         s.setVideoCodec(if (st.codec == VideoCodecOption.H265) VideoCodec.H265 else VideoCodec.H264)
         val ok = runCatching {
@@ -194,10 +201,7 @@ class VerticalOutput @Inject constructor(
         val doc = overlayRepo.document.value
         val program = compositor.programOverride ?: doc.activeScene
         val l = program.verticalLayers.firstOrNull { it.type == LayerType.Video && it.visible }?.let { l -> dragged?.takeIf { it.id == l.id } ?: l }
-        val follow = l?.followFace == true
-        if (follow && vision == null) vision = VisionInput(feed, portrait = false) {}.apply { needFaces = true }
-        if (!follow) vision = null
-        scene.visions = listOfNotNull(vision)
+        val vision = follow?.takeIf { l?.followFace == true }
         scene.setItems(
             if (l == null) emptyList() else listOf(
                 DrawItem(
@@ -208,65 +212,15 @@ class VerticalOutput @Inject constructor(
                         brightness = l.brightness, contrast = l.contrast, saturation = l.saturation, mirror = l.mirror,
                         borderWidth = l.borderWidth, borderColor = l.borderColor, corner = l.corner,
                     ),
-                    vision = vision, follow = follow,
+                    vision = vision, follow = vision != null,
                 ),
             ),
         )
     }
 
-    fun attachPreview(view: SurfaceView, st: StreamSettings) {
-        previewView = view
-        val s = ensure()
-        if (s.isOnPreview) runCatching { gate.closing { s.stopPreview(true) } }
-        if (!prepare(st)) return
-        runCatching {
-            watchSurface(view)
-            if (!s.isStreaming) installFilters(s)
-            s.startPreview(view, true)
-            compositor.start()
-            _state.update { it.copy(previewing = true) }
-        }
-    }
-
-    private val watched = java.util.WeakHashMap<SurfaceView, Boolean>()
-
-    /** Permukaannya hilang selama aplikasi di belakang; preview dinyalakan lagi begitu permukaannya kembali. */
-    private fun watchSurface(view: SurfaceView) {
-        if (watched.put(view, true) != null) return
-        view.holder.addCallback(object : android.view.SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: android.view.SurfaceHolder) {
-                view.post {
-                    val s = stream ?: return@post
-                    if (previewView !== view || s.isOnPreview || prepared == null) return@post
-                    runCatching {
-                        if (!s.isStreaming) installFilters(s)
-                        s.startPreview(view, true)
-                        compositor.invalidate()
-                    }
-                }
-            }
-            override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) = Unit
-            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) = gate.note()
-        })
-    }
-
-    fun detachPreview() {
-        previewView = null
-        val s = stream ?: return
-        if (s.isOnPreview) gate.closing { s.stopPreview(true) }
-        if (!s.isStreaming) {
-            compositor.stop()
-            releaseFeed()
-        }
-        _state.update { it.copy(previewing = false) }
-    }
-
     fun startStream(routes: List<String>, st: StreamSettings, liveStartedAt: Long?) {
         val s = ensure()
-        // Tab 9:16 sedang terbuka dan pengaturan encoder berubah: lepas preview sebentar,
-        // siapkan encoder, lalu pasang lagi.
-        val view = previewView?.takeIf { s.isOnPreview && prepared?.encoderKey != st.encoderKey }
-        if (view != null) runCatching { gate.closing { s.stopPreview(true) } }
+        feedSize = minOf(st.resolution.width, 1920) to minOf(st.resolution.height, 1080)
         if (!prepare(st)) {
             _state.update { it.copy(phase = VerticalPhase.Failed) }
             return
@@ -278,11 +232,10 @@ class VerticalOutput @Inject constructor(
         compositor.start()
         _state.update { it.copy(phase = VerticalPhase.Connecting) }
         runCatching {
-            if (!s.isOnPreview) installFilters(s)
+            installFilters(s)
             s.getStreamClient().setReTries(30)
             compositor.warmUp()
             s.startStream(p.current)
-            if (view != null) s.startPreview(view, true)
         }.onFailure { _state.update { it.copy(phase = VerticalPhase.Failed) } }
     }
 
@@ -291,10 +244,8 @@ class VerticalOutput @Inject constructor(
         val s = stream ?: return
         if (s.isStreaming) runCatching { gate.closing { s.stopStream() } }
         compositor.liveStartedAt = null
-        if (!s.isOnPreview) {
-            compositor.stop()
-            releaseFeed()
-        }
+        compositor.stop()
+        releaseFeed()
         _state.update { it.copy(phase = VerticalPhase.Idle, bitrateKbps = 0) }
     }
 
@@ -302,10 +253,5 @@ class VerticalOutput @Inject constructor(
         onFeedSurface?.invoke(null, 0, 0)
         feedSurface?.release()
         feedSurface = null
-    }
-
-    private companion object {
-        const val FEED_W = 1280
-        const val FEED_H = 720
     }
 }

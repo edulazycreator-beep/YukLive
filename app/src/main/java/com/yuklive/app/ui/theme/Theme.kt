@@ -7,13 +7,9 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
-import com.yuklive.app.ui.util.findActivity
 
 private fun schemeOf(p: Palette): ColorScheme {
     val base = if (p.light) lightColorScheme() else darkColorScheme()
@@ -73,15 +69,7 @@ object Motion {
 fun YukLiveTheme(content: @Composable () -> Unit) {
     val palette = YukColors.palette
     val scheme = remember(palette) { schemeOf(palette) }
-    // Ikon jam dan baterai harus tetap terbaca di tema terang.
-    val view = LocalView.current
-    SideEffect {
-        val window = view.context.findActivity()?.window ?: return@SideEffect
-        WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = palette.light
-            isAppearanceLightNavigationBars = palette.light
-        }
-    }
+    SystemLook.Bars()
     MaterialTheme(
         colorScheme = scheme,
         typography = YukTypography,

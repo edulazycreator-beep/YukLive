@@ -1,14 +1,14 @@
 package com.yuklive.app.stream
 
+import com.yuklive.app.overlay.isFile
+import com.yuklive.app.overlay.holding
 import com.yuklive.app.core.destination.RoutePlan
 import com.yuklive.app.core.destination.Ingest
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Environment
 import android.os.SystemClock
-import android.provider.MediaStore
 import android.view.SurfaceView
 import androidx.core.content.ContextCompat
 import com.pedro.common.ConnectChecker
@@ -189,6 +189,8 @@ class StreamEngine @Inject constructor(
     val vertical: VerticalOutput,
     private val clean: CleanRecorder,
     private val destinationRepo: com.yuklive.app.core.destination.DestinationRepository,
+    private val radio: com.yuklive.app.audio.radio.RadioHub,
+    private val recordings: RecordingStore,
     deviceMonitor: DeviceStatusMonitor,
 ) : ConnectChecker {
 
@@ -223,6 +225,8 @@ class StreamEngine @Inject constructor(
     private var countdownJob: Job? = null
     private var statsJob: Job? = null
     private var recordFile: File? = null
+    /** Rekaman yang ditulis langsung ke tempat akhirnya; [recordFile] hanya dipakai kalau itu tidak bisa. */
+    private var recordTarget: RecordingStore.Target? = null
     private var batteryWarned = false
 
     private val bitrateAdapter = BitrateAdapter { adapted ->
@@ -234,7 +238,8 @@ class StreamEngine @Inject constructor(
     }
 
     /** Replay buffer: menyimpan beberapa detik terakhir hasil encoder. */
-    private val replay = ReplayRecordController()
+    private val recorder = DirectRecordController()
+    private val replay = ReplayRecordController(recorder)
 
     private val _studioMode = MutableStateFlow(false)
     val studioMode: StateFlow<Boolean> = _studioMode.asStateFlow()
@@ -474,13 +479,19 @@ class StreamEngine @Inject constructor(
     private fun updateComposer() {
         fun items(scene: Scene) = videosOf(scene).mapNotNull { l ->
             val item = videoItems[l.videoKey]
-            val still = if (item == null && l.videoSource == SourceKind.Media) l.mediaUri?.let(stills::get) else null
+            val still = when {
+                item != null -> null
+                l.videoSource == SourceKind.Media -> l.mediaUri?.let(stills::get)
+                l.videoSource == SourceKind.Playlist -> l.tracks.firstOrNull()?.uri?.let(stills::get)
+                else -> null
+            }
             if (item == null && still == null) null else drawItem(l, item, still)
         }
         composer.items = previewScene()?.let(::withDrag)?.let(::items).orEmpty()
         composer.solo = soloLayer?.let(::findLayer)?.let { l ->
             videoItems[l.videoKey]?.let { DrawItem(l.videoKey, it.texture, VideoPlacement(0f, 0f, 1f, 1f)) }
         }
+        composer.portrait = portraitItem()
         if (!multiviewOn) {
             composer.tiles = emptyList()
             return
@@ -496,9 +507,35 @@ class StreamEngine @Inject constructor(
         _noSignal.value = dark
     }
 
+    // ---------------------------------------------------------------- Panggung 9:16
+
+    /** Kotak gambar Program di tata letak 9:16, untuk panggung kedua di layar. */
+    private fun portraitItem(): DrawItem? {
+        if (!_state.value.settings.dualOutput) return null
+        val l = overlayRepo.document.value.activeScene.verticalLayers.firstOrNull { it.type == LayerType.Video && it.visible } ?: return null
+        val now = portraitDrag?.takeIf { it.id == l.id } ?: l
+        return DrawItem("portrait", sceneFilter.program, placementOf(now), vision = if (now.followFace) feedVision else null, follow = now.followFace)
+    }
+
+    private var portraitDrag: OverlayLayer? = null
+
+    /** Pencari wajah di gambar Program, dipakai bersama oleh panggung 9:16 dan siaran 9:16. */
+    private var feedVision: VisionInput? = null
+
+    private fun updateFeedVision() {
+        val wanted = _state.value.settings.dualOutput && (_state.value.previewing || _state.value.isActive) &&
+            (listOf(programScene.value, overlayRepo.document.value.activeScene)).any { s -> s.verticalLayers.any { it.type == LayerType.Video && it.visible && it.followFace } }
+        if (!wanted) feedVision = null
+        else if (feedVision == null) feedVision = VisionInput(sceneFilter.program, portrait = false) {}.apply { needFaces = true }
+        vertical.follow = feedVision
+    }
+
+    fun attachPortrait(surface: android.view.Surface, width: Int, height: Int) = composer.setPortraitTarget(surface, width, height)
+    fun detachPortrait(surface: android.view.Surface) = composer.clearPortraitTarget(surface)
+
     private fun drawItem(l: OverlayLayer, item: VideoItem?, still: com.yuklive.app.stream.gl.StillFrame? = null) =
         DrawItem(
-            l.videoKey, item?.texture, placementOf(l), still, luts.get(l.lut), l.lutMix,
+            l.videoKey, item?.texture, placementOf(shown(l, item)), still, luts.get(l.lut), l.lutMix,
             vision = if (item != null && (l.cutout != Cutout.Off || l.followFace)) visions[l.videoKey] else null,
             cutout = l.cutout, follow = l.followFace,
         )
@@ -523,7 +560,8 @@ class StreamEngine @Inject constructor(
             v.needFaces = list.any { it.followFace }
         }
         visionShape.keys.retainAll(wanted.keys)
-        sceneFilter.visions = visions.values.toList()
+        updateFeedVision()
+        sceneFilter.visions = visions.values + listOfNotNull(feedVision)
     }
 
     /** Panel PREVIEW Studio Mode: disusun sendiri dari tekstur semua source (video langsung). */
@@ -551,7 +589,10 @@ class StreamEngine @Inject constructor(
      */
     fun dragLayer(l: OverlayLayer?, portrait: Boolean) {
         if (portrait) {
+            val video = (l ?: portraitDrag)?.type == LayerType.Video
+            portraitDrag = l
             vertical.drag(l)
+            if (video) updateComposer()
             return
         }
         val before = dragged
@@ -902,6 +943,7 @@ class StreamEngine @Inject constructor(
 
     private fun retire(item: VideoItem) {
         if (item.source === camera.source) return
+        (item.source as? com.yuklive.app.video.PlaylistVideoSource)?.let { list -> list.currentPlace()?.let { playlistPlaces[item.key] = it } }
         runCatching { if (item.source.isRunning()) item.source.stop() }
         (item.source as? com.yuklive.app.video.PageVideoSource)?.let { resting[item.key] = it }
     }
@@ -1105,7 +1147,7 @@ class StreamEngine @Inject constructor(
             try {
                 stagedScene = sceneId
                 applyVideoLayout()
-                val keys = videosOf(target).filter { it.videoSource != SourceKind.Media }.map { it.videoKey }.distinct()
+                val keys = videosOf(target).filter { !it.videoSource.isFile }.map { it.videoKey }.distinct()
                 val limit = SystemClock.elapsedRealtime() + STAGE_TIMEOUT_MS
                 while (SystemClock.elapsedRealtime() < limit &&
                     (_state.value.switching || (SourceKind.Camera.name in keys && !camera.state.value.isOpen) || keys.any { k -> videoItems[k]?.let { !it.texture.ready() } == true })
@@ -1435,11 +1477,7 @@ class StreamEngine @Inject constructor(
     fun resetScore(id: String) = editScores(id) { it.copy(scoreA = 0, scoreB = 0) }
 
     /** Tampilkan atau sembunyikan satu layer di siaran (dari remote), termasuk saat Studio Mode. */
-    fun setLayerVisible(id: String, on: Boolean) {
-        fun fix(s: Scene) = s.copy(layers = s.layers.map { if (it.id == id) it.copy(visible = on) else it })
-        programSnapshot.update { it?.let(::fix) }
-        overlayRepo.update { doc -> doc.copy(scenes = doc.scenes.map(::fix)) }
-    }
+    fun setLayerVisible(id: String, on: Boolean) = editLayer(id) { it.copy(visible = on) }
 
     private fun editScores(id: String, change: (OverlayLayer) -> OverlayLayer) {
         val board = (overlayRepo.document.value.scenes + programScene.value).flatMap { it.layers + it.verticalLayers }
@@ -1554,7 +1592,7 @@ class StreamEngine @Inject constructor(
         val shown = listOfNotNull(previewScene()) +
             scenes.filter { multiviewOn || it.id == guardedScene || it.id == stagedScene }
         val programKeys = programVideos.map { it.videoKey }.toSet()
-        val hidden = shown.flatMap(::videosOf).filter { it.videoKey !in programKeys && it.videoSource != SourceKind.Media }
+        val hidden = shown.flatMap(::videosOf).filter { it.videoKey !in programKeys && !it.videoSource.isFile }
         val videos = programVideos + leaving + hidden
         val hasCam = videos.any { it.videoSource == SourceKind.Camera }
         val wantMain = if (hasCam) SourceKind.Camera else SourceKind.ColorBar
@@ -1570,7 +1608,7 @@ class StreamEngine @Inject constructor(
             (it.videoSource != SourceKind.Usb || uvc.isReady) &&
                 (it.videoSource != SourceKind.Screen || screen.projection.value != null) &&
                 (it.videoSource != SourceKind.SecondCamera || camera.state.value.dualSupported) &&
-                (it.videoSource != SourceKind.Media || it.mediaUri != null)
+                (it.videoSource != SourceKind.Media || it.mediaUri != null) && (it.videoSource != SourceKind.Playlist || it.tracks.isNotEmpty())
         }
         val keys = active.map { it.videoKey }.toSet()
         videoItems.keys.filter { it !in keys }.forEach { key ->
@@ -1612,11 +1650,13 @@ class StreamEngine @Inject constructor(
 
     private var musicOn = false
 
-    /** Source Musik: berbunyi selama scene-nya tayang (dan Studio/live aktif). */
+    /** Musik dan Radio Online: berbunyi selama scene-nya tayang (dan Studio, live, atau rekaman aktif). */
     private fun applyMusic() {
         val st = _state.value
-        val want = (st.previewing || st.isActive) &&
-            programScene.value.layers.any { it.type == LayerType.Music && it.visible }
+        val on = st.previewing || st.isActive || st.recording
+        val stations = if (on) programScene.value.layers.filter { it.type == LayerType.Radio && it.visible && !it.mediaUri.isNullOrBlank() } else emptyList()
+        if (stations.isNotEmpty() || !radio.isEmpty) radio.sync(stations.associate { it.mediaUri!! to if (it.muted) 0f else it.volume })
+        val want = on && programScene.value.layers.any { it.type == LayerType.Music && it.visible }
         if (want == musicOn) return
         musicOn = want
         if (want) music.play() else music.pause()
@@ -1635,6 +1675,12 @@ class StreamEngine @Inject constructor(
         keySimilarity = l.keySimilarity, keySmooth = l.keySmooth,
         borderWidth = l.borderWidth, borderColor = l.borderColor, corner = l.corner,
     )
+
+    /** Kotak seperti yang terlihat: isi playlist berganti bentuk, jadi letaknya mengikuti file yang sedang tampil. */
+    private fun shown(l: OverlayLayer, item: VideoItem?): OverlayLayer {
+        val list = item?.source as? com.yuklive.app.video.PlaylistVideoSource ?: return l
+        return l.holding(list.ratio, _state.value.settings.let { it.outputWidth / it.outputHeight.toFloat() })
+    }
 
     /** Bentuk gambar utuh yang pas di kotak [l] tanpa gepeng, sebelum dipotong. */
     private fun shapeOf(l: OverlayLayer): Float {
@@ -1657,6 +1703,12 @@ class StreamEngine @Inject constructor(
                 source.volume = volume
                 source.loop = l.loop
                 source.shape = shapeOf(l)
+            }
+            is com.yuklive.app.video.PlaylistVideoSource -> {
+                source.volume = volume
+                source.loop = l.loop
+                source.shuffle = l.shuffle
+                source.setItems(l.tracks, l.slideSeconds)
             }
             is com.yuklive.app.video.ColorBarSource -> {
                 source.style = l.barStyle
@@ -1686,13 +1738,25 @@ class StreamEngine @Inject constructor(
         overlayRepo.update(track = false) { doc -> doc.copy(scenes = doc.scenes.map(::fix)) }
     }
 
+    /** Ubah satu layer di scene mana pun, termasuk salinan yang sedang tayang di Studio Mode. */
+    fun editLayer(id: String, change: (OverlayLayer) -> OverlayLayer) {
+        fun fix(s: Scene) = s.copy(layers = s.layers.map { if (it.id == id) change(it) else it })
+        programSnapshot.update { it?.let(::fix) }
+        overlayRepo.update(track = false) { doc -> doc.copy(scenes = doc.scenes.map(::fix)) }
+    }
+
     private fun mediaOf(id: String) =
-        findLayer(id)?.let { videoItems[it.videoKey]?.source } as? com.yuklive.app.video.MediaVideoSource
+        findLayer(id)?.let { videoItems[it.videoKey]?.source } as? com.yuklive.app.video.MediaControl
 
     /** Pemutar file video layer [id]; null = bukan video atau belum tayang. */
     fun mediaStatus(id: String): com.yuklive.app.video.MediaStatus? = mediaOf(id)?.status()
     fun toggleMedia(id: String) = mediaOf(id)?.togglePlay() ?: Unit
     fun seekMedia(id: String, ms: Long) = mediaOf(id)?.seekTo(ms) ?: Unit
+    fun stepMedia(id: String, by: Int) = mediaOf(id)?.step(by) ?: Unit
+    fun jumpMedia(id: String, index: Int) = mediaOf(id)?.jump(index) ?: Unit
+
+    /** Tempat terakhir tiap playlist, supaya berlanjut saat scene-nya dibuka lagi. */
+    private val playlistPlaces = HashMap<String, Pair<String, Long>>()
 
     /** Halaman web layer [id]; null = belum menyala. */
     fun webPage(id: String): com.yuklive.app.video.WebVideoSource? {
@@ -1724,6 +1788,10 @@ class StreamEngine @Inject constructor(
             SourceKind.Usb -> uvc
             SourceKind.Wifi -> network.source(layer.mediaUri.orEmpty())
             SourceKind.Media -> com.yuklive.app.video.MediaVideoSource(context, mixer).also { it.setUri(layer.mediaUri) }
+            SourceKind.Playlist -> com.yuklive.app.video.PlaylistVideoSource(context, mixer) {
+                showItems()
+                updateComposer()
+            }.also { it.place = playlistPlaces[layer.videoKey] }
             SourceKind.Screen -> com.yuklive.app.video.ScreenMirrorSource(
                 screen, portrait = { (preparedSettings ?: _state.value.settings).orientation == StreamOrientation.Portrait },
             )
@@ -1742,7 +1810,7 @@ class StreamEngine @Inject constructor(
         configure(source, layer)
         val key = layer.videoKey
         lateinit var input: VideoInput
-        input = VideoInput(keep = if (layer.videoSource == SourceKind.Media) 1 else 0) { tex ->
+        input = VideoInput(keep = if (layer.videoSource.isFile) 1 else 0) { tex ->
             // Pipeline GL membuat SurfaceTexture baru → (ulang) mulai sumbernya ke sana.
             if (videoItems[key]?.texture !== input) return@VideoInput
             runCatching { if (source.isRunning()) source.stop() }
@@ -1857,34 +1925,43 @@ class StreamEngine @Inject constructor(
     // ---------------------------------------------------------------- Rekam lokal
 
     private fun startRecording(s: LiveStream) {
-        val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "OPhoneLive").apply { mkdirs() }
-        val name = "OPhoneLive_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4"
-        val file = File(dir, name)
+        val dir = appRecordings()
+        val name = "OPhoneLive_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val target = recordings.open("$name.mp4")
+        val file = File(dir, "$name.mp4")
         runCatching {
             compositor.warmUp()
+            recorder.target = target?.file?.fileDescriptor
             s.startRecord(file.absolutePath) { status ->
                 if (status == RecordController.Status.STARTED || status == RecordController.Status.RECORDING) {
                     _state.update { it.copy(recording = true) }
                 }
             }
-            recordFile = file
+            recordTarget = target
+            recordFile = if (target == null) file else null
             routeEncoders()
             _state.update { it.copy(recording = true, recordStartedAt = SystemClock.elapsedRealtime()) }
-            if (_state.value.settings.cleanRecord) startCleanRecording(name.removeSuffix(".mp4") + "_bersih.mp4", dir)
-        }.onFailure { message(R.string.msg_record_failed, UiMessage.Level.Error) }
+            if (_state.value.settings.cleanRecord) startCleanRecording(name + "_bersih.mp4", dir)
+        }.onFailure {
+            recorder.target = null
+            target?.let(recordings::cancel)
+            message(R.string.msg_record_failed, UiMessage.Level.Error)
+        }
     }
 
+    private fun appRecordings() = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "OPhoneLive").apply { mkdirs() }
+
     private fun startCleanRecording(name: String, dir: File) {
-        val ok = clean.start(File(dir, name), _state.value.settings)
+        val ok = clean.start(File(dir, name), recordings.open(name), _state.value.settings)
         _state.update { it.copy(cleanRecording = ok) }
         if (!ok) message(R.string.msg_clean_failed, UiMessage.Level.Warning)
     }
 
     private fun stopCleanRecording() {
         if (!clean.isRecording) return
-        val f = clean.stop()
+        val (target, file) = clean.stop()
         _state.update { it.copy(cleanRecording = false) }
-        f?.let { scope.launch { publishRecording(it) } }
+        scope.launch { publishRecording(target, file) }
     }
 
     /** Sesi live yang ada di rekaman yang sedang berjalan: waktu mulai → posisinya di rekaman. */
@@ -1896,39 +1973,35 @@ class StreamEngine @Inject constructor(
     }
 
     private fun publishMainRecording() {
-        val f = recordFile ?: return
+        val target = recordTarget
+        val file = recordFile
+        if (target == null && file == null) return
+        recordTarget = null
         recordFile = null
         val sessions = recordedSessions.toMap()
         recordedSessions.clear()
         scope.launch {
-            val uri = publishRecording(f) ?: return@launch
+            val uri = publishRecording(target, file) ?: return@launch
             sessions.forEach { (startedAt, offset) -> sessionHistory.attachRecording(startedAt, uri, offset) }
         }
     }
 
-    /** Pindahkan rekaman ke galeri (Movies/OPhoneLive). @return alamat file akhirnya. */
-    private suspend fun publishRecording(file: File): String? = withContext(Dispatchers.IO) {
-        delay(800) // tunggu muxer selesai menulis
-        if (!file.exists() || file.length() == 0L) return@withContext null
-        var saved = android.net.Uri.fromFile(file).toString()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
-                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/OPhoneLive")
-            }
-            val ok = runCatching {
-                val uri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)!!
-                context.contentResolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
-                file.delete()
-                saved = uri.toString()
-            }.isSuccess
-            message(if (ok) R.string.msg_record_saved_gallery else R.string.msg_record_saved_app,
-                UiMessage.Level.Success)
-        } else {
-            message(R.string.msg_record_saved_app, UiMessage.Level.Success)
+    /**
+     * Rekaman selesai: [target] sudah di tempat akhirnya dan tinggal ditampilkan di galeri, [file] masih di folder
+     * aplikasi dan perlu dipindahkan. @return alamat file akhirnya.
+     */
+    private suspend fun publishRecording(target: RecordingStore.Target?, file: File?): String? = withContext(Dispatchers.IO) {
+        delay(800) // tunggu penulis file selesai
+        if (target != null) {
+            val uri = recordings.finish(target)
+            if (uri != null) message(UiText.res(R.string.msg_record_saved, recordings.label()), UiMessage.Level.Success)
+            return@withContext uri
         }
-        saved
+        if (file == null || !file.exists() || file.length() == 0L) return@withContext null
+        val moved = recordings.add(file)
+        if (moved != null) message(UiText.res(R.string.msg_record_saved, recordings.label()), UiMessage.Level.Success)
+        else message(R.string.msg_record_saved_app, UiMessage.Level.Success)
+        moved ?: android.net.Uri.fromFile(file).toString()
     }
 
     // ---------------------------------------------------------------- Kesehatan HP
@@ -2027,12 +2100,11 @@ class StreamEngine @Inject constructor(
             return
         }
         scope.launch {
-            val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "OPhoneLive").apply { mkdirs() }
-            val file = File(dir, "OPhoneLive_Replay_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4")
+            val file = File(appRecordings(), "OPhoneLive_Replay_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4")
             val ok = withContext(Dispatchers.IO) { replay.save(file) }
             if (ok) {
                 message(R.string.msg_replay_saving, UiMessage.Level.Info)
-                publishRecording(file)
+                publishRecording(null, file)
             } else {
                 file.delete()
                 message(R.string.msg_replay_failed, UiMessage.Level.Error)

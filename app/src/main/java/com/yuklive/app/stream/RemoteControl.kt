@@ -1,5 +1,6 @@
 package com.yuklive.app.stream
 
+import com.yuklive.app.overlay.isFile
 import com.yuklive.app.R
 import android.content.Context
 import android.content.res.Configuration
@@ -227,8 +228,8 @@ class RemoteControl @Inject constructor(
             .put("scores", list((layersOnAir() + overlay.document.value.scenes.flatMap { it.layers }).filter { it.type == LayerType.Scoreboard }.distinctBy { it.text to it.subText }) {
                 put("id", it.id).put("a", it.text).put("b", it.subText).put("sa", it.scoreA).put("sb", it.scoreB)
             })
-            .put("media", list(videos.filter { it.videoSource == SourceKind.Media }.mapNotNull { l -> engine.mediaStatus(l.id)?.takeIf { it.durationMs > 0 }?.let { l to it } }) { (l, m) ->
-                put("id", l.id).put("name", l.name).put("playing", m.playing).put("at", m.positionMs).put("length", m.durationMs)
+            .put("media", list(videos.filter { it.videoSource.isFile }.mapNotNull { l -> engine.mediaStatus(l.id)?.takeIf { it.durationMs > 0 }?.let { l to it } }) { (l, m) ->
+                put("id", l.id).put("name", m.title.ifBlank { l.name }).put("playing", m.playing).put("at", m.positionMs).put("length", m.durationMs)
             })
             .put("slideshows", list(layers.filter { it.type == LayerType.Slideshow && it.visible && it.slides.size > 1 }) { put("id", it.id).put("name", it.name).put("page", SlideClocks.index(it)).put("pages", it.slides.size) })
             .put("music", music.state.value.takeIf { it.tracks.isNotEmpty() && layers.any { l -> l.type == LayerType.Music } }?.let { m -> JSONObject().put("name", m.current?.title.orEmpty()).put("playing", m.playing) })
