@@ -202,7 +202,8 @@ private fun Modifier.fadingEnd(scroll: ScrollState): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
-        if (scroll.canScrollForward) {
+        // Sisa yang hanya berupa jarak tepi tidak perlu dipudarkan.
+        if (scroll.maxValue - scroll.value > 14.dp.toPx()) {
             val w = 28.dp.toPx()
             drawRect(
                 Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - w, endX = size.width),
