@@ -22,7 +22,7 @@ http.createServer((q, s) => { const f = path.join('web', q.url.split('?')[0]); i
   });
   const tapped = (page) => page.evaluateOnNewDocument(() => { window.PCS = []; const R = RTCPeerConnection; window.RTCPeerConnection = function (...a) { const p = new R(...a); PCS.push(p); return p; }; window.RTCPeerConnection.prototype = R.prototype; Object.assign(window.RTCPeerConnection, R); if (R.generateCertificate) window.RTCPeerConnection.generateCertificate = R.generateCertificate.bind(R); });
   await tapped(host);
-  await host.goto(`http://localhost:8080/host.html?guest=${guest}&me=${me}&name=Studio`);
+  await host.goto(`http://localhost:8080/host.html?guest=${guest}&me=${me}&name=Studio`, { waitUntil: 'domcontentloaded' });
   await sleep(8000);
   console.log('sebelum tamu', JSON.stringify(await host.evaluate(() => LOG)));
   const page = await B.newPage(); await tapped(page);

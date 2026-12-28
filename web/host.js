@@ -62,7 +62,6 @@
 
   // ------------------------------------------------------------------ Gambar & suara tamu
   const stream = new MediaStream();
-  video.srcObject = stream;
 
   function look() {
     const t = stream.getVideoTracks()[0];
@@ -74,6 +73,8 @@
   function attach(track) {
     stream.getTracks().filter((t) => t.kind === track.kind && t !== track).forEach((t) => stream.removeTrack(t));
     if (!stream.getTracks().includes(track)) stream.addTrack(track);
+    // Baru dipasang saat ada isinya: elemen video yang kosong menahan halaman tetap berstatus memuat.
+    if (video.srcObject !== stream) video.srcObject = stream;
     if (track.kind === 'audio') {
       audioTrack = track;
       if (source) source.disconnect();
