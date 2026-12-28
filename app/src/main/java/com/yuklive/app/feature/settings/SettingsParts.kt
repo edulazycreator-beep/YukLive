@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.settings
 
+import android.provider.DocumentsContract
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -130,7 +131,11 @@ internal fun RecordingFolder(store: RecordingStore) {
     }
     ListRow(
         title = stringResource(R.string.settings_recording_folder), subtitle = store.label(folder), icon = Icons.Outlined.Folder, showChevron = true,
-        onClick = { runCatching { picker.launch(null) } },
+        // Dibuka di folder yang sedang dipakai, supaya tinggal memilih atau membuat folder di sebelahnya.
+        onClick = {
+            val here = folder?.let(Uri::parse) ?: DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Movies")
+            runCatching { picker.launch(here) }
+        },
     )
     if (refused) Text(
         stringResource(R.string.record_folder_refused), style = YukType.BodySmall, color = YukColors.Warning,
