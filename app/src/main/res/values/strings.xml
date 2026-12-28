@@ -951,7 +951,7 @@
     <string name="guide_open">Panduan singkat</string>
     <string name="guide_title">Cara memakai Studio</string>
     <string name="guide_step_1">Tekan Tambah, lalu pilih kamera, teks, atau gambar.</string>
-    <string name="guide_step_2">Di gambar, geser untuk memindahkan dan tarik sudutnya untuk mengubah ukuran.</string>
+    <string name="guide_step_2">Geser untuk memindahkan, tarik sudutnya untuk mengubah ukuran.</string>
     <string name="guide_step_3">Tekan Rekam untuk menyimpan video, atau Go Live untuk siaran.</string>
     <string name="guide_pick_mode">Pilih tampilan</string>
     <string name="guide_change_later">Bisa diganti kapan saja lewat tombol di atas Studio, tab Kontrol, atau Pengaturan.</string>

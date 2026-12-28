@@ -38,7 +38,7 @@ import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.OverlayTemplate
 import com.yuklive.app.overlay.SplitLayout
 import com.yuklive.app.overlay.VideoInputs
-import com.yuklive.app.ui.components.ScrollPills
+import com.yuklive.app.ui.components.SegmentedPills
 import com.yuklive.app.ui.components.YukLabel
 import com.yuklive.app.ui.theme.Dimens
 import com.yuklive.app.ui.theme.YukColors
@@ -64,7 +64,7 @@ private val AdvancedVideo = setOf(SourceKind.Wifi, SourceKind.Ndi, SourceKind.We
 private val AdvancedLayers = setOf(LayerType.Chat)
 
 /** Isi awal "Sering dipakai" sebelum ada riwayat. */
-private val DefaultFavorites = listOf("v:Camera", "l:Text", "l:Image", "v:Media")
+private val DefaultFavorites = listOf("v:Camera", "l:Text", "l:Image", "l:Ticker")
 
 /** Menghitung pilihan yang paling sering ditambahkan, supaya muncul paling atas. */
 private class AddUsage(context: Context) {
@@ -137,7 +137,7 @@ fun AddSourceSheet(
         val tabs = AddTab.entries.filter { it != AddTab.Video || showVideo }
         var tabName by rememberSaveable { mutableStateOf(tabs.first().name) }
         val tab = tabs.firstOrNull { it.name == tabName } ?: tabs.first()
-        ScrollPills(tabs.map { stringResource(it.label) }, tabs.indexOf(tab), { tabName = tabs[it].name })
+        SegmentedPills(tabs.map { stringResource(it.label) }, tabs.indexOf(tab), { tabName = tabs[it].name }, wrap = true)
         Spacer(Modifier.height(Dimens.S2))
         when (tab) {
             AddTab.Video -> {

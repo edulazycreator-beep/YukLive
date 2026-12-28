@@ -946,7 +946,7 @@
     <string name="guide_open">Quick guide</string>
     <string name="guide_title">How to use Studio</string>
     <string name="guide_step_1">Tap Add, then choose a camera, text, or image.</string>
-    <string name="guide_step_2">On the picture, drag to move and pull a corner to resize.</string>
+    <string name="guide_step_2">Drag to move it, pull a corner to resize it.</string>
     <string name="guide_step_3">Tap Record to save a video, or Go Live to broadcast.</string>
     <string name="guide_pick_mode">Choose a view</string>
     <string name="guide_change_later">You can switch any time from the top of Studio, the Controls tab, or Settings.</string>
