@@ -7,11 +7,11 @@ permissions:
 jobs:
   call:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v5
       - run: npm i --no-audit --no-fund puppeteer-core@24
-      - run: mkdir -p out && (timeout 300 node test.js 2>&1 | tee out/log.txt) || true
+      - run: mkdir -p out && (timeout -k 5 150 node test.js 2>&1 | tee out/log.txt) || true
       - run: |
           cd out && git init -q && git checkout -q -b cek-call-out && git add -A
           git -c user.name=ci -c user.email=ci@local commit -qm hasil
