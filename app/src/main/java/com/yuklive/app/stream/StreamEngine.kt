@@ -385,8 +385,9 @@ class StreamEngine @Inject constructor(
                 }
             }
         }
-        scope.launch { watchSignal() }
-        scope.launch { direct() }
+        // Bukan Main.immediate: yang dipakai di dalamnya baru siap setelah konstruksi selesai.
+        scope.launch(Dispatchers.Main) { watchSignal() }
+        scope.launch(Dispatchers.Main) { direct() }
         scope.launch {
             while (true) {
                 if (!_state.value.previewing) {
