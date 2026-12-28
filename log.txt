@@ -1,0 +1,19 @@
+HOST error Failed to load resource: the server responded with a status of 404 (Not Found)
+sebelum tamu [[374,"status","{\"status\":\"opening\"}"],[830,"status","{\"status\":\"waiting\"}"]]
+https://vdo.ninja/?push=opl5ypvpj2uibg&view=opl5ypvpj2uibh&webcam&quality=1
+1-buka {"title":"VDO.Ninja, View=opl5ypvpj2uibh","tombol":["gowebcam|START","videoSourceSelect|fake_device_0\nDisable Video","multiselect-trigger|Audio Source(s)","|Test","outputSource|Fake Default Audio Output\nFake Audio Output 1\nFake Audio Out"],"lebar":390}
+3-kamera {"title":"VDO.Ninja, View=opl5ypvpj2uibh","tombol":["gowebcam|START","videoSourceSelect|fake_device_0\nDisable Video","multiselect-trigger|Audio Source(s)","|Test","outputSource|Fake Default Audio Output\nFake Audio Output 1\nFake Audio Out"],"lebar":390}
+tombol mulai gowebcam|START
+HOST error Failed to load resource: the server responded with a status of 404 (Not Found)
+4-tersambung {"title":"VDO.Ninja, View=opl5ypvpj2uibh","tombol":["chatbutton|","mutespeakerbutton|","mutebutton|","mutevideobutton|","settingsbutton|","hangupbutton|"],"lebar":390}
+5 s host {"chunks":509,"peak":32767,"voiced":125} [["outbound-rtp","audio",null,null,null,41133,null,null,null],["inbound-rtp","audio",null,null,null,29860,0,0,null],["inbound-rtp","video",480,270,20,239258,null,null,null]]
+    tamu [["outbound-rtp","audio",null,null,null,29939,null,null,null],["outbound-rtp","video",480,270,20,239258,null,null,"libvpx"],["inbound-rtp","audio",null,null,null,41133,0.2774437696462905,0.7725770313253105,null]]
+10 s host {"chunks":759,"peak":32767,"voiced":185} [["outbound-rtp","audio",null,null,null,61383,null,null,null],["inbound-rtp","audio",null,null,null,44883,0,0,null],["inbound-rtp","video",960,540,19,445159,null,null,null]]
+    tamu [["outbound-rtp","audio",null,null,null,44959,null,null,null],["outbound-rtp","video",960,540,20,445159,null,null,"libvpx"],["inbound-rtp","audio",null,null,null,61464,0.27753532517471846,1.1581563429682766,null]]
+15 s host {"chunks":1010,"peak":32767,"voiced":246} [["outbound-rtp","audio",null,null,null,81714,null,null,null],["inbound-rtp","audio",null,null,null,59859,0,0,null],["inbound-rtp","video",960,540,20,772897,null,null,null]]
+    tamu [["outbound-rtp","audio",null,null,null,59859,null,null,null],["outbound-rtp","video",960,540,20,772897,null,null,"libvpx"],["inbound-rtp","audio",null,null,null,81714,0.27881710257271036,1.5468129561720798,null]]
+PCS tamu [["connected","stable",2,2],["connected","stable",1,1]] PCS host [["connected","stable",1,1],["connected","stable",2,2]]
+LOG host [[374,"status","{\"status\":\"opening\"}"],[830,"status","{\"status\":\"waiting\"}"],[16705,"video","{\"on\":false,\"width\":0,\"height\":0}"],[16706,"video","{\"on\":false,\"width\":0,\"height\":0}"],[16832,"video","{\"on\":false,\"width\":0,\"height\":0}"],[16832,"status","{\"status\":\"live\"}"],[16965,"video","{\"on\":true,\"width\":0,\"height\":0}"],[16974,"video","{\"on\":true,\"width\":320,\"height\":180}"],[16975,"video","{\"on\":true,\"width\":320,\"height\":180}"],[16975,"video","{\"on\":true,\"width\":320,\"height\":180}"],[22852,"video","{\"on\":true,\"width\":480,\"height\":270}"],[26902,"video","{\"on\":true,\"width\":640,\"height\":360}"],[30902,"video","{\"on\":true,\"width\":960,\"height\":540}"]]
+LOG tamu
+log ->> Note: Do not paste code into this console unless from a trusted source <<--
+error Permissions policy violation: unload is not allowed in this document.
