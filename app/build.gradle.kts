@@ -141,6 +141,8 @@ dependencies {
     // AI di HP: memisahkan orang dari latar dan mencari wajah (modelnya ikut di dalam aplikasi)
     implementation(libs.mlkit.segmentation)
     implementation(libs.mlkit.face)
+    // Masuk dengan Google untuk mengambil stream key YouTube
+    implementation(libs.play.services.auth)
     // QR code mode "Terima dari HP lain"
     implementation(libs.zxing.core)
 

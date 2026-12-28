@@ -1,11 +1,14 @@
 package com.yuklive.app.feature.studio
 
+import androidx.compose.material.icons.outlined.FullscreenExit
+import androidx.compose.material.icons.outlined.Fullscreen
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.VideoCall
 import androidx.compose.material.icons.outlined.CoPresent
-import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.graphicsLayer
@@ -60,7 +63,6 @@ import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.PermMedia
 import androidx.compose.material.icons.outlined.ViewWeek
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.Lan
@@ -151,7 +153,7 @@ import kotlin.math.roundToInt
 enum class DockTab { Scenes, Overlay, Audio, Controls }
 
 fun dockIcon(tab: DockTab): ImageVector = when (tab) {
-    DockTab.Scenes -> Icons.Outlined.Dashboard
+    DockTab.Scenes -> Icons.Outlined.Movie
     DockTab.Overlay -> Icons.Outlined.Layers
     DockTab.Audio -> Icons.Outlined.GraphicEq
     DockTab.Controls -> Icons.Outlined.Tune
@@ -232,9 +234,9 @@ fun StudioStatusBar(
     aiOn: Boolean = false,
     onAi: (() -> Unit)? = null,
     perf: com.yuklive.app.stream.gl.PreviewPerf = com.yuklive.app.stream.gl.PreviewPerf(),
-    /** Layar sempit (portrait): info siaran di baris sendiri, supaya tidak terpotong tombol. */
-    stacked: Boolean = false,
-    modifier: Modifier = Modifier,
+    /** Panggung besar: panel dan kontrol di bawah panggung ditutup. */
+    big: Boolean = false,
+    onBig: (Boolean) -> Unit = {},
 ) {
     val scroll = rememberScrollState()
     val info: @Composable (Modifier) -> Unit = { m ->
@@ -316,7 +318,7 @@ fun StudioStatusBar(
             val perfTarget = engine.settings.fps
             val perfSlow = perf.fps < perfTarget * 0.85f || perf.frameMs > 1000 / perfTarget
             // Saat lancar cukup angka fps; lengkapnya hanya kalau preview kewalahan.
-            if (perf.fps > 0 && !perfSlow && !engine.isActive && stacked) Stat(stringResource(R.string.studio_perf_ok, perf.fps))
+            if (perf.fps > 0 && !perfSlow && !engine.isActive) Stat(stringResource(R.string.studio_perf_ok, perf.fps))
             if (perf.fps > 0 && perfSlow) {
                 // Kelancaran preview: kuning kalau di bawah target atau waktu gambarnya habis.
                 Stat(stringResource(R.string.studio_perf, perf.fps, perf.frameMs), YukColors.Warning)
@@ -336,23 +338,20 @@ fun StudioStatusBar(
             }
         }
     }
-    BoxWithConstraints(modifier.fillMaxWidth().background(YukColors.Black)) {
-      // HP kecil: status ON-AIR juga pindah ke baris sendiri, jangan sampai terpotong.
-      val twoRows = stacked || (onMultiview != null && maxWidth < 440.dp)
-      Column {
+    Column(Modifier.fillMaxWidth().background(YukColors.Black)) {
         Row(Modifier.fillMaxWidth().height(BAR_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
-            DockIcon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back), onClick = onExit)
+            DockIcon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back), size = 44.dp, onClick = onExit)
             if (onMultiview != null) BarTool(Icons.Outlined.GridView, stringResource(R.string.multiview_title), multiview) { onMultiview(!multiview) }
-            if (cameraPanel != null) BarTool(Icons.Outlined.PhotoCamera, stringResource(R.string.bar_camera), cameraPanel) { onCameraPanel(!cameraPanel) }
+            if (cameraPanel != null) BarTool(Icons.Outlined.Videocam, stringResource(R.string.bar_camera), cameraPanel) { onCameraPanel(!cameraPanel) }
             if (onAi != null) BarTool(Icons.Outlined.AutoAwesome, "AI", if (aiOn) true else null, onAi)
+            BarTool(if (big) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen, stringResource(if (big) R.string.stage_normal else R.string.stage_big), big) { onBig(!big) }
+            Spacer(Modifier.weight(1f))
             if (undo != null) {
-                DockIcon(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.action_undo), enabled = undo.first, onClick = onUndo)
-                DockIcon(Icons.AutoMirrored.Outlined.Redo, stringResource(R.string.action_redo), enabled = undo.second, onClick = onRedo)
+                DockIcon(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.action_undo), enabled = undo.first, size = 40.dp, onClick = onUndo)
+                DockIcon(Icons.AutoMirrored.Outlined.Redo, stringResource(R.string.action_redo), enabled = undo.second, size = 40.dp, onClick = onRedo)
             }
-            if (twoRows) Spacer(Modifier.weight(1f)) else info(Modifier.weight(1f).height(BAR_HEIGHT))
         }
-        if (twoRows) info(Modifier.fillMaxWidth().height(if (engine.isActive || engine.recording) 40.dp else 28.dp).padding(start = Dimens.S1))
-      }
+        info(Modifier.fillMaxWidth().height(if (engine.isActive || engine.recording) 40.dp else 28.dp).padding(start = Dimens.S1))
     }
 }
 
@@ -406,71 +405,6 @@ internal fun DockTabs(
       }
     }
     HairlineDivider()
-}
-
-/**
- * Dock yang di-minimize (landscape): rel tipis berisi ikon tab, REC, dan LIVE,
- * supaya panggung hampir selebar layar.
- */
-@Composable
-fun CollapsedDockRail(
-    engine: EngineState,
-    labels: Map<DockTab, String>,
-    onExpand: (DockTab?) -> Unit,
-    onRecord: () -> Unit,
-    onGoLive: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier.fillMaxHeight().width(72.dp).background(YukColors.Black).padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        DockIcon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, stringResource(R.string.dock_expand)) { onExpand(null) }
-        HairlineDivider(Modifier.width(40.dp))
-        // Ikon tab boleh digeser di layar pendek; REC dan LIVE selalu utuh di bawah.
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-            DockTab.entries.forEach { t ->
-                Column(
-                    Modifier.width(72.dp).height(48.dp).clickable(role = Role.Button) { onExpand(t) },
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(dockIcon(t), null, tint = YukColors.TextSecondary, modifier = Modifier.size(20.dp))
-                    Text(labels.getValue(t), style = YukType.LabelSmall.copy(letterSpacing = TextUnit.Unspecified), color = YukColors.TextSecondary, maxLines = 1)
-                }
-            }
-        }
-        // REC
-        Box(
-            Modifier
-                .size(48.dp)
-                .border(1.dp, YukColors.BorderStrong, PillShape)
-                .clip(PillShape)
-                .clickable(onClick = onRecord),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (engine.recording) BlinkingDot(YukColors.Live, 14.dp)
-            else Box(Modifier.size(14.dp).background(YukColors.Live, PillShape))
-        }
-        Spacer(Modifier.height(Dimens.S1))
-        // LIVE
-        val live = engine.isActive
-        Box(
-            Modifier
-                .size(48.dp)
-                .background(if (live) YukColors.Live else YukColors.Accent, PillShape)
-                .clip(PillShape)
-                .clickable(onClick = onGoLive),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                stringResource(if (live) R.string.rail_end else R.string.rail_live),
-                style = YukType.LabelSmall.copy(letterSpacing = TextUnit.Unspecified),
-                color = if (live) YukColors.OnLive else YukColors.OnAccent,
-                maxLines = 1,
-            )
-        }
-        Spacer(Modifier.height(Dimens.S1))
-    }
 }
 
 /** Header panel dock dengan tombol ikon kecil di kanan (seperti toolbar dock OBS). */
@@ -1257,17 +1191,16 @@ fun SceneChips(
     studioMode: Boolean,
     isLive: Boolean,
     onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier.fillMaxWidth(),
 ) {
     // Tombol scene yang dipilih digeser ke bagian yang terlihat, juga kalau dipilih dari tempat lain.
     val active = if (studioMode) editingId else programId
     val shown = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     androidx.compose.runtime.LaunchedEffect(active, scenes.size) { shown.bringIntoView() }
+    val scroll = rememberScrollState()
     Row(
-        Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = Dimens.S2, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.S1),
+        modifier.fadingEnd(scroll).horizontalScroll(scroll).padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         scenes.forEach { s ->
             val isProgram = s.id == programId
@@ -1280,7 +1213,7 @@ fun SceneChips(
             }
             Row(
                 (if (s.id == active) Modifier.bringIntoViewRequester(shown) else Modifier)
-                    .height(40.dp)
+                    .height(36.dp)
                     .background(if (isProgram) YukColors.TextPrimary else YukColors.Black, PillShape)
                     .border(1.dp, border, PillShape)
                     .clickable { onSelect(s.id) }

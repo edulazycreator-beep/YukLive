@@ -1,5 +1,8 @@
 package com.yuklive.app.feature.studio
 
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.derivedStateOf
 import android.content.Context
 import androidx.compose.foundation.background
@@ -17,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,6 +71,7 @@ internal class PanelSize(start: Float) {
 internal class PanelControl(val canGrow: Boolean, val canShrink: Boolean, val onGrow: () -> Unit, val onShrink: () -> Unit, val drag: Modifier)
 
 private val HANDLE = 18.dp
+internal val RAIL_WIDTH = 68.dp
 private val MIN_CONTENT = 112.dp
 
 /** Sisakan tempat sebesar panel yang sudah ditetapkan, tanpa menyusun ulang isi panggung tiap piksel. */
@@ -144,13 +147,26 @@ internal fun StackedStudio(
     }
 }
 
-/** Studio landscape: panel di kanan, lebarnya bisa ditarik dari garis pemisahnya. */
+/** Ukur isinya paling kecil selebar [min], lalu potong; tombolnya tidak berdesakan selama panel ditarik. */
+private fun Modifier.clippedWidth(min: Float, px: () -> Float): Modifier = clipToBounds().layout { m, c ->
+    val w = px().roundToInt().coerceIn(0, if (c.hasBoundedWidth) c.maxWidth else Int.MAX_VALUE)
+    val inner = maxOf(w, min.roundToInt())
+    val p = m.measure(Constraints(inner, inner, c.minHeight, c.maxHeight))
+    layout(w, p.height) { p.place(0, 0) }
+}
+
+/**
+ * Studio landscape: panel di kanan, lebarnya ditarik dari garis pemisahnya. Ditutup = tersisa rel ikon.
+ *
+ * [left] sengaja dipanggil di satu tempat saja. Kalau panggung dibuat ulang saat panel dibuka atau ditutup,
+ * gambarnya berkedip.
+ */
 @Composable
 internal fun SideStudio(
     collapsed: Boolean,
     onCollapsed: (Boolean) -> Unit,
     left: @Composable (Modifier) -> Unit,
-    rail: @Composable () -> Unit,
+    rail: @Composable (Modifier) -> Unit,
     dock: @Composable (PanelControl, Modifier) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -158,27 +174,24 @@ internal fun SideStudio(
     val prefs = remember { PanelPrefs(context) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val full = maxWidth
+        val narrow = with(density) { RAIL_WIDTH.toPx() }
         val min = with(density) { 272.dp.toPx() }
         val max = with(density) { (full * 0.6f).toPx() }.coerceAtLeast(min)
         val normal = with(density) { (prefs.get(KEY_WIDTH) ?: (full * 0.4f).coerceIn(280.dp, 360.dp)).toPx() }.coerceIn(min, max)
-        val size = remember { PanelSize(normal) }
-        LaunchedEffect(max) { size.settle(size.settled.coerceIn(min, max)) }
-        if (collapsed) {
-            Row(Modifier.fillMaxSize()) {
-                left(Modifier.weight(1f).fillMaxHeight())
-                Box(Modifier.width(1.dp).fillMaxHeight().background(YukColors.Border))
-                rail()
-            }
-            return@BoxWithConstraints
+        val size = remember { PanelSize(if (collapsed) narrow else normal) }
+        // Dibuka atau ditutup lewat tombol, atau layarnya berubah ukuran.
+        LaunchedEffect(collapsed, max) {
+            size.settle(if (collapsed) narrow else if (size.settled < min) normal else size.settled.coerceAtMost(max))
         }
         val store: (Float) -> Unit = { px ->
             size.settle(px)
             with(density) { prefs.set(KEY_WIDTH, px.toDp()) }
         }
         val control = rememberControl(
-            size, min, max, collapsed, onCollapsed, store, vertical = false,
-            grow = { store(max) }, shrink = { onCollapsed(true) },
+            size, min, max, collapsed, onCollapsed, store, vertical = false, closed = narrow,
+            grow = { store(if (collapsed) normal else max) }, shrink = { onCollapsed(true) },
         )
+        val asDock by remember(narrow) { derivedStateOf { size.live > narrow * 1.4f } }
         val handle = with(density) { HANDLE.toPx() }
         Row(Modifier.fillMaxSize()) {
             left(Modifier.weight(1f).fillMaxHeight())
@@ -186,7 +199,9 @@ internal fun SideStudio(
         }
         Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight().background(YukColors.Black)) {
             Handle(control, vertical = false)
-            dock(control, Modifier.fillMaxHeight().sizedWidth { size.live })
+            Box(Modifier.fillMaxHeight().clippedWidth(if (asDock) min else narrow) { size.live }) {
+                if (asDock) dock(control, Modifier.fillMaxSize()) else rail(Modifier.fillMaxSize())
+            }
         }
     }
 }
@@ -194,19 +209,19 @@ internal fun SideStudio(
 @Composable
 private fun rememberControl(
     size: PanelSize, min: Float, max: Float, collapsed: Boolean, onCollapsed: (Boolean) -> Unit,
-    store: (Float) -> Unit, vertical: Boolean, grow: () -> Unit, shrink: () -> Unit,
+    store: (Float) -> Unit, vertical: Boolean, grow: () -> Unit, shrink: () -> Unit, closed: Float = 0f,
 ): PanelControl {
     val collapse by rememberUpdatedState(onCollapsed)
     val save by rememberUpdatedState(store)
     val low by rememberUpdatedState(min)
     val high by rememberUpdatedState(max)
-    val state = rememberDraggableState { d -> size.live = (size.live - d).coerceIn(0f, high) }
+    val state = rememberDraggableState { d -> size.live = (size.live - d).coerceIn(closed, high) }
     val drag = Modifier.draggable(
         state, if (vertical) Orientation.Vertical else Orientation.Horizontal,
         onDragStopped = {
             // Ditarik jauh di bawah ukuran terkecil = ditutup.
             if (size.live < low * 0.6f) {
-                if (vertical) size.settle(0f) else size.live = size.settled
+                size.settle(closed)
                 collapse(true)
             } else {
                 save(size.live.coerceAtLeast(low))
@@ -230,7 +245,9 @@ private fun Handle(control: PanelControl, vertical: Boolean) {
     val label = stringResource(R.string.dock_drag)
     Box(
         (if (vertical) Modifier.fillMaxWidth().height(HANDLE) else Modifier.fillMaxHeight().width(HANDLE))
-            .background(YukColors.Black).then(control.drag).semantics { contentDescription = label },
+            .background(YukColors.Black).then(control.drag)
+            // Panel tertutup: pegangannya juga bisa diketuk untuk membukanya.
+            .clickable(enabled = !control.canShrink, onClick = control.onGrow).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         val line = if (vertical) Modifier.align(Alignment.TopCenter).fillMaxWidth().height(1.dp) else Modifier.align(Alignment.CenterStart).fillMaxHeight().width(1.dp)

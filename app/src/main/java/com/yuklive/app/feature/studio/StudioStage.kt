@@ -414,7 +414,7 @@ internal fun ProgramPanel(
     var surface by remember { mutableStateOf<SurfaceView?>(null) }
     val ticker = rememberOverlayTicker(renderer, cover = cover)
 
-    BoxWithConstraints(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.background(YukColors.Black), contentAlignment = Alignment.Center) {
         val (w, h) = fit(maxWidth, maxHeight, ratio)
         Box(
             Modifier
@@ -490,7 +490,7 @@ internal fun PreviewPanel(
     val attach by rememberUpdatedState(onAttachPvw)
     val detach by rememberUpdatedState(onDetachPvw)
 
-    BoxWithConstraints(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.background(YukColors.Black), contentAlignment = Alignment.Center) {
         val (w, h) = fit(maxWidth, maxHeight, ratio)
         Box(
             Modifier

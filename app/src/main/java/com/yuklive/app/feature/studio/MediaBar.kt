@@ -47,7 +47,6 @@ import com.yuklive.app.core.settings.SourceKind
 import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.SlideClocks
-import com.yuklive.app.ui.components.HairlineDivider
 import com.yuklive.app.ui.components.YukSlider
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
@@ -100,28 +99,34 @@ internal fun rememberSeek(key: Any?, onSeek: (Long) -> Unit): Pair<Float?, (Floa
     return target to { target = it }
 }
 
+/** Input di scene ini yang punya tombol sendiri. */
+@Composable
+internal fun rememberMediaInputs(layers: List<OverlayLayer>, vm: StudioViewModel): List<OverlayLayer> {
+    val files = remember { HashMap<String?, Boolean>() }
+    // Musik paling akhir: kalau ada video atau presentasi, itulah yang lebih sering dikontrol.
+    return layers.filter { l -> l.hasControls { uri -> files.getOrPut(uri) { vm.isVideoFile(uri) } } }.reversed().sortedBy { it.type == LayerType.Music }
+}
+
 /**
  * Bar media di bawah panggung: tombol untuk video, musik, presentasi, slideshow, halaman web, dan OPLCall di
  * scene ini, tanpa membuka properti. Kalau ada beberapa, tap ikonnya untuk memilih yang mana.
  */
 @Composable
 internal fun MediaBar(
-    layers: List<OverlayLayer>,
+    /** Hasil [rememberMediaInputs]. */
+    list: List<OverlayLayer>,
     selectedKey: String?,
     vm: StudioViewModel,
     onOpen: (OverlayLayer) -> Unit,
     onWebControl: (OverlayLayer) -> Unit,
     onShareCall: (OverlayLayer) -> Unit,
+    modifier: Modifier = Modifier.fillMaxWidth(),
 ) {
-    val files = remember { HashMap<String?, Boolean>() }
-    // Musik paling akhir: kalau ada video atau presentasi, itulah yang lebih sering dikontrol.
-    val list = layers.filter { l -> l.hasControls { uri -> files.getOrPut(uri) { vm.isVideoFile(uri) } } }.reversed().sortedBy { it.type == LayerType.Music }
     if (list.isEmpty()) return
     var picked by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(selectedKey) { if (list.any { it.id == selectedKey }) picked = selectedKey }
     val layer = list.firstOrNull { it.id == picked } ?: list.firstOrNull { it.visible } ?: list.first()
-    HairlineDivider()
-    BoxWithConstraints(Modifier.fillMaxWidth().background(YukColors.Surface)) {
+    BoxWithConstraints(modifier.background(YukColors.Surface)) {
         val wide = maxWidth >= 480.dp
         Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             Which(layer, list, wide, onPick = { picked = it }, onOpen = { onOpen(layer) })

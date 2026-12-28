@@ -40,7 +40,8 @@ class LiveStream(
     private val keyframes = object : StreamClientListener {
         override fun onRequestKeyframe() = requestKeyframe()
     }
-    private val rtmp = RtmpClient(checker)
+    // Bawaannya 5 detik: terlalu singkat untuk sambungan aman di jaringan seluler yang lambat.
+    private val rtmp = RtmpClient(checker).apply { socketTimeout = 15_000 }
     private val rtsp = RtspClient(checker)
     private val srt = SrtClient(checker)
     private val udp = UdpClient(checker)

@@ -41,7 +41,24 @@ class PipelineGate(private val stream: () -> StreamBase?) {
         }
     }
 
+    /**
+     * Jalankan di thread gambar yang sedang bekerja, lalu tunggu selesai. Dipakai untuk menukar permukaan tanpa
+     * menghentikan pipeline: kalau ditukar dari thread lain, gambar yang sedang diproses kehilangan permukaannya.
+     */
+    fun onWorker(block: () -> Unit) {
+        val gl = stream()?.getGlInterface()
+        val live = runCatching { WORKER?.get(gl) as? ExecutorService }.getOrNull()?.takeIf { !it.isShutdown }
+        if (live == null) {
+            block()
+            return
+        }
+        val done = runCatching { live.submit(block).get(SWAP_WAIT_MS, TimeUnit.MILLISECONDS) }
+        done.exceptionOrNull()?.let { Log.w("PipelineGate", "permukaan belum tertukar", it) }
+    }
+
     private companion object {
+        const val SWAP_WAIT_MS = 1_000L
+
         /** Jauh di bawah batas "aplikasi tidak merespons" (5 detik). Biasanya hanya beberapa milidetik. */
         const val MAX_WAIT_MS = 2_500L
 
