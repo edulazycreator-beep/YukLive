@@ -6,7 +6,7 @@ import java.security.PublicKey
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
 
-/** Nomor HP untuk lisensi, mis. OPL-7K2M-9XQ4-1PRD: 60 bit yang dibuat dari ID HP, tanpa data pribadi. */
+/** ID HP untuk lisensi, mis. OPL-7K2M-9XQ4-1PRD: 60 bit yang dibuat dari ID HP, tanpa data pribadi. */
 object DeviceCode {
     /** Tanpa huruf yang mudah tertukar dengan angka (I, L, O, U). */
     internal const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -24,7 +24,7 @@ object DeviceCode {
         return "OPL-" + text.chunked(4).joinToString("-")
     }
 
-    /** @return isinya, atau null kalau bukan nomor HP yang benar. Huruf yang tertukar diperbaiki. */
+    /** @return isinya, atau null kalau bukan ID HP yang benar. Huruf yang tertukar diperbaiki. */
     fun parse(text: String): Long? {
         val raw = text.uppercase().filter { it.isLetterOrDigit() }.removePrefix("OPL")
         if (raw.length != LENGTH) return null

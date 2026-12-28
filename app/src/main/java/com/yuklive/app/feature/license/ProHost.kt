@@ -37,7 +37,7 @@ fun ProHost(onOpenPlans: () -> Unit) {
     AlertDialog(
         onDismissRequest = license::dismissAsk,
         shape = SharpShape, containerColor = YukColors.Surface, tonalElevation = 0.dp,
-        title = { Text(stringResource(R.string.pro_ask_title, stringResource(f.label)), style = YukType.Title) },
+        title = { Text(stringResource(f.label), style = YukType.Title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(f.description), style = YukType.Body, color = YukColors.TextPrimary)

@@ -282,7 +282,7 @@ internal fun copy(context: Context, text: String) =
 fun paste(context: Context): String? =
     (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()?.ifEmpty { null }
 
-/** Buka WhatsApp penjual dengan pesan yang sudah berisi paket dan nomor HP ini. @return false = tidak bisa dibuka, pesannya disalin. */
+/** Buka WhatsApp penjual dengan pesan yang sudah berisi paket dan ID HP ini. @return false = tidak bisa dibuka, pesannya disalin. */
 private fun buy(context: Context, plan: Plan, state: LicenseState): Boolean {
     val message = context.getString(
         R.string.license_message, context.getString(plan.label), rupiah(plan.rupiah) + " / B$" + plan.ringgitBrunei, state.device,

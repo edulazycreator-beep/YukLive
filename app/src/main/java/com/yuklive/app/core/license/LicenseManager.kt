@@ -14,7 +14,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 data class LicenseState(
-    /** Nomor HP ini untuk ditulis di kode lisensi. */
+    /** ID HP ini untuk ditulis di kode lisensi. */
     val device: String,
     val plan: Plan = Plan.Free,
     /** Hari terakhir berlaku (hari sejak 1970); null = tanpa batas waktu atau paket Gratis. */
@@ -30,8 +30,8 @@ data class LicenseState(
 enum class RedeemResult { Done, NotCode, OtherPhone, Ended, NotOpenYet }
 
 /**
- * Lisensi aplikasi. Diperiksa di HP tanpa server: kodenya ditandatangani pengembang dan hanya berlaku untuk nomor HP
- * yang tertulis di dalamnya.
+ * Lisensi aplikasi. Diperiksa di HP tanpa server: kodenya ditandatangani pengembang dan hanya berlaku untuk HP yang
+ * ID-nya tertulis di dalamnya.
  */
 @Singleton
 class LicenseManager @Inject constructor(@ApplicationContext private val context: Context) {
