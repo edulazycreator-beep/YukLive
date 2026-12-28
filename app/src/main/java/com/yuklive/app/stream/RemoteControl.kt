@@ -1,5 +1,6 @@
 package com.yuklive.app.stream
 
+import com.yuklive.app.R
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Handler
