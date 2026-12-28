@@ -152,7 +152,7 @@ private fun RailStatus(engine: EngineState, stats: StreamStats, perf: PreviewPer
             val (name, color) = when (engine.phase) {
                 StreamPhase.Live -> stringResource(R.string.rail_live) to YukColors.Live
                 StreamPhase.Idle -> stringResource(R.string.status_offline) to YukColors.TextDisabled
-                else -> "…" to YukColors.Warning
+                else -> stringResource(R.string.rail_connecting) to YukColors.Warning
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BlinkingDot(color, 6.dp, blinking = engine.isActive)
@@ -287,7 +287,7 @@ internal fun StageBar(
                     media.isEmpty() || split -> chips?.invoke(Modifier.weight(1f))
                     else -> {
                         if (chips != null) {
-                            chips(Modifier.widthIn(max = width * 0.4f))
+                            chips(Modifier.widthIn(max = width * (if (actions != null) 0.32f else 0.4f)))
                             Box(Modifier.width(1.dp).height(28.dp).background(YukColors.Border))
                         }
                         mediaBar(Modifier.weight(1f))

@@ -1196,8 +1196,9 @@ fun SceneChips(
     // Tombol scene yang dipilih digeser ke bagian yang terlihat, juga kalau dipilih dari tempat lain.
     val active = if (studioMode) editingId else programId
     val shown = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-    androidx.compose.runtime.LaunchedEffect(active, scenes.size) { shown.bringIntoView() }
     val scroll = rememberScrollState()
+    // Lebar barisnya baru diketahui setelah tersusun, dan berubah saat panel atau tombol live muncul.
+    androidx.compose.runtime.LaunchedEffect(active, scenes.size, scroll.maxValue) { shown.bringIntoView() }
     Row(
         modifier.fadingEnd(scroll).horizontalScroll(scroll).padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),

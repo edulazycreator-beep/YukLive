@@ -128,12 +128,13 @@ internal fun MediaBar(
     val layer = list.firstOrNull { it.id == picked } ?: list.firstOrNull { it.visible } ?: list.first()
     BoxWithConstraints(modifier.background(YukColors.Surface)) {
         val wide = maxWidth >= 480.dp
+        val tight = maxWidth < 300.dp
         Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             Which(layer, list, wide, onPick = { picked = it }, onOpen = { onOpen(layer) })
             when {
                 layer.type == LayerType.Music -> MusicButtons(vm)
                 layer.type == LayerType.Slideshow -> SlideshowButtons(layer)
-                layer.videoSource == SourceKind.Media -> VideoButtons(layer, vm, wide)
+                layer.videoSource == SourceKind.Media -> VideoButtons(layer, vm, wide, tight)
                 layer.videoSource == SourceKind.Deck -> DeckButtons(layer, vm) { onOpen(layer) }
                 layer.videoSource == SourceKind.Web -> {
                     Spacer(Modifier.weight(1f))
@@ -185,7 +186,7 @@ private fun TextTool(icon: ImageVector, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun RowScope.VideoButtons(layer: OverlayLayer, vm: StudioViewModel, wide: Boolean) {
+private fun RowScope.VideoButtons(layer: OverlayLayer, vm: StudioViewModel, wide: Boolean, tight: Boolean) {
     val st = rememberMediaStatus(layer, vm)
     if (st == null) {
         Text(stringResource(R.string.media_not_on_air), style = YukType.BodySmall, color = YukColors.TextSecondary, maxLines = 1,
@@ -202,7 +203,8 @@ private fun RowScope.VideoButtons(layer: OverlayLayer, vm: StudioViewModel, wide
     YukSlider(at, drag, Modifier.weight(1f), valueRange = 0f..length)
     Spacer(Modifier.width(6.dp))
     Text(if (wide) "${clock(at.toLong())} / ${clock(st.durationMs)}" else clock((length - at).toLong()), style = YukType.Mono, color = YukColors.TextSecondary, maxLines = 1)
-    Tool(Icons.Outlined.Repeat, stringResource(R.string.media_loop), on = layer.loop) { vm.editInput(layer.id) { it.copy(loop = !it.loop) } }
+    // Tempat sempit: penggeser waktunya lebih penting; ulang tetap ada di properti.
+    if (!tight) Tool(Icons.Outlined.Repeat, stringResource(R.string.media_loop), on = layer.loop) { vm.editInput(layer.id) { it.copy(loop = !it.loop) } }
     MuteTool(layer.muted) { vm.editInput(layer.id) { it.copy(muted = !it.muted) } }
 }
 

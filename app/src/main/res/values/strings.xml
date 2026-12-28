@@ -1097,4 +1097,5 @@
     <string name="route_plain">Jalur biasa (RTMP)</string>
     <string name="route_ok">lancar, %1$d ms</string>
     <string name="route_blocked">tidak bisa dihubungi</string>
+    <string name="rail_connecting">Sambung…</string>
 </resources>
