@@ -235,6 +235,7 @@ class StreamEngine @Inject constructor(
 
     // Dideklarasikan sebelum init: dipakai collector yang langsung berjalan saat konstruksi.
     private var previewSceneId: String? = null
+    private val studioShown = MutableStateFlow(false)
     private var multiviewOn = false
     private var multiviewSlots: List<MultiviewSlot> = emptyList()
     private var guardedScene: String? = null
@@ -273,6 +274,7 @@ class StreamEngine @Inject constructor(
         }
         scope.launch {
             settingsRepo.settings.collect { s ->
+                if (!_state.value.settingsReady) overlayRepo.keepPortraitLook(s.orientation == StreamOrientation.Portrait)
                 _state.update { it.copy(settings = s, settingsReady = true) }
                 replay.seconds = s.replaySeconds
                 if (!isBusy()) reprepareIfNeeded(s)
@@ -367,7 +369,10 @@ class StreamEngine @Inject constructor(
                 _perf.value = if (_state.value.previewing) sceneFilter.perf.latest else PreviewPerf()
             }
         }
-        scope.launch { state.collect { subtitles.setStudioOn(it.previewing || it.isActive || it.recording) } }
+        scope.launch {
+            combine(state, studioShown) { st, shown -> st.previewing && shown || st.isActive || st.recording }
+                .collect { subtitles.setStudioOn(it) }
+        }
         subtitles.voiceScenes = { overlayRepo.document.value.scenes.map { it.name } }
         scope.launch { subtitles.voiceCommands.collect { onVoiceCommand(it) } }
         // Studio Mode: scene Preview diedit → susun ulang panel PREVIEW (video langsung).
@@ -379,6 +384,11 @@ class StreamEngine @Inject constructor(
     // ---------------------------------------------------------------- Preview
 
     // ---------------------------------------------------------------- Studio Mode
+
+    /** Studio sedang terlihat di layar HP (bukan di belakang aplikasi lain). */
+    fun setStudioShown(on: Boolean) {
+        studioShown.value = on
+    }
 
     fun setStudioMode(on: Boolean) {
         _studioMode.value = on
@@ -578,7 +588,8 @@ class StreamEngine @Inject constructor(
                 gl.addMultiPreviewSurface(
                     surf,
                     com.pedro.library.view.preview.MultiPreviewConfig(
-                        width = w, height = h, aspectRatioMode = AspectRatioMode.Adjust, isPortrait = false,
+                        width = w, height = h, aspectRatioMode = AspectRatioMode.Adjust,
+                        isPortrait = preparedSettings?.orientation == StreamOrientation.Portrait,
                     ),
                 )
             }
@@ -1554,6 +1565,14 @@ class StreamEngine @Inject constructor(
         borderWidth = l.borderWidth, borderColor = l.borderColor, corner = l.corner,
     )
 
+    /** Bentuk gambar utuh yang pas di kotak [l] tanpa gepeng, sebelum dipotong. */
+    private fun shapeOf(l: OverlayLayer): Float {
+        val frame = _state.value.settings.let { it.outputWidth / it.outputHeight.toFloat() }
+        val box = l.w * frame / l.h.coerceAtLeast(0.01f)
+        val quarter = Math.round(l.rotation / 90f) % 2 != 0
+        return (if (quarter) 1 / box else box) * (1 - l.cropT - l.cropB) / (1 - l.cropL - l.cropR).coerceAtLeast(0.05f)
+    }
+
     /** Setelan input (isi color bar, volume, ulangi, mode hemat, …) mengikuti layer-nya. */
     private fun configure(source: VideoSource, l: OverlayLayer) {
         val volume = if (l.muted) 0f else l.volume
@@ -1566,6 +1585,7 @@ class StreamEngine @Inject constructor(
             is com.yuklive.app.video.MediaVideoSource -> {
                 source.volume = volume
                 source.loop = l.loop
+                source.shape = shapeOf(l)
             }
             is com.yuklive.app.video.ColorBarSource -> {
                 source.style = l.barStyle
@@ -1751,16 +1771,15 @@ class StreamEngine @Inject constructor(
      * Kalau layar belum selesai berputar (Studio baru dibuka), hasilnya miring atau gepeng.
      * Jadi orientasi dikunci eksplisit sesuai orientasi stream, bukan sesuai layar.
      *  - Kamera HP: buffer kamera sudah dikoreksi sensor → 270 (landscape) / 0 (portrait).
-     *  - USB / Wi-Fi: frame sudah tegak → tanpa rotasi.
+     * Tanpa kamera HP, sumber utamanya hanya detak hitam yang tidak perlu diputar ([ClockSource]).
      */
     private fun applyOrientation(
         s: LiveStream,
         kind: SourceKind,
         st: StreamSettings = preparedSettings ?: _state.value.settings,
     ) {
-        val portrait = st.orientation == StreamOrientation.Portrait
-        // USB / Wi-Fi / Color bar memakai konfigurasi orientasinya sendiri (landscape paksa).
         if (kind != SourceKind.Camera) return
+        val portrait = st.orientation == StreamOrientation.Portrait
         val cameraOrientation = if (portrait) 0 else 270
         runCatching {
             s.getGlInterface().setOrientationConfig(

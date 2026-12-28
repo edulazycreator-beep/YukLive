@@ -65,6 +65,8 @@ data class OverlayLayer(
      * pengenal pengirim Wi-Fi (pengaturannya disimpan terenkripsi, tidak di sini).
      */
     val mediaUri: String? = null,
+    /** Bentuk asli foto atau videonya (lebar : tinggi). 0 = belum diketahui. */
+    val mediaRatio: Float = 0f,
     /** Lebar & tinggi kotak video sebagai pecahan frame (1 = selebar/setinggi layar). */
     val w: Float = 1f,
     val h: Float = 1f,

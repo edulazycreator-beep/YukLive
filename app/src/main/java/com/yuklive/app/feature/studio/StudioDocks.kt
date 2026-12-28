@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.studio
 
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.VideoCall
@@ -1257,6 +1258,10 @@ fun SceneChips(
     isLive: Boolean,
     onSelect: (String) -> Unit,
 ) {
+    // Tombol scene yang dipilih digeser ke bagian yang terlihat, juga kalau dipilih dari tempat lain.
+    val active = if (studioMode) editingId else programId
+    val shown = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    androidx.compose.runtime.LaunchedEffect(active, scenes.size) { shown.bringIntoView() }
     Row(
         Modifier
             .fillMaxWidth()
@@ -1274,7 +1279,7 @@ fun SceneChips(
                 else -> YukColors.BorderStrong
             }
             Row(
-                Modifier
+                (if (s.id == active) Modifier.bringIntoViewRequester(shown) else Modifier)
                     .height(40.dp)
                     .background(if (isProgram) YukColors.TextPrimary else YukColors.Black, PillShape)
                     .border(1.dp, border, PillShape)

@@ -1,5 +1,10 @@
 package com.yuklive.app.video
 
+import kotlin.math.roundToInt
+import kotlin.math.abs
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.media.MediaMetadataRetriever
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -68,6 +73,14 @@ class MediaVideoSource(
             field = value
             audio?.gain = value
         }
+    /** Bentuk kotak foto ini di siaran: foto dipotong mengikutinya, tidak digepengkan. Video tidak terpengaruh. */
+    var shape: Float = 16f / 9f
+        set(value) {
+            if (abs(value - field) < 0.01f) return
+            field = value.coerceIn(0.1f, 10f)
+            if (bitmap != null) main.post { redraw() }
+        }
+    private var texture: SurfaceTexture? = null
     @Volatile private var running = false
     @Volatile var uri: String? = null
         private set
@@ -88,6 +101,7 @@ class MediaVideoSource(
 
     override fun start(surfaceTexture: SurfaceTexture) {
         surfaceTexture.setDefaultBufferSize(barW, barH)
+        texture = surfaceTexture
         val old = surface
         surface = Surface(surfaceTexture)
         running = true
@@ -143,10 +157,16 @@ class MediaVideoSource(
         }
     }
 
+    private fun redraw() {
+        main.removeCallbacks(drawImage)
+        drawImage.run()
+    }
+
     private val drawImage: Runnable = object : Runnable {
         override fun run() {
             if (!running) return
             val s = surface ?: return
+            if (shape >= 1f) texture?.setDefaultBufferSize(barW, (barW / shape).roundToInt()) else texture?.setDefaultBufferSize((barW * shape).roundToInt(), barW)
             val canvas = runCatching { s.lockCanvas(null) }.getOrNull() ?: return
             try {
                 canvas.drawColor(Color.BLACK)
@@ -166,7 +186,14 @@ class MediaVideoSource(
         }
     }
 
-    private fun decode(u: String): Bitmap? = runCatching {
+    /** Foto dari kamera HP sering disimpan miring, dengan catatan cara memutarnya. */
+    private fun decode(u: String): Bitmap? = decodeRaw(u)?.let { b ->
+        val turn = turnOf(context, u)
+        if (turn == 0) b
+        else runCatching { Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(turn.toFloat()) }, true) }.getOrDefault(b)
+    }
+
+    private fun decodeRaw(u: String): Bitmap? = runCatching {
         val r = context.contentResolver
         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         r.openInputStream(Uri.parse(u))!!.use { BitmapFactory.decodeStream(it, null, opts) }
@@ -237,6 +264,41 @@ class MediaVideoSource(
 
     companion object {
         private val VIDEO_FILES = setOf("mp4", "mov", "m4v", "mkv", "webm", "3gp", "ts", "avi")
+
+        /** Bentuk foto atau video (lebar : tinggi) seperti yang terlihat; 0 = tidak bisa dibaca. */
+        fun ratioOf(context: Context, u: String): Float = runCatching {
+            val (w, h, turn) = if (isVideo(context, u)) {
+                val r = MediaMetadataRetriever()
+                try {
+                    r.setDataSource(context, Uri.parse(u))
+                    fun read(key: Int) = r.extractMetadata(key)?.toIntOrNull() ?: 0
+                    Triple(
+                        read(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH), read(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT),
+                        read(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION),
+                    )
+                } finally {
+                    r.release()
+                }
+            } else {
+                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(Uri.parse(u))!!.use { BitmapFactory.decodeStream(it, null, o) }
+                Triple(o.outWidth, o.outHeight, turnOf(context, u))
+            }
+            if (w <= 0 || h <= 0) 0f else if (turn % 180 == 0) w / h.toFloat() else h / w.toFloat()
+        }.getOrDefault(0f)
+
+        /** Putaran (derajat) supaya foto tampil tegak. */
+        private fun turnOf(context: Context, u: String): Int {
+            val tag = runCatching {
+                context.contentResolver.openInputStream(Uri.parse(u))!!.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) }
+            }.getOrDefault(1)
+            return when (tag) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                else -> 0
+            }
+        }
 
         fun isVideo(context: Context, u: String): Boolean {
             val type = runCatching { context.contentResolver.getType(Uri.parse(u)) }.getOrNull().orEmpty()

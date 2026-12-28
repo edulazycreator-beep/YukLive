@@ -85,7 +85,18 @@ class SettingsViewModel @Inject constructor(
     private val history: com.yuklive.app.stream.SessionHistory,
     private val backup: com.yuklive.app.core.backup.BackupManager,
     private val destinationRepo: com.yuklive.app.core.destination.DestinationRepository,
+    private val overlay: com.yuklive.app.overlay.OverlayRepository,
 ) : ViewModel() {
+    /** 0 = landscape, 1 = portrait, 2 = keduanya. Kotak di semua scene ikut menyesuaikan supaya gambarnya tidak gepeng. */
+    fun setOrientation(now: StreamSettings, choice: Int) {
+        val next = when (choice) {
+            2 -> now.copy(orientation = StreamOrientation.Landscape, dualOutput = true)
+            else -> now.copy(orientation = StreamOrientation.entries[choice], dualOutput = false)
+        }
+        overlay.reshape(now.outputWidth / now.outputHeight.toFloat(), next.outputWidth / next.outputHeight.toFloat())
+        update { it.copy(orientation = next.orientation, dualOutput = next.dualOutput) }
+    }
+
     val sessions = history.items
     val destinations = destinationRepo.state.map { it.destinations }
         .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
@@ -190,14 +201,7 @@ fun SettingsScreen(
                             stringResource(R.string.orientation_both),
                         ),
                         if (s.dualOutput) 2 else s.orientation.ordinal,
-                        { i ->
-                            viewModel.update {
-                                when (i) {
-                                    2 -> it.copy(orientation = StreamOrientation.Landscape, dualOutput = true)
-                                    else -> it.copy(orientation = StreamOrientation.entries[i], dualOutput = false)
-                                }
-                            }
-                        },
+                        { i -> viewModel.setOrientation(s, i) },
                         enabled = !locked, wrap = true,
                     )
                     if (s.dualOutput) {

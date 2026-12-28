@@ -114,7 +114,8 @@ internal fun MediaBar(
     onShareCall: (OverlayLayer) -> Unit,
 ) {
     val files = remember { HashMap<String?, Boolean>() }
-    val list = layers.filter { l -> l.hasControls { uri -> files.getOrPut(uri) { vm.isVideoFile(uri) } } }.reversed()
+    // Musik paling akhir: kalau ada video atau presentasi, itulah yang lebih sering dikontrol.
+    val list = layers.filter { l -> l.hasControls { uri -> files.getOrPut(uri) { vm.isVideoFile(uri) } } }.reversed().sortedBy { it.type == LayerType.Music }
     if (list.isEmpty()) return
     var picked by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(selectedKey) { if (list.any { it.id == selectedKey }) picked = selectedKey }

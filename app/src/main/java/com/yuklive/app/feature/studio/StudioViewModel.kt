@@ -204,6 +204,7 @@ class StudioViewModel @Inject constructor(
 
     fun setStudioVisible(visible: Boolean) {
         hotkeys.studioVisible = visible
+        engine.setStudioShown(visible)
     }
 
     fun setNoiseMode(native: Boolean, ai: Boolean) = mixer.setNoiseMode(native, ai)

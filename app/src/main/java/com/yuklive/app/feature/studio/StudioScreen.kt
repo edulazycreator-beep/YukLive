@@ -208,9 +208,9 @@ private fun StudioContent(
     deckImport?.let { DeckImportDialog(it, vm::cancelDeckImport) }
     var webControl by remember { mutableStateOf<String?>(null) }
     val projectFiles = com.yuklive.app.feature.project.rememberProjectFiles()
-    androidx.compose.runtime.DisposableEffect(Unit) {
+    androidx.lifecycle.compose.LifecycleStartEffect(vm) {
         vm.setStudioVisible(true)
-        onDispose { vm.setStudioVisible(false) }
+        onStopOrDispose { vm.setStudioVisible(false) }
     }
     val musicPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments(),
@@ -354,6 +354,8 @@ private fun StudioContent(
         // Kontrolnya ada di tempat panel, jadi panelnya harus terbuka.
         if (it) collapsed = false
     }
+
+    androidx.activity.compose.BackHandler(enabled = cameraPanel == true) { setCameraPanel(false) }
 
     // Tunggu layar selesai berputar dan setelan dimuat. Kalau tidak, pipeline video menyala lalu
     // dimulai ulang beberapa kali saat Studio baru dibuka (gambar berkedip).

@@ -82,6 +82,10 @@ fun SubtitleScreen(onBack: () -> Unit, viewModel: SubtitleViewModel = hiltViewMo
     val transcriptCount by viewModel.transcriptCount.collectAsStateWithLifecycle()
     val style = config.style
     val context = LocalContext.current
+    androidx.lifecycle.compose.LifecycleStartEffect(viewModel) {
+        viewModel.setShown(true)
+        onStopOrDispose { viewModel.setShown(false) }
+    }
 
     val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(viewModel::importFont)

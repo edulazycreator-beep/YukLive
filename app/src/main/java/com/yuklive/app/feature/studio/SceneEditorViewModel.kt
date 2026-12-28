@@ -1,5 +1,9 @@
 package com.yuklive.app.feature.studio
 
+import com.yuklive.app.overlay.isPattern
+import com.yuklive.app.overlay.reboxedFor
+import com.yuklive.app.overlay.pictureRatio
+import com.yuklive.app.overlay.fittedTo
 import kotlinx.coroutines.Job
 import com.yuklive.app.overlay.normalized
 import com.yuklive.app.overlay.guarded
@@ -121,6 +125,19 @@ class SceneEditorViewModel @Inject constructor(
         }
     }
 
+    init {
+        // Bentuk foto dan video dari versi lama belum tercatat; "Pas layar" memerlukannya.
+        viewModelScope.launch {
+            val shapes = withContext(Dispatchers.IO) {
+                repo.document.value.scenes.flatMap { it.layers }.filter { it.videoSource == SourceKind.Media && it.mediaRatio == 0f && it.mediaUri != null }
+                    .associate { it.id to com.yuklive.app.video.MediaVideoSource.ratioOf(context, it.mediaUri!!) }.filterValues { it > 0f }
+            }
+            if (shapes.isNotEmpty()) repo.update(track = false) { doc ->
+                doc.copy(scenes = doc.scenes.map { s -> s.copy(layers = s.layers.map { l -> shapes[l.id]?.let { l.copy(mediaRatio = it) } ?: l }) })
+            }
+        }
+    }
+
     /** Scene yang sedang tayang (di Studio Mode: hasil transisi terakhir). */
     val programScene: StateFlow<Scene> = engine.programScene
 
@@ -209,13 +226,19 @@ class SceneEditorViewModel @Inject constructor(
 
     /** Tambah source video (kamera, capture card, Wi-Fi, file, color bar) layar penuh di atas video lain. */
     fun addVideoLayer(kind: SourceKind, uri: Uri? = null) {
-        uri?.let(::keepPermission)
-        val scene = editingScene.value
-        val name = if (kind == SourceKind.Media && uri != null) displayName(uri) else context.getString(sourceName(kind))
-        val layer = inherit(LayerDefaults.video(kind, uri?.toString() ?: firstAddress(kind), name))
-        repo.updateSceneLayers(scene.id) { it + layer }
+        if (uri == null) return putVideo(LayerDefaults.video(kind, firstAddress(kind), context.getString(sourceName(kind))))
+        keepPermission(uri)
+        viewModelScope.launch { putVideo(LayerDefaults.video(kind, uri.toString(), displayName(uri)).copy(mediaRatio = ratioOf(uri))) }
+    }
+
+    /** Input baru: sebesar mungkin tanpa gepeng. */
+    private fun putVideo(l: OverlayLayer) {
+        val layer = inherit(l).fittedTo(frameRatio)
+        repo.updateSceneLayers(editingScene.value.id) { it + layer }
         _selected.value = layer.id
     }
+
+    private suspend fun ratioOf(uri: Uri): Float = withContext(Dispatchers.IO) { com.yuklive.app.video.MediaVideoSource.ratioOf(context, uri.toString()) }
 
     /** Pengirim Wi-Fi yang dipakai layer mana pun, di scene mana pun. */
     fun usedSenders(except: String? = null): Set<String> = repo.document.value.scenes.flatMap { it.layers }
@@ -264,9 +287,12 @@ class SceneEditorViewModel @Inject constructor(
 
     fun setLayerMedia(id: String, uri: Uri) {
         keepPermission(uri)
-        update(id) {
-            val l = inherit(it.copy(videoSource = SourceKind.Media, mediaUri = uri.toString(), name = displayName(uri)))
-            if (it.isEmptySlot) filled(l) else l
+        viewModelScope.launch {
+            val ratio = ratioOf(uri)
+            update(id) {
+                val l = inherit(it.copy(videoSource = SourceKind.Media, mediaUri = uri.toString(), mediaRatio = ratio, name = displayName(uri)))
+                if (it.isEmptySlot) filled(l) else l.reboxedFor(frameRatio)
+            }
         }
     }
 
@@ -315,9 +341,9 @@ class SceneEditorViewModel @Inject constructor(
     private fun boxRatio(l: OverlayLayer) = l.w * frameRatio / l.h.coerceAtLeast(0.01f)
 
     /** Perbesaran gambar di dalam kotaknya. */
-    fun zoomOf(l: OverlayLayer) = com.yuklive.app.overlay.ImageZoom.of(l, sourceRatio(l.videoSource), boxRatio(l))
+    fun zoomOf(l: OverlayLayer) = com.yuklive.app.overlay.ImageZoom.of(l, l.pictureRatio(frameRatio), boxRatio(l))
     fun setZoom(id: String, change: (com.yuklive.app.overlay.ImageZoom) -> com.yuklive.app.overlay.ImageZoom) =
-        update(id) { l -> change(zoomOf(l)).applyTo(l, sourceRatio(l.videoSource), boxRatio(l)) }
+        update(id) { l -> change(zoomOf(l)).applyTo(l, l.pictureRatio(frameRatio), boxRatio(l)) }
 
     // ---------------------------------------------------------------- Undo / skor
 
@@ -344,15 +370,10 @@ class SceneEditorViewModel @Inject constructor(
 
     private val frameRatio: Float get() = engine.state.value.settings.let { it.outputWidth.toFloat() / it.outputHeight }
 
-    /** Rasio gambar asli. Kamera & layar HP mengikuti bentuk frame stream; input lain dianggap 16:9. */
-    private fun sourceRatio(kind: SourceKind): Float =
-        if (kind == SourceKind.Camera || kind == SourceKind.Screen) frameRatio else 16f / 9f
-
     /** Potong tepi supaya gambar memenuhi kotaknya tanpa gepeng. */
     private fun filled(l: OverlayLayer): OverlayLayer {
-        val pattern = l.videoSource == SourceKind.ColorBar || l.videoSource == SourceKind.Color || l.isEmptySlot
-        val (cx, cy) = if (pattern) 0f to 0f
-        else com.yuklive.app.overlay.cropToFill(sourceRatio(l.videoSource), l.w * frameRatio / l.h.coerceAtLeast(0.01f))
+        val (cx, cy) = if (l.videoSource.isPattern) 0f to 0f
+        else com.yuklive.app.overlay.cropToFill(l.pictureRatio(frameRatio), boxRatio(l))
         return l.copy(cropL = cx, cropR = cx, cropT = cy, cropB = cy)
     }
 
@@ -409,12 +430,9 @@ class SceneEditorViewModel @Inject constructor(
         if (id != null) _selected.value = id
     }
 
-    /** Pas layar: ukuran 16:9 terbesar yang muat, di tengah. */
+    /** Pas layar: ukuran terbesar yang muat tanpa gepeng, di tengah. */
     fun fitToScreen(id: String) = update(id) { l ->
-        if (l.type != LayerType.Video) return@update l.copy(x = 0.5f, y = 0.5f, scale = 1f, rotation = 0f)
-        val src = sourceRatio(l.videoSource) * (1 - l.cropL - l.cropR) / (1 - l.cropT - l.cropB).coerceAtLeast(0.05f)
-        val (w, h) = if (src >= frameRatio) 1f to (frameRatio / src) else (src / frameRatio) to 1f
-        l.copy(x = 0.5f, y = 0.5f, w = w, h = h)
+        if (l.type == LayerType.Video) l.fittedTo(frameRatio) else l.copy(x = 0.5f, y = 0.5f, scale = 1f, rotation = 0f)
     }
 
     /** Regangkan memenuhi layar. */
@@ -426,7 +444,7 @@ class SceneEditorViewModel @Inject constructor(
 
     fun resetTransform(id: String) = update(id) { l ->
         when (l.type) {
-            LayerType.Video -> l.copy(x = 0.5f, y = 0.5f, w = 1f, h = 1f, rotation = 0f, cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f)
+            LayerType.Video -> l.copy(rotation = 0f, cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f).fittedTo(frameRatio)
             LayerType.Slideshow -> l.copy(w = LayerDefaults.SLIDE_BOX, h = LayerDefaults.SLIDE_BOX, scale = 1f, rotation = 0f)
             else -> l.copy(scale = 1f, rotation = 0f)
         }

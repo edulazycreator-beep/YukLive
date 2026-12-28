@@ -7,7 +7,6 @@ import android.os.HandlerThread
 import android.os.Process
 import android.view.Surface
 import com.pedro.encoder.input.sources.OrientationConfig
-import com.pedro.encoder.input.sources.OrientationForced
 import com.pedro.encoder.input.sources.video.VideoSource
 
 /**
@@ -86,7 +85,9 @@ class ClockSource : VideoSource() {
 
     override fun isRunning(): Boolean = running
 
-    override fun getOrientationConfig() = OrientationConfig(forced = OrientationForced.LANDSCAPE)
+    // Bukan LANDSCAPE: arah frame harus tetap mengikuti siaran. Kalau dipaksa mendatar, seluruh susunan scene
+    // portrait digepengkan ke pita 16:9 di tengah layar.
+    override fun getOrientationConfig() = OrientationConfig(cameraOrientation = 0)
 
     private companion object {
         const val WIDTH = 160
