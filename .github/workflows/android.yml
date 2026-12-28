@@ -66,9 +66,13 @@ jobs:
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
           unzip -l "$APK" | grep -E "ophone_denoise|mlkit|tflite|face" || true
           for ABI in arm64-v8a armeabi-v7a; do
-            unzip -l "$APK" | grep -q "lib/$ABI/libophone_denoise.so"
+            for LIB in ophone_denoise ophone_ndi ndi; do unzip -l "$APK" | grep -q "lib/$ABI/lib$LIB.so"; done
           done
-          grep -q "^com.yuklive.app.audio.RnNoise -> com.yuklive.app.audio.RnNoise:" app/build/outputs/mapping/release/mapping.txt
+          for F in call/host.js deck/deck.js remote/index.html; do unzip -l "$APK" | grep -q "assets/$F"; done
+          MAP=app/build/outputs/mapping/release/mapping.txt
+          for C in com.yuklive.app.audio.RnNoise com.yuklive.app.video.ndi.Ndi; do grep -q "^$C -> $C:" $MAP; done
+          # Fungsi yang dipanggil dari JavaScript tidak boleh berganti nama.
+          for M in exchange event opened; do grep -E "\) -> $M$" $MAP | head -1 | grep -q .; done
 
       - name: Upload APK debug
         uses: actions/upload-artifact@v4

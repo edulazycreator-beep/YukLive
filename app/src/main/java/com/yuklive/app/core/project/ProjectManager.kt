@@ -1,5 +1,7 @@
 package com.yuklive.app.core.project
 
+import android.provider.DocumentsContract
+import kotlinx.coroutines.NonCancellable
 import com.yuklive.app.video.network.NetworkInputHub
 import android.content.Context
 import android.net.Uri
@@ -116,7 +118,13 @@ class ProjectManager @Inject constructor(
 
     fun save(uri: Uri) = work(R.string.project_save_failed) {
         _state.value = ProjectState.Working(saving = true, done = 0, total = 0)
-        val missing = withContext(Dispatchers.IO) { write(uri) }
+        val missing = try {
+            withContext(Dispatchers.IO) { write(uri) }
+        } catch (e: Throwable) {
+            // File yang baru tertulis sebagian tidak bisa dibuka lagi; jangan ditinggal di penyimpanan pengguna.
+            withContext(NonCancellable + Dispatchers.IO) { runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) } }
+            throw e
+        }
         _state.value = if (missing == 0) ProjectState.Done(R.string.project_saved, ok = true)
         else ProjectState.Done(R.string.project_saved_missing, ok = true, count = missing)
     }
@@ -216,6 +224,7 @@ class ProjectManager @Inject constructor(
 
     /** Salin file ke tempat sementara dan baca isinya; hasilnya [ProjectState.Ask]. */
     fun open(uri: Uri) = work(R.string.project_open_failed) {
+        cleaning?.join()
         if (engine.state.value.let { it.isActive || it.recording }) throw ProjectException(R.string.project_busy)
         _state.value = ProjectState.Working(saving = false, done = 0, total = 0)
         val file = File(context.cacheDir, "open.opl")
@@ -246,7 +255,7 @@ class ProjectManager @Inject constructor(
             val loaded = withContext(Dispatchers.IO) { ZipFile(ask.file).use { read(it, added) } }
             put(loaded, replace)
         } catch (e: Throwable) {
-            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { added.forEach { it.deleteRecursively() } }
+            withContext(NonCancellable + Dispatchers.IO) { added.forEach { it.deleteRecursively() } }
             throw e
         } finally {
             ask.file.delete()
@@ -371,12 +380,15 @@ class ProjectManager @Inject constructor(
 
     // ---------------------------------------------------------------- Bersih-bersih
 
+    private var cleaning: Job? = null
+
     /**
      * Buang file milik project dan presentasi yang sudah tidak dipakai scene mana pun. Hanya saat aplikasi baru
      * dibuka: sesudah itu Urungkan masih bisa memunculkannya lagi.
      */
     fun cleanUp() {
-        scope.launch {
+        if (cleaning != null) return
+        cleaning = scope.launch {
             val stinger = settings.settings.first().stingerUri
             withContext(Dispatchers.IO) {
                 val layers = overlay.document.value.scenes.flatMap { it.layers + it.verticalLayers }
