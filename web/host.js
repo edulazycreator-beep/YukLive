@@ -62,14 +62,24 @@
 
   // ------------------------------------------------------------------ Gambar & suara tamu
   const stream = new MediaStream();
+  const STALL_MS = 4000;
+  let cameraOff = false, stalledAt = 0, connectedAt = 0, told = '';
 
   function look() {
     const t = stream.getVideoTracks()[0];
-    const seen = !!t && t.readyState === 'live' && !t.muted;
+    const live = !!t && t.readyState === 'live' && !cameraOff;
+    // Jaringan yang tersendat sebentar juga ditandai "muted". Gambar terakhirnya dibiarkan dulu, jangan
+    // langsung dianggap kameranya dimatikan.
+    if (!live || !t.muted) stalledAt = 0; else if (!stalledAt) stalledAt = Date.now();
+    const seen = live && (!stalledAt || (video.videoWidth > 0 && Date.now() - stalledAt < STALL_MS));
+    // Baru tersambung: gambarnya masih di jalan, bukan kameranya yang mati.
+    const off = connected && !seen && (cameraOff || Date.now() - connectedAt > 2 * STALL_MS);
     still.style.display = connected && !seen ? 'flex' : 'none';
     video.style.visibility = seen ? 'visible' : 'hidden';
-    say('video', { on: seen, width: seen ? video.videoWidth : 0, height: seen ? video.videoHeight : 0 });
+    const now = JSON.stringify({ on: seen, off, width: seen ? video.videoWidth : 0, height: seen ? video.videoHeight : 0 });
+    if (now !== told) { told = now; host.event('video', now); }
   }
+
   function attach(track) {
     stream.getTracks().filter((t) => t.kind === track.kind && t !== track).forEach((t) => stream.removeTrack(t));
     if (!stream.getTracks().includes(track)) stream.addTrack(track);
@@ -118,9 +128,12 @@
   async function start() {
     status('opening');
     await audio();
-    sdk = new VDONinjaSDK({ label: name });
+    // Tanpa salt, SDK memakai nama host halaman ini (alamat aset aplikasi), sehingga kedua sisi memakai kunci
+    // yang berbeda dan tidak pernah bertemu.
+    sdk = new VDONinjaSDK({ label: name, salt: 'vdo.ninja' });
     const on = (n, f) => sdk.addEventListener(n, (e) => f(e.detail || {}));
     on('track', (d) => { if (!d.streamID || d.streamID === guest) attach(d.track); });
+    on('remoteVideoMuteState', (d) => { if (!d.streamID || d.streamID === guest) { cameraOff = !!d.muted; look(); } });
     on('peerInfo', (d) => { if (d.info && d.info.label) say('name', { name: String(d.info.label) }); });
     on('publishing', (d) => { publishedAs = d.hashedStreamID || d.streamID || me; });
     on('disconnected', (d) => { if (!d.intentional && !connected) status('offline'); });
@@ -151,7 +164,7 @@
       const online = !!(sdk.state && sdk.state.connected);
       if (pcs.includes('connected')) {
         lastSeen = Date.now();
-        if (!connected) { connected = true; look(); }
+        if (!connected) { connected = true; connectedAt = Date.now(); }
         status('live');
       } else if (connected) {
         status('recovering');
@@ -159,7 +172,7 @@
           connected = false;
           stream.getTracks().forEach((t) => stream.removeTrack(t));
           audioTrack = null;
-          look();
+          cameraOff = false;
           status('left');
         }
       } else if (!online) {
@@ -167,6 +180,7 @@
       } else if (shown !== 'left') {
         status('waiting');
       }
+      look();
       // Permintaan melihat tamu diulang selama tamunya belum ada; layanan mengingatnya di antara dua permintaan.
       if (!connected && online && !pcs.includes('connecting') && Date.now() - asked > 25000) {
         asked = Date.now();

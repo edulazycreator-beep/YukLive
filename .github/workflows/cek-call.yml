@@ -8,9 +8,5 @@ jobs:
     timeout-minutes: 9
     steps:
       - uses: actions/checkout@v5
-      - run: npm i --no-audit --no-fund puppeteer-core@24 puppeteer20@npm:puppeteer-core@20 @puppeteer/browsers@2 && npx @puppeteer/browsers install chrome@113.0.5672.63 --path /tmp/lama
-      - run: |
-          OLD=$(find /tmp/lama -name chrome -type f | head -1); echo "$OLD"
-          timeout 130 node susun.js "$OLD" 0 6 8082 &
-          timeout 130 node susun.js "$OLD" 1 6 8083 &
-          wait
+      - run: npm i --no-audit --no-fund puppeteer-core@24
+      - run: timeout 260 node kamera.js
