@@ -640,7 +640,8 @@ class StreamEngine @Inject constructor(
 
     private fun setFeed(key: String, surface: android.view.Surface?, w: Int, h: Int) {
         val old = feeds[key]?.first
-        if (old != null && old !== surface) runCatching { stream?.getGlInterface()?.removeMultiPreviewSurface(old) }
+        // Dilepas di thread gambar: permukaannya bisa sedang digambari.
+        if (old != null && old !== surface) stream?.getGlInterface()?.let { gl -> gate.onWorker { gl.removeMultiPreviewSurface(old) } }
         if (surface == null) feeds.remove(key) else feeds[key] = Triple(surface, w, h)
         composer.keepProgramSize = feeds.isNotEmpty()
         addPvw()
@@ -749,9 +750,19 @@ class StreamEngine @Inject constructor(
         }
     }
 
+    /**
+     * Matikan gambar di layar. Pustaka melepas permukaannya dari thread pemanggil, padahal thread gambar bisa sedang
+     * menggambarinya dan aplikasinya berhenti sendiri; jadi dilepas di thread gambar dulu.
+     */
+    private fun stopPicture(s: LiveStream) {
+        if (!s.isOnPreview) return
+        gate.onWorker { s.getGlInterface().deAttachPreview() }
+        runCatching { gate.closing { s.stopPreview() } }
+    }
+
     private fun endPreview(s: LiveStream) {
         previewEnd = null
-        runCatching { if (s.isOnPreview) gate.closing { s.stopPreview() } }
+        stopPicture(s)
         // Aplikasi hanya pindah ke belakang: halaman web dan panggilan dibiarkan, Studio-nya masih ada.
         if (previewView != null) return
         if (!isBusy()) {
@@ -1855,7 +1866,7 @@ class StreamEngine @Inject constructor(
         // Pengguna memilih setelan lain: beri kesempatan lagi pada encoder terbaik.
         if (preparedWith != null) encoderSafety = 0
         val view = previewView
-        if (s.isOnPreview) runCatching { gate.closing { s.stopPreview() } }
+        stopPicture(s)
         // Panggung yang sedang dibuat ulang (layar berputar) menyambung sendiri lewat [watchSurface].
         if (prepare(settings) && view != null && view.holder.surface.isValid) runCatching { showPreview(s, view) }
     }
