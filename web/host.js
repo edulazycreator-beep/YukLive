@@ -97,7 +97,7 @@
   async function start() {
     status('opening');
     await audio();
-    sdk = new VDONinjaSDK({ label: name });
+    sdk = new VDONinjaSDK({ label: name, debug: true });
     const on = (n, f) => sdk.addEventListener(n, (e) => f(e.detail || {}));
     on('track', (d) => { if (!d.streamID || d.streamID === guest) attach(d.track); });
     on('peerInfo', (d) => { if (d.info && d.info.label) say('name', { name: String(d.info.label) }); });
