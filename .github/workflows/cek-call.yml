@@ -2,17 +2,17 @@ name: Cek call
 on:
   push:
     branches: [ cek-call ]
-permissions:
-  contents: write
 jobs:
   call:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@v5
-      - run: npm i --no-audit --no-fund puppeteer-core@24
-      - run: mkdir -p out && (timeout -k 5 150 node test.js 2>&1 | tee out/log.txt) || true
+      - run: npm i --no-audit --no-fund puppeteer-core@24 @puppeteer/browsers@2 && npx @puppeteer/browsers install chrome@113.0.5672.63 --path /tmp/lama
       - run: |
-          cd out && git init -q && git checkout -q -b cek-call-out && git add -A
-          git -c user.name=ci -c user.email=ci@local commit -qm hasil
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" cek-call-out
+          OLD=$(find /tmp/lama -name chrome -type f | head -1); echo "$OLD"
+          timeout 130 node susun.js /usr/bin/google-chrome 1 5 8081 &
+          timeout 130 node susun.js "$OLD" 0 6 8082 &
+          timeout 200 node susun.js "$OLD" 1 70 8083 &
+          timeout 200 node susun.js /usr/bin/google-chrome 1 70 8084 &
+          wait
