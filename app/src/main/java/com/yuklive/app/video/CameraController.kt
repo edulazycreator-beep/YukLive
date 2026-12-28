@@ -244,6 +244,11 @@ class CameraController @Inject constructor(
 
     private var appliedPhysical: String? = null
 
+    private companion object {
+        /** Kecepatan saat zoom mengikuti jari (penggeser atau cubitan). */
+        const val FOLLOW_SPEED = 7f
+    }
+
     fun selectLens(lens: CameraLens) {
         gliding = false
         _state.update { it.copy(selected = lens, torch = false, focusLocked = false, whiteBalance = WhiteBalance.Auto) }

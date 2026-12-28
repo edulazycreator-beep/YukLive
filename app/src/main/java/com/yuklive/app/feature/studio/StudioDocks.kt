@@ -1011,7 +1011,8 @@ fun ControlsPanel(
     if (bitrateOpen) StudioSheet(stringResource(R.string.settings_video_bitrate), { bitrateOpen = false }) {
         // Bisa diganti kapan saja, juga saat sedang live.
         com.yuklive.app.ui.components.BitrateField(
-            s.videoBitrateKbps, onBitrate, StreamSettings.BitrateOptions, StreamSettings.MinVideoBitrate..StreamSettings.MaxVideoBitrate, s.recommendedBitrate,
+            s.videoBitrateKbps, onBitrate, StreamSettings.BitrateOptions, StreamSettings.MinVideoBitrate..StreamSettings.MaxVideoBitrate,
+            StreamSettings.recommendedBitrate(s.resolution, s.fps),
         )
     }
     Column(modifier) {
