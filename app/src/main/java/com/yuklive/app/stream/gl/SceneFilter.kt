@@ -61,7 +61,8 @@ class VideoInput(private val keep: Int = 0, private val onSurfaceReady: (Surface
                 onFrame?.invoke()
             }
         }, frames)
-        main.post { onSurfaceReady(st) }
+        // Main thread yang sibuk bisa baru sampai ke sini setelah pipeline-nya berganti: tekstur itu sudah mati.
+        main.post { if (surfaceTexture === st) onSurfaceReady(st) }
     }
 
     internal fun updateGl() {

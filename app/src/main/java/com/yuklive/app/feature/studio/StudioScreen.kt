@@ -240,7 +240,9 @@ private fun StudioContent(
     val callStates by vm.callStates.collectAsStateWithLifecycle()
     val undoState by scenes.undoState.collectAsStateWithLifecycle()
     val sourceStatus: @Composable (com.yuklive.app.overlay.OverlayLayer) -> String? = { l ->
-        when (l.type) {
+        // Di tata letak 9:16 satu-satunya video adalah gambar Program, apa pun isinya.
+        if (verticalEdit && l.type == com.yuklive.app.overlay.LayerType.Video) stringResource(R.string.feed_status)
+        else when (l.type) {
             com.yuklive.app.overlay.LayerType.Video -> when (l.videoSource) {
                 SourceKind.Camera -> listOfNotNull(lensLabel, engine.settings.resolution.label, "${engine.settings.fps} fps").joinToString(" · ")
                 SourceKind.Usb -> stringResource(if (uvc.status == UvcStatus.Ready) R.string.status_ready else R.string.status_not_ready)
