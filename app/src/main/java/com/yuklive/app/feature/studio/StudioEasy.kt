@@ -1,5 +1,9 @@
 package com.yuklive.app.feature.studio
 
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.BoxWithConstraints
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -188,26 +192,35 @@ fun StudioGuideContent(easy: Boolean, onPick: (Boolean) -> Unit) {
     Text(stringResource(R.string.guide_change_later), style = YukType.BodySmall, color = YukColors.TextSecondary)
 }
 
-/** Pilihan Mode Mudah / Mode Lengkap; dipakai di panduan dan Pengaturan. */
+/** Pilihan Mode Mudah / Mode Lengkap; dipakai di panduan dan Pengaturan. Berdampingan kalau layarnya lebar. */
 @Composable
 fun ModeCards(easy: Boolean, onPick: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
-        listOf(
-            Triple(true, R.string.mode_easy, R.string.mode_easy_hint),
-            Triple(false, R.string.mode_full, R.string.mode_full_hint),
-        ).forEach { (value, title, hint) ->
-            val on = value == easy
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(if (on) YukColors.Border else YukColors.Surface)
-                    .border(if (on) 2.dp else 1.dp, if (on) YukColors.Accent else YukColors.BorderStrong)
-                    .clickable(role = Role.RadioButton) { onPick(value) }
-                    .padding(Dimens.S2),
-            ) {
-                Text(stringResource(title), style = YukType.TitleSmall, color = YukColors.TextPrimary)
-                Text(stringResource(hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        if (maxWidth >= 480.dp) {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+                ModeCard(true, easy, onPick, Modifier.weight(1f).fillMaxHeight())
+                ModeCard(false, easy, onPick, Modifier.weight(1f).fillMaxHeight())
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+                ModeCard(true, easy, onPick, Modifier.fillMaxWidth())
+                ModeCard(false, easy, onPick, Modifier.fillMaxWidth())
             }
         }
+    }
+}
+
+@Composable
+private fun ModeCard(value: Boolean, easy: Boolean, onPick: (Boolean) -> Unit, modifier: Modifier) {
+    val on = value == easy
+    Column(
+        modifier
+            .background(if (on) YukColors.Border else YukColors.Surface)
+            .border(if (on) 2.dp else 1.dp, if (on) YukColors.Accent else YukColors.BorderStrong)
+            .selectable(on, role = Role.RadioButton) { onPick(value) }
+            .padding(Dimens.S2),
+    ) {
+        Text(stringResource(if (value) R.string.mode_easy else R.string.mode_full), style = YukType.TitleSmall, color = YukColors.TextPrimary)
+        Text(stringResource(if (value) R.string.mode_easy_hint else R.string.mode_full_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
     }
 }

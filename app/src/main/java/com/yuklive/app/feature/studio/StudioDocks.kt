@@ -316,7 +316,7 @@ fun StudioStatusBar(
             val perfTarget = engine.settings.fps
             val perfSlow = perf.fps < perfTarget * 0.85f || perf.frameMs > 1000 / perfTarget
             // Saat lancar cukup angka fps; lengkapnya hanya kalau preview kewalahan.
-            if (perf.fps > 0 && !perfSlow && !engine.isActive) Stat(stringResource(R.string.studio_perf_ok, perf.fps))
+            if (perf.fps > 0 && !perfSlow && !engine.isActive && stacked) Stat(stringResource(R.string.studio_perf_ok, perf.fps))
             if (perf.fps > 0 && perfSlow) {
                 // Kelancaran preview: kuning kalau di bawah target atau waktu gambarnya habis.
                 Stat(stringResource(R.string.studio_perf, perf.fps, perf.frameMs), YukColors.Warning)
@@ -336,7 +336,10 @@ fun StudioStatusBar(
             }
         }
     }
-    Column(modifier.fillMaxWidth().background(YukColors.Black)) {
+    BoxWithConstraints(modifier.fillMaxWidth().background(YukColors.Black)) {
+      // HP kecil: status ON-AIR juga pindah ke baris sendiri, jangan sampai terpotong.
+      val twoRows = stacked || (onMultiview != null && maxWidth < 440.dp)
+      Column {
         Row(Modifier.fillMaxWidth().height(BAR_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
             DockIcon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back), onClick = onExit)
             if (onMultiview != null) BarTool(Icons.Outlined.GridView, stringResource(R.string.multiview_title), multiview) { onMultiview(!multiview) }
@@ -346,13 +349,14 @@ fun StudioStatusBar(
                 DockIcon(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.action_undo), enabled = undo.first, onClick = onUndo)
                 DockIcon(Icons.AutoMirrored.Outlined.Redo, stringResource(R.string.action_redo), enabled = undo.second, onClick = onRedo)
             }
-            if (stacked) Spacer(Modifier.weight(1f)) else info(Modifier.weight(1f).height(BAR_HEIGHT))
+            if (twoRows) Spacer(Modifier.weight(1f)) else info(Modifier.weight(1f).height(BAR_HEIGHT))
             if (onFullMode != null) {
                 PillButton(stringResource(R.string.mode_full), onClick = onFullMode, variant = PillVariant.Secondary, height = 40.dp,
                     modifier = Modifier.padding(end = Dimens.S1))
             }
         }
-        if (stacked) info(Modifier.fillMaxWidth().height(if (engine.isActive || engine.recording) 40.dp else 28.dp).padding(start = Dimens.S1))
+        if (twoRows) info(Modifier.fillMaxWidth().height(if (engine.isActive || engine.recording) 40.dp else 28.dp).padding(start = Dimens.S1))
+      }
     }
 }
 
@@ -381,7 +385,9 @@ fun DockTabs(
     collapseIcon: ImageVector? = null,
     onToggleCollapse: (() -> Unit)? = null,
 ) {
-    Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+    BoxWithConstraints {
+      val small = maxWidth < 320.dp
+      Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
         tabs.forEach { t ->
             val sel = t == selected && !collapsed
             Column(
@@ -389,7 +395,10 @@ fun DockTabs(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                YukLabel(labels.getValue(t), color = if (sel) YukColors.TextPrimary else YukColors.TextSecondary)
+                Text(
+                    labels.getValue(t).uppercase(), style = if (small) YukType.LabelSmall else YukType.Label, maxLines = 1,
+                    color = if (sel) YukColors.TextPrimary else YukColors.TextSecondary,
+                )
                 Spacer(Modifier.height(6.dp))
                 Box(Modifier.fillMaxWidth(0.6f).height(2.dp).background(if (sel) YukColors.Accent else YukColors.Black))
             }
@@ -398,6 +407,7 @@ fun DockTabs(
             Box(Modifier.width(1.dp).height(24.dp).background(YukColors.Border))
             DockIcon(collapseIcon, stringResource(if (collapsed) R.string.dock_expand else R.string.dock_minimize), onClick = onToggleCollapse)
         }
+      }
     }
     HairlineDivider()
 }
@@ -1011,6 +1021,7 @@ fun ControlsPanel(
                 }
                 Spacer(Modifier.height(Dimens.S1))
             }
+            Spacer(Modifier.height(Dimens.S1))
             Group {
                 ListRow(stringResource(R.string.mode_easy), subtitle = stringResource(R.string.mode_easy_switch), showChevron = true, onClick = onEasyMode)
                 HairlineDivider()
