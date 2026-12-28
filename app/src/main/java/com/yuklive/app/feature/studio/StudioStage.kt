@@ -161,13 +161,13 @@ fun StudioStage(
     editing: Boolean? = null,
 ) {
     if (!studioMode) {
-        Box(modifier) {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(METER_GAP - METER_SIZE)) {
             ProgramPanel(
                 outputRatio, programScene, selectedKey, croppingId, renderer, editor, liveStartedAt,
                 editable = true, drawOverlay = !hideOverlay, label = null, isLive = isLive,
-                onAttach, onDetach, onFocus, onZoom, Modifier.fillMaxSize(), onAddInput, cover, editing,
+                onAttach, onDetach, onFocus, onZoom, Modifier.weight(1f).fillMaxHeight(), onAddInput, cover, editing,
             )
-            meter?.invoke(true, Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(METER_SIZE))
+            meter?.invoke(true, Modifier.fillMaxHeight().width(METER_SIZE))
         }
         return
     }

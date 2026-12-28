@@ -10,8 +10,10 @@ Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukur
 
 ## Isi aplikasi
 
-- **Input:** kamera HP (dengan smooth zoom), capture card USB, video dan foto, PowerPoint dan PDF, layar HP, halaman web yang bisa dikontrol, OPLCall (tamu jarak jauh lewat tautan), HP lain sebagai kamera, NDI, dan kamera Wi-Fi (RTSP, SRT, RTMP, HTTP-FLV).
-- **Studio:** scene dengan transisi, Studio Mode, multiview, output 16:9 dan 9:16 sekaligus, chroma key untuk video dan gambar, putar ulang, remote control lewat browser, dan Asisten AI.
+- **Input:** kamera HP (dengan smooth zoom), capture card USB, video dan foto, playlist media, PowerPoint dan PDF, layar HP, halaman web yang bisa dikontrol, OPLCall (tamu jarak jauh lewat tautan), HP lain sebagai kamera, NDI, dan kamera Wi-Fi (RTSP, SRT, RTMP, HTTP-FLV).
+- **Studio:** scene dengan transisi, Studio Mode, multiview, output 16:9 dan 9:16 sekaligus (kedua panggung tampil bersamaan), meter audio master, chroma key untuk video dan gambar, putar ulang, remote control lewat browser, dan Asisten AI.
+- **Suara:** mixer per kanal, musik, efek suara, dan Radio Online (direktori terbuka radio-browser.info).
+- **Tes HP:** sebelum live, aplikasi mengukur encoder, kamera, dan kecepatan upload, lalu menyarankan dan menerapkan setelan yang sanggup dipakai.
 - **Subtitle live:** mesin bawaan HP, Vosk (offline), atau ElevenLabs dengan API key milik pengguna.
 - **Project:** semua scene beserta medianya disimpan ke satu file `.opl` (ZIP). Stream key dan API key tidak pernah ikut.
 
@@ -31,12 +33,12 @@ Audio: Mic / USB / Wi-Fi ─> AudioMixer (gain, mute, VU) ─> AAC encoder
 | Paket | Isi |
 |---|---|
 | `stream/` | `StreamEngine` (inti: prepare, preview, live, reconnect, ABR, rekam, ganti sumber, throttle panas), `StreamCompositor` (overlay+subtitle ~30 fps), `StreamService` (foreground service + notifikasi "Akhiri") |
-| `video/` | `CameraController` (lensa, smooth zoom, kontrol manual), `UvcVideoSource` (capture card), `network/` (ExoPlayer, SRT), `ndi/` (jembatan C di `cpp/ndi_jni.c`), `deck/` (PowerPoint & PDF menjadi gambar), `call/` (OPLCall), `WebVideoSource` |
-| `audio/` | `AudioMixer` (AudioSource RootEncoder + mixer + tap PCM), `PcmUtils` |
+| `video/` | `CameraController` (lensa, smooth zoom, kontrol manual), `UvcVideoSource` (capture card), `PlaylistVideoSource`, `network/` (ExoPlayer, SRT), `ndi/` (jembatan C di `cpp/ndi_jni.c`), `deck/` (PowerPoint & PDF menjadi gambar), `call/` (OPLCall), `WebVideoSource` |
+| `audio/` | `AudioMixer` (AudioSource RootEncoder + mixer + tap PCM), `MixerPlayer` (ExoPlayer yang suaranya masuk mixer), `radio/` (Radio Online), `PcmUtils` |
 | `overlay/` | Model layer & scene, `OverlayRepository` (JSON), `OverlayRenderer` (Canvas), `OverlayFilterRender` (GL), `FontRegistry` |
 | `subtitle/` | `SubtitleEngine` (potongan kata, auto-clear, transkrip, ekspor), `SubtitleRenderer` (animasi kinetik), `engine/` (Android STT, Vosk, ElevenLabs, unduh model) |
-| `core/` | Pengaturan (DataStore), tujuan stream + enkripsi Keystore, status perangkat (baterai/suhu/termal/internet), `project/` (file `.opl`), `backup/` |
-| `feature/` | Layar Compose: Beranda, Studio, Pengaturan, Subtitle, Tujuan Stream, Mode kamera |
+| `core/` | Pengaturan (DataStore), tujuan stream + enkripsi Keystore, `device/` (baterai/suhu/termal/internet, tes HP, saran setelan), `project/` (file `.opl`), `license/` |
+| `feature/` | Layar Compose: Beranda, Studio, Pengaturan, Subtitle, Tujuan Stream, Mode kamera, Tes HP, Lisensi |
 | `assets/` | `remote/` (halaman web controller), `call/` (sisi aplikasi OPLCall), `deck/` (pengubah slide; sumbernya di `tools/deck`) |
 
 ## Library
@@ -91,6 +93,15 @@ Tombol **Masuk dengan Google** memakai layanan Google di HP (`AuthorizationClien
 4. Selama status **Testing**, tambahkan email penguji. Untuk umum, tekan **Publish app** dan ajukan verifikasi.
 
 Kalau pendaftarannya belum cocok, dialognya menampilkan nama paket dan SHA-1 APK yang sedang terpasang.
+
+### Lisensi PRO
+
+Paket, harga, dan nomor WhatsApp penjual ada di satu berkas: `core/license/Plan.kt`. Kode lisensi diperiksa di HP tanpa server: isinya (paket, ID HP, tanggal mulai, lama) ditandatangani ECDSA P-256 dengan kunci rahasia milik pengembang, dan aplikasi hanya membawa kunci publiknya.
+
+- `LICENSE_PUBLIC_KEY` kosong = penjualan belum dibuka: semua fitur PRO terbuka dan kode belum bisa ditukarkan. Isi dengan kunci publik (SPKI, base64) untuk mulai menjual.
+- **Kunci rahasianya tidak boleh masuk ke repo atau aplikasi.** Siapa pun yang memegangnya bisa membuat kode.
+- ID HP dibuat dari `ANDROID_ID`, yang nilainya bergantung pada kunci tanda tangan APK. Jadi keystore tetap (di atas) harus sudah dipakai sebelum lisensi pertama dijual; kalau keystore diganti, semua ID HP ikut berubah.
+- Selama repo ini publik, orang lain bisa membangun versi tanpa pemeriksaan lisensi.
 
 ## Build lokal
 
