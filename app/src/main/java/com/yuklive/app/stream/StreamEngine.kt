@@ -300,7 +300,7 @@ class StreamEngine @Inject constructor(
                 if (!_state.value.settingsReady) overlayRepo.keepPortraitLook(s.orientation == StreamOrientation.Portrait)
                 _state.update { it.copy(settings = s, settingsReady = true) }
                 replay.seconds = s.replaySeconds
-                if (!isBusy()) reprepareIfNeeded(s)
+                if (!isBusy()) useSettings(s)
             }
         }
         scope.launch { deviceMonitor.status.collect { onDeviceStatus(it) } }
@@ -786,6 +786,7 @@ class StreamEngine @Inject constructor(
         if (_state.value.isActive) return
         val s = ensureStream()
         val settings = _state.value.settings
+        settleNow()
         if (preparedWith == null && !prepare(settings)) return
         plan = RoutePlan(destination.routes())
         liveTo = destination
@@ -1063,6 +1064,7 @@ class StreamEngine @Inject constructor(
             afterSessionChange()
             return
         }
+        settleNow()
         if (preparedWith == null && !prepare(_state.value.settings)) return
         ensureOverlayFilter(s)
         compositor.start()
@@ -1859,6 +1861,37 @@ class StreamEngine @Inject constructor(
         return VideoItem(key, source, input)
     }
 
+    /** Bitrate baru yang belum dipasang ke encoder. */
+    private var settling: Job? = null
+
+    /**
+     * Pakai setelan baru. Memasangnya memulai ulang kamera dan encoder, sedangkan bitrate biasanya berubah beruntun
+     * (tombol +/− ditahan, angkanya diketik); jadi untuk bitrate ditunggu sampai berhenti berubah.
+     */
+    private fun useSettings(s: StreamSettings) {
+        settling?.cancel()
+        settling = null
+        val old = preparedWith
+        val sameFormat = old?.copy(videoBitrateKbps = s.videoBitrateKbps, audioBitrateKbps = s.audioBitrateKbps, recordBitrateKbps = s.recordBitrateKbps)?.encoderKey == s.encoderKey
+        if (!sameFormat || old?.encoderKey == s.encoderKey) {
+            reprepareIfNeeded(s)
+            return
+        }
+        settling = scope.launch {
+            delay(SETTLE_MS)
+            settling = null
+            reprepareIfNeeded(_state.value.settings)
+        }
+    }
+
+    /** Live atau rekaman dimulai sebelum bitrate terakhir sempat dipasang. */
+    private fun settleNow() {
+        val waiting = settling ?: return
+        settling = null
+        waiting.cancel()
+        reprepareIfNeeded(_state.value.settings)
+    }
+
     private fun reprepareIfNeeded(settings: StreamSettings) {
         val s = stream ?: return
         if (preparedWith?.encoderKey == settings.encoderKey || isBusy()) return
@@ -2396,6 +2429,8 @@ class StreamEngine @Inject constructor(
         const val SILENT_LIMIT_S = 8
         /** Jeda sebelum input dimatikan setelah panggung hilang; cukup untuk layar yang berputar. */
         const val PREVIEW_LINGER_MS = 4_000L
+        /** Bitrate dianggap selesai diubah setelah diam selama ini. */
+        const val SETTLE_MS = 600L
         const val FADE_MS = 250L
         const val MOVE_MS = 600L
         /** Batas menunggu input scene tujuan menyala sebelum transisi bergerak dimulai. */
