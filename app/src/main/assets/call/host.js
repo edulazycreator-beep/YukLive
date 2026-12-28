@@ -118,7 +118,9 @@
   async function start() {
     status('opening');
     await audio();
-    sdk = new VDONinjaSDK({ label: name });
+    // Tanpa salt, SDK memakai nama host halaman ini (alamat aset aplikasi), sehingga kedua sisi memakai kunci
+    // yang berbeda dan tidak pernah bertemu.
+    sdk = new VDONinjaSDK({ label: name, salt: 'vdo.ninja' });
     const on = (n, f) => sdk.addEventListener(n, (e) => f(e.detail || {}));
     on('track', (d) => { if (!d.streamID || d.streamID === guest) attach(d.track); });
     on('peerInfo', (d) => { if (d.info && d.info.label) say('name', { name: String(d.info.label) }); });

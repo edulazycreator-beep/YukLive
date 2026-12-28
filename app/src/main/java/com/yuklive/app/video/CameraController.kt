@@ -83,6 +83,8 @@ internal class ZoomGlide {
     private var goal: Float? = null
     private var direction = 0
     private var speed = 1f
+    /** Mengikuti jari: langsung menyusul, tanpa ancang-ancang. */
+    private var quick = false
 
     val done: Boolean get() = goal == null && direction == 0 && abs(velocity) < 0.002f
 
@@ -95,16 +97,18 @@ internal class ZoomGlide {
 
     fun goalOr(level: Float): Float = goal?.let { 2f.pow(it) } ?: level
 
-    fun goTo(level: Float, octavesPerSecond: Float) {
+    fun goTo(level: Float, octavesPerSecond: Float, follow: Boolean = false) {
         goal = log2(level.coerceAtLeast(0.05f))
         direction = 0
         speed = octavesPerSecond
+        quick = follow
     }
 
     fun hold(dir: Int, octavesPerSecond: Float) {
         direction = dir
         goal = null
         speed = octavesPerSecond
+        quick = false
     }
 
     /** Maju [dt] detik. @return zoom yang harus dipasang sekarang. */
@@ -112,14 +116,17 @@ internal class ZoomGlide {
         val low = log2(range.start.coerceAtLeast(0.05f))
         val high = log2(range.endInclusive.coerceAtLeast(range.start + 0.001f))
         val target = goal?.coerceIn(low, high)
+        // Hasil kali keduanya paling besar 0,25: berhenti pas di tujuan, tidak kelewatan lalu mundur lagi.
+        val approach = if (quick) 12f else 2.7f
+        val ease = if (quick) 0.02f else 0.09f
         val wanted = when {
-            target != null -> ((target - position) * APPROACH).coerceIn(-speed, speed)
+            target != null -> ((target - position) * approach).coerceIn(-speed, speed)
             // Mendekati ujung rentang: melambat dulu, tidak berhenti mendadak.
-            direction > 0 -> ((high - position) * APPROACH).coerceIn(0f, speed)
-            direction < 0 -> ((low - position) * APPROACH).coerceIn(-speed, 0f)
+            direction > 0 -> ((high - position) * approach).coerceIn(0f, speed)
+            direction < 0 -> ((low - position) * approach).coerceIn(-speed, 0f)
             else -> 0f
         }
-        velocity += (wanted - velocity) * (1f - exp(-dt / EASE_SECONDS))
+        velocity += (wanted - velocity) * (1f - exp(-dt / ease))
         position = (position + velocity * dt).coerceIn(low, high)
         if (target != null && abs(target - position) < 0.0015f && abs(velocity) < 0.02f) {
             position = target
@@ -127,11 +134,6 @@ internal class ZoomGlide {
             goal = null
         }
         return 2f.pow(position)
-    }
-
-    private companion object {
-        const val APPROACH = 9f
-        const val EASE_SECONDS = 0.09f
     }
 }
 
@@ -320,14 +322,14 @@ class CameraController @Inject constructor(
     /** Mengikuti jari (penggeser): cepat, tapi tetap tanpa patah-patah. */
     fun setZoom(level: Float) {
         startGlide()
-        glide.goTo(level, FOLLOW_SPEED)
+        glide.goTo(level, FOLLOW_SPEED, follow = true)
     }
 
     /** Zoom relatif (dari gestur cubit). */
     fun zoomBy(factor: Float) {
         startGlide()
         val r = _state.value.zoomRange
-        glide.goTo((glide.goalOr(_state.value.zoom) * factor).coerceIn(r.start, r.endInclusive), FOLLOW_SPEED)
+        glide.goTo((glide.goalOr(_state.value.zoom) * factor).coerceIn(r.start, r.endInclusive), FOLLOW_SPEED, follow = true)
     }
 
     /** Fokus di titik (x, y) pada [view] preview. */

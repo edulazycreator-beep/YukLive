@@ -569,6 +569,8 @@ private fun PanelLabel(text: String, live: Boolean, modifier: Modifier = Modifie
 @Composable
 private fun StageLock(scene: Scene, selectedKey: String?, renderer: OverlayRenderer, editor: StageEditor, w: Dp, h: Dp) {
     val layer = scene.layers.firstOrNull { it.id == selectedKey && it.type != LayerType.Music && it.visible } ?: return
+    // Selama digeser tempat ini dipakai angka jarak.
+    if (editor.measuring()) return
     val size = 30.dp
     Box(
         Modifier
