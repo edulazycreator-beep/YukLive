@@ -6,7 +6,6 @@ import android.view.SurfaceView
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.audio.GetMicrophoneData
 import com.pedro.encoder.input.sources.audio.AudioSource
-import com.pedro.library.generic.GenericStream
 import com.yuklive.app.audio.AudioMixer
 import com.yuklive.app.core.settings.StreamSettings
 import com.yuklive.app.core.settings.VideoCodecOption
@@ -102,7 +101,7 @@ class VerticalOutput @Inject constructor(
         override fun release() = Unit
     }
 
-    private var stream: GenericStream? = null
+    private var stream: LiveStream? = null
     private val gate = com.yuklive.app.stream.gl.PipelineGate { stream }
     private var prepared: StreamSettings? = null
     private var plan: RoutePlan? = null
@@ -143,8 +142,8 @@ class VerticalOutput @Inject constructor(
         scope.launch { overlayRepo.document.collect { applyLayout() } }
     }
 
-    private fun ensure(): GenericStream =
-        stream ?: GenericStream(context, checker, clock, audio).also { stream = it }
+    private fun ensure(): LiveStream =
+        stream ?: LiveStream(context, checker, clock, audio).also { stream = it }
 
     private fun prepare(st: StreamSettings): Boolean {
         val s = ensure()
@@ -168,7 +167,7 @@ class VerticalOutput @Inject constructor(
         return ok
     }
 
-    private fun installFilters(s: GenericStream) {
+    private fun installFilters(s: LiveStream) {
         gate.settle()
         val gl = s.getGlInterface()
         gl.clearFilters()

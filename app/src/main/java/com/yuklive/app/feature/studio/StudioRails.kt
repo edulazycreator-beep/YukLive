@@ -223,7 +223,7 @@ internal fun DockRail(
 ) {
     BoxWithConstraints(modifier.background(YukColors.Black)) {
         val tabs = ((maxHeight - 112.dp) / DockTab.entries.size).coerceIn(42.dp, 58.dp)
-        Column(Modifier.fillMaxHeight().fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxHeight().fillMaxWidth().padding(end = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 DockTab.entries.forEach { t -> RailTool(dockIcon(t), labels.getValue(t), tabs) { onExpand(t) } }
             }

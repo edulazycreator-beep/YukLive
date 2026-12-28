@@ -62,6 +62,8 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            // Kunci tetap: bisa dipasang menimpa versi lama, dan sidik jarinya dikenali login Google.
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
         }
         release {
             isMinifyEnabled = true

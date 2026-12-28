@@ -71,7 +71,7 @@ internal class PanelSize(start: Float) {
 internal class PanelControl(val canGrow: Boolean, val canShrink: Boolean, val onGrow: () -> Unit, val onShrink: () -> Unit, val drag: Modifier)
 
 private val HANDLE = 18.dp
-internal val RAIL_WIDTH = 68.dp
+internal val RAIL_WIDTH = 70.dp
 private val MIN_CONTENT = 112.dp
 
 /** Sisakan tempat sebesar panel yang sudah ditetapkan, tanpa menyusun ulang isi panggung tiap piksel. */

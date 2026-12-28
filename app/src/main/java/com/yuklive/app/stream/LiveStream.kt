@@ -1,5 +1,8 @@
 package com.yuklive.app.stream
 
+import android.os.SystemClock
+import android.os.Looper
+import android.os.Handler
 import android.content.Context
 import android.media.MediaCodec
 import com.pedro.common.AudioCodec
@@ -144,7 +147,7 @@ class LiveStream(
                 val size = getVideoResolution()
                 rtmp.setVideoResolution(size.width, size.height)
                 rtmp.setFps(getVideoFps())
-                rtmp.connect(endPoint)
+                connectWhenFree(endPoint)
             }
             url.startsWith("rtsp") -> {
                 protocol = Protocol.Rtsp
@@ -158,15 +161,39 @@ class LiveStream(
                 protocol = Protocol.Udp
                 udp.connect(endPoint)
             }
-            else -> android.os.Handler(android.os.Looper.getMainLooper()).post {
+            else -> main.post {
                 checker.onConnectionFailed("Unsupported protocol. Only support rtmp, rtsp and srt")
             }
         }
     }
 
+    private val main = Handler(Looper.getMainLooper())
+    private var rtmpStoppedAt = 0L
+    private var videoInfo: Triple<ByteBuffer, ByteBuffer?, ByteBuffer?>? = null
+
+    /**
+     * Pustaka memutus sambungan lama di belakang layar. Go Live yang ditekan tepat setelah siaran berakhir
+     * diabaikan begitu saja olehnya ("Menyambung" selamanya), jadi ditunggu dulu sampai yang lama benar-benar tutup.
+     */
+    private fun connectWhenFree(endPoint: String, closed: Boolean = false) {
+        val since = SystemClock.elapsedRealtime() - rtmpStoppedAt
+        if (rtmpStoppedAt == 0L || since > 10_000 || closed) {
+            videoInfo?.let { (sps, pps, vps) -> rtmp.setVideoInfo(sps.duplicate(), pps?.duplicate(), vps?.duplicate()) }
+            rtmp.connect(endPoint)
+            return
+        }
+        val done = !rtmp.isStreaming
+        main.postDelayed({ if (isStreaming && protocol == Protocol.Rtmp) connectWhenFree(endPoint, done) }, if (done) 300L else 50L)
+    }
+
+    private fun ByteBuffer.copy(): ByteBuffer = duplicate().let { b -> ByteBuffer.allocateDirect(b.remaining()).put(b).apply { flip() } }
+
     override fun stopStreamImp() {
         when (protocol) {
-            Protocol.Rtmp -> rtmp.disconnect()
+            Protocol.Rtmp -> {
+                rtmpStoppedAt = SystemClock.elapsedRealtime()
+                rtmp.disconnect()
+            }
             Protocol.Rtsp -> rtsp.disconnect()
             Protocol.Srt -> srt.disconnect()
             Protocol.Udp -> udp.disconnect()
@@ -177,6 +204,7 @@ class LiveStream(
 
     override fun onVideoInfoImp(sps: ByteBuffer, pps: ByteBuffer?, vps: ByteBuffer?) {
         onStreamVideoInfo?.invoke(sps.duplicate(), pps?.duplicate(), vps?.duplicate())
+        videoInfo = Triple(sps.copy(), pps?.copy(), vps?.copy())
         rtmp.setVideoInfo(sps, pps, vps)
         rtsp.setVideoInfo(sps, pps, vps)
         srt.setVideoInfo(sps, pps, vps)
