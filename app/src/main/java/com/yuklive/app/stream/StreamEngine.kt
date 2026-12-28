@@ -236,6 +236,7 @@ class StreamEngine @Inject constructor(
     // Dideklarasikan sebelum init: dipakai collector yang langsung berjalan saat konstruksi.
     private var previewSceneId: String? = null
     private val studioShown = MutableStateFlow(false)
+    private val gate = com.yuklive.app.stream.gl.PipelineGate { stream }
     private var multiviewOn = false
     private var multiviewSlots: List<MultiviewSlot> = emptyList()
     private var guardedScene: String? = null
@@ -606,15 +607,16 @@ class StreamEngine @Inject constructor(
         runCatching {
             // Layar preview diganti (mis. Studio Mode dinyalakan): lepas yang lama dulu.
             if (s.isOnPreview && old != null && old !== view) {
-                s.stopPreview(true)
+                gate.closing { s.stopPreview(true) }
                 if (!isBusy()) camera.onClosed()
             }
+            // Didaftarkan sebelum callback pustaka, supaya yang ini dipanggil lebih dulu.
+            watchSurface(view)
             if (!s.isOnPreview) {
                 applyVideoLayout()
                 ensureOverlayFilter(s)
                 s.startPreview(view, true)
             }
-            watchSurface(view)
             view.holder.surfaceFrame.let { composer.programSize = it.width() to it.height() }
             addPvw()
             compositor.start()
@@ -659,7 +661,8 @@ class StreamEngine @Inject constructor(
                 composer.programSize = width to height
                 runCatching { stream?.getGlInterface()?.setPreviewResolution(width, height) }
             }
-            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {}
+            // Sesaat setelah ini pustaka menghentikan preview-nya sendiri.
+            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) = gate.note()
         })
     }
 
@@ -667,7 +670,7 @@ class StreamEngine @Inject constructor(
         if (previewView !== view) return
         previewView = null
         val s = stream ?: return
-        runCatching { if (s.isOnPreview) s.stopPreview(true) }
+        runCatching { if (s.isOnPreview) gate.closing { s.stopPreview(true) } }
         if (!isBusy()) {
             // Input lain ikut istirahat; menyala lagi saat pipeline memberi permukaan baru.
             stopInputs()
@@ -748,7 +751,7 @@ class StreamEngine @Inject constructor(
         val st = _state.value.settings
         runCatching { s.setVideoBitrateOnFly(st.videoBitrateKbps * 1000) }
         runCatching { s.getGlInterface().forceFpsLimit((preparedSettings ?: st).fps) }
-        runCatching { if (s.isStreaming) s.stopStream() }
+        runCatching { if (s.isStreaming) gate.closing { s.stopStream() } }
         routeEncoders()
     }
 
@@ -911,7 +914,7 @@ class StreamEngine @Inject constructor(
         if (s.isRecording) {
             // Encoder memakai lagi nilai terakhirnya di sesi berikutnya, jadi kembalikan dulu.
             if (!s.isStreaming) runCatching { s.setVideoBitrateOnFly((preparedSettings ?: _state.value.settings).videoBitrateKbps * 1000) }
-            runCatching { s.stopRecord() }
+            runCatching { gate.closing { s.stopRecord() } }
             routeEncoders()
             stopCleanRecording()
             finishRecordMarkers()
@@ -1429,6 +1432,7 @@ class StreamEngine @Inject constructor(
     private fun ensureOverlayFilter(s: LiveStream) {
         val gl = s.getGlInterface()
         if (gl.isRunning()) return
+        gate.settle()
         installFilters(s)
     }
 
@@ -1686,7 +1690,7 @@ class StreamEngine @Inject constructor(
         if (preparedWith?.encoderKey == settings.encoderKey || isBusy()) return
         val view = previewView
         val wasPreview = s.isOnPreview
-        if (wasPreview) runCatching { s.stopPreview(true) }
+        if (wasPreview) runCatching { gate.closing { s.stopPreview(true) } }
         if (prepare(settings) && wasPreview && view != null) {
             runCatching {
                 ensureOverlayFilter(s)
