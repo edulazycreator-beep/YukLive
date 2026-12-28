@@ -7,7 +7,7 @@ const args = ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--u
 http.createServer((q, s) => { const f = path.join('web', q.url.split('?')[0]); if (!fs.existsSync(f)) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'content-type': f.endsWith('.js') ? 'text/javascript' : 'text/html' }); fs.createReadStream(f).pipe(s); }).listen(+port);
 const tag = `[${guestFirst === '1' ? 'tamu dulu' : 'host dulu'} ${path.basename(path.dirname(path.dirname(hostChrome)))}]`;
 (async () => {
-  const A = await puppeteer.launch({ executablePath: hostChrome, args, headless: true }), B = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args, headless: true });
+  const A = await puppeteer.launch({ executablePath: hostChrome, args, headless: true, waitForInitialPage: false }), B = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args, headless: true });
   console.log(tag, 'host', await A.version());
   const openGuest = async () => { const p = await B.newPage(); await p.goto(`https://vdo.ninja/?push=${guest}&view=${me}&webcam&quality=1`, { waitUntil: 'domcontentloaded' }); await p.waitForSelector('#gowebcam', { visible: true, timeout: 40000 }); await sleep(2500); await p.evaluate(() => document.getElementById('gowebcam').click()); console.log(tag, 'tamu menekan START'); return p; };
   const openHost = async () => { const p = await A.newPage(); p.on('pageerror', (e) => console.log(tag, 'GALAT', e.message)); p.on('console', (m) => { const t = m.text(); if (/error|fail|not found|unknown|denied|exception/i.test(t)) console.log(tag, 'konsol', t.slice(0, 260)); });

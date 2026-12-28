@@ -11,8 +11,6 @@ jobs:
       - run: npm i --no-audit --no-fund puppeteer-core@24 @puppeteer/browsers@2 && npx @puppeteer/browsers install chrome@113.0.5672.63 --path /tmp/lama
       - run: |
           OLD=$(find /tmp/lama -name chrome -type f | head -1); echo "$OLD"
-          timeout 130 node susun.js /usr/bin/google-chrome 1 5 8081 &
           timeout 130 node susun.js "$OLD" 0 6 8082 &
-          timeout 200 node susun.js "$OLD" 1 70 8083 &
-          timeout 200 node susun.js /usr/bin/google-chrome 1 70 8084 &
+          timeout 130 node susun.js "$OLD" 1 6 8083 &
           wait
