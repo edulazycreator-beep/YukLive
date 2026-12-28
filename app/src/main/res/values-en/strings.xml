@@ -728,7 +728,7 @@
     <string name="usb_format">Video format</string>
     <string name="screen_active">Phone screen is being captured</string>
     <string name="screen_stop">Stop screen capture</string>
-    <string name="media_not_on_air">Playback controls appear while this video is in Program.</string>
+    <string name="media_not_on_air">The buttons work while this input is in Program.</string>
     <string name="media_position">Position</string>
     <string name="media_play">Play</string>
     <string name="media_pause">Pause</string>

@@ -1,5 +1,6 @@
 package com.yuklive.app.stream
 
+import kotlinx.coroutines.flow.first
 import com.yuklive.app.overlay.isFile
 import com.yuklive.app.overlay.holding
 import com.yuklive.app.core.destination.RoutePlan
@@ -378,8 +379,12 @@ class StreamEngine @Inject constructor(
         scope.launch { direct() }
         scope.launch {
             while (true) {
+                if (!_state.value.previewing) {
+                    _perf.value = PreviewPerf()
+                    _state.first { it.previewing }
+                }
                 delay(1_000)
-                _perf.value = if (_state.value.previewing) sceneFilter.perf.latest else PreviewPerf()
+                _perf.value = sceneFilter.perf.latest
             }
         }
         scope.launch {
@@ -1335,16 +1340,16 @@ class StreamEngine @Inject constructor(
 
     /** Saat live / rekam: input utama terputus → scene cadangan; pulih → kembali. */
     private suspend fun watchSignal() {
+        fun wanted(st: EngineState) = (st.isActive || st.recording) && st.settings.fallbackSceneId.isNotBlank()
         while (true) {
+            if (!wanted(_state.value)) {
+                stopGuarding()
+                _state.first(::wanted)
+            }
             delay(500)
             val st = _state.value
             val backup = st.settings.fallbackSceneId
-            val on = (st.isActive || st.recording) && !moving && !st.switching && !st.replaying &&
-                overlayRepo.document.value.scenes.any { it.id == backup }
-            if (!on) {
-                if (!(st.isActive || st.recording) || backup.isBlank()) stopGuarding()
-                continue
-            }
+            if (!wanted(st) || moving || st.switching || st.replaying || overlayRepo.document.value.scenes.none { it.id == backup }) continue
             val before = failover.from
             if (before == null) returnAnnounced = false
             // Kamera yang direbut aplikasi lain tidak membuka sendiri: dicoba lagi selama menunggu.
@@ -1369,6 +1374,11 @@ class StreamEngine @Inject constructor(
         val director = AutoDirector()
         var asked = 0L
         while (true) {
+            if (!_state.value.settings.autoScene) {
+                mixer.watchVoice = false
+                director.reset()
+                _state.first { it.settings.autoScene }
+            }
             delay(100)
             val st = _state.value
             val c = st.settings

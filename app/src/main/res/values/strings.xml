@@ -733,7 +733,7 @@
     <string name="usb_format">Format gambar</string>
     <string name="screen_active">Layar HP sedang direkam</string>
     <string name="screen_stop">Hentikan rekam layar</string>
-    <string name="media_not_on_air">Tombol putar muncul saat video ini tampil di Program.</string>
+    <string name="media_not_on_air">Tombolnya aktif saat input ini tampil di Program.</string>
     <string name="media_position">Posisi</string>
     <string name="media_play">Putar</string>
     <string name="media_pause">Jeda</string>

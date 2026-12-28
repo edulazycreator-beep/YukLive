@@ -79,7 +79,9 @@ class StudioViewModel @Inject constructor(
     val messages: SharedFlow<UiMessage> = engine.messages
     val cameraState: StateFlow<CameraUiState> = camera.state
     val mixerState: StateFlow<MixerState> = mixer.state
-    /** Peredam bising AI menyala. Dipisah karena [mixerState] berubah terus mengikuti level suara. */
+    /** Level kanal saat ini (0..1). */
+    fun level(ch: AudioChannel): Float = mixer.level(ch)
+    /** Peredam bising AI menyala; dipisah supaya geseran volume tidak menyusun ulang seluruh Studio. */
     val noiseAi: StateFlow<Boolean> = mixer.state.map { it.noiseAi }.distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), mixer.state.value.noiseAi)
     val overlay: StateFlow<OverlayDocument> = overlayRepo.document

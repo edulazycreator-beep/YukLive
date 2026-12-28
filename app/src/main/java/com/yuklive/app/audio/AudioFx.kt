@@ -13,13 +13,23 @@ import kotlin.math.sqrt
 class DelayLine(private val size: Int) {
     private val data = ShortArray(size)
     private var w = 0
+    private var on = false
 
     fun process(buf: ShortArray, n: Int, delaySamples: Int) {
         val d = delaySamples.coerceIn(0, size - 1)
+        if (d == 0) {
+            on = false
+            return
+        }
+        // Baru dinyalakan: isi lama jangan sampai terdengar lagi.
+        if (!on) clear()
+        on = true
+        var r = (w - d + size) % size
         for (i in 0 until n) {
             data[w] = buf[i]
-            if (d > 0) buf[i] = data[(w - d + size) % size]
-            w = (w + 1) % size
+            buf[i] = data[r]
+            if (++w == size) w = 0
+            if (++r == size) r = 0
         }
     }
 

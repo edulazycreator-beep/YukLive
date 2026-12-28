@@ -764,6 +764,8 @@ fun videoIcon(kind: SourceKind): ImageVector = when (kind) {
 @Composable
 fun AudioPanel(
     mixer: MixerState,
+    /** Level kanal saat ini (0..1); dibaca meternya sendiri. */
+    level: (AudioChannel) -> Float,
     onMasterMute: (Boolean) -> Unit,
     onChannelMute: (AudioChannel, Boolean) -> Unit,
     onGain: (AudioChannel, Float) -> Unit,
@@ -811,7 +813,7 @@ fun AudioPanel(
                         PillToggle(!cs.muted, { on -> onChannelMute(ch, !on) })
                     }
                     Spacer(Modifier.height(6.dp))
-                    PeakMeter(if (cs.muted || mixer.masterMuted) 0f else cs.level)
+                    ChannelMeter({ if (mixer.masterMuted) 0f else level(ch) })
                     com.yuklive.app.ui.components.YukSlider(value = cs.gain, onValueChange = { onGain(ch, it) }, valueRange = 0f..2f)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.mixer_pan), style = YukType.LabelSmall, color = YukColors.TextSecondary)
@@ -1309,32 +1311,6 @@ private fun panLabel(p: Float): String = when {
     kotlin.math.abs(p) < 0.05f -> "C"
     p < 0 -> "L${(-p * 100).roundToInt()}"
     else -> "R${(p * 100).roundToInt()}"
-}
-
-/** Meter level ala OBS: hijau / kuning / merah + penanda puncak yang turun perlahan. */
-@Composable
-fun PeakMeter(level: Float, modifier: Modifier = Modifier) {
-    var peak by remember { mutableStateOf(0f) }
-    var peakAt by remember { mutableStateOf(0L) }
-    val now = System.currentTimeMillis()
-    if (level >= peak || now - peakAt > 1500) {
-        peak = level
-        peakAt = now
-    }
-    androidx.compose.foundation.Canvas(modifier.fillMaxWidth().height(6.dp)) {
-        drawRect(YukColors.Border)
-        val w = size.width * level.coerceIn(0f, 1f)
-        val yellow = size.width * 0.7f
-        val red = size.width * 0.9f
-        drawRect(YukColors.Success, size = androidx.compose.ui.geometry.Size(minOf(w, yellow), size.height))
-        if (w > yellow) drawRect(YukColors.Warning, androidx.compose.ui.geometry.Offset(yellow, 0f),
-            androidx.compose.ui.geometry.Size(minOf(w, red) - yellow, size.height))
-        if (w > red) drawRect(YukColors.Live, androidx.compose.ui.geometry.Offset(red, 0f),
-            androidx.compose.ui.geometry.Size(w - red, size.height))
-        val px = size.width * peak.coerceIn(0f, 1f)
-        drawRect(YukColors.TextPrimary, androidx.compose.ui.geometry.Offset((px - 2f).coerceAtLeast(0f), 0f),
-            androidx.compose.ui.geometry.Size(2f, size.height))
-    }
 }
 
 private fun snapEq(v: Float): Float = if (kotlin.math.abs(v) < 0.6f) 0f else (v * 2).roundToInt() / 2f

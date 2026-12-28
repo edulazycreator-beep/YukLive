@@ -51,6 +51,23 @@ fun LockOrientation(portrait: Boolean) {
     }
 }
 
+/**
+ * Selama layar ini terbuka cukup 60 Hz. Videonya paling cepat 60 gambar per detik, jadi 90 atau 120 Hz hanya menambah
+ * kerja GPU dan panas tanpa terlihat bedanya.
+ */
+@Composable
+fun CalmDisplay() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = view.context.findActivity()?.window
+        fun rate(hz: Float) {
+            window?.attributes = window?.attributes?.apply { preferredRefreshRate = hz }
+        }
+        rate(60f)
+        onDispose { rate(0f) }
+    }
+}
+
 /** Seperti LaunchedEffect, tapi berhenti selama aplikasi di layar belakang supaya tidak memakan baterai percuma. */
 @Composable
 fun VisibleEffect(vararg keys: Any?, block: suspend CoroutineScope.() -> Unit) {

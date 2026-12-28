@@ -1,5 +1,6 @@
 package com.yuklive.app.ui.theme
 
+import androidx.compose.runtime.remember
 import android.app.Activity
 import android.os.Build
 import android.view.View
@@ -7,9 +8,6 @@ import android.view.ViewTreeObserver
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -18,11 +16,6 @@ import com.yuklive.app.ui.util.findActivity
 
 /** Bagian layar yang digambar sistem: ikon jam dan baterai, serta splash saat aplikasi dibuka. */
 object SystemLook {
-    /** Layar yang selalu gelap (mis. mode kamera) sedang terbuka, apa pun temanya. */
-    private var darkScreens by mutableIntStateOf(0)
-
-    val lightBars: Boolean get() = YukColors.palette.light && darkScreens == 0
-
     /** Ikon hitam di latar terang, putih di latar gelap. */
     @Suppress("DEPRECATION")
     fun applyBars(activity: Activity, light: Boolean) {
@@ -51,7 +44,7 @@ object SystemLook {
     @Composable
     fun Bars() {
         val view = LocalView.current
-        val light = lightBars
+        val light = YukColors.palette.light
         val turned = LocalConfiguration.current
         fun put() = view.context.findActivity()?.let { applyBars(it, light) }
         DisposableEffect(view, light) {
@@ -68,10 +61,31 @@ object SystemLook {
         }
     }
 
-    /** Selama layar ini terbuka latarnya gelap, jadi ikon sistemnya putih. */
+    /**
+     * Selama layar ini terbuka semua warnanya memakai tema gelap, apa pun pilihan pengguna.
+     * Panggil hasilnya tepat sebelum pindah layar, supaya layar berikutnya langsung memakai temanya sendiri.
+     */
     @Composable
-    fun DarkScreen() = DisposableEffect(Unit) {
-        darkScreens++
-        onDispose { darkScreens-- }
+    fun rememberDarkScreen(): () -> Unit {
+        val hold = remember { DarkHold() }
+        DisposableEffect(hold) {
+            hold.take()
+            onDispose { hold.release() }
+        }
+        return hold::release
+    }
+
+    private class DarkHold {
+        private var held = false
+
+        fun take() {
+            if (!held) YukColors.darkScreens++
+            held = true
+        }
+
+        fun release() {
+            if (held) YukColors.darkScreens--
+            held = false
+        }
     }
 }

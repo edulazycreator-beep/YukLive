@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.studio
 
+import com.yuklive.app.ui.util.CalmDisplay
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.union
@@ -151,6 +152,7 @@ private fun StudioContent(
     val isLive = engine.isActive
     KeepScreenOn(enabled = isLive || engine.recording)
     LockOrientation(portrait = engine.settings.orientation == StreamOrientation.Portrait)
+    CalmDisplay()
 
     DisposableEffect(Unit) {
         vm.startMonitoring()
@@ -534,7 +536,7 @@ private fun StudioContent(
     val audioPanel: @Composable (Modifier) -> Unit = { m ->
         val mixer by vm.mixerState.collectAsStateWithLifecycle()
         AudioPanel(
-            mixer, vm::setMasterMuted, vm::setChannelMuted, vm::setGain,
+            mixer, vm::level, vm::setMasterMuted, vm::setChannelMuted, vm::setGain,
             onSelectMic = vm::selectMic, onRefreshMics = vm::refreshMics,
             onNoiseMode = vm::setNoiseMode, noiseAiAvailable = vm.noiseAiAvailable, onLimiter = vm::setLimiter,
             sounds = sounds,

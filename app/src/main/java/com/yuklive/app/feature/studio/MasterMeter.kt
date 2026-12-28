@@ -1,5 +1,9 @@
 package com.yuklive.app.feature.studio
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
@@ -79,6 +83,25 @@ internal fun MasterMeter(read: (FloatArray) -> Unit, vertical: Boolean, modifier
         val gap = 1.dp.toPx()
         val thick = ((if (vertical) size.width else size.height) - gap) / 2
         for (i in 0..1) bar(i * (thick + gap), thick, vertical, motion.level[i], motion.peak[i])
+    }
+}
+
+/** Meter satu kanal di tab Audio dan properti input. Hanya batangnya yang digambar ulang, bukan seluruh panel. */
+@Composable
+internal fun ChannelMeter(read: () -> Float, modifier: Modifier = Modifier) {
+    val latest by rememberUpdatedState(read)
+    val motion = remember { MeterMotion() }
+    val tick = remember { mutableLongStateOf(0L) }
+    VisibleEffect(motion) {
+        while (true) {
+            delay(100)
+            val now = SystemClock.elapsedRealtime()
+            if (motion.step(now) { it.fill(latest()) }) tick.longValue = now
+        }
+    }
+    Canvas(modifier.fillMaxWidth().height(6.dp)) {
+        @Suppress("UNUSED_VARIABLE") val again = tick.longValue
+        bar(0f, size.height, vertical = false, level = motion.level[0], peak = motion.peak[0])
     }
 }
 

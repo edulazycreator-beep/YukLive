@@ -2,6 +2,7 @@ package com.yuklive.app.ui.theme
 
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
@@ -50,9 +51,15 @@ object Palettes {
  * hijau berarti Preview, jadi Program ditandai putih dan LIVE merah. Warna status tetap khusus untuk status.
  */
 object YukColors {
-    /** Tema sekarang. Layar yang membaca warnanya ikut berganti sendiri. */
-    var palette: Palette by mutableStateOf(Palettes.Dark)
+    /** Tema pilihan pengguna. */
+    var chosen: Palette by mutableStateOf(Palettes.Dark)
         private set
+
+    /** Banyaknya layar yang selalu gelap (mis. mode kamera) yang sedang terbuka. */
+    internal var darkScreens by mutableIntStateOf(0)
+
+    /** Tema yang sedang tampil. Layar yang membaca warnanya ikut berganti sendiri. */
+    val palette: Palette get() = if (darkScreens > 0) Palettes.Dark else chosen
 
     // Dasar (nama "Black" dipertahankan: latar utama aplikasi)
     val Black: Color get() = palette.background
@@ -84,11 +91,11 @@ object YukColors {
 
     /** Dipanggil sebelum layar pertama muncul, supaya tidak berkedip ke tema lain. */
     fun load(context: Context) {
-        palette = Palettes.of(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null))
+        chosen = Palettes.of(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null))
     }
 
     fun choose(context: Context, next: Palette) {
-        palette = next
+        chosen = next
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, next.id).apply()
     }
 }

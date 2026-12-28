@@ -1,24 +1,28 @@
 package com.yuklive.app.feature.camera
 
+import com.yuklive.app.ui.util.CalmDisplay
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Cameraswitch
@@ -26,11 +30,13 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FlashOff
 import androidx.compose.material.icons.outlined.FlashOn
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,6 +44,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -45,22 +53,24 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuklive.app.R
-import com.yuklive.app.feature.studio.DockIcon
 import com.yuklive.app.feature.studio.PermissionGate
 import com.yuklive.app.stream.EngineState
 import com.yuklive.app.stream.StreamEngine
+import com.yuklive.app.ui.components.BlinkingDot
+import com.yuklive.app.ui.components.HoldButton
 import com.yuklive.app.ui.components.PillButton
+import com.yuklive.app.ui.components.PillIconButton
 import com.yuklive.app.ui.components.PillVariant
-import com.yuklive.app.ui.components.ScrollPills
-import com.yuklive.app.ui.components.YukLabel
-import com.yuklive.app.ui.components.YukSlider
 import com.yuklive.app.ui.components.YukTextField
 import com.yuklive.app.ui.theme.Dimens
+import com.yuklive.app.ui.theme.PillShape
 import com.yuklive.app.ui.theme.SharpShape
+import com.yuklive.app.ui.theme.SystemLook
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
 import com.yuklive.app.ui.util.KeepScreenOn
 import com.yuklive.app.ui.util.LockOrientation
+import com.yuklive.app.ui.util.VisibleEffect
 import com.yuklive.app.ui.util.rememberLocalNetworkAccess
 import com.yuklive.app.video.phone.PhoneCameraServer
 import com.yuklive.app.video.phone.PhoneCameraState
@@ -70,6 +80,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 import javax.inject.Inject
+import kotlin.math.pow
 
 @HiltViewModel
 class CameraModeViewModel @Inject constructor(
@@ -83,11 +94,11 @@ class CameraModeViewModel @Inject constructor(
 /** HP ini menjadi kamera untuk OPhoneLive di HP lain. */
 @Composable
 fun CameraModeScreen(onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
     val vm: CameraModeViewModel = hiltViewModel()
     val engine by vm.engineState.collectAsStateWithLifecycle()
     if (engine.isActive || engine.recording) {
         // Kamera dan encoder sedang dipakai siaran HP ini sendiri.
+        BackHandler(onBack = onBack)
         Column(Modifier.fillMaxSize().padding(Dimens.ScreenPadding), verticalArrangement = Arrangement.Center) {
             Text(stringResource(R.string.camera_mode_busy), style = YukType.Body, color = YukColors.TextPrimary)
             Spacer(Modifier.height(Dimens.S2))
@@ -98,11 +109,22 @@ fun CameraModeScreen(onBack: () -> Unit) {
     PermissionGate { CameraModeContent(vm.server, onBack) }
 }
 
+/**
+ * Gambar di tengah tanpa ada yang menutupinya, tombol di sisi kiri dan kanan. Selalu gelap: layar yang terang
+ * mengganggu juru kamera dan memantul di lensa.
+ */
 @Composable
 private fun CameraModeContent(server: PhoneCameraServer, onBack: () -> Unit) {
     val st by server.state.collectAsStateWithLifecycle()
     KeepScreenOn(true)
     LockOrientation(portrait = false)
+    CalmDisplay()
+    val endDark = SystemLook.rememberDarkScreen()
+    val leave = {
+        endDark()
+        onBack()
+    }
+    BackHandler(onBack = leave)
 
     var denied by remember { mutableStateOf(false) }
     val withLocalNetwork = rememberLocalNetworkAccess { denied = true }
@@ -110,85 +132,43 @@ private fun CameraModeContent(server: PhoneCameraServer, onBack: () -> Unit) {
         withLocalNetwork { server.startServer() }
         onStopOrDispose { server.stopServer() }
     }
-    LaunchedEffect(Unit) {
+    VisibleEffect(Unit) {
         while (true) {
             server.refreshAddress()
             delay(5_000)
         }
     }
 
-    val (color, label) = when (st.tally) {
-        Tally.Live -> YukColors.Live to stringResource(R.string.tally_live)
-        Tally.Program -> YukColors.TextPrimary to stringResource(R.string.tally_program)
-        Tally.Preview -> YukColors.Success to stringResource(R.string.tally_preview)
-        Tally.Off -> Color.Transparent to null
-    }
-    Box(Modifier.fillMaxSize().background(YukColors.Black)) {
-        CameraPreview(server, Modifier.align(Alignment.Center))
-        // Bingkai tebal supaya terlihat dari kejauhan oleh juru kamera.
-        Box(Modifier.fillMaxSize().border(if (st.tally == Tally.Live) 10.dp else 6.dp, color))
-        if (label != null) {
-            Text(
-                label.uppercase(), style = YukType.Title,
-                color = if (st.tally == Tally.Live) YukColors.TextPrimary else YukColors.Black,
-                modifier = Modifier.align(Alignment.TopCenter).background(color).padding(horizontal = 20.dp, vertical = 8.dp),
-            )
-        }
-        Column(Modifier.align(Alignment.TopStart).padding(16.dp).background(YukColors.Overlay).padding(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                DockIcon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back), onClick = onBack)
+    Row(Modifier.fillMaxSize().background(YukColors.Black).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Column(Modifier.width(LEFT_RAIL).fillMaxHeight().padding(vertical = 4.dp)) {
+            Box(Modifier.size(48.dp).clickable(onClick = leave), contentAlignment = Alignment.Center) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back), tint = YukColors.TextPrimary)
+            }
+            Spacer(Modifier.weight(1f))
+            Column(Modifier.padding(start = 14.dp, end = 4.dp, bottom = 4.dp)) {
                 CameraName(st.name, server::setName)
+                Spacer(Modifier.height(4.dp))
+                Connection(st, denied)
             }
         }
+        Viewfinder(server, st, Modifier.weight(1f).fillMaxHeight())
         Column(
-            Modifier.align(Alignment.TopEnd).padding(16.dp).background(YukColors.Overlay).padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.End,
+            Modifier.width(RIGHT_RAIL).fillMaxHeight().padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            when {
-                denied -> Text(stringResource(R.string.local_network_denied), style = YukType.BodySmall, color = YukColors.Warning)
-                st.studios.isNotEmpty() -> {
-                    YukLabel(stringResource(R.string.camera_mode_connected), color = YukColors.Success)
-                    Text(st.studios.joinToString(), style = YukType.Body, color = YukColors.TextPrimary)
-                    if (st.slow) Text(stringResource(R.string.camera_mode_slow), style = YukType.BodySmall, color = YukColors.Warning)
-                }
-                st.ip == null -> Text(stringResource(R.string.remote_no_wifi), style = YukType.BodySmall, color = YukColors.Warning)
-                else -> {
-                    YukLabel(stringResource(R.string.camera_mode_waiting))
-                    Text(st.ip.orEmpty(), style = YukType.Mono, color = YukColors.TextPrimary)
-                    Text(
-                        stringResource(R.string.camera_mode_how), style = YukType.BodySmall, color = YukColors.TextSecondary,
-                        modifier = Modifier.width(240.dp).padding(top = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                    )
-                }
-            }
-        }
-        if (st.cameraError) {
-            Text(
-                stringResource(R.string.msg_camera_error), style = YukType.Body, color = YukColors.Warning,
-                modifier = Modifier.align(Alignment.Center).background(YukColors.Overlay).padding(12.dp),
-            )
-        }
-        Row(
-            Modifier.align(Alignment.BottomCenter).padding(16.dp).background(YukColors.Overlay).padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (st.canFlip) DockIcon(Icons.Outlined.Cameraswitch, stringResource(R.string.camera_mode_flip), onClick = server::flip)
+            Box(
+                Modifier.size(56.dp, 36.dp).border(1.dp, YukColors.BorderStrong, PillShape).clickable { server.setFullHd(!st.fullHd) },
+                contentAlignment = Alignment.Center,
+            ) { Text(if (st.fullHd) "1080p" else "720p", style = YukType.Mono, color = YukColors.TextPrimary) }
+            if (st.canFlip) PillIconButton(Icons.Outlined.Cameraswitch, stringResource(R.string.camera_mode_flip), server::flip)
             if (st.torchAvailable) {
-                DockIcon(
+                PillIconButton(
                     if (st.torch) Icons.Outlined.FlashOn else Icons.Outlined.FlashOff, stringResource(R.string.camera_mode_torch),
-                    onClick = { server.setTorch(!st.torch) },
+                    { server.setTorch(!st.torch) }, active = st.torch,
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            Text(String.format(Locale.US, "%.1fx", st.zoom), style = YukType.Mono, color = YukColors.TextPrimary)
-            Spacer(Modifier.width(8.dp))
-            if (st.zoomRange.endInclusive > st.zoomRange.start) {
-                YukSlider(st.zoom, server::setZoom, Modifier.width(180.dp), valueRange = st.zoomRange)
-            }
-            Spacer(Modifier.width(12.dp))
-            Box(Modifier.width(150.dp)) {
-                ScrollPills(listOf("720p", "1080p"), if (st.fullHd) 1 else 0, { server.setFullHd(it == 1) })
-            }
+            Spacer(Modifier.weight(1f))
+            if (st.zoomRange.endInclusive > st.zoomRange.start) ZoomCapsule(server, st.zoom)
         }
     }
     st.request?.let { req ->
@@ -205,11 +185,100 @@ private fun CameraModeContent(server: PhoneCameraServer, onBack: () -> Unit) {
     }
 }
 
+/** Status sambungan: menunggu, tersambung, atau apa yang menghalangi. */
+@Composable
+private fun Connection(st: PhoneCameraState, denied: Boolean) {
+    val connected = st.studios.isNotEmpty()
+    val problem = when {
+        denied -> R.string.local_network_denied
+        st.ip == null && !connected -> R.string.remote_no_wifi
+        connected && st.slow -> R.string.camera_mode_slow
+        else -> null
+    }
+    if (!denied && (connected || st.ip != null)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BlinkingDot(if (connected) YukColors.Success else YukColors.Warning, blinking = !connected)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                stringResource(if (connected) R.string.camera_mode_connected else R.string.camera_mode_waiting),
+                style = YukType.BodySmall, color = YukColors.TextSecondary,
+            )
+        }
+        Text(
+            if (connected) st.studios.joinToString() else st.ip.orEmpty(), style = YukType.Mono, color = YukColors.TextPrimary,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
+        )
+        if (!connected) Text(
+            stringResource(R.string.camera_mode_how), style = YukType.BodySmall, color = YukColors.TextSecondary,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+    }
+    if (problem != null) Text(stringResource(problem), style = YukType.BodySmall, color = YukColors.Warning, modifier = Modifier.padding(top = 4.dp))
+}
+
+/** Gambar kamera dengan bingkai tally di luarnya, supaya terlihat dari jauh tanpa menutupi gambar. */
+@Composable
+private fun Viewfinder(server: PhoneCameraServer, st: PhoneCameraState, modifier: Modifier) {
+    val (color, label) = when (st.tally) {
+        Tally.Live -> YukColors.Live to stringResource(R.string.tally_live)
+        Tally.Program -> Color.White to stringResource(R.string.tally_program)
+        Tally.Preview -> YukColors.Success to stringResource(R.string.tally_preview)
+        Tally.Off -> YukColors.Border to null
+    }
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val width = minOf(maxWidth - TALLY * 2, (maxHeight - TALLY * 2) * 16f / 9f)
+        val height = width * 9f / 16f
+        Box(
+            Modifier.size(width + TALLY * 2, height + TALLY * 2).border(if (label == null) 1.dp else TALLY, color).padding(TALLY),
+            contentAlignment = Alignment.Center,
+        ) {
+            CameraPreview(server, Modifier.fillMaxSize())
+            if (label != null) {
+                Text(
+                    label.uppercase(), style = YukType.TitleSmall, color = if (st.tally == Tally.Live) Color.White else Color.Black,
+                    modifier = Modifier.align(Alignment.TopCenter).background(color).padding(horizontal = 18.dp, vertical = 4.dp),
+                )
+            }
+            if (st.cameraError) {
+                Text(
+                    stringResource(R.string.msg_camera_error), style = YukType.Body, color = YukColors.Warning, textAlign = TextAlign.Center,
+                    modifier = Modifier.background(YukColors.Overlay).padding(12.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Tahan + atau − untuk zoom halus, ketuk angkanya untuk kembali ke 1x. */
+@Composable
+private fun ZoomCapsule(server: PhoneCameraServer, zoom: Float) {
+    var direction by remember { mutableIntStateOf(0) }
+    LaunchedEffect(direction) {
+        while (direction != 0) {
+            server.setZoom(server.state.value.zoom * 2f.pow(direction * ZOOM_STEP))
+            delay(33)
+        }
+    }
+    Column(Modifier.border(1.dp, YukColors.BorderStrong, PillShape), horizontalAlignment = Alignment.CenterHorizontally) {
+        HoldButton("+", stringResource(R.string.cam_zoom_in), outline = false) { direction = if (it) 1 else 0 }
+        Box(Modifier.size(48.dp, 28.dp).clickable { server.setZoom(1f) }, contentAlignment = Alignment.Center) {
+            Text(String.format(Locale.US, "%.1fx", zoom), style = YukType.Mono, color = YukColors.TextPrimary)
+        }
+        HoldButton("−", stringResource(R.string.cam_zoom_out), outline = false) { direction = if (it) -1 else 0 }
+    }
+}
+
 @Composable
 private fun CameraName(name: String, onRename: (String) -> Unit) {
     var editing by remember { mutableStateOf(false) }
-    Text(name, style = YukType.Body, color = YukColors.TextPrimary, maxLines = 1)
-    DockIcon(Icons.Outlined.Edit, stringResource(R.string.action_rename)) { editing = true }
+    Row(Modifier.clickable { editing = true }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            name, style = YukType.TitleSmall, color = YukColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Spacer(Modifier.width(6.dp))
+        Icon(Icons.Outlined.Edit, stringResource(R.string.action_rename), tint = YukColors.TextSecondary, modifier = Modifier.size(16.dp))
+    }
     if (!editing) return
     var value by remember { mutableStateOf(name) }
     AlertDialog(
@@ -233,7 +302,7 @@ private fun CameraName(name: String, onRename: (String) -> Unit) {
 private fun CameraPreview(server: PhoneCameraServer, modifier: Modifier) {
     DisposableEffect(server) { onDispose { server.setPreview(null) } }
     AndroidView(
-        modifier = modifier.fillMaxHeight().aspectRatio(16f / 9f, matchHeightConstraintsFirst = true),
+        modifier = modifier,
         factory = { ctx ->
             SurfaceView(ctx).also { v ->
                 v.holder.setFixedSize(1280, 720)
@@ -254,3 +323,10 @@ private fun CameraPreview(server: PhoneCameraServer, modifier: Modifier) {
         },
     )
 }
+
+private val LEFT_RAIL = 136.dp
+private val RIGHT_RAIL = 76.dp
+private val TALLY = 7.dp
+
+/** Perubahan zoom per langkah, dalam kelipatan dua: sekitar satu detik dari 1x ke 2x. */
+private const val ZOOM_STEP = 0.034f

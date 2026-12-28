@@ -60,7 +60,6 @@ import com.yuklive.app.ui.components.RowGroup
 import com.yuklive.app.ui.components.ScrollPills
 import com.yuklive.app.ui.components.StatusBanner
 import com.yuklive.app.ui.components.ToggleRow
-import com.yuklive.app.ui.components.VuMeter
 import com.yuklive.app.ui.components.YukLabel
 import com.yuklive.app.ui.components.YukTextField
 import com.yuklive.app.ui.theme.Dimens
@@ -282,22 +281,29 @@ private fun ScreenInput(vm: StudioViewModel) {
 private fun MediaControls(layer: OverlayLayer, vm: StudioViewModel) {
     val st = rememberMediaStatus(layer, vm)
     val (target, drag) = rememberSeek(layer.id to layer.mediaUri) { vm.seekMedia(layer.id, it) }
-    if (st == null) {
-        StatusBanner(stringResource(R.string.media_not_on_air), YukColors.TextSecondary)
-    } else {
-        val length = st.durationMs.coerceAtLeast(1L).toFloat()
-        val at = (target ?: st.positionMs.toFloat()).coerceIn(0f, length)
-        LabeledSlider(stringResource(R.string.media_position), "${clock(at.toLong())} / ${clock(st.durationMs)}", at, drag, valueRange = 0f..length)
-        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
-            PillButton(
-                stringResource(if (st.playing) R.string.media_pause else R.string.media_play), onClick = { vm.toggleMedia(layer.id) },
-                icon = if (st.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, height = 40.dp, modifier = Modifier.weight(1f),
-            )
-            PillButton(
-                stringResource(R.string.media_restart), onClick = { vm.seekMedia(layer.id, 0L) }, variant = PillVariant.Secondary,
-                icon = Icons.Outlined.SkipPrevious, height = 40.dp, modifier = Modifier.weight(1f),
-            )
-        }
+    val ready = st != null
+    val total = st?.durationMs ?: 0L
+    val length = total.coerceAtLeast(1L).toFloat()
+    val at = (target ?: (st?.positionMs ?: 0L).toFloat()).coerceIn(0f, length)
+    val playing = st?.playing == true
+    LabeledSlider(
+        stringResource(R.string.media_position), if (ready) "${clock(at.toLong())} / ${clock(total)}" else stringResource(R.string.media_not_on_air_short),
+        at, drag, valueRange = 0f..length, enabled = ready,
+    )
+    // Tombolnya selalu ada; diredupkan selama videonya belum tayang.
+    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+        PillButton(
+            stringResource(if (playing) R.string.media_pause else R.string.media_play), onClick = { vm.toggleMedia(layer.id) }, enabled = ready,
+            icon = if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, height = 40.dp, modifier = Modifier.weight(1f),
+        )
+        PillButton(
+            stringResource(R.string.media_restart), onClick = { vm.seekMedia(layer.id, 0L) }, enabled = ready, variant = PillVariant.Secondary,
+            icon = Icons.Outlined.SkipPrevious, height = 40.dp, modifier = Modifier.weight(1f),
+        )
+    }
+    if (!ready) {
+        Spacer(Modifier.height(Dimens.S1))
+        Hint(R.string.media_not_on_air)
     }
     Spacer(Modifier.height(Dimens.S1))
     RowGroup {
@@ -682,7 +688,7 @@ private fun AudioTab(layer: OverlayLayer, vm: StudioViewModel) {
     fun channel(ch: AudioChannel, hint: Int) {
         val cs = mixer.channels.getValue(ch)
         RowGroup { ToggleRow(stringResource(R.string.prop_sound_on), !cs.muted, { on -> vm.setChannelMuted(ch, !on) }) }
-        VuMeter(if (cs.muted || mixer.masterMuted) 0f else cs.level)
+        ChannelMeter({ if (mixer.masterMuted) 0f else vm.level(ch) })
         VolumeSlider(cs.gain) { vm.setGain(ch, it) }
         Hint(hint)
     }
