@@ -29,14 +29,10 @@ http.createServer((q, s) => { const f = path.join('web', q.url.split('?')[0]); i
   const page = await B.newPage(); await tapped(page); const GL=[]; page.on('console',(m)=>GL.push(m.type()+' '+m.text().slice(0,220)));
   await page.setViewport({ width: 390, height: 780, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   await page.setUserAgent('Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36');
-  const url = `https://vdo.ninja/?push=${guest}&view=${me}&webcam&label&quality=1&title=` + encodeURIComponent('Siaran wartamimi');
+  const url = `https://vdo.ninja/?push=${guest}&view=${me}&webcam&quality=1`;
   console.log(url); await page.goto(url, { waitUntil: 'domcontentloaded' });
   const seen = async (t) => { await page.screenshot({ path: `out/tamu-${t}.png` }); console.log(t, JSON.stringify(await page.evaluate(() => { const vis = (e) => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 4 && r.height > 4 && c.visibility !== 'hidden' && c.display !== 'none' && r.top < innerHeight && r.bottom > 0; }; return { title: document.title, tombol: [...document.querySelectorAll('button,input,select,[role=button]')].filter(vis).map((e) => (e.id || '') + '|' + (e.innerText || e.value || e.placeholder || '').trim().slice(0, 60)), lebar: document.documentElement.scrollWidth }; }))); };
   await sleep(3500); await seen('1-buka');
-  // Kotak nama muncul lebih dulu (label kosong)
-  const named = await page.evaluate(() => { const i = [...document.querySelectorAll('input')].find((e) => e.getBoundingClientRect().width > 40 && /prompt|name|label/i.test(e.id + e.placeholder + e.className)); if (!i) return null; i.focus(); return i.id || i.className || 'ada'; });
-  console.log('kotak nama', named);
-  if (named) { await page.keyboard.type('Budi'); await sleep(300); await seen('2-nama'); await page.keyboard.press('Enter'); await sleep(1500); }
   await sleep(2500); await seen('3-kamera');
   const start = await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((e) => e.getBoundingClientRect().width > 20 && /start|join|share/i.test(e.innerText + e.id)); if (!b) return null; const t = b.id + '|' + b.innerText; b.click(); return t; });
   console.log('tombol mulai', start);
