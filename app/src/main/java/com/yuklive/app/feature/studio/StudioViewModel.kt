@@ -295,7 +295,7 @@ class StudioViewModel @Inject constructor(
 
     // OPLCall
     val callStates = calls.states
-    fun callLink(id: String): String = calls.link(id, "OPLCall")
+    fun callLink(id: String): String = calls.link(id)
 
     // Kontrol halaman web
     fun webPage(id: String) = engine.webPage(id)

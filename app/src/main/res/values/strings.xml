@@ -1090,7 +1090,7 @@
     <string name="project_ask">Ganti semua scene yang ada sekarang, atau tambahkan ke scene yang sudah ada?</string>
     <string name="project_replace">Ganti semua scene</string>
     <string name="project_add">Tambahkan ke scene sekarang</string>
-    <string name="project_saved">Project tersimpan. Stream key dan API key tidak ikut di dalamnya.</string>
+    <string name="project_saved">Project tersimpan. Stream key, API key, dan sandi Wi-Fi tidak ikut. Alamat halaman web ikut, jadi berhati-hatilah kalau isinya rahasia.</string>
     <string name="project_saved_missing">Project tersimpan, tapi %1$d file tidak bisa dibaca (mungkin sudah dihapus atau dipindah).</string>
     <string name="project_save_failed">Project tidak bisa disimpan. Periksa ruang penyimpanan lalu coba lagi.</string>
     <string name="project_open_failed">Project tidak bisa dibuka. File-nya mungkin rusak atau ruang penyimpanan habis.</string>

@@ -1086,7 +1086,7 @@
     <string name="project_ask">Replace all current scenes, or add these to them?</string>
     <string name="project_replace">Replace all scenes</string>
     <string name="project_add">Add to current scenes</string>
-    <string name="project_saved">Project saved. Stream keys and API keys are not included.</string>
+    <string name="project_saved">Project saved. Stream keys, API keys, and Wi-Fi passwords are not included. Web page addresses are, so be careful if they are private.</string>
     <string name="project_saved_missing">Project saved, but %1$d files could not be read (they may have been deleted or moved).</string>
     <string name="project_save_failed">The project could not be saved. Check your storage space and try again.</string>
     <string name="project_open_failed">The project could not be opened. The file may be damaged or storage is full.</string>

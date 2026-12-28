@@ -50,9 +50,11 @@ class CallHub @Inject constructor(@ApplicationContext private val context: Conte
         return buildString { repeat(16) { append(LETTERS[random.nextInt(LETTERS.length)]) } }
     }
 
-    /** Tautan yang dikirim ke tamu. */
-    fun link(id: String, title: String): String = GUEST_PAGE +
-        "?push=${guest(id)}&view=${host(id)}&webcam&label&quality=1&videobitrate=4000&autostart=0&cleanviewer&title=" + android.net.Uri.encode(title)
+    /**
+     * Tautan yang dikirim ke tamu: langsung ke pilihan kamera, tinggal menekan START. Tanpa autostart, supaya
+     * tamu sempat melihat dirinya dulu sebelum masuk siaran.
+     */
+    fun link(id: String): String = "$GUEST_PAGE?push=${guest(id)}&view=${host(id)}&webcam&quality=1"
 
     fun isLive(id: String): Boolean = _states.value[id]?.status == CallStatus.Live
 

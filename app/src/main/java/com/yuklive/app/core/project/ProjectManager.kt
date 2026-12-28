@@ -1,5 +1,6 @@
 package com.yuklive.app.core.project
 
+import com.yuklive.app.video.network.NetworkInputHub
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -76,6 +77,7 @@ class ProjectManager @Inject constructor(
     private val fonts: FontRegistry,
     private val decks: DeckStore,
     private val calls: CallHub,
+    private val network: NetworkInputHub,
     private val engine: StreamEngine,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -323,21 +325,30 @@ class ProjectManager @Inject constructor(
         )
     }
 
+    /** Pengirim Wi-Fi diatur per HP; yang tidak dikenal di sini diganti pengirim baru yang siap diatur. */
+    private fun withSenders(scenes: List<Scene>): List<Scene> {
+        val own = HashMap<String?, String>()
+        fun fix(l: OverlayLayer) = if (l.type != LayerType.Video || l.videoSource != SourceKind.Wifi || l.mediaUri?.let(network::config) != null) l
+        else l.copy(mediaUri = own.getOrPut(l.mediaUri) { network.pick(own.values.toSet()) })
+        return scenes.map { it.copy(layers = it.layers.map(::fix), verticalLayers = it.verticalLayers.map(::fix)) }
+    }
+
     private suspend fun put(p: Loaded, replace: Boolean) {
+        val scenes = withSenders(p.scenes)
         decks.reload()
         luts.refresh()
         fonts.refresh()
         if (!replace) {
             val room = OverlayDocument.MAX_SCENES - overlay.document.value.scenes.size
             if (room <= 0) throw ProjectException(R.string.project_no_room)
-            overlay.update { it.copy(scenes = it.scenes + p.scenes.take(room), activeSceneId = it.activeSceneId ?: it.activeScene.id) }
+            overlay.update { it.copy(scenes = it.scenes + scenes.take(room), activeSceneId = it.activeSceneId ?: it.activeScene.id) }
             if (p.music.isNotEmpty()) music.setTracks(music.state.value.tracks + p.music)
             if (p.sounds.isNotEmpty()) sounds.setPads(sounds.state.value.pads + p.sounds)
-            _state.value = if (p.scenes.size > room) ProjectState.Done(R.string.project_added_some, ok = true, count = room) else ProjectState.Done(R.string.project_opened, ok = true)
+            _state.value = if (scenes.size > room) ProjectState.Done(R.string.project_added_some, ok = true, count = room) else ProjectState.Done(R.string.project_opened, ok = true)
             return
         }
         // Bisa dibatalkan dengan Urungkan di Studio, seperti perubahan scene lainnya.
-        overlay.update { OverlayDocument(scenes = p.scenes.take(OverlayDocument.MAX_SCENES), activeSceneId = p.active ?: p.scenes.first().id) }
+        overlay.update { OverlayDocument(scenes = scenes.take(OverlayDocument.MAX_SCENES), activeSceneId = p.active ?: scenes.first().id) }
         engine.showActiveScene()
         if (p.music.isNotEmpty()) music.setTracks(p.music)
         if (p.sounds.isNotEmpty()) sounds.setPads(p.sounds)
