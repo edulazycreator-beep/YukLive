@@ -84,7 +84,10 @@ class RadioHub @Inject constructor(
                 override fun onMediaMetadataChanged(meta: MediaMetadata) = _states.update { it + (url to (it[url] ?: RadioState()).copy(title = meta.title?.toString()?.trim().orEmpty().take(120))) }
                 override fun onPlayerError(error: PlaybackException) {
                     // Alamat HLS yang tidak berakhiran .m3u8 baru ketahuan setelah isinya tidak dikenali.
-                    if (error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED && !hls) hls = true
+                    when (error.errorCode) {
+                        PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED -> hls = true
+                        PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED, PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED -> hls = false
+                    }
                     note(RadioStatus.Error)
                     retry()
                 }

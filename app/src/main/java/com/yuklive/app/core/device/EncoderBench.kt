@@ -39,16 +39,22 @@ internal object EncoderBench {
     private class Run(private val width: Int, private val height: Int, private val kbps: Int, private val rate: Int) {
         private val result = CompletableDeferred<Int>()
         private val done = AtomicInteger()
+        @Volatile private var startAt = 0L
         @Volatile private var firstAt = 0L
         @Volatile private var lastAt = 0L
         @Volatile private var codec: MediaCodec? = null
 
         suspend fun fps(): Int {
             Thread(::work, "EncoderBench").start()
-            val fps = withTimeoutOrNull(MAX_WAIT_MS) { result.await() }
-            // Encoder yang macet menahan thread penggambarnya; melepasnya membebaskan keduanya.
-            if (fps == null) runCatching { codec?.release() }
-            return fps ?: 0
+            try {
+                val fps = withTimeoutOrNull(MAX_WAIT_MS) { result.await() }
+                // Encoder yang macet menahan thread penggambarnya; melepasnya membebaskan keduanya.
+                if (fps == null) runCatching { codec?.release() }
+                return fps ?: 0
+            } finally {
+                // Tes dilewati: encodernya segera dilepas, karena siaran akan memakainya.
+                result.complete(0)
+            }
         }
 
         private fun format() = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
@@ -72,14 +78,15 @@ internal object EncoderBench {
                 surface = c.createInputSurface()
                 c.start()
                 pattern = TestPattern(surface, width, height)
-                val until = SystemClock.elapsedRealtime() + DRAW_MS
+                val began = SystemClock.elapsedRealtime()
+                // HP yang sangat lambat diberi waktu lebih, supaya tetap terukur dan tidak dikira gagal.
+                fun more() = SystemClock.elapsedRealtime() - began < (if (done.get() >= WARM_UP + MIN_FRAMES) DRAW_MS else SLOW_MS)
                 var n = 0
                 // Menggambar menunggu sendiri kalau encoder belum sanggup menerima gambar berikutnya.
-                while (n < MAX_FRAMES && SystemClock.elapsedRealtime() < until && !result.isCompleted) pattern.draw(n++)
+                while (n < MAX_FRAMES && !result.isCompleted && more()) pattern.draw(n++)
                 Thread.sleep(60)
-                val frames = done.get() - WARM_UP
-                val ns = lastAt - firstAt
-                if (frames >= 5 && ns > 0) fps = (frames * 1_000_000_000.0 / ns).roundToInt()
+                val all = done.get()
+                fps = if (all >= WARM_UP + MIN_FRAMES) rate(all - WARM_UP, lastAt - firstAt) else rate(all - 1, lastAt - startAt)
             } catch (_: Throwable) {
                 fps = 0
             } finally {
@@ -91,6 +98,8 @@ internal object EncoderBench {
                 result.complete(fps)
             }
         }
+
+        private fun rate(frames: Int, ns: Long): Int = if (frames < 1 || ns <= 0) 0 else (frames * 1_000_000_000.0 / ns).roundToInt()
 
         private val counter = object : MediaCodec.Callback() {
             override fun onInputBufferAvailable(codec: MediaCodec, index: Int) = Unit
@@ -104,7 +113,10 @@ internal object EncoderBench {
                 runCatching { codec.releaseOutputBuffer(index, false) }
                 if (!real) return
                 val now = System.nanoTime()
-                if (done.incrementAndGet() == WARM_UP) firstAt = now
+                when (done.incrementAndGet()) {
+                    1 -> startAt = now
+                    WARM_UP -> firstAt = now
+                }
                 lastAt = now
             }
         }
@@ -164,9 +176,11 @@ internal object EncoderBench {
     }
 
     private const val WARM_UP = 8
+    private const val MIN_FRAMES = 5
     private const val MAX_FRAMES = 150
     private const val DRAW_MS = 800L
-    private const val MAX_WAIT_MS = 4_000L
+    private const val SLOW_MS = 2_500L
+    private const val MAX_WAIT_MS = 5_000L
 
     private const val VERTEX = "attribute vec2 a; varying vec2 p; void main() { p = a; gl_Position = vec4(a, 0.0, 1.0); }"
     private const val FRAGMENT = """

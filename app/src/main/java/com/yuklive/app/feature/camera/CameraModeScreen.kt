@@ -273,7 +273,7 @@ private fun CameraName(name: String, onRename: (String) -> Unit) {
     var editing by remember { mutableStateOf(false) }
     Row(Modifier.clickable { editing = true }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            name, style = YukType.TitleSmall, color = YukColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            name, style = YukType.TitleSmall, color = YukColors.TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
         Spacer(Modifier.width(6.dp))

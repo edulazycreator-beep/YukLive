@@ -554,7 +554,7 @@ private fun StudioContent(
     val scenePanel: @Composable (Modifier) -> Unit = { m -> scenesPanel(m) }
     // Tab OVERLAY (= Sources di OBS): subtitle & layer di atas, sumber video paling bawah.
     val overlayPanel: @Composable (Modifier) -> Unit = { m ->
-        SourceList(m, stringResource(if (verticalEdit) R.string.dock_overlay_portrait else R.string.dock_overlay, editingScene.name), items) { sheet = Sheet.AddOverlay }
+        SourceList(m, if (verticalEdit) stringResource(R.string.dock_overlay_portrait) else stringResource(R.string.dock_overlay, editingScene.name), items) { sheet = Sheet.AddOverlay }
     }
     val audioPanel: @Composable (Modifier) -> Unit = { m ->
         val mixer by vm.mixerState.collectAsStateWithLifecycle()

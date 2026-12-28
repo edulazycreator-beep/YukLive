@@ -699,10 +699,10 @@
     <string name="zoom_x">Move left / right</string>
     <string name="zoom_y">Move up / down</string>
     <string name="score_hint">Other scoreboards with the same team names change too. You can also change the score from the Controls tab and the remote.</string>
-    <string name="fallback_title">Backup scene</string>
+    <string name="fallback_title">Safety scene</string>
     <string name="fallback_hint">While live or recording, the stream moves to this scene if the largest input drops for 3 seconds, then returns once it is back.</string>
     <string name="fallback_off">Off</string>
-    <string name="msg_fallback_on">Input lost. The stream moved to the backup scene.</string>
+    <string name="msg_fallback_on">Input lost. The stream moved to the safety scene.</string>
     <string name="msg_fallback_back">Input is back. Returned to the previous scene.</string>
     <string name="replay_play_title">Replay on stream</string>
     <string name="replay_play_hint">The slow-motion button appears next to the stage while live or recording. Tap it again to stop.</string>
@@ -805,7 +805,7 @@
     <string name="ai_test">Test</string>
     <string name="ai_working">Working…</string>
     <string name="ai_test_ok">Connected. Model: %1$s</string>
-    <string name="ai_privacy">Text you process (prompts, transcripts, chat) is sent to this provider and billed to your account there. The API key is stored encrypted on this phone only and is never in the backup file.</string>
+    <string name="ai_privacy">Text you process (prompts, transcripts, chat) is sent to this provider and billed to your account there. The API key is stored encrypted on this phone only and is never in the project file.</string>
     <string name="ai_setup_first">Set up an AI provider first.</string>
     <string name="ai_err_no_key">No API key yet.</string>
     <string name="ai_err_no_address">No server address yet.</string>
@@ -873,7 +873,7 @@
     <string name="dock_unlock">Unlock</string>
     <string name="fold_show">View &amp; transitions</string>
     <string name="fold_tools">Tools</string>
-    <string name="fold_safety">Backup &amp; replay</string>
+    <string name="fold_safety">Safety scene &amp; replay</string>
     <string name="fold_stream">Destination &amp; quality</string>
     <string name="fold_open">Expand</string>
     <string name="fold_close">Collapse</string>
@@ -980,7 +980,7 @@
     <string name="web_scroll_up">Scroll up</string>
     <string name="web_scroll_down">Scroll down</string>
     <string name="web_backspace">Delete one letter</string>
-    <string name="eleven_hint">The most accurate, but it needs internet and your own ElevenLabs API key. It uses your quota while there is sound; long silence is not sent. The key is encrypted on this phone and is not part of backups.</string>
+    <string name="eleven_hint">The most accurate, but it needs internet and your own ElevenLabs API key. It uses your quota while there is sound; long silence is not sent. The key is encrypted on this phone and is not part of the project file.</string>
     <string name="eleven_key">ElevenLabs API key</string>
     <string name="eleven_save">Save &amp; test</string>
     <string name="eleven_checking">Testing…</string>
@@ -1074,7 +1074,7 @@
     <string name="theme_dark">Dark</string>
     <string name="master_meter">Broadcast audio meter</string>
     <string name="msg_record_saved">Recording saved to %1$s</string>
-    <string name="dock_overlay_portrait">Overlay 9:16 · %1$s</string>
+    <string name="dock_overlay_portrait">Overlay 9:16</string>
     <string name="sources_playlist">Media playlist</string>
     <string name="layer_radio">Online radio</string>
     <string name="media_not_on_air_short">Not on air</string>
@@ -1095,7 +1095,7 @@
     <string name="radio_tag_dance">Dance</string>
     <string name="radio_tag_chill">Chill</string>
     <string name="radio_tag_kpop">K-pop</string>
-    <string name="radio_search">Search station name</string>
+    <string name="radio_search">Search by station name, or paste its address</string>
     <string name="radio_all_countries">All countries</string>
     <string name="radio_favorites">Favorites</string>
     <string name="radio_failed">Couldn\'t load the station list. Check your internet and try again.</string>
@@ -1124,7 +1124,7 @@
     <string name="test_hint">Measures your phone and internet, then suggests the best settings.</string>
     <string name="test_run">Test</string>
     <string name="test_running">Measuring…</string>
-    <string name="test_step_encoder">Encoder</string>
+    <string name="test_step_encoder">Phone power</string>
     <string name="test_step_camera">Camera</string>
     <string name="test_step_internet">Upload speed</string>
     <string name="test_encoder_value">%1$s %2$d fps</string>

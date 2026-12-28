@@ -58,6 +58,7 @@ class SpeedTest @Inject constructor() {
         c.setFixedLengthStreamingMode(totalBytes)
         c.setRequestProperty("Content-Type", "application/octet-stream")
         var sent = 0L
+        var shown = -1f
         var warmBytes = 0L
         var warmAt = 0L
         val start = SystemClock.elapsedRealtime()
@@ -72,7 +73,12 @@ class SpeedTest @Inject constructor() {
                         warmAt = SystemClock.elapsedRealtime()
                         warmBytes = sent
                     }
-                    onProgress((elapsed / DURATION_MS.toFloat()).coerceIn(0f, 1f))
+                    // Layar tidak perlu disusun ulang untuk setiap potongan yang terkirim.
+                    val part = (elapsed / DURATION_MS.toFloat()).coerceIn(0f, 1f)
+                    if (part - shown >= 0.01f) {
+                        shown = part
+                        onProgress(part)
+                    }
                     if (elapsed >= DURATION_MS) break
                 }
             }

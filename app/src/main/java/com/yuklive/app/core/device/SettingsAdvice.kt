@@ -50,8 +50,9 @@ data class SettingsAdvice(
  * dicari yang terbaik di bawahnya. Selalu ada cadangan tenaga, karena preview, kamera, dan overlay juga memakai HP, dan
  * encoder yang bekerja santai tidak cepat panas.
  * @param warm HP sudah hangat sebelum live dimulai.
+ * @param local tujuannya di jaringan sendiri, jadi internet memang tidak diukur.
  */
-fun DeviceReport.advice(s: StreamSettings, warm: Boolean): SettingsAdvice {
+fun DeviceReport.advice(s: StreamSettings, warm: Boolean, local: Boolean = false): SettingsAdvice {
     // Satu untuk siaran, lalu masing-masing satu lagi untuk output kedua dan rekaman bersih.
     val streams = 1 + (if (s.dualOutput) 1 else 0) + (if (s.cleanRecord) 1 else 0)
     // Tes yang gagal bukan bukti HP-nya lemah.
@@ -82,8 +83,9 @@ fun DeviceReport.advice(s: StreamSettings, warm: Boolean): SettingsAdvice {
         r, fps, video, if (spare || record <= video) record else video,
         notes = buildSet {
             if (warm) add(SettingsAdvice.Note.Warm)
-            if (net == null) add(SettingsAdvice.Note.NoInternet)
-            else if (video < wanted || !carries(s.resolution, s.fps)) add(SettingsAdvice.Note.SlowInternet)
+            if (net == null) {
+                if (!local) add(SettingsAdvice.Note.NoInternet)
+            } else if (video < wanted || !carries(s.resolution, s.fps)) add(SettingsAdvice.Note.SlowInternet)
             if (!eases(s.resolution, s.fps, 2f)) add(SettingsAdvice.Note.WeakPhone)
         },
         upTo = best?.takeIf { (br, bf) -> br.height * bf > r.height * fps && br.height >= r.height },

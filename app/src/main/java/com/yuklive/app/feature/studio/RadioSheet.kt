@@ -102,8 +102,14 @@ class RadioViewModel @Inject constructor(
         job?.cancel()
         job = viewModelScope.launch {
             delay(wait)
-            _ui.update { it.copy(loading = true, failed = false) }
             val u = _ui.value
+            // Stasiun yang tidak ada di direktori: alamat siarannya ditempel langsung.
+            val address = u.query.trim().takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
+            if (address != null) {
+                _ui.update { it.copy(loading = false, failed = false, list = listOf(RadioStation("", android.net.Uri.parse(address).host ?: address, address))) }
+                return@launch
+            }
+            _ui.update { it.copy(loading = true, failed = false) }
             try {
                 val found = browser.search(u.query, u.country, u.tag)
                 _ui.update { it.copy(loading = false, list = found) }
@@ -144,7 +150,7 @@ fun RadioPicker(current: String?, onPick: (RadioStation) -> Unit) {
         vm.hub.chosen(it)
         onPick(it)
     }
-    YukTextField(ui.query, { q -> vm.set { it.copy(query = q.take(60)) } }, placeholder = stringResource(R.string.radio_search))
+    YukTextField(ui.query, { q -> vm.set { it.copy(query = q.take(500)) } }, placeholder = stringResource(R.string.radio_search))
     Spacer(Modifier.height(Dimens.S1))
     ScrollPills(Genres.map { stringResource(it.second) }, Genres.indexOfFirst { it.first == ui.tag }, { i -> vm.set { it.copy(tag = Genres[i].first) } })
     Spacer(Modifier.height(6.dp))

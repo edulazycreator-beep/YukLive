@@ -66,6 +66,7 @@ class SettingsAdviceTest {
         val none = DeviceReport().advice(normal, warm = false)
         assertTrue(none.matches(normal))
         assertEquals(setOf(Note.NoInternet), none.notes)
+        assertTrue(DeviceReport().advice(normal, warm = false, local = true).notes.isEmpty())
         val custom = normal.copy(videoBitrateKbps = 5_000)
         assertTrue(strong.advice(custom, warm = false).matches(custom))
     }

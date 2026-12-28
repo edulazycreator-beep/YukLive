@@ -667,7 +667,7 @@
     <string name="delete_scene_body">Semua input dan overlay di scene ini ikut terhapus.</string>
     <string name="delete_scene_live_body">Scene ini sedang tayang. Kalau dihapus, siaran langsung pindah ke scene pertama.</string>
 
-    <!-- Undo, scene cadangan, replay, HP kamera, zoom -->
+    <!-- Undo, scene darurat, replay, HP kamera, zoom -->
     <string name="action_undo">Urungkan</string>
     <string name="action_redo">Ulangi</string>
     <string name="transition_move">Gerak</string>
@@ -704,10 +704,10 @@
     <string name="zoom_x">Geser kiri / kanan</string>
     <string name="zoom_y">Geser atas / bawah</string>
     <string name="score_hint">Papan skor lain dengan nama tim yang sama ikut berubah. Skor juga bisa diubah dari tab Kontrol dan remote.</string>
-    <string name="fallback_title">Scene cadangan</string>
+    <string name="fallback_title">Scene darurat</string>
     <string name="fallback_hint">Saat live atau merekam, siaran pindah ke scene ini kalau input terbesar terputus 3 detik, lalu kembali setelah pulih.</string>
     <string name="fallback_off">Mati</string>
-    <string name="msg_fallback_on">Input terputus. Siaran pindah ke scene cadangan.</string>
+    <string name="msg_fallback_on">Input terputus. Siaran pindah ke scene darurat.</string>
     <string name="msg_fallback_back">Input pulih. Kembali ke scene semula.</string>
     <string name="replay_play_title">Putar ulang di siaran</string>
     <string name="replay_play_hint">Tombol gerak lambat muncul di dekat panggung saat live atau merekam. Tekan lagi untuk menghentikannya.</string>
@@ -810,7 +810,7 @@
     <string name="ai_test">Tes</string>
     <string name="ai_working">Sedang diproses…</string>
     <string name="ai_test_ok">Tersambung. Model: %1$s</string>
-    <string name="ai_privacy">Teks yang diolah (perintah, transkrip, chat) dikirim ke penyedia ini, dan biayanya masuk ke akun Anda di sana. API key disimpan terenkripsi di HP ini saja, tidak ikut file cadangan.</string>
+    <string name="ai_privacy">Teks yang diolah (perintah, transkrip, chat) dikirim ke penyedia ini, dan biayanya masuk ke akun Anda di sana. API key disimpan terenkripsi di HP ini saja, tidak ikut file project.</string>
     <string name="ai_setup_first">Isi penyedia AI dulu.</string>
     <string name="ai_err_no_key">API key belum diisi.</string>
     <string name="ai_err_no_address">Alamat server belum diisi.</string>
@@ -878,7 +878,7 @@
     <string name="dock_unlock">Buka kunci</string>
     <string name="fold_show">Tampilan &amp; transisi</string>
     <string name="fold_tools">Alat bantu</string>
-    <string name="fold_safety">Cadangan &amp; putar ulang</string>
+    <string name="fold_safety">Scene darurat &amp; putar ulang</string>
     <string name="fold_stream">Tujuan &amp; kualitas</string>
     <string name="fold_open">Buka</string>
     <string name="fold_close">Tutup</string>
@@ -984,7 +984,7 @@
     <string name="web_scroll_up">Gulir ke atas</string>
     <string name="web_scroll_down">Gulir ke bawah</string>
     <string name="web_backspace">Hapus satu huruf</string>
-    <string name="eleven_hint">Paling akurat, tapi perlu internet dan API key ElevenLabs milikmu sendiri. Kuotanya terpakai selama ada suara; hening yang lama tidak dikirim. Key disimpan terenkripsi di HP ini dan tidak ikut cadangan.</string>
+    <string name="eleven_hint">Paling akurat, tapi perlu internet dan API key ElevenLabs milikmu sendiri. Kuotanya terpakai selama ada suara; hening yang lama tidak dikirim. Key disimpan terenkripsi di HP ini dan tidak ikut file project.</string>
     <string name="eleven_key">API key ElevenLabs</string>
     <string name="eleven_save">Simpan &amp; tes</string>
     <string name="eleven_checking">Mencoba…</string>
@@ -1078,7 +1078,7 @@
     <string name="theme_dark">Gelap</string>
     <string name="master_meter">Meter suara siaran</string>
     <string name="msg_record_saved">Rekaman disimpan di %1$s</string>
-    <string name="dock_overlay_portrait">Overlay 9:16 · %1$s</string>
+    <string name="dock_overlay_portrait">Overlay 9:16</string>
     <string name="sources_playlist">Playlist media</string>
     <string name="layer_radio">Radio Online</string>
     <string name="media_not_on_air_short">Belum tayang</string>
@@ -1099,7 +1099,7 @@
     <string name="radio_tag_dance">EDM</string>
     <string name="radio_tag_chill">Santai</string>
     <string name="radio_tag_kpop">K-pop</string>
-    <string name="radio_search">Cari nama stasiun</string>
+    <string name="radio_search">Cari nama stasiun, atau tempel alamatnya</string>
     <string name="radio_all_countries">Semua negara</string>
     <string name="radio_favorites">Favorit</string>
     <string name="radio_failed">Daftar stasiun tidak bisa dimuat. Periksa internet lalu coba lagi.</string>
@@ -1127,7 +1127,7 @@
     <string name="test_hint">Ukur kemampuan HP dan internet, lalu pakai setelan yang paling cocok.</string>
     <string name="test_run">Tes</string>
     <string name="test_running">Mengukur…</string>
-    <string name="test_step_encoder">Encoder</string>
+    <string name="test_step_encoder">Kemampuan HP</string>
     <string name="test_step_camera">Kamera</string>
     <string name="test_step_internet">Kecepatan upload</string>
     <string name="test_encoder_value">%1$s %2$d fps</string>

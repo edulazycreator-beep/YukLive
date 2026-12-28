@@ -1,7 +1,7 @@
 package com.yuklive.app.stream
 
 /**
- * Memutuskan kapan siaran pindah ke scene cadangan dan kapan kembali.
+ * Memutuskan kapan siaran pindah ke scene darurat dan kapan kembali.
  * Murni logika: dipanggil berkala dengan keadaan sekarang.
  */
 class Failover(private val lostMs: Long = 3_000, private val backMs: Long = 3_000) {

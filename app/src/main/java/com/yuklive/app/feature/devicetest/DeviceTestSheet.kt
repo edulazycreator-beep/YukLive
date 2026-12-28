@@ -108,11 +108,11 @@ class DeviceTestViewModel @Inject constructor(
 
     fun start(need: TestNeed) {
         job?.cancel()
-        _run.value = TestRun(need, if (need == TestNeed.Full) TestStep.Encoder else TestStep.Internet, 0f, tester.report.value ?: DeviceReport())
+        _run.value = first(need).copy(report = tester.report.value ?: DeviceReport())
         job = viewModelScope.launch {
             val report = tester.run(need) { step, part, sofar -> _run.value = TestRun(need, step, part, sofar) }
             val warm = tester.isWarm(engine.state.value.device)
-            _run.value = TestRun(need, TestStep.Internet, 1f, report, report.advice(settings.current(), warm))
+            _run.value = TestRun(need, TestStep.Internet, 1f, report, report.advice(settings.current(), warm, local = !need.internet))
         }
     }
 
@@ -130,6 +130,8 @@ class DeviceTestViewModel @Inject constructor(
         }
     }
 }
+
+private fun first(need: TestNeed) = TestRun(need, if (need.phone) TestStep.Encoder else TestStep.Internet, 0f, DeviceReport())
 
 /** "1080p · 30 fps" */
 private fun format(r: Resolution, fps: Int) = "${r.label} · $fps fps"
@@ -152,7 +154,7 @@ fun DeviceTestSheet(need: TestNeed, vm: DeviceTestViewModel, forLive: Boolean, o
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.S2)) {
             val advice = now?.advice
             if (now == null || advice == null) {
-                Steps(now ?: TestRun(need, TestStep.Internet, 0f, DeviceReport()))
+                Steps(now ?: first(need))
                 PillButton(
                     stringResource(if (forLive) R.string.test_skip else R.string.action_cancel), modifier = Modifier.fillMaxWidth(), variant = PillVariant.Secondary,
                     onClick = {
@@ -189,20 +191,21 @@ fun DeviceTestSheet(need: TestNeed, vm: DeviceTestViewModel, forLive: Boolean, o
 @Composable
 private fun Steps(run: TestRun) {
     val r = run.report
-    val full = run.need == TestNeed.Full
-    val steps = if (full) TestStep.entries else listOf(TestStep.Internet)
+    val need = run.need
+    val steps = TestStep.entries.filter { if (it == TestStep.Internet) need.internet else need.phone }
     val at = steps.indexOf(run.step).coerceAtLeast(0)
     // Bilah kemajuan: tes internet memakan waktu paling lama.
-    val total = if (!full) run.part else when (run.step) {
-        TestStep.Encoder -> 0.35f * run.part
-        TestStep.Camera -> 0.38f
-        TestStep.Internet -> 0.4f + 0.6f * run.part
+    val phone = if (!need.phone) 0f else if (need.internet) 0.4f else 1f
+    val total = when (run.step) {
+        TestStep.Encoder -> phone * 0.9f * run.part
+        TestStep.Camera -> phone * 0.95f
+        TestStep.Internet -> phone + (1f - phone) * run.part
     }
     Box(Modifier.fillMaxWidth().height(3.dp).background(YukColors.Border)) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(total.coerceIn(0.02f, 1f)).background(YukColors.Accent))
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (full) Text(listOf(Build.MANUFACTURER.replaceFirstChar { it.uppercase() }, Build.MODEL, "· Android ${Build.VERSION.RELEASE}").joinToString(" "),
+        if (need.phone) Text(listOf(Build.MANUFACTURER.replaceFirstChar { it.uppercase() }, Build.MODEL, "· Android ${Build.VERSION.RELEASE}").joinToString(" "),
             style = YukType.BodySmall, color = YukColors.TextSecondary)
         steps.forEachIndexed { i, step ->
             StepRow(

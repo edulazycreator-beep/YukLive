@@ -375,7 +375,7 @@ class StreamEngine @Inject constructor(
                 applyMusic()
             }
         }
-        // Tally & scene cadangan mengikuti status live.
+        // Tally & scene darurat mengikuti status live.
         scope.launch {
             var active: Boolean? = null
             state.collect { st ->
@@ -1332,7 +1332,7 @@ class StreamEngine @Inject constructor(
         }
     }.getOrNull() ?: 0L
 
-    // ---------------------------------------------------------------- Scene cadangan & tally
+    // ---------------------------------------------------------------- Scene darurat & tally
 
     private val failover = Failover()
     private var returnAnnounced = false
@@ -1357,7 +1357,7 @@ class StreamEngine @Inject constructor(
             .maxByOrNull { it.w * it.h }?.let(::healthy)
     }
 
-    /** Saat live / rekam: input utama terputus → scene cadangan; pulih → kembali. */
+    /** Saat live / rekam: input utama terputus → scene darurat; pulih → kembali. */
     private suspend fun watchSignal() {
         fun wanted(st: EngineState) = (st.isActive || st.recording) && st.settings.fallbackSceneId.isNotBlank()
         while (true) {
@@ -1404,7 +1404,7 @@ class StreamEngine @Inject constructor(
             val ids = overlayRepo.document.value.scenes.map { it.id }
             val ready = c.autoScene && c.autoTalkScene in ids && c.autoQuietScene in ids && (st.previewing || st.isActive || st.recording)
             mixer.watchVoice = ready
-            // Selama pindah scene, putar ulang, atau scene cadangan tayang, biarkan dulu.
+            // Selama pindah scene, putar ulang, atau scene darurat tayang, biarkan dulu.
             if (!ready || st.switching || moving || st.replaying || failover.from != null) {
                 if (!ready) director.reset()
                 continue

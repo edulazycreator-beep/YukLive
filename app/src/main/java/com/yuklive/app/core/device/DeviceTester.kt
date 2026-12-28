@@ -22,7 +22,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /** Yang perlu dites sekarang. Kemampuan HP cukup diukur sekali; internet berganti-ganti. */
-enum class TestNeed { None, Internet, Full }
+enum class TestNeed(val phone: Boolean, val internet: Boolean) { None(false, false), Internet(false, true), Phone(true, false), Full(true, true) }
 
 /** Kapan tes berjalan sendiri saat GO LIVE ditekan. */
 enum class TestMode { Auto, Always, Off }
@@ -54,16 +54,17 @@ class DeviceTester @Inject constructor(
 
     /**
      * Yang perlu dites sebelum live yang sekarang.
-     * @param local tujuannya di jaringan sendiri, jadi kecepatan internet tidak berpengaruh.
+     * @param local tujuannya di jaringan sendiri: kecepatan internet tidak berpengaruh, jadi tidak dites.
      */
     fun due(local: Boolean = false): TestNeed {
         if (_mode.value == TestMode.Off) return TestNeed.None
         val r = _report.value
         val now = System.currentTimeMillis()
-        if (r == null || prefs.getString("system", null) != Build.FINGERPRINT) return TestNeed.Full
+        val everything = if (local) TestNeed.Phone else TestNeed.Full
+        if (r == null || prefs.getString("system", null) != Build.FINGERPRINT) return everything
         // Encoder yang tidak bisa diukur tidak dicoba lagi setiap kali.
-        if (!r.measured && now - r.testedAt !in 0..TimeUnit.DAYS.toMillis(7)) return TestNeed.Full
-        if (local) return TestNeed.None
+        if (!r.measured && now - r.testedAt !in 0..TimeUnit.DAYS.toMillis(7)) return everything
+        if (local) return if (_mode.value == TestMode.Always) TestNeed.Phone else TestNeed.None
         val fresh = now - r.testedAt in 0..TimeUnit.HOURS.toMillis(12) && prefs.getString("network", null) == network() && !prefs.getBoolean("trouble", false)
         return if (_mode.value == TestMode.Always || !fresh) TestNeed.Internet else TestNeed.None
     }
@@ -71,7 +72,7 @@ class DeviceTester @Inject constructor(
     /** @param onStep bagian yang sedang berjalan, seberapa jauh (0..1), dan hasil sejauh ini. */
     suspend fun run(need: TestNeed, onStep: (TestStep, Float, DeviceReport) -> Unit): DeviceReport {
         var r = _report.value ?: DeviceReport()
-        if (need == TestNeed.Full) {
+        if (need.phone) {
             onStep(TestStep.Encoder, 0f, DeviceReport())
             val full = EncoderBench.measure(1920, 1080, 8_000)
             r = DeviceReport(fullHd = full, hd = full * 2)
@@ -83,16 +84,20 @@ class DeviceTester @Inject constructor(
             r = r.copy(camera60 = camera60())
         }
         r = r.copy(uploadKbps = null, pingMs = null)
-        onStep(TestStep.Internet, 0f, r)
-        val net = try {
-            speed.run { onStep(TestStep.Internet, it, r) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
+        if (need.internet) {
+            onStep(TestStep.Internet, 0f, r)
+            val net = try {
+                speed.run { onStep(TestStep.Internet, it, r) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            r = r.copy(uploadKbps = net?.uploadKbps, pingMs = net?.pingMs?.takeIf { it >= 0 })
         }
-        r = r.copy(uploadKbps = net?.uploadKbps, pingMs = net?.pingMs?.takeIf { it >= 0 }, testedAt = System.currentTimeMillis())
-        save(r)
+        r = r.copy(testedAt = System.currentTimeMillis())
+        // Internet yang belum dites ditandai, supaya dites sebelum live pertama ke luar jaringan ini.
+        save(r, if (need.internet) network() else "")
         return r
     }
 
@@ -124,12 +129,12 @@ class DeviceTester @Inject constructor(
         "wifi " + link?.routes?.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address }?.gateway?.hostAddress + " " + link?.domains
     }.getOrDefault("?")
 
-    private fun save(r: DeviceReport) {
+    private fun save(r: DeviceReport, network: String) {
         _report.value = r
         prefs.edit()
             .putInt("hd", r.hd).putInt("fullHd", r.fullHd).putInt("uhd", r.uhd).putBoolean("camera60", r.camera60)
             .putInt("upload", r.uploadKbps ?: -1).putInt("ping", r.pingMs ?: -1).putLong("at", r.testedAt)
-            .putString("system", Build.FINGERPRINT).putString("network", network()).putBoolean("trouble", r.uploadKbps == null)
+            .putString("system", Build.FINGERPRINT).putString("network", network).putBoolean("trouble", false)
             .apply()
     }
 
