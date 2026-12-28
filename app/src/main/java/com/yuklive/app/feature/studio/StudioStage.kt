@@ -225,11 +225,13 @@ private fun PairLayout(
  */
 @Composable
 internal fun DualLayout(modifier: Modifier, main: @Composable (Modifier) -> Unit, portrait: @Composable (Modifier) -> Unit) = BoxWithConstraints(modifier) {
+    val side = minOf(maxHeight * 9f / 16f, maxWidth * 0.4f)
+    val top = minOf(maxWidth * 9f / 16f, maxHeight * 0.45f)
     if (maxWidth > maxHeight) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         main(Modifier.weight(1f).fillMaxHeight())
-        portrait(Modifier.width(minOf(maxHeight * 9f / 16f, maxWidth * 0.4f)).fillMaxHeight())
+        portrait(Modifier.width(side).fillMaxHeight())
     } else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        main(Modifier.fillMaxWidth().height(minOf(maxWidth * 9f / 16f, maxHeight * 0.45f)))
+        main(Modifier.fillMaxWidth().height(top))
         portrait(Modifier.weight(1f).fillMaxWidth())
     }
 }
