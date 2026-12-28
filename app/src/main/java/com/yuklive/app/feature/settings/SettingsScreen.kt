@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cast
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -425,6 +426,12 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.settings_about_desc),
                     value = BuildConfig.VERSION_NAME,
                     icon = Icons.Outlined.Info,
+                )
+                HairlineDivider()
+                ListRow(
+                    title = stringResource(R.string.settings_developer),
+                    value = stringResource(R.string.settings_developer_name),
+                    icon = Icons.Outlined.Person,
                 )
                 HairlineDivider()
                 ListRow(title = stringResource(R.string.settings_licenses), subtitle = stringResource(R.string.settings_licenses_desc))

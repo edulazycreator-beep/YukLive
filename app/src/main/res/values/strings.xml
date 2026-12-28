@@ -75,6 +75,8 @@
     <string name="settings_section_manage">Kelola</string>
     <string name="settings_section_about">Tentang</string>
     <string name="settings_about_desc">Live streaming dari kamera, capture card, dan Wi-Fi</string>
+    <string name="settings_developer">Pengembang</string>
+    <string name="settings_developer_name" translatable="false">wartamimi</string>
 
     <!-- Tahap 2–7 -->
     <string name="action_delete">Hapus</string>
