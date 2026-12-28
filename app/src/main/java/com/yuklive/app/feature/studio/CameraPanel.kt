@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.studio
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -86,59 +87,65 @@ fun CameraPanel(cam: CameraUiState, viewModel: StudioViewModel, onClose: () -> U
     var param by rememberSaveable { mutableStateOf(CamParam.Iso) }
     val m = cam.manual
     val auto = stringResource(R.string.cam_auto)
-    val lens = cam.selected?.let { stringResource(lensName(it.kind)) } ?: "-"
+    val lens = cam.selected?.let { stringResource(if (it.kind == LensKind.UltraWide) R.string.lens_ultrawide_short else lensName(it.kind)) } ?: "-"
     val shutterNow = m.shutterNs?.let { (1_000_000_000.0 / it).roundToInt() }
 
     Column(modifier.background(YukColors.Overlay).clickable(enabled = false) {}) {
-        if (!cam.isOpen) {
-            Text(
-                stringResource(R.string.cam_panel_closed), style = YukType.BodySmall, color = YukColors.Warning,
-                modifier = Modifier.padding(horizontal = Dimens.S2, vertical = 10.dp),
-            )
-        } else {
-            ParamDial(param, cam, viewModel)
-        }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 4.dp)) {
-                ParamCell("ISO", if (m.exposureManual) "${m.iso ?: DEFAULT_ISO}" else auto, m.exposureManual, param == CamParam.Iso) { param = CamParam.Iso }
-                ParamCell(
-                    stringResource(R.string.cam_shutter), if (m.exposureManual) "1/${shutterNow ?: DEFAULT_SHUTTER}" else auto,
-                    m.exposureManual, param == CamParam.Shutter,
-                ) { param = CamParam.Shutter }
-                ParamCell("WB", m.kelvin?.let { "${it}K" } ?: auto, m.kelvin != null, param == CamParam.White) { param = CamParam.White }
-                ParamCell(
-                    stringResource(R.string.cam_focus), m.focus?.let { focusLabel(it) } ?: auto, m.focus != null, param == CamParam.Focus,
-                ) { param = CamParam.Focus }
-                ParamCell("EV", if (cam.exposure > 0) "+${cam.exposure}" else "${cam.exposure}", cam.exposure != 0, param == CamParam.Ev) { param = CamParam.Ev }
-                ParamCell("ZOOM", String.format(Locale.US, "%.1fx", cam.zoom), false, param == CamParam.Zoom) { param = CamParam.Zoom }
-                ParamCell(stringResource(R.string.cam_lens), lens, false, param == CamParam.Lens) { param = CamParam.Lens }
-                ParamCell("PRESET", "···", false, param == CamParam.Preset) { param = CamParam.Preset }
+            Box(Modifier.weight(1f)) {
+                if (!cam.isOpen) {
+                    Text(
+                        stringResource(R.string.cam_panel_closed), style = YukType.BodySmall, color = YukColors.Warning,
+                        modifier = Modifier.padding(horizontal = Dimens.S2, vertical = 10.dp),
+                    )
+                } else {
+                    ParamDial(param, cam, viewModel)
+                }
             }
             if (m != ManualCamera()) {
                 Text(
                     stringResource(R.string.cam_reset_all).uppercase(), style = YukType.LabelSmall, color = YukColors.AccentSoft,
-                    modifier = Modifier.clickable(onClick = viewModel::resetManual).padding(horizontal = 10.dp, vertical = 16.dp),
+                    modifier = Modifier.clickable(onClick = viewModel::resetManual).padding(horizontal = 10.dp, vertical = 18.dp),
                 )
             }
             DockIcon(Icons.Outlined.Close, stringResource(R.string.action_close), onClick = onClose)
+        }
+        // Delapan parameter dibagi rata kalau muat; di layar sempit bisa digeser.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val fits = maxWidth / 8 >= 58.dp
+            val cell = if (fits) Modifier.width(maxWidth / 8) else Modifier.widthIn(min = 66.dp)
+            Row(if (fits) Modifier else Modifier.horizontalScroll(rememberScrollState())) {
+                ParamCell(cell, "ISO", if (m.exposureManual) "${m.iso ?: DEFAULT_ISO}" else auto, m.exposureManual, param == CamParam.Iso) { param = CamParam.Iso }
+                ParamCell(
+                    cell, stringResource(R.string.cam_shutter), if (m.exposureManual) "1/${shutterNow ?: DEFAULT_SHUTTER}" else auto,
+                    m.exposureManual, param == CamParam.Shutter,
+                ) { param = CamParam.Shutter }
+                ParamCell(cell, "WB", m.kelvin?.let { "${it}K" } ?: auto, m.kelvin != null, param == CamParam.White) { param = CamParam.White }
+                ParamCell(
+                    cell, stringResource(R.string.cam_focus), m.focus?.let { focusLabel(it) } ?: auto, m.focus != null, param == CamParam.Focus,
+                ) { param = CamParam.Focus }
+                ParamCell(cell, "EV", if (cam.exposure > 0) "+${cam.exposure}" else "${cam.exposure}", cam.exposure != 0, param == CamParam.Ev) { param = CamParam.Ev }
+                ParamCell(cell, "ZOOM", String.format(Locale.US, "%.1fx", cam.zoom), false, param == CamParam.Zoom) { param = CamParam.Zoom }
+                ParamCell(cell, stringResource(R.string.cam_lens), lens, false, param == CamParam.Lens) { param = CamParam.Lens }
+                ParamCell(cell, "PRESET", "···", false, param == CamParam.Preset) { param = CamParam.Preset }
+            }
         }
     }
 }
 
 @Composable
-private fun ParamCell(label: String, value: String, manual: Boolean, selected: Boolean, onClick: () -> Unit) {
+private fun ParamCell(modifier: Modifier, label: String, value: String, manual: Boolean, selected: Boolean, onClick: () -> Unit) {
     Column(
-        Modifier
-            .widthIn(min = 64.dp)
+        modifier
             .height(48.dp)
             .background(if (selected) YukColors.Border else androidx.compose.ui.graphics.Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 2.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(label.uppercase(), style = YukType.LabelSmall, color = YukColors.TextSecondary, maxLines = 1)
-        Text(value, style = YukType.Body, color = if (manual) YukColors.AccentSoft else YukColors.TextPrimary, maxLines = 1)
+        Text(value, style = YukType.BodySmall, color = if (manual) YukColors.AccentSoft else YukColors.TextPrimary, maxLines = 1)
     }
 }
 
@@ -262,7 +269,7 @@ private fun Dial(
     Row(Modifier.fillMaxWidth().height(DIAL_HEIGHT).padding(horizontal = Dimens.S1), verticalAlignment = Alignment.CenterVertically) {
         if (auto != null) {
             PillButton(
-                stringResource(R.string.cam_auto), onClick = onAuto, height = 32.dp,
+                stringResource(R.string.cam_auto), onClick = onAuto, height = 40.dp,
                 variant = if (auto) PillVariant.Primary else PillVariant.Secondary,
             )
             Spacer(Modifier.width(10.dp))

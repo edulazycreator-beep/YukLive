@@ -424,7 +424,8 @@ class SceneEditorViewModel @Inject constructor(
     fun moveBy(id: String, dx: Float, dy: Float) {
         val l = editingScene.value.layers.firstOrNull { it.id == id } ?: return
         if (l.locked) return
-        val (rx, ry) = (raw ?: (l.x to l.y)).let { (it.first + dx) to (it.second + dy) }
+        val ratio = if (_verticalEdit.value) 9f / 16f else frameRatio
+        val (rx, ry) = (raw ?: (renderer.shownX(l, ratio) to l.y)).let { (it.first + dx) to (it.second + dy) }
         raw = rx to ry
         startMeasure()
         val halfW = if (l.isBox) l.w / 2 else 0f

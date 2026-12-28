@@ -94,6 +94,8 @@ fun StudioScreen(
 private sealed interface Sheet {
     data object AddOverlay : Sheet
     data class Properties(val key: String) : Sheet
+    /** Volume sederhana di Mode Mudah. */
+    data object Volume : Sheet
     /** Pilih input untuk kotak split yang masih kosong. */
     data class PickInput(val layerId: String) : Sheet
 }
@@ -147,7 +149,8 @@ private fun StudioContent(
     val isLive = engine.isActive
     KeepScreenOn(enabled = isLive || engine.recording)
     LockOrientation(portrait = engine.settings.orientation == StreamOrientation.Portrait)
-    ImmersiveMode(enabled = isLive)
+    // Landscape: bar sistem disembunyikan supaya daftar input muat lebih banyak baris.
+    ImmersiveMode(enabled = isLive || engine.settings.orientation == StreamOrientation.Landscape)
 
     DisposableEffect(Unit) {
         vm.startMonitoring()
@@ -273,6 +276,7 @@ private fun StudioContent(
                 SourceAction.ToBottom -> scenes.moveToEdge(id, top = false)
                 SourceAction.Up -> scenes.moveLayer(id, true)
                 SourceAction.Down -> scenes.moveLayer(id, false)
+                SourceAction.ToggleLock -> scenes.update(id) { it.copy(locked = !it.locked) }
                 SourceAction.Delete -> deletingLayer = (item as SourceItem.Layer).layer
                 else -> Unit
             }
@@ -333,6 +337,36 @@ private fun StudioContent(
     // null = kamera HP tidak dipakai, tombolnya disembunyikan.
     val cameraPanel: Boolean? = if (usesCamera(programScene) || (!verticalEdit && usesCamera(editingScene))) cameraPanelOn else null
     val setCameraPanel: (Boolean) -> Unit = { cameraPanelOn = it }
+
+    // ------------------------------------------------------------ Mode Mudah & tombol cepat
+    val easy = engine.settings.easyMode
+    val setEasy: (Boolean) -> Unit = { on -> vm.updateSettings { it.copy(easyMode = on) } }
+    LaunchedEffect(easy, engine.settingsReady) {
+        // Mode Mudah tidak punya tombol untuk fitur ini, jadi jangan sampai tertinggal menyala.
+        if (!easy || !engine.settingsReady) return@LaunchedEffect
+        if (studioMode) scenes.setStudioMode(false)
+        if (verticalEdit) scenes.setVerticalEdit(false)
+        multiviewOn = false
+        collapsed = false
+        cameraPanelOn = false
+    }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var guide by rememberSaveable { mutableStateOf(!StudioGuide.seen(context)) }
+    val mic = mixer.channels.getValue(com.yuklive.app.audio.AudioChannel.Mic)
+    val micOn = !mic.muted && !mixer.masterMuted
+    val otherLens = cam.selected?.let { now ->
+        val front = now.kind == com.yuklive.app.video.LensKind.Front
+        cam.lenses.firstOrNull { it.kind == if (front) com.yuklive.app.video.LensKind.Back else com.yuklive.app.video.LensKind.Front }
+    }
+    val flip: (() -> Unit)? = if (cameraPanel != null && otherLens != null) ({ vm.selectLens(otherLens) }) else null
+    val quick = QuickActions(
+        micOn = micOn,
+        onMic = {
+            if (mixer.masterMuted && !micOn) vm.setMasterMuted(false)
+            vm.setChannelMuted(com.yuklive.app.audio.AudioChannel.Mic, micOn)
+        },
+        onFlip = flip,
+    )
 
     // Tunggu layar selesai berputar dan setelan dimuat. Kalau tidak, pipeline video menyala lalu
     // dimulai ulang beberapa kali saat Studio baru dibuka (gambar berkedip).
@@ -534,6 +568,8 @@ private fun StudioContent(
                 .distinctBy { it.text to it.subText },
             onScore = scenes::changeScore,
             automation = { AutomationSection(vm, engine.settings, doc.scenes, onOpenAi = { aiOpen = true }) },
+            onEasyMode = { setEasy(true) },
+            onGuide = { guide = true },
             modifier = m,
         )
     }
@@ -552,6 +588,38 @@ private fun StudioContent(
         }
     }
 
+    val easyPanel: @Composable (Modifier) -> Unit = { m ->
+        EasyPanel(
+            items = items, status = sourceStatus, quick = quick,
+            onAddCamera = { pickVideo(null, SourceKind.Camera) },
+            onAdd = { sheet = Sheet.AddOverlay },
+            onVolume = { sheet = Sheet.Volume },
+            onOpen = { item -> onSourceAction(item, SourceAction.Properties) },
+            onToggleVisible = { item -> onSourceAction(item, SourceAction.ToggleVisible) },
+            onGuide = { guide = true },
+            modifier = m,
+        )
+    }
+    val statusBar: @Composable (Boolean) -> Unit = { stacked ->
+        if (easy) {
+            StudioStatusBar(
+                engine, stats, elapsed, onExit, undo = undoState, onUndo = scenes::undo, onRedo = scenes::redo,
+                stacked = stacked, onFullMode = { setEasy(false) },
+            )
+        } else {
+            StudioStatusBar(
+                engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay, multiview, setMultiview, cameraPanel, setCameraPanel,
+                undoState, scenes::undo, scenes::redo, vm::playReplay, aiOn, { aiOpen = true }, perf, stacked,
+            )
+        }
+    }
+    val chips: @Composable () -> Unit = {
+        SceneChips(
+            scenes = doc.scenes, programId = programScene.id, editingId = editingScene.id,
+            studioMode = studioMode, isLive = isLive, onSelect = scenes::selectScene,
+        )
+    }
+
     // ------------------------------------------------------------ Tata letak
     BoxWithConstraints(
         Modifier
@@ -566,21 +634,26 @@ private fun StudioContent(
         if (landscape) {
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    StudioStatusBar(engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay, multiview, setMultiview, cameraPanel, setCameraPanel,
-                        undoState, scenes::undo, scenes::redo, vm::playReplay, aiOn, { aiOpen = true }, perf)
+                    statusBar(false)
                     stage(Modifier.weight(1f).fillMaxWidth(), true)
-                    if (collapsed && !multiview) {
-                        SceneChips(
-                            scenes = doc.scenes, programId = programScene.id, editingId = editingScene.id,
-                            studioMode = studioMode, isLive = isLive, onSelect = scenes::selectScene,
-                        )
-                    }
+                    // Ganti scene sekali tap, tanpa membuka tab Scene.
+                    if (!multiview && (collapsed || doc.scenes.size > 1)) chips()
                 }
                 Box(Modifier.width(1.dp).fillMaxHeight().background(YukColors.Border))
-                if (collapsed) {
+                val panelWidth = min(360.dp, androidx.compose.ui.unit.max(boxW * 0.4f, 280.dp))
+                if (!engine.settingsReady) {
+                    // Mode Mudah atau Lengkap belum diketahui: jangan sempat menampilkan yang salah.
+                    Spacer(Modifier.width(panelWidth))
+                } else if (easy) {
+                    Column(Modifier.width(panelWidth).fillMaxHeight()) {
+                        easyPanel(Modifier.weight(1f).fillMaxWidth())
+                        StudioFooter(engine, recordElapsed, vm::toggleRecording, onGoLive)
+                    }
+                } else if (collapsed) {
                     // Dock diperkecil: panggung hampir selebar layar.
                     CollapsedDockRail(
                         engine = engine,
+                        labels = tabLabels,
                         onExpand = { t ->
                             t?.let { tab = it }
                             collapsed = false
@@ -589,21 +662,20 @@ private fun StudioContent(
                         onGoLive = onGoLive,
                     )
                 } else {
-                    Column(Modifier.width(min(360.dp, boxW * 0.4f)).fillMaxHeight()) {
+                    Column(Modifier.width(panelWidth).fillMaxHeight()) {
                         DockTabs(
                             DockTab.entries, tab, { tab = it }, tabLabels,
                             collapseIcon = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                             onToggleCollapse = { collapsed = true },
                         )
                         dockContent(Modifier.weight(1f).fillMaxWidth())
-                        StudioFooter(engine, recordElapsed, vm::toggleRecording, onGoLive)
+                        StudioFooter(engine, recordElapsed, vm::toggleRecording, onGoLive, quick)
                     }
                 }
             }
         } else {
             Column(Modifier.fillMaxSize()) {
-                StudioStatusBar(engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay, multiview, setMultiview, cameraPanel, setCameraPanel,
-                        undoState, scenes::undo, scenes::redo, vm::playReplay, aiOn, { aiOpen = true }, perf)
+                statusBar(true)
                 val stageModifier = if (collapsed) {
                     Modifier.fillMaxWidth().weight(1f)
                 } else {
@@ -611,16 +683,13 @@ private fun StudioContent(
                     Modifier.fillMaxWidth().height(stageHeight)
                 }
                 stage(stageModifier, false)
-                if (!multiview) SceneChips(
-                    scenes = doc.scenes,
-                    programId = programScene.id,
-                    editingId = editingScene.id,
-                    studioMode = studioMode,
-                    isLive = isLive,
-                    onSelect = scenes::selectScene,
-                )
+                if (!multiview && (!easy || doc.scenes.size > 1)) chips()
                 HairlineDivider()
-                DockTabs(
+                if (!engine.settingsReady) {
+                    Spacer(Modifier.weight(1f))
+                } else if (easy) {
+                    easyPanel(Modifier.weight(1f).fillMaxWidth())
+                } else DockTabs(
                     DockTab.entries, tab,
                     { t ->
                         tab = t
@@ -631,8 +700,8 @@ private fun StudioContent(
                     collapseIcon = if (collapsed) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
                     onToggleCollapse = { collapsed = !collapsed },
                 )
-                if (!collapsed) dockContent(Modifier.weight(1f).fillMaxWidth())
-                StudioFooter(engine, recordElapsed, vm::toggleRecording, onGoLive)
+                if (engine.settingsReady && !easy && !collapsed) dockContent(Modifier.weight(1f).fillMaxWidth())
+                StudioFooter(engine, recordElapsed, vm::toggleRecording, onGoLive, if (easy) null else quick)
             }
         }
         if (countdown > 0) {
@@ -679,9 +748,13 @@ private fun StudioContent(
             usedLayer = scenes::hasLayer,
             outputRatio = outputRatio,
             onSplit = scenes::applySplit,
+            simple = easy,
         )
+        Sheet.Volume -> StudioSheet(stringResource(R.string.easy_volume), onDismiss = { sheet = null }) {
+            EasyVolume(mixer, vm::setChannelMuted, vm::setGain)
+        }
         is Sheet.PickInput -> StudioSheet(stringResource(R.string.add_input), onDismiss = { sheet = null }) {
-            VideoInputList(scenes::hasVideo) { k ->
+            VideoInputList(scenes::hasVideo, simple = easy) { k ->
                 sheet = null
                 pickVideo(sh.layerId, k)
             }
@@ -729,6 +802,19 @@ private fun StudioContent(
             }
         }
         null -> Unit
+    }
+
+    if (guide && engine.settingsReady && !isLive) {
+        StudioSheet(stringResource(R.string.guide_title), onDismiss = {
+            StudioGuide.markSeen(context)
+            guide = false
+        }) {
+            StudioGuideContent(easy) { on ->
+                setEasy(on)
+                StudioGuide.markSeen(context)
+                guide = false
+            }
+        }
     }
 
     val session by vm.lastSession.collectAsStateWithLifecycle()

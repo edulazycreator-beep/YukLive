@@ -45,7 +45,6 @@ import kotlinx.coroutines.delay
 fun AutomationSection(vm: StudioViewModel, s: StreamSettings, scenes: List<Scene>, onOpenAi: () -> Unit) {
     val voice by vm.voice.collectAsStateWithLifecycle()
     val recognizer by vm.recognizer.collectAsStateWithLifecycle()
-    SectionHeader(stringResource(R.string.auto_section))
     Column(Modifier.fillMaxWidth().background(YukColors.Surface)) {
         ListRow(
             title = stringResource(R.string.ai_title), subtitle = stringResource(R.string.ai_open_hint),

@@ -238,7 +238,7 @@ fun HomeScreen(
                     stringResource(R.string.home_ready_battery),
                     batt + temp,
                     when {
-                        d.isHot || d.isBatteryLow -> YukColors.Warning
+                        d.isHot || (d.batteryPercent ?: 100) <= 20 -> YukColors.Warning
                         else -> YukColors.Success
                     },
                 )

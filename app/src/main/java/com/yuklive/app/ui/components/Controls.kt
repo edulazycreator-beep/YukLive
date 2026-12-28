@@ -1,5 +1,6 @@
 package com.yuklive.app.ui.components
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -161,6 +162,7 @@ fun YukSlider(
 }
 
 /** Pilihan bersegmen berbentuk pill kecil (mis. KAMERA / USB / WI-FI). */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun SegmentedPills(
     options: List<String>,
@@ -168,8 +170,10 @@ fun SegmentedPills(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    /** Pindah ke baris baru kalau tidak muat, supaya semua pilihan terlihat. */
+    wrap: Boolean = false,
 ) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val pills: @Composable () -> Unit = {
         options.forEachIndexed { index, label ->
             val selected = index == selectedIndex
             val bg by animateColorAsState(
@@ -183,7 +187,7 @@ fun SegmentedPills(
             }
             Box(
                 modifier = Modifier
-                    .height(32.dp)
+                    .height(40.dp)
                     .clip(PillShape)
                     .background(bg)
                     .border(1.dp, if (selected && enabled) YukColors.Accent else YukColors.BorderStrong, PillShape)
@@ -199,5 +203,10 @@ fun SegmentedPills(
                 Text(label.uppercase(), style = YukType.LabelSmall.copy(fontSize = 11.sp), color = fg)
             }
         }
+    }
+    if (wrap) {
+        FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { pills() }
+    } else {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) { pills() }
     }
 }

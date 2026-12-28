@@ -149,11 +149,24 @@ class OverlayRenderer @Inject constructor(
             val s = kotlin.math.abs(sin(a)).toFloat()
             val rw = hw * c + hh * s
             val rh = hw * s + hh * c
-            val cx = if (l.type == LayerType.Ticker) width / 2 else l.x * width
+            val cx = centerX(l, width, height)
             val cy = l.y * height
             Extent(RectF(cx - rw - (if (changing) width * 0.16f else 0f), cy - rh, cx + rw, cy + rh), moving = changing || waitOf(l, now) != Long.MAX_VALUE)
         }
     }
+
+    /**
+     * Titik tengah mendatar layer dalam piksel. Ukuran teks mengikuti tinggi frame, jadi di frame tegak
+     * (9:16) teks yang posisinya dibuat untuk 16:9 bisa keluar layar: digeser masuk secukupnya.
+     */
+    private fun centerX(l: OverlayLayer, w: Float, h: Float): Float = when {
+        l.type == LayerType.Ticker -> w / 2
+        w >= h || l.type !in KEEP_INSIDE || l.rotation != 0f -> l.x * w
+        else -> keepInside(l.x * w, contentSize(l, w, h).first * l.scale / 2, w)
+    }
+
+    /** Titik tengah (pecahan lebar) seperti yang terlihat; dipakai sebagai awal saat layer digeser. */
+    fun shownX(l: OverlayLayer, ratio: Float): Float = centerX(l, 1000f * ratio, 1000f) / (1000f * ratio)
 
     /** Kotak batas layer (koordinat piksel) untuk seleksi di editor. */
     fun bounds(layer: OverlayLayer, width: Float, height: Float): RectF {
@@ -166,7 +179,7 @@ class OverlayRenderer @Inject constructor(
             return subtitles?.area(width, height, subtitleStyle(layer, 1f, subtitleFrame().style)) ?: RectF()
         }
         val size = contentSize(layer, width, height)
-        val cx = if (layer.type == LayerType.Ticker) width / 2 else layer.x * width
+        val cx = centerX(layer, width, height)
         val cy = layer.y * height
         val hw = size.first * layer.scale / 2
         val hh = size.second * layer.scale / 2
@@ -198,7 +211,7 @@ class OverlayRenderer @Inject constructor(
             }
             return
         }
-        val cx = if (layer.type == LayerType.Ticker) w / 2 else layer.x * w
+        val cx = centerX(layer, w, h)
         val cy = layer.y * h
         val slide = if (anim == LayerAnim.Slide) -(1f - easeOut(progress)) * w * 0.15f else 0f
         val pop = if (anim == LayerAnim.Pop) popScale(progress) else 1f
@@ -644,5 +657,14 @@ class OverlayRenderer @Inject constructor(
         const val BASE_IMAGE_WIDTH = 0.25f
         const val PIP_WIDTH = 0.32f
         const val CHAT_WIDTH = 0.34f
+
+        /** Overlay kecil yang tidak pernah sengaja dipotong tepi layar. */
+        private val KEEP_INSIDE = setOf(
+            LayerType.Text, LayerType.Clock, LayerType.LowerThird, LayerType.LiveBadge, LayerType.Scoreboard, LayerType.QrCode, LayerType.Chat,
+        )
     }
 }
+
+/** Geser [center] supaya isi selebar 2 x [half] tidak keluar dari 0..[size]; yang lebih lebar dari frame ditaruh di tengah. */
+internal fun keepInside(center: Float, half: Float, size: Float): Float =
+    if (half * 2 >= size) size / 2 else center.coerceIn(half, size - half)

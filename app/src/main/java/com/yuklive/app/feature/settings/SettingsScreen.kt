@@ -1,5 +1,9 @@
 package com.yuklive.app.feature.settings
 
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.clickable
 import android.os.Environment
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Column
@@ -158,8 +162,12 @@ fun SettingsScreen(
                 com.yuklive.app.ui.components.StatusBanner(stringResource(R.string.settings_locked_live), YukColors.Warning)
             }
 
+            // ---------------- Tampilan Studio
+            SettingsSection(stringResource(R.string.settings_section_studio), first = !locked)
+            com.yuklive.app.feature.studio.ModeCards(s.easyMode, { on -> viewModel.update { it.copy(easyMode = on) } })
+
             // ---------------- Video
-            SettingsSection(stringResource(R.string.settings_section_video), first = !locked)
+            SettingsSection(stringResource(R.string.settings_section_video))
             SettingsCard {
                 Field(stringResource(R.string.quality_preset)) {
                     ScrollPills(
@@ -187,7 +195,7 @@ fun SettingsScreen(
                 FieldDivider()
                 Field(stringResource(R.string.settings_orientation)) {
                     // Horizontal saja, Vertikal saja, atau Keduanya (16:9 + 9:16 sekaligus).
-                    ScrollPills(
+                    SegmentedPills(
                         listOf(
                             stringResource(R.string.orientation_landscape), stringResource(R.string.orientation_portrait),
                             stringResource(R.string.orientation_both),
@@ -201,7 +209,7 @@ fun SettingsScreen(
                                 }
                             }
                         },
-                        enabled = !locked,
+                        enabled = !locked, wrap = true,
                     )
                     if (s.dualOutput) {
                         Spacer(Modifier.height(Dimens.S1))
@@ -229,62 +237,63 @@ fun SettingsScreen(
                         viewModel.update { it.withFormat(it.resolution, f) }
                     }, enabled = !locked)
                 }
-                FieldDivider()
-                Field(stringResource(R.string.settings_codec)) {
-                    ScrollPills(VideoCodecOption.entries.map { it.label }, s.codec.ordinal, { i ->
-                        viewModel.update { it.copy(codec = VideoCodecOption.entries[i]) }
-                    }, enabled = !locked)
-                }
-                FieldDivider()
-                Field(stringResource(R.string.settings_keyframe)) {
-                    ScrollPills(StreamSettings.KeyframeOptions.map { "$it s" }, StreamSettings.KeyframeOptions.indexOf(s.keyframeSec).coerceAtLeast(0), { i ->
-                        viewModel.update { it.copy(keyframeSec = StreamSettings.KeyframeOptions[i]) }
-                    }, enabled = !locked)
-                }
             }
             Spacer(Modifier.height(Dimens.S2))
             SettingsCard {
-                var bitrate by remember(s.videoBitrateKbps) { mutableFloatStateOf(s.videoBitrateKbps.toFloat()) }
-                val recommended = StreamSettings.recommendedBitrate(s.resolution, s.fps)
-                Column(Modifier.padding(horizontal = Dimens.S2, vertical = 12.dp)) {
-                    LabeledSlider(
-                        stringResource(R.string.settings_video_bitrate),
-                        stringResource(R.string.studio_bitrate_value, bitrate.roundToInt()),
-                        bitrate,
-                        { bitrate = (it / 100f).roundToInt() * 100f },
-                        valueRange = StreamSettings.MinVideoBitrate.toFloat()..StreamSettings.MaxVideoBitrate.toFloat(),
-                    )
-                    Text(
-                        stringResource(
-                            R.string.settings_bitrate_hint,
-                            recommended,
-                            EncoderSupport.dataPerHour(bitrate.roundToInt(), s.audioBitrateKbps),
-                        ),
-                        style = YukType.BodySmall, color = YukColors.TextSecondary,
-                    )
-                    if (bitrate.roundToInt() != recommended) {
-                        Spacer(Modifier.height(6.dp))
-                        PillButton(stringResource(R.string.settings_use_recommended), onClick = { bitrate = recommended.toFloat() },
-                            variant = PillVariant.Secondary, height = 32.dp)
+                SpeedTestField(viewModel, s) { kbps -> viewModel.update { it.copy(videoBitrateKbps = kbps) } }
+                Advanced {
+                    Field(stringResource(R.string.settings_codec)) {
+                        ScrollPills(VideoCodecOption.entries.map { it.label }, s.codec.ordinal, { i ->
+                            viewModel.update { it.copy(codec = VideoCodecOption.entries[i]) }
+                        }, enabled = !locked)
                     }
-                }
-                androidx.compose.runtime.LaunchedEffect(bitrate) {
-                    kotlinx.coroutines.delay(400)
-                    if (bitrate.roundToInt() != s.videoBitrateKbps) viewModel.update { it.copy(videoBitrateKbps = bitrate.roundToInt()) }
-                }
-                FieldDivider()
-                SpeedTestField(viewModel, s) { kbps -> bitrate = kbps.toFloat() }
-                FieldDivider()
-                ToggleRow(stringResource(R.string.quick_adaptive), s.adaptiveBitrate, { on -> viewModel.update { it.copy(adaptiveBitrate = on) } },
-                    subtitle = stringResource(R.string.quick_adaptive_hint))
-                if (s.adaptiveBitrate) {
                     FieldDivider()
-                    Field(stringResource(R.string.settings_min_bitrate)) {
-                        val opts = listOf(400, 600, 1000, 1500, 2500)
-                        ScrollPills(opts.map { "$it kbps" }, opts.indexOf(s.minBitrateKbps).coerceAtLeast(0), { i ->
-                            viewModel.update { it.copy(minBitrateKbps = opts[i]) }
-                        })
-                        Text(stringResource(R.string.settings_min_bitrate_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+                    Field(stringResource(R.string.settings_keyframe)) {
+                        ScrollPills(StreamSettings.KeyframeOptions.map { "$it s" }, StreamSettings.KeyframeOptions.indexOf(s.keyframeSec).coerceAtLeast(0), { i ->
+                            viewModel.update { it.copy(keyframeSec = StreamSettings.KeyframeOptions[i]) }
+                        }, enabled = !locked)
+                    }
+                    FieldDivider()
+                    var bitrate by remember(s.videoBitrateKbps) { mutableFloatStateOf(s.videoBitrateKbps.toFloat()) }
+                    val recommended = StreamSettings.recommendedBitrate(s.resolution, s.fps)
+                    Column(Modifier.padding(horizontal = Dimens.S2, vertical = 12.dp)) {
+                        LabeledSlider(
+                            stringResource(R.string.settings_video_bitrate),
+                            stringResource(R.string.studio_bitrate_value, bitrate.roundToInt()),
+                            bitrate,
+                            { bitrate = (it / 100f).roundToInt() * 100f },
+                            valueRange = StreamSettings.MinVideoBitrate.toFloat()..StreamSettings.MaxVideoBitrate.toFloat(),
+                        )
+                        Text(
+                            stringResource(
+                                R.string.settings_bitrate_hint,
+                                recommended,
+                                EncoderSupport.dataPerHour(bitrate.roundToInt(), s.audioBitrateKbps),
+                            ),
+                            style = YukType.BodySmall, color = YukColors.TextSecondary,
+                        )
+                        if (bitrate.roundToInt() != recommended) {
+                            Spacer(Modifier.height(6.dp))
+                            PillButton(stringResource(R.string.settings_use_recommended), onClick = { bitrate = recommended.toFloat() },
+                                variant = PillVariant.Secondary, height = 32.dp)
+                        }
+                    }
+                    androidx.compose.runtime.LaunchedEffect(bitrate) {
+                        kotlinx.coroutines.delay(400)
+                        if (bitrate.roundToInt() != s.videoBitrateKbps) viewModel.update { it.copy(videoBitrateKbps = bitrate.roundToInt()) }
+                    }
+                    FieldDivider()
+                    ToggleRow(stringResource(R.string.quick_adaptive), s.adaptiveBitrate, { on -> viewModel.update { it.copy(adaptiveBitrate = on) } },
+                        subtitle = stringResource(R.string.quick_adaptive_hint))
+                    if (s.adaptiveBitrate) {
+                        FieldDivider()
+                        Field(stringResource(R.string.settings_min_bitrate)) {
+                            val opts = listOf(400, 600, 1000, 1500, 2500)
+                            ScrollPills(opts.map { "$it kbps" }, opts.indexOf(s.minBitrateKbps).coerceAtLeast(0), { i ->
+                                viewModel.update { it.copy(minBitrateKbps = opts[i]) }
+                            })
+                            Text(stringResource(R.string.settings_min_bitrate_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+                        }
                     }
                 }
             }
@@ -292,21 +301,23 @@ fun SettingsScreen(
             // ---------------- Audio
             SettingsSection(stringResource(R.string.settings_section_audio))
             SettingsCard {
-                Field(stringResource(R.string.settings_audio_bitrate)) {
-                    ScrollPills(StreamSettings.AudioBitrateOptions.map { "$it kbps" },
-                        StreamSettings.AudioBitrateOptions.indexOf(s.audioBitrateKbps).coerceAtLeast(0), { i ->
-                            viewModel.update { it.copy(audioBitrateKbps = StreamSettings.AudioBitrateOptions[i]) }
-                        }, enabled = !locked)
+                Advanced(value = "${s.audioBitrateKbps} kbps · ${s.sampleRate / 1000.0} kHz") {
+                    Field(stringResource(R.string.settings_audio_bitrate)) {
+                        ScrollPills(StreamSettings.AudioBitrateOptions.map { "$it kbps" },
+                            StreamSettings.AudioBitrateOptions.indexOf(s.audioBitrateKbps).coerceAtLeast(0), { i ->
+                                viewModel.update { it.copy(audioBitrateKbps = StreamSettings.AudioBitrateOptions[i]) }
+                            }, enabled = !locked)
+                    }
+                    FieldDivider()
+                    Field(stringResource(R.string.settings_sample_rate)) {
+                        ScrollPills(StreamSettings.SampleRateOptions.map { "${it / 1000.0} kHz" },
+                            StreamSettings.SampleRateOptions.indexOf(s.sampleRate).coerceAtLeast(0), { i ->
+                                viewModel.update { it.copy(sampleRate = StreamSettings.SampleRateOptions[i]) }
+                            }, enabled = !locked)
+                    }
+                    FieldDivider()
+                    ToggleRow(stringResource(R.string.settings_stereo), s.stereo, { on -> viewModel.update { it.copy(stereo = on) } }, enabled = !locked)
                 }
-                FieldDivider()
-                Field(stringResource(R.string.settings_sample_rate)) {
-                    ScrollPills(StreamSettings.SampleRateOptions.map { "${it / 1000.0} kHz" },
-                        StreamSettings.SampleRateOptions.indexOf(s.sampleRate).coerceAtLeast(0), { i ->
-                            viewModel.update { it.copy(sampleRate = StreamSettings.SampleRateOptions[i]) }
-                        }, enabled = !locked)
-                }
-                FieldDivider()
-                ToggleRow(stringResource(R.string.settings_stereo), s.stereo, { on -> viewModel.update { it.copy(stereo = on) } }, enabled = !locked)
             }
 
             // ---------------- Penyimpanan
@@ -493,6 +504,32 @@ private fun Field(label: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun FieldDivider() = HairlineDivider()
+
+/** Setelan teknis yang jarang perlu diubah: tertutup sampai dibuka pengguna. */
+@Composable
+private fun Advanced(hint: Int = R.string.settings_advanced_hint, value: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    Column {
+        HairlineDivider()
+        Row(
+            Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = Dimens.S2, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.settings_advanced), style = YukType.Body, color = YukColors.TextPrimary)
+                Text(value ?: stringResource(hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+            }
+            Icon(
+                if (open) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                stringResource(if (open) R.string.fold_close else R.string.fold_open), tint = YukColors.TextSecondary,
+            )
+        }
+        if (open) {
+            HairlineDivider()
+            content()
+        }
+    }
+}
 
 @Composable
 private fun SpeedTestField(viewModel: SettingsViewModel, s: StreamSettings, onUse: (Int) -> Unit) {

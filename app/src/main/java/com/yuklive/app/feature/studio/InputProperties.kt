@@ -74,22 +74,6 @@ import com.yuklive.app.video.phone.PhoneLink
 import com.yuklive.app.video.phone.PhoneStatus
 import kotlin.math.roundToInt
 
-/** Daftar input video. Input yang sudah tampil di scene ini boleh dipakai lagi di kotak lain. */
-@Composable
-fun VideoInputList(used: (SourceKind) -> Boolean, onPick: (SourceKind) -> Unit) {
-    RowGroup {
-        VideoInputs.forEachIndexed { i, k ->
-            if (i > 0) HairlineDivider()
-            ListRow(
-                title = stringResource(SceneEditorViewModel.sourceName(k)),
-                icon = videoIcon(k),
-                value = if (used(k)) stringResource(R.string.input_used_note) else null,
-                onClick = { onPick(k) },
-            )
-        }
-    }
-}
-
 /** Template split 1 sampai 9 kamera dengan gambar kecil susunannya. */
 @Composable
 fun SplitPicker(ratio: Float, onPick: (SplitLayout) -> Unit) {

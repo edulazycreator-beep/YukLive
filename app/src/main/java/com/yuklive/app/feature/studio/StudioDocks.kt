@@ -1,5 +1,23 @@
 package com.yuklive.app.feature.studio
 
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.MicOff
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
@@ -149,40 +167,45 @@ fun channelLabel(ch: AudioChannel): Int = when (ch) {
 
 // =============================================================== Status bar
 
-/** Tombol nyala/mati di status bar. */
+/** Tombol di status bar: ikon dengan nama kecil di bawahnya. [on] null = bukan tombol nyala/mati. */
 @Composable
-private fun BarToggle(icon: ImageVector, label: String, on: Boolean, onChange: (Boolean) -> Unit) {
-    Box(
-        Modifier.size(44.dp).toggleable(on, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange),
-        contentAlignment = Alignment.Center,
+private fun BarTool(icon: ImageVector, name: String, on: Boolean?, onClick: () -> Unit) {
+    val tint = if (on == true) YukColors.AccentSoft else YukColors.TextPrimary
+    Column(
+        Modifier
+            .height(BAR_HEIGHT)
+            .widthIn(min = 52.dp)
+            .then(
+                if (on == null) Modifier.clickable(role = Role.Button, onClick = onClick)
+                else Modifier.toggleable(on, role = Role.Switch, onValueChange = { onClick() }),
+            )
+            .padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        Icon(
-            icon, label, tint = if (on) YukColors.OnAccent else YukColors.TextPrimary,
-            modifier = Modifier.size(32.dp).background(if (on) YukColors.Accent else YukColors.Black, PillShape).padding(6.dp),
-        )
+        Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.height(2.dp))
+        Text(name, style = YukType.LabelSmall.copy(letterSpacing = TextUnit.Unspecified), color = tint, maxLines = 1)
+        Spacer(Modifier.height(2.dp))
+        Box(Modifier.width(20.dp).height(2.dp).background(if (on == true) YukColors.Accent else YukColors.Black))
     }
 }
 
-/** Tombol kecil Mode AI; menyala saat ada fitur AI yang aktif. */
-@Composable
-private fun AiChip(on: Boolean, onClick: () -> Unit) {
-    val label = stringResource(R.string.ai_mode)
-    Box(
-        Modifier.height(44.dp).clickable(onClickLabel = label, onClick = onClick).padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            Modifier.height(26.dp).clip(PillShape).background(if (on) YukColors.Accent else YukColors.Black)
-                .border(1.dp, if (on) YukColors.Accent else YukColors.BorderStrong, PillShape).padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val tint = if (on) YukColors.OnAccent else YukColors.TextPrimary
-            Icon(Icons.Outlined.AutoAwesome, label, tint = tint, modifier = Modifier.size(13.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("AI", style = YukType.LabelSmall, color = tint)
+private val BAR_HEIGHT = 48.dp
+
+/** Memudar di tepi kanan selama masih ada isi yang bisa digeser, supaya tidak terlihat terpotong. */
+private fun Modifier.fadingEnd(scroll: ScrollState): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        if (scroll.canScrollForward) {
+            val w = 28.dp.toPx()
+            drawRect(
+                Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - w, endX = size.width),
+                topLeft = Offset(size.width - w, 0f), size = Size(w, size.height), blendMode = BlendMode.DstIn,
+            )
         }
     }
-}
 
 @Composable
 fun StudioStatusBar(
@@ -207,28 +230,16 @@ fun StudioStatusBar(
     aiOn: Boolean = false,
     onAi: (() -> Unit)? = null,
     perf: com.yuklive.app.stream.gl.PreviewPerf = com.yuklive.app.stream.gl.PreviewPerf(),
+    /** Layar sempit (portrait): info siaran di baris sendiri, supaya tidak terpotong tombol. */
+    stacked: Boolean = false,
+    /** Mode Mudah: tombol untuk pindah ke tampilan lengkap. */
+    onFullMode: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .background(YukColors.Black),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(44.dp).clickable(onClick = onExit), contentAlignment = Alignment.Center) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back), tint = YukColors.TextPrimary, modifier = Modifier.size(20.dp))
-        }
-        if (onMultiview != null) BarToggle(Icons.Outlined.GridView, stringResource(R.string.multiview_title), multiview, onMultiview)
-        if (cameraPanel != null) BarToggle(Icons.Outlined.Tune, stringResource(R.string.cam_panel_title), cameraPanel, onCameraPanel)
-        if (onAi != null) AiChip(aiOn, onAi)
-        if (undo != null) {
-            DockIcon(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.action_undo), enabled = undo.first, onClick = onUndo)
-            DockIcon(Icons.AutoMirrored.Outlined.Redo, stringResource(R.string.action_redo), enabled = undo.second, onClick = onRedo)
-        }
-        Spacer(Modifier.width(4.dp))
+    val scroll = rememberScrollState()
+    val info: @Composable (Modifier) -> Unit = { m ->
         Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(end = Dimens.S2),
+            m.fadingEnd(scroll).horizontalScroll(scroll).padding(start = 4.dp, end = Dimens.S2),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -243,7 +254,7 @@ fun StudioStatusBar(
                 // Marker: tandai momen penting untuk dipotong jadi klip / chapter.
                 Row(
                     Modifier.border(1.dp, YukColors.BorderStrong, PillShape).clip(PillShape).clickable(onClick = onMarker)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .heightIn(min = 36.dp).padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Outlined.BookmarkAdd, stringResource(R.string.marker_add), tint = YukColors.TextPrimary, modifier = Modifier.size(16.dp))
@@ -257,7 +268,7 @@ fun StudioStatusBar(
                 // Replay buffer: simpan beberapa detik terakhir jadi klip.
                 Row(
                     Modifier.border(1.dp, YukColors.BorderStrong, PillShape).clip(PillShape).clickable(onClick = onReplay)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .heightIn(min = 36.dp).padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Outlined.Replay, stringResource(R.string.replay_save), tint = YukColors.TextPrimary, modifier = Modifier.size(16.dp))
@@ -271,7 +282,7 @@ fun StudioStatusBar(
                 Row(
                     Modifier.border(1.dp, if (on) YukColors.Live else YukColors.BorderStrong, PillShape).clip(PillShape)
                         .background(if (on) YukColors.Live else YukColors.Black).clickable(onClick = onPlayReplay)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .heightIn(min = 36.dp).padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Outlined.SlowMotionVideo, stringResource(if (on) R.string.replay_stop else R.string.replay_play),
@@ -302,11 +313,13 @@ fun StudioStatusBar(
                     Stat(q, qc)
                 }
             }
-            if (perf.fps > 0) {
+            val perfTarget = engine.settings.fps
+            val perfSlow = perf.fps < perfTarget * 0.85f || perf.frameMs > 1000 / perfTarget
+            // Saat lancar cukup angka fps; lengkapnya hanya kalau preview kewalahan.
+            if (perf.fps > 0 && !perfSlow && !engine.isActive) Stat(stringResource(R.string.studio_perf_ok, perf.fps))
+            if (perf.fps > 0 && perfSlow) {
                 // Kelancaran preview: kuning kalau di bawah target atau waktu gambarnya habis.
-                val target = engine.settings.fps
-                val slow = perf.fps < target * 0.85f || perf.frameMs > 1000 / target
-                Stat(stringResource(R.string.studio_perf, perf.fps, perf.frameMs), if (slow) YukColors.Warning else YukColors.TextSecondary)
+                Stat(stringResource(R.string.studio_perf, perf.fps, perf.frameMs), YukColors.Warning)
                 if (perf.dropped > 0) Stat(stringResource(R.string.studio_perf_dropped, perf.dropped), YukColors.Warning)
             }
             val d = engine.device
@@ -317,11 +330,29 @@ fun StudioStatusBar(
             d.batteryPercent?.let { p ->
                 val c = if (d.isBatteryLow) YukColors.Warning else YukColors.TextSecondary
                 IconStat(Icons.Outlined.BatteryStd, stringResource(R.string.studio_battery_value, p), c)
-                engine.batteryMinutesLeft?.let { m ->
-                    Stat(stringResource(R.string.studio_battery_left, m / 60, m % 60), if (m < 30) YukColors.Warning else YukColors.TextSecondary)
+                engine.batteryMinutesLeft?.let { left ->
+                    Stat(stringResource(R.string.studio_battery_left, left / 60, left % 60), if (left < 30) YukColors.Warning else YukColors.TextSecondary)
                 }
             }
         }
+    }
+    Column(modifier.fillMaxWidth().background(YukColors.Black)) {
+        Row(Modifier.fillMaxWidth().height(BAR_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
+            DockIcon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back), onClick = onExit)
+            if (onMultiview != null) BarTool(Icons.Outlined.GridView, stringResource(R.string.multiview_title), multiview) { onMultiview(!multiview) }
+            if (cameraPanel != null) BarTool(Icons.Outlined.CameraAlt, stringResource(R.string.bar_camera), cameraPanel) { onCameraPanel(!cameraPanel) }
+            if (onAi != null) BarTool(Icons.Outlined.AutoAwesome, "AI", if (aiOn) true else null, onAi)
+            if (undo != null) {
+                DockIcon(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.action_undo), enabled = undo.first, onClick = onUndo)
+                DockIcon(Icons.AutoMirrored.Outlined.Redo, stringResource(R.string.action_redo), enabled = undo.second, onClick = onRedo)
+            }
+            if (stacked) Spacer(Modifier.weight(1f)) else info(Modifier.weight(1f).height(BAR_HEIGHT))
+            if (onFullMode != null) {
+                PillButton(stringResource(R.string.mode_full), onClick = onFullMode, variant = PillVariant.Secondary, height = 40.dp,
+                    modifier = Modifier.padding(end = Dimens.S1))
+            }
+        }
+        if (stacked) info(Modifier.fillMaxWidth().height(if (engine.isActive || engine.recording) 40.dp else 28.dp).padding(start = Dimens.S1))
     }
 }
 
@@ -350,7 +381,7 @@ fun DockTabs(
     collapseIcon: ImageVector? = null,
     onToggleCollapse: (() -> Unit)? = null,
 ) {
-    Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
         tabs.forEach { t ->
             val sel = t == selected && !collapsed
             Column(
@@ -378,6 +409,7 @@ fun DockTabs(
 @Composable
 fun CollapsedDockRail(
     engine: EngineState,
+    labels: Map<DockTab, String>,
     onExpand: (DockTab?) -> Unit,
     onRecord: () -> Unit,
     onGoLive: () -> Unit,
@@ -389,12 +421,18 @@ fun CollapsedDockRail(
     ) {
         DockIcon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, stringResource(R.string.dock_expand)) { onExpand(null) }
         HairlineDivider(Modifier.width(40.dp))
-        DockTab.entries.forEach { t ->
-            Box(Modifier.size(48.dp).clickable { onExpand(t) }, contentAlignment = Alignment.Center) {
-                Icon(dockIcon(t), null, tint = YukColors.TextSecondary, modifier = Modifier.size(20.dp))
+        // Ikon tab boleh digeser di layar pendek; REC dan LIVE selalu utuh di bawah.
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            DockTab.entries.forEach { t ->
+                Column(
+                    Modifier.width(72.dp).height(48.dp).clickable(role = Role.Button) { onExpand(t) },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(dockIcon(t), null, tint = YukColors.TextSecondary, modifier = Modifier.size(20.dp))
+                    Text(labels.getValue(t), style = YukType.LabelSmall.copy(letterSpacing = TextUnit.Unspecified), color = YukColors.TextSecondary, maxLines = 1)
+                }
             }
         }
-        Spacer(Modifier.weight(1f))
         // REC
         Box(
             Modifier
@@ -413,7 +451,7 @@ fun CollapsedDockRail(
         Box(
             Modifier
                 .size(56.dp)
-                .background(if (live) YukColors.Live else YukColors.TextPrimary, PillShape)
+                .background(if (live) YukColors.Live else YukColors.Accent, PillShape)
                 .clip(PillShape)
                 .clickable(onClick = onGoLive),
             contentAlignment = Alignment.Center,
@@ -421,7 +459,7 @@ fun CollapsedDockRail(
             Text(
                 stringResource(if (live) R.string.rail_end else R.string.rail_live),
                 style = YukType.LabelSmall,
-                color = if (live) YukColors.TextPrimary else YukColors.Black,
+                color = if (live) YukColors.TextPrimary else YukColors.OnAccent,
                 maxLines = 1,
             )
         }
@@ -433,7 +471,7 @@ fun CollapsedDockRail(
 @Composable
 fun DockHeader(title: String, actions: @Composable () -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().height(40.dp).padding(start = Dimens.S2, end = 4.dp),
+        Modifier.fillMaxWidth().height(48.dp).padding(start = Dimens.S2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         YukLabel(title, modifier = Modifier.weight(1f))
@@ -443,12 +481,12 @@ fun DockHeader(title: String, actions: @Composable () -> Unit = {}) {
 }
 
 @Composable
-fun DockIcon(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+fun DockIcon(icon: ImageVector, label: String, enabled: Boolean = true, size: androidx.compose.ui.unit.Dp = 48.dp, onClick: () -> Unit) {
     Box(
-        Modifier.size(36.dp).clickable(enabled = enabled, onClick = onClick),
+        Modifier.size(size).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, label, tint = if (enabled) YukColors.TextPrimary else YukColors.TextDisabled, modifier = Modifier.size(18.dp))
+        Icon(icon, label, tint = if (enabled) YukColors.TextPrimary else YukColors.TextDisabled, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -471,15 +509,23 @@ fun ScenesPanel(
     val editing = doc.scenes.firstOrNull { it.id == editingSceneId }
     Column(modifier) {
         DockHeader(stringResource(R.string.dock_scenes, doc.scenes.size, OverlayDocument.MAX_SCENES)) {
-            DockIcon(Icons.Outlined.Add, stringResource(R.string.overlay_add_scene), enabled = doc.scenes.size < OverlayDocument.MAX_SCENES, onClick = onAdd)
-            DockIcon(Icons.Outlined.ContentCopy, stringResource(R.string.scene_duplicate),
-                enabled = editing != null && doc.scenes.size < OverlayDocument.MAX_SCENES, onClick = onDuplicate)
-            if (doc.scenes.size > 1 && editing != null) {
-                DockIcon(Icons.Outlined.Remove, stringResource(R.string.action_delete)) { onDelete(editing.id) }
+            // Hapus, ganti nama, dan urutan ada di menu, supaya tidak tertekan saat mau menambah scene.
+            if (editing != null) Box {
+                var menu by remember { mutableStateOf(false) }
+                DockIcon(Icons.Outlined.MoreVert, stringResource(R.string.scene_menu)) { menu = true }
+                val full = doc.scenes.size >= OverlayDocument.MAX_SCENES
+                StudioMenu(menu, { menu = false }) {
+                    StudioMenuItem(stringResource(R.string.action_rename)) { menu = false; onRename(editing) }
+                    if (!full) StudioMenuItem(stringResource(R.string.scene_duplicate)) { menu = false; onDuplicate() }
+                    if (doc.scenes.size > 1) {
+                        StudioMenuItem(stringResource(R.string.action_move_up)) { menu = false; onMove(editing.id, true) }
+                        StudioMenuItem(stringResource(R.string.action_move_down)) { menu = false; onMove(editing.id, false) }
+                        androidx.compose.material3.HorizontalDivider(color = YukColors.Border)
+                        StudioMenuItem(stringResource(R.string.action_delete), danger = true) { menu = false; onDelete(editing.id) }
+                    }
+                }
             }
-            DockIcon(Icons.Outlined.Edit, stringResource(R.string.action_rename), enabled = editing != null) { editing?.let(onRename) }
-            DockIcon(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.action_move_up), enabled = editing != null) { editing?.let { onMove(it.id, true) } }
-            DockIcon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.action_move_down), enabled = editing != null) { editing?.let { onMove(it.id, false) } }
+            DockIcon(Icons.Outlined.Add, stringResource(R.string.overlay_add_scene), enabled = doc.scenes.size < OverlayDocument.MAX_SCENES, onClick = onAdd)
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             items(doc.scenes, key = { it.id }) { s ->
@@ -490,7 +536,7 @@ fun ScenesPanel(
                         .fillMaxWidth()
                         .background(if (isEditing) YukColors.Border else YukColors.Black)
                         .clickable { onSelect(s.id) }
-                        .padding(horizontal = Dimens.S2, vertical = 12.dp),
+                        .heightIn(min = 52.dp).padding(horizontal = Dimens.S2, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(s.name, style = YukType.Body, modifier = Modifier.weight(1f),
@@ -501,6 +547,27 @@ fun ScenesPanel(
             }
         }
     }
+}
+
+/** Menu kecil bersudut tajam di Studio. */
+@Composable
+private fun StudioMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    androidx.compose.material3.DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        containerColor = YukColors.Surface,
+        shape = com.yuklive.app.ui.theme.SharpShape,
+        border = androidx.compose.foundation.BorderStroke(1.dp, YukColors.BorderStrong),
+        content = content,
+    )
+}
+
+@Composable
+private fun StudioMenuItem(text: String, danger: Boolean = false, onClick: () -> Unit) {
+    androidx.compose.material3.DropdownMenuItem(
+        text = { Text(text, style = YukType.Body, color = if (danger) YukColors.Live else YukColors.TextPrimary) },
+        onClick = onClick,
+    )
 }
 
 @Composable
@@ -517,7 +584,7 @@ private fun SceneTag(text: String, color: androidx.compose.ui.graphics.Color) {
 /** Aksi menu tekan-lama source (seperti klik kanan di OBS). */
 enum class SourceAction {
     Properties, Rename, Duplicate, Fit, Stretch, Center, ResetTransform, Crop, ResetCrop, Rotate,
-    ToTop, Up, Down, ToBottom, ToggleVisible, Delete,
+    ToTop, Up, Down, ToBottom, ToggleVisible, ToggleLock, Delete,
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -537,13 +604,24 @@ fun SourcesPanel(
 ) {
     val selected = items.firstOrNull { it.key == selectedKey } as? SourceItem.Layer
     var menuFor by remember { mutableStateOf<String?>(null) }
+    var headerMenu by remember { mutableStateOf(false) }
     Column(modifier) {
         DockHeader(title) {
             // Aksi cepat untuk source terpilih; aksi lengkap lewat tekan lama.
             if (selected != null) {
                 DockIcon(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.action_move_up)) { onAction(selected, SourceAction.Up) }
                 DockIcon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.action_move_down)) { onAction(selected, SourceAction.Down) }
-                DockIcon(Icons.Outlined.Remove, stringResource(R.string.action_delete)) { onAction(selected, SourceAction.Delete) }
+                Box {
+                    DockIcon(Icons.Outlined.MoreVert, stringResource(R.string.source_menu)) { headerMenu = true }
+                    SourceMenu(
+                        expanded = headerMenu, item = selected, cropping = croppingId == selected.key,
+                        onDismiss = { headerMenu = false },
+                        onAction = { a ->
+                            headerMenu = false
+                            onAction(selected, a)
+                        },
+                    )
+                }
             }
             if (onAdd != null) DockIcon(Icons.Outlined.Add, stringResource(R.string.dock_add_source), onClick = onAdd)
         }
@@ -596,7 +674,7 @@ fun SourcesPanel(
                                     menuFor = item.key
                                 },
                             )
-                            .padding(4.dp),
+                            .heightIn(min = 48.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         DockIcon(
@@ -610,11 +688,9 @@ fun SourcesPanel(
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(subtitle, style = YukType.BodySmall, color = YukColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        if (layer != null && layer.type != LayerType.Music) {
-                            DockIcon(
-                                if (layer.locked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
-                                stringResource(R.string.dock_toggle_lock),
-                            ) { onToggleLock(layer.id) }
+                        // Gembok hanya muncul kalau terkunci; menguncinya lewat menu.
+                        if (layer != null && layer.locked) {
+                            DockIcon(Icons.Outlined.Lock, stringResource(R.string.dock_unlock)) { onToggleLock(layer.id) }
                         }
                         DockIcon(Icons.Outlined.Settings, stringResource(R.string.dock_properties)) { onAction(item, SourceAction.Properties) }
                     }
@@ -645,20 +721,9 @@ private fun SourceMenu(
     val layer = (item as? SourceItem.Layer)?.layer
     val isVideo = layer?.type == LayerType.Video
     val visual = layer != null && layer.type != LayerType.Music
-    androidx.compose.material3.DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-        containerColor = YukColors.Surface,
-        shape = com.yuklive.app.ui.theme.SharpShape,
-        border = androidx.compose.foundation.BorderStroke(1.dp, YukColors.BorderStrong),
-    ) {
+    StudioMenu(expanded, onDismiss) {
         @Composable
-        fun entry(label: Int, action: SourceAction, danger: Boolean = false) {
-            androidx.compose.material3.DropdownMenuItem(
-                text = { Text(stringResource(label), style = YukType.Body, color = if (danger) YukColors.Live else YukColors.TextPrimary) },
-                onClick = { onAction(action) },
-            )
-        }
+        fun entry(label: Int, action: SourceAction, danger: Boolean = false) = StudioMenuItem(stringResource(label), danger) { onAction(action) }
         @Composable
         fun header(label: Int) {
             Text(
@@ -694,6 +759,7 @@ private fun SourceMenu(
         }
         androidx.compose.material3.HorizontalDivider(color = YukColors.Border)
         entry(R.string.dock_toggle_visible, SourceAction.ToggleVisible)
+        if (visual) entry(if (layer?.locked == true) R.string.dock_unlock else R.string.dock_toggle_lock, SourceAction.ToggleLock)
         if (layer != null) entry(R.string.action_delete, SourceAction.Delete, danger = true)
     }
 }
@@ -925,6 +991,8 @@ fun ControlsPanel(
     onScore: (String, Boolean, Int) -> Unit = { _, _, _ -> },
     /** Bagian Otomatis & AI. */
     automation: @Composable () -> Unit = {},
+    onEasyMode: () -> Unit = {},
+    onGuide: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val s = engine.settings
@@ -943,6 +1011,12 @@ fun ControlsPanel(
                 }
                 Spacer(Modifier.height(Dimens.S1))
             }
+            Group {
+                ListRow(stringResource(R.string.mode_easy), subtitle = stringResource(R.string.mode_easy_switch), showChevron = true, onClick = onEasyMode)
+                HairlineDivider()
+                ListRow(stringResource(R.string.guide_open), icon = Icons.Outlined.Info, showChevron = true, onClick = onGuide)
+            }
+            Fold("show", R.string.fold_show, initial = true) {
             Group {
                 ToggleRow(stringResource(R.string.studio_mode), studioMode, onStudioMode, subtitle = stringResource(R.string.studio_mode_hint))
                 HairlineDivider()
@@ -966,7 +1040,8 @@ fun ControlsPanel(
                     { v -> onUpdateSettings { it.copy(stingerPointMs = (v / 50f).roundToInt() * 50) } }, valueRange = 0f..3000f,
                 )
             }
-            Spacer(Modifier.height(Dimens.S1))
+            }
+            Fold("tools", R.string.fold_tools) {
             Group {
                 ToggleRow(stringResource(R.string.studio_countdown), s.countdown, { on -> onUpdateSettings { it.copy(countdown = on) } },
                     subtitle = stringResource(R.string.studio_countdown_hint))
@@ -1001,8 +1076,10 @@ fun ControlsPanel(
                 }
             }
 
-            automation()
+            }
+            Fold("auto", R.string.auto_section) { automation() }
 
+            Fold("safety", R.string.fold_safety) {
             SectionHeader(stringResource(R.string.fallback_title))
             Text(stringResource(R.string.fallback_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
             Spacer(Modifier.height(6.dp))
@@ -1026,6 +1103,8 @@ fun ControlsPanel(
                     { i -> onUpdateSettings { it.copy(replayPlaySeconds = StreamSettings.ReplayPlayOptions[i]) } })
             }
 
+            }
+            Fold("stream", R.string.fold_stream) {
             SectionHeader(stringResource(R.string.home_section_destinations))
             Group {
                 destinations.destinations.forEachIndexed { i, d ->
@@ -1076,6 +1155,7 @@ fun ControlsPanel(
                     subtitle = stringResource(R.string.quick_record_hint))
             }
 
+            }
             SectionHeader(stringResource(R.string.settings_section_manage))
             Group {
                 ListRow(stringResource(R.string.screen_subtitle), icon = Icons.Outlined.Subtitles, showChevron = true, onClick = onOpenSubtitle)
@@ -1084,6 +1164,31 @@ fun ControlsPanel(
             }
             Spacer(Modifier.height(Dimens.S3))
         }
+    }
+}
+
+/** Bagian yang dibuka-tutup di tab Kontrol tetap seperti terakhir selama aplikasi hidup. */
+private val openFolds = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+
+@Composable
+private fun Fold(key: String, title: Int, initial: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    val open = openFolds[key] ?: initial
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().height(52.dp).clickable(role = Role.Button) { openFolds[key] = !open },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(title), style = YukType.TitleSmall, color = YukColors.TextPrimary, modifier = Modifier.weight(1f))
+            Icon(
+                if (open) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                stringResource(if (open) R.string.fold_close else R.string.fold_open), tint = YukColors.TextSecondary,
+            )
+        }
+        if (open) {
+            content()
+            Spacer(Modifier.height(Dimens.S2))
+        }
+        HairlineDivider()
     }
 }
 
@@ -1100,10 +1205,44 @@ fun StudioFooter(
     recordElapsed: Long,
     onRecord: () -> Unit,
     onGoLive: () -> Unit,
+    /** Tombol cepat mikrofon & kamera di samping Rekam; null = hanya Rekam dan Go Live. */
+    quick: QuickActions? = null,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.background(YukColors.Black)) {
         HairlineDivider()
+        if (quick != null) {
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Dimens.S1, vertical = 8.dp)) {
+                // Go Live tidak boleh menyempit: di layar kecil tombol cepatnya berkurang.
+                val room = maxWidth
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    QuickButton(
+                        if (engine.recording) formatDuration(recordElapsed) else stringResource(R.string.action_record), onRecord,
+                    ) {
+                        if (engine.recording) BlinkingDot(YukColors.Live, 18.dp) else Box(Modifier.size(18.dp).background(YukColors.Live, PillShape))
+                    }
+                    if (room >= 250.dp) QuickButton(
+                        stringResource(if (quick.micOn) R.string.quick_mic_on else R.string.quick_mic_off), quick.onMic, alert = !quick.micOn,
+                    ) {
+                        Icon(if (quick.micOn) Icons.Outlined.Mic else Icons.Outlined.MicOff, null,
+                            tint = if (quick.micOn) YukColors.TextPrimary else YukColors.Live, modifier = Modifier.size(22.dp))
+                    }
+                    if (quick.onFlip != null && room >= 300.dp) QuickButton(stringResource(R.string.quick_flip), quick.onFlip) {
+                        Icon(Icons.Outlined.Cameraswitch, null, tint = YukColors.TextPrimary, modifier = Modifier.size(22.dp))
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    GoLiveButton(
+                        isLive = engine.isActive,
+                        goLiveText = stringResource(R.string.action_go_live),
+                        endText = stringResource(R.string.action_end_live),
+                        onClick = onGoLive,
+                        height = 52.dp,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            return@Column
+        }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = Dimens.S2, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1131,6 +1270,19 @@ fun StudioFooter(
     }
 }
 
+@Composable
+private fun QuickButton(label: String, onClick: () -> Unit, alert: Boolean = false, icon: @Composable () -> Unit) {
+    Column(
+        Modifier.width(54.dp).height(52.dp).clickable(role = Role.Button, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) { icon() }
+        Spacer(Modifier.height(2.dp))
+        Text(label, style = YukType.LabelSmall.copy(letterSpacing = TextUnit.Unspecified), maxLines = 1,
+            color = if (alert) YukColors.Live else YukColors.TextPrimary)
+    }
+}
+
 // =============================================================== Chip scene (portrait)
 
 /** Pindah scene sekali tap tepat di bawah panggung. */
@@ -1147,7 +1299,7 @@ fun SceneChips(
         Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = Dimens.S2, vertical = 8.dp),
+            .padding(horizontal = Dimens.S2, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(Dimens.S1),
     ) {
         scenes.forEach { s ->
@@ -1161,7 +1313,7 @@ fun SceneChips(
             }
             Row(
                 Modifier
-                    .height(32.dp)
+                    .height(40.dp)
                     .background(if (isProgram) YukColors.TextPrimary else YukColors.Black, PillShape)
                     .border(1.dp, border, PillShape)
                     .clickable { onSelect(s.id) }

@@ -69,6 +69,8 @@ data class StreamSettings(
     val autoTalkScene: String = "",
     val autoQuietScene: String = "",
     val autoQuietSec: Int = 5,
+    /** Studio memakai tampilan sederhana (Mode Mudah). */
+    val easyMode: Boolean = false,
 ) {
     /** Bagian pengaturan yang mempengaruhi encoder (perubahan lain tidak perlu menyiapkan ulang). */
     val encoderKey: List<Any> get() = listOf(resolution, orientation, fps, videoBitrateKbps, audioBitrateKbps, sampleRate, stereo, keyframeSec, codec, recordBitrateKbps, dualOutput, cleanRecord)

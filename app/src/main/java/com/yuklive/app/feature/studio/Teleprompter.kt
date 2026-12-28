@@ -110,15 +110,15 @@ fun TeleprompterPanel(
                 stringResource(R.string.prompter_title).uppercase(), style = YukType.LabelSmall, color = YukColors.TextSecondary,
                 modifier = Modifier.weight(1f).padding(start = Dimens.S1),
             )
-            DockIcon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, stringResource(R.string.music_play)) { playing = !playing }
-            DockIcon(Icons.Outlined.Replay, stringResource(R.string.timer_reset)) {
+            DockIcon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, stringResource(R.string.music_play), size = 42.dp) { playing = !playing }
+            DockIcon(Icons.Outlined.Replay, stringResource(R.string.timer_reset), size = 42.dp) {
                 playing = false
                 scope.launch { scroll.scrollTo(0) }
             }
-            DockIcon(Icons.Outlined.Remove, stringResource(R.string.prompter_slower)) { onUpdate { it.copy(speed = (it.speed - 10f).coerceAtLeast(10f)) } }
-            DockIcon(Icons.Outlined.Add, stringResource(R.string.prompter_faster)) { onUpdate { it.copy(speed = (it.speed + 10f).coerceAtMost(200f)) } }
-            DockIcon(Icons.Outlined.Edit, stringResource(R.string.prompter_edit), onClick = onEdit)
-            DockIcon(Icons.Outlined.Close, stringResource(R.string.action_close)) { onUpdate { it.copy(visible = false) } }
+            DockIcon(Icons.Outlined.Remove, stringResource(R.string.prompter_slower), size = 42.dp) { onUpdate { it.copy(speed = (it.speed - 10f).coerceAtLeast(10f)) } }
+            DockIcon(Icons.Outlined.Add, stringResource(R.string.prompter_faster), size = 42.dp) { onUpdate { it.copy(speed = (it.speed + 10f).coerceAtMost(200f)) } }
+            DockIcon(Icons.Outlined.Edit, stringResource(R.string.prompter_edit), size = 42.dp, onClick = onEdit)
+            DockIcon(Icons.Outlined.Close, stringResource(R.string.action_close), size = 42.dp) { onUpdate { it.copy(visible = false) } }
         }
         Box(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).padding(horizontal = Dimens.S2)) {
             Column {
