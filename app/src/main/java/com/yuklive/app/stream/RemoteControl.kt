@@ -1,12 +1,30 @@
 package com.yuklive.app.stream
 
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import com.yuklive.app.audio.AudioChannel
 import com.yuklive.app.audio.AudioMixer
+import com.yuklive.app.audio.MusicPlayer
+import com.yuklive.app.core.destination.Destination
 import com.yuklive.app.core.destination.DestinationRepository
 import com.yuklive.app.core.device.NetworkUtils
+import com.yuklive.app.core.live.LiveSessionRepository
+import com.yuklive.app.core.settings.SourceKind
+import com.yuklive.app.feature.studio.SceneEditorViewModel
+import com.yuklive.app.feature.studio.channelLabel
+import com.yuklive.app.overlay.LayerType
+import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.OverlayRepository
+import com.yuklive.app.overlay.SlideClocks
+import com.yuklive.app.ui.theme.YukColors
+import com.yuklive.app.video.CameraController
+import com.yuklive.app.video.deck.DeckStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,7 +33,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -23,6 +40,7 @@ import java.io.InputStreamReader
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.random.Random
@@ -31,7 +49,8 @@ data class RemoteState(val running: Boolean = false, val url: String? = null, va
 
 /**
  * Remote control lewat Wi-Fi: server HTTP kecil di port 8080. Buka alamatnya di browser HP/laptop
- * lain dalam jaringan yang sama untuk ganti scene, mulai/akhiri live, rekam, mute, marker, transisi.
+ * lain dalam jaringan yang sama untuk ganti scene, tampilkan overlay, mulai/akhiri live, rekam, atur suara,
+ * pindah slide, dan memutar media. Tampilannya ada di assets/remote dan mengikuti tema aplikasi.
  * Setiap permintaan wajib membawa PIN 4 digit yang tampil di aplikasi.
  */
 @Singleton
@@ -41,6 +60,10 @@ class RemoteControl @Inject constructor(
     private val overlay: OverlayRepository,
     private val destinations: DestinationRepository,
     private val mixer: AudioMixer,
+    private val music: MusicPlayer,
+    private val decks: DeckStore,
+    private val camera: CameraController,
+    private val session: LiveSessionRepository,
 ) {
     private val _state = MutableStateFlow(RemoteState())
     val state: StateFlow<RemoteState> = _state.asStateFlow()
@@ -48,6 +71,12 @@ class RemoteControl @Inject constructor(
     private var thread: Thread? = null
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var destination: Destination? = null
+    private val guess = Any()
+
+    init {
+        scope.launch { destinations.state.collect { destination = it.selected } }
+    }
 
     fun start() {
         if (server != null) return
@@ -89,27 +118,46 @@ class RemoteControl @Inject constructor(
             URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('='), "UTF-8")
         }
         val out = sock.getOutputStream()
-        fun respond(code: Int, type: String, body: String) {
-            val bytes = body.toByteArray()
-            out.write(
-                ("HTTP/1.1 $code OK\r\nContent-Type: $type; charset=utf-8\r\nContent-Length: ${bytes.size}\r\n" +
-                    "Cache-Control: no-store\r\nConnection: close\r\n\r\n").toByteArray(),
-            )
-            out.write(bytes)
+        fun respond(status: String, type: String, body: ByteArray, cache: String = "no-store") {
+            out.write("HTTP/1.1 $status\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\nCache-Control: $cache\r\nConnection: close\r\n\r\n".toByteArray())
+            out.write(body)
             out.flush()
         }
-        if (path == "/" || path == "/index.html") {
-            respond(200, "text/html", PAGE)
-            return@use
+        fun json(status: String, body: JSONObject) = respond(status, "application/json; charset=utf-8", body.toString().toByteArray())
+        when {
+            path == "/" || path == "/index.html" -> return@use respond("200 OK", "text/html; charset=utf-8", page().toByteArray())
+            path == "/font.ttf" -> return@use respond("200 OK", "font/ttf", context.assets.open("fonts/HostGrotesk-Variable.ttf").use { it.readBytes() }, "max-age=86400")
+            !path.startsWith("/api/") -> return@use respond("404 Not Found", "text/plain", ByteArray(0))
         }
         if (query["pin"] != _state.value.pin) {
-            Thread.sleep(500) // memperlambat tebakan PIN
-            respond(403, "application/json", """{"error":"PIN salah"}""")
-            return@use
+            // Satu per satu: PIN tidak bisa ditebak cepat dengan banyak sambungan sekaligus.
+            if (!query["pin"].isNullOrEmpty()) synchronized(guess) { Thread.sleep(500) }
+            return@use json("403 Forbidden", JSONObject().put("error", "PIN"))
         }
-        val result = runCatching { onMain { api(path, query) } }.getOrElse { JSONObject().put("error", it.message) }
-        respond(200, "application/json", result.toString())
+        if (path == "/api/slide") {
+            val deck = decks.deck(query["id"])
+            val page = query["page"]?.toIntOrNull() ?: 0
+            if (deck == null || page !in 0 until deck.pages) return@use respond("404 Not Found", "text/plain", ByteArray(0))
+            return@use respond("200 OK", "image/webp", decks.image(deck.id, page).readBytes(), "private, max-age=3600")
+        }
+        json("200 OK", runCatching { onMain { api(path, query) } }.getOrElse { JSONObject().put("error", it.message) })
     }
+
+    /** Halaman remote dengan warna tema dan bahasa aplikasi. */
+    private fun page(): String {
+        val p = YukColors.palette
+        fun hex(c: Color) = String.format(Locale.US, "#%06X", c.toArgb() and 0xFFFFFF)
+        val values = mapOf(
+            "bg" to hex(p.background), "card" to hex(p.surface), "line" to hex(p.border), "line2" to hex(p.borderStrong),
+            "text" to hex(p.textPrimary), "dim" to hex(p.textSecondary), "accent" to hex(p.accent), "onAccent" to hex(p.onAccent),
+            "live" to hex(p.live), "ok" to hex(p.success), "warn" to hex(p.warning), "lang" to locale().language,
+        )
+        val html = context.assets.open("remote/index.html").use { it.readBytes().decodeToString() }
+        return values.entries.fold(html) { t, (k, v) -> t.replace("{{$k}}", v) }
+    }
+
+    private fun locale(): Locale = AppCompatDelegate.getApplicationLocales()[0] ?: Locale.getDefault()
+    private fun strings(): Context = context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(locale()) })
 
     private fun <T> onMain(block: () -> T): T {
         if (Looper.myLooper() == Looper.getMainLooper()) return block()
@@ -126,118 +174,72 @@ class RemoteControl @Inject constructor(
     }
 
     private fun api(path: String, q: Map<String, String>): JSONObject {
+        val id = q["id"].orEmpty()
         when (path) {
-            "/api/scene" -> q["id"]?.let { engine.transitionToScene(it) }
-            "/api/live" -> if (engine.state.value.isActive) engine.endLive() else {
-                val dest = runBlocking { destinations.current().selected }
-                if (dest != null) engine.goLive(dest)
+            "/api/scene" -> engine.transitionToScene(id)
+            "/api/overlay" -> engine.setLayerVisible(id, q["on"] == "1")
+            "/api/live" -> {
+                val active = engine.state.value.isActive
+                val on = q["on"]?.let { it == "1" } ?: !active
+                if (on && !active) destination?.let(engine::goLive) else if (!on && active) engine.endLive()
             }
             "/api/rec" -> engine.toggleRecording()
             "/api/mute" -> mixer.setMasterMuted(!mixer.state.value.masterMuted)
+            "/api/channel" -> AudioChannel.entries.firstOrNull { it.name == id }?.let { mixer.setMuted(it, q["muted"] == "1") }
             "/api/marker" -> engine.addMarker()
             "/api/replay" -> engine.playReplay()
-            "/api/score" -> q["id"]?.let { engine.changeScore(it, q["team"] == "b", if (q["d"] == "-1") -1 else 1) }
-            "/api/state" -> Unit
+            "/api/score" -> engine.changeScore(id, q["team"] == "b", if (q["d"] == "-1") -1 else 1)
+            "/api/deck" -> decks.step(id, if (q["by"] == "-1") -1 else 1)
+            "/api/media" -> q["to"]?.toLongOrNull()?.let { engine.seekMedia(id, it) } ?: engine.toggleMedia(id)
+            "/api/slideshow" -> layersOnAir().firstOrNull { it.id == id }?.let { SlideClocks.step(it, if (q["by"] == "-1") -1 else 1) }
+            "/api/music" -> when (q["do"]) {
+                "prev" -> music.previous()
+                "next" -> music.next()
+                else -> music.toggle()
+            }
+            "/api/zoom" -> q["to"]?.toFloatOrNull()?.let(camera::zoomTo)
         }
         return snapshot()
     }
 
+    private fun layersOnAir(): List<OverlayLayer> = engine.programScene.value.layers
+
     private fun snapshot(): JSONObject {
         val st = engine.state.value
         val stats = engine.stats.value
-        val program = engine.programScene.value
+        val sound = mixer.state.value
+        val layers = layersOnAir().asReversed()
+        val videos = layers.filter { it.type == LayerType.Video && it.visible }
+        val text = strings()
+        val now = SystemClock.elapsedRealtime()
+        fun <T> list(items: Iterable<T>, build: JSONObject.(T) -> Unit) = JSONArray().apply { items.forEach { x -> put(JSONObject().apply { build(x) }) } }
+        fun kind(l: OverlayLayer) = text.getString(if (l.type == LayerType.Video) SceneEditorViewModel.sourceName(l.videoSource) else SceneEditorViewModel.layerTypeName(l.type))
         return JSONObject()
-            .put("phase", st.phase::class.simpleName)
-            .put("live", st.isActive)
-            .put("recording", st.recording)
-            .put("bitrate", stats.bitrateKbps)
-            .put("quality", stats.quality.name)
-            .put("muted", mixer.state.value.masterMuted)
-            .put("markers", engine.markers.value.size)
-            .put("program", program.id)
-            .put("replaying", st.replaying)
-            .put("scores", JSONArray().apply {
-                (program.layers + overlay.document.value.scenes.flatMap { it.layers })
-                    .filter { it.type == com.yuklive.app.overlay.LayerType.Scoreboard }
-                    .distinctBy { it.text to it.subText }
-                    .forEach { put(JSONObject().put("id", it.id).put("a", it.text).put("b", it.subText).put("sa", it.scoreA).put("sb", it.scoreB)) }
+            .put("onAir", st.phase == StreamPhase.Live).put("live", st.isActive).put("recording", st.recording).put("ready", destination != null)
+            .put("elapsed", session.state.value.startedAtElapsed?.let { now - it } ?: 0L).put("recElapsed", st.recordStartedAt?.let { now - it } ?: 0L)
+            .put("bitrate", stats.bitrateKbps).put("quality", stats.quality.name)
+            .put("muted", sound.masterMuted).put("markers", if (st.isActive || st.recording) engine.markers.value.size else 0)
+            .put("program", engine.programScene.value.id).put("replaying", st.replaying)
+            .put("scenes", list(overlay.document.value.scenes) { put("id", it.id).put("name", it.name) })
+            .put("overlays", list(layers) { l -> put("id", l.id).put("name", l.name).put("on", l.visible).put("kind", kind(l).takeIf { !l.name.startsWith(it) }.orEmpty()) })
+            .put("channels", list(sound.channels.filter { it.value.active || it.key == AudioChannel.Mic }.entries) { (ch, s) -> put("id", ch.name).put("name", text.getString(channelLabel(ch))).put("muted", s.muted) })
+            .put("scores", list((layersOnAir() + overlay.document.value.scenes.flatMap { it.layers }).filter { it.type == LayerType.Scoreboard }.distinctBy { it.text to it.subText }) {
+                put("id", it.id).put("a", it.text).put("b", it.subText).put("sa", it.scoreA).put("sb", it.scoreB)
             })
-            .put("scenes", JSONArray().apply {
-                overlay.document.value.scenes.forEach { put(JSONObject().put("id", it.id).put("name", it.name)) }
+            .put("media", list(videos.filter { it.videoSource == SourceKind.Media }.mapNotNull { l -> engine.mediaStatus(l.id)?.takeIf { it.durationMs > 0 }?.let { l to it } }) { (l, m) ->
+                put("id", l.id).put("name", l.name).put("playing", m.playing).put("at", m.positionMs).put("length", m.durationMs)
+            })
+            .put("slideshows", list(layers.filter { it.type == LayerType.Slideshow && it.visible && it.slides.size > 1 }) { put("id", it.id).put("name", it.name).put("page", SlideClocks.index(it)).put("pages", it.slides.size) })
+            .put("music", music.state.value.takeIf { it.tracks.isNotEmpty() && layers.any { l -> l.type == LayerType.Music } }?.let { m -> JSONObject().put("name", m.current?.title.orEmpty()).put("playing", m.playing) })
+            .put("deck", videos.firstOrNull { it.videoSource == SourceKind.Deck }?.let { decks.deck(it.mediaUri) }?.let { d ->
+                JSONObject().put("id", d.id).put("name", d.name).put("page", decks.place(d.id).page).put("pages", d.pages)
+            })
+            .put("zoom", camera.state.value.takeIf { videos.any { l -> l.videoSource == SourceKind.Camera } }?.let { c ->
+                JSONObject().put("at", c.zoom.toDouble()).put("steps", JSONArray(CameraController.ZOOM_PRESETS.filter { it in c.zoomRange }.map { it.toString().toDouble() }))
             })
     }
 
     companion object {
         const val PORT = 8080
-
-        private val PAGE = """
-<!doctype html><html lang="id"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>OPhoneLive Remote</title>
-<style>
-*{box-sizing:border-box;margin:0;font-family:system-ui,sans-serif}
-body{background:#14080E;color:#fff;padding:16px;max-width:560px;margin:auto}
-h1{font-size:18px;letter-spacing:.08em;margin-bottom:12px}
-.bar{display:flex;gap:8px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
-.badge{border:1px solid #34242C;padding:4px 10px;font-size:12px;letter-spacing:.08em}
-.live{background:#FF3B30;border-color:#FF3B30}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}
-button{background:#20131A;color:#fff;border:1px solid #34242C;border-radius:999px;padding:16px;font-size:15px;font-weight:600;letter-spacing:.04em}
-button.on{background:#fff;color:#14080E}
-button.red{background:#FF3B30;border-color:#FF3B30}
-label{font-size:11px;letter-spacing:.12em;color:#B0A3A9;display:block;margin:8px 0}
-input{background:#20131A;color:#fff;border:1px solid #34242C;padding:12px;font-size:20px;width:120px;letter-spacing:.3em}
-#err{color:#FF3B30;font-size:13px;margin:8px 0}
-</style></head><body>
-<h1>OPHONELIVE REMOTE</h1>
-<div id="login"><label>PIN DI APLIKASI</label><input id="pin" inputmode="numeric" maxlength="4"><div id="err"></div>
-<button onclick="save()">Masuk</button></div>
-<div id="app" style="display:none">
-<div class="bar"><span id="phase" class="badge">OFFLINE</span><span id="bitrate" class="badge"></span><span id="rec" class="badge"></span></div>
-<div class="grid">
-<button id="bLive" onclick="call('live')">GO LIVE</button>
-<button id="bRec" onclick="call('rec')">REKAM</button>
-<button id="bMute" onclick="call('mute')">MUTE</button>
-<button onclick="call('marker')">+ MARKER</button>
-<button id="bReplay" onclick="call('replay')">PUTAR ULANG</button>
-</div>
-<div id="scores"></div>
-<label>SCENE</label><div id="scenes" class="grid"></div>
-</div>
-<script>
-let pin=localStorage.getItem('pin')||'';
-function save(){pin=document.getElementById('pin').value;localStorage.setItem('pin',pin);refresh()}
-async function call(p,extra){
- try{const r=await fetch('/api/'+p+'?pin='+pin+(extra||''));const j=await r.json();
- if(j.error){document.getElementById('err').textContent=j.error;show(false);return}render(j)}catch(e){}
-}
-function show(a){document.getElementById('login').style.display=a?'none':'block';document.getElementById('app').style.display=a?'block':'none'}
-function render(s){show(true);
- const ph=document.getElementById('phase');ph.textContent=s.live?'LIVE':'OFFLINE';ph.className='badge'+(s.live?' live':'');
- document.getElementById('bitrate').textContent=s.live?(s.bitrate+' kbps · '+s.quality):'';
- document.getElementById('rec').textContent=s.recording?'● REC':'';
- const bl=document.getElementById('bLive');bl.textContent=s.live?'AKHIRI LIVE':'GO LIVE';bl.className=s.live?'red':'on';
- document.getElementById('bRec').className=s.recording?'red':'';
- document.getElementById('bMute').className=s.muted?'red':'';
- document.getElementById('bMute').textContent=s.muted?'UNMUTE':'MUTE';
- const br=document.getElementById('bReplay');br.className=s.replaying?'red':'';br.textContent=s.replaying?'STOP REPLAY':'PUTAR ULANG';
- const sb=document.getElementById('scores');sb.innerHTML='';
- (s.scores||[]).forEach(x=>{const l=document.createElement('label');l.textContent='SKOR';sb.appendChild(l);
-  const g=document.createElement('div');g.className='grid';
-  [['a',x.a,x.sa],['b',x.b,x.sb]].forEach(([t,n,v])=>{const d=document.createElement('div');
-   const h=document.createElement('div');h.textContent=n+' '+v;h.style.cssText='text-align:center;font-size:20px;font-weight:700;margin-bottom:6px';d.appendChild(h);
-   const w=document.createElement('div');w.className='grid';w.style.marginBottom='0';
-   [['-1','−1'],['1','+1']].forEach(([k,c])=>{const b=document.createElement('button');b.textContent=c;if(k==='1')b.className='on';
-    b.onclick=()=>call('score','&id='+encodeURIComponent(x.id)+'&team='+t+'&d='+k);w.appendChild(b)});
-   d.appendChild(w);g.appendChild(d)});
-  sb.appendChild(g)});
- const sc=document.getElementById('scenes');sc.innerHTML='';
- s.scenes.forEach(x=>{const b=document.createElement('button');b.textContent=x.name;if(x.id===s.program)b.className='on';
-  b.onclick=()=>call('scene','&id='+encodeURIComponent(x.id));sc.appendChild(b)});
-}
-function refresh(){call('state')}
-if(pin){refresh()}setInterval(()=>{if(pin)refresh()},2000);
-</script></body></html>
-"""
     }
 }

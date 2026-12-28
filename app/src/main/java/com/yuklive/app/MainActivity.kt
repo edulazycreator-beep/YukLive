@@ -24,9 +24,20 @@ import dagger.hilt.android.AndroidEntryPoint
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
     @javax.inject.Inject lateinit var hotkeys: com.yuklive.app.stream.HotkeyController
+    @javax.inject.Inject lateinit var projects: com.yuklive.app.core.project.ProjectManager
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
         hotkeys.onKey(event) || super.dispatchKeyEvent(event)
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        openProject(intent)
+    }
+
+    /** File .opl yang dibuka dari pengelola file. */
+    private fun openProject(intent: android.content.Intent?) {
+        if (intent?.action == android.content.Intent.ACTION_VIEW) intent.data?.let(projects::open)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -34,6 +45,11 @@ class MainActivity : AppCompatActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        // Bukan saat activity dibuat ulang: file yang sama jangan dibuka dua kali.
+        if (savedInstanceState == null) {
+            projects.cleanUp()
+            openProject(intent)
+        }
         setContent {
             YukLiveTheme {
                 var intro by remember { mutableStateOf(LogoIntro.shouldShow()) }

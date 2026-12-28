@@ -32,6 +32,10 @@ class SubtitleRepository @Inject constructor(
         context.subtitleStore.edit { prefs -> prefs[key] = encode(transform(decode(prefs[key]))) }
     }
 
+    /** Untuk file project: gaya subtitle saja, tanpa pilihan mesin atau kamus koreksi. */
+    fun styleJson(style: SubtitleStyle): JSONObject = styleTo(style)
+    fun styleOf(json: JSONObject): SubtitleStyle = styleFrom(json)
+
     /** Cadangan: konfigurasi subtitle sebagai JSON. */
     suspend fun exportJson(): String = encode(current())
 

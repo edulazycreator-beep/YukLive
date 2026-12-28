@@ -68,6 +68,10 @@ class OverlayRepository @Inject constructor(
         _undoState.value = history.canUndo to history.canRedo
     }
 
+    /** Untuk file project: scene ke dan dari JSON, alamat filenya apa adanya. */
+    fun scenesTo(scenes: List<Scene>) = JSONArray().apply { scenes.forEach { put(sceneTo(it)) } }
+    fun scenesFrom(arr: JSONArray): List<Scene> = (0 until arr.length()).map { sceneFrom(arr.getJSONObject(it)) }
+
     /** Cadangan: semua scene + gambar overlay (base64). */
     fun exportJson(): JSONObject {
         val doc = _doc.value

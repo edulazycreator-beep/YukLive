@@ -1,5 +1,7 @@
 package com.yuklive.app.feature.studio
 
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.VideoCall
 import androidx.compose.material.icons.outlined.CoPresent
 import androidx.compose.material.icons.outlined.PhotoCamera
@@ -1010,6 +1012,8 @@ fun ControlsPanel(
     onScore: (String, Boolean, Int) -> Unit = { _, _, _ -> },
     /** Bagian Otomatis & AI. */
     automation: @Composable () -> Unit = {},
+    onSaveProject: () -> Unit = {},
+    onOpenProject: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val s = engine.settings
@@ -1175,6 +1179,12 @@ fun ControlsPanel(
                 ListRow(stringResource(R.string.screen_subtitle), icon = Icons.Outlined.Subtitles, showChevron = true, onClick = onOpenSubtitle)
                 HairlineDivider()
                 ListRow(stringResource(R.string.screen_settings), icon = Icons.Outlined.Settings, showChevron = true, onClick = onOpenSettings)
+            }
+            SectionHeader(stringResource(R.string.project_title))
+            Group {
+                ListRow(stringResource(R.string.project_save), icon = Icons.Outlined.Save, subtitle = stringResource(R.string.project_save_hint), onClick = onSaveProject)
+                HairlineDivider()
+                ListRow(stringResource(R.string.project_open), icon = Icons.Outlined.FolderOpen, enabled = !locked, onClick = onOpenProject)
             }
             Spacer(Modifier.height(Dimens.S3))
         }

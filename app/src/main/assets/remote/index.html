@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="{{bg}}">
+<title>OPhoneLive Remote</title>
+<style>
+@font-face { font-family: "Host Grotesk"; src: url(/font.ttf); font-weight: 300 800; }
+:root {
+  --bg: {{bg}}; --card: {{card}}; --line: {{line}}; --line2: {{line2}}; --text: {{text}}; --dim: {{dim}};
+  --accent: {{accent}}; --on-accent: {{onAccent}}; --live: {{live}}; --ok: {{ok}}; --warn: {{warn}};
+}
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+html { background: var(--bg); color: var(--text); font: 400 15px/1.35 "Host Grotesk", system-ui, sans-serif; }
+body { min-height: 100dvh; }
+button, input { font: inherit; color: inherit; }
+button { background: none; border: 0; cursor: pointer; touch-action: manipulation; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:disabled { opacity: .38; cursor: default; }
+[hidden] { display: none !important; }
+svg { display: block; }
+
+header {
+  position: sticky; top: 0; z-index: 3; background: var(--bg); border-bottom: 1px solid var(--line);
+  padding: calc(10px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+  display: flex; align-items: center; gap: 12px;
+}
+header .name { font-weight: 700; font-size: 17px; letter-spacing: -.01em; }
+#status { margin-left: auto; display: flex; align-items: center; gap: 10px; min-width: 0; }
+#info { color: var(--dim); font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.badge { border: 1px solid var(--line2); padding: 5px 10px; font-size: 12px; font-weight: 600; letter-spacing: .06em; white-space: nowrap; }
+.badge.live { background: var(--live); border-color: var(--live); color: #fff; }
+
+main { max-width: 1180px; margin: 0 auto; padding: 20px max(16px, env(safe-area-inset-right)) 120px max(16px, env(safe-area-inset-left)); }
+#app { display: grid; gap: 28px; }
+.col { display: grid; gap: 28px; align-content: start; min-width: 0; }
+h2 { font-size: 15px; font-weight: 700; margin-bottom: 10px; display: flex; align-items: baseline; gap: 8px; }
+h2 span { color: var(--dim); font-weight: 400; font-size: 13px; }
+
+.scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.scene { background: var(--card); border: 1px solid var(--line); min-height: 76px; padding: 12px; text-align: left; font-weight: 600; font-size: 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; }
+.scene small { font-size: 12px; font-weight: 600; color: var(--dim); }
+.scene.on { border: 2px solid var(--accent); padding: 11px; }
+.scene.on small { color: var(--accent); }
+.islive .scene.on { border-color: var(--live); }
+.islive .scene.on small { color: var(--live); }
+
+.rows { background: var(--card); border: 1px solid var(--line); }
+.row { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 6px 14px; border-top: 1px solid var(--line); width: 100%; text-align: left; }
+.row:first-child { border-top: 0; }
+.row .grow { flex: 1; min-width: 0; }
+.row b { font-weight: 500; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row small { color: var(--dim); font-size: 13px; }
+.switch { width: 44px; height: 26px; border-radius: 13px; border: 1px solid var(--line2); position: relative; flex: none; }
+.switch::after { content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%; background: var(--dim); top: 3px; left: 3px; transition: transform .15s; }
+.on > .switch { background: var(--accent); border-color: var(--accent); }
+.on > .switch::after { background: var(--on-accent); transform: translateX(18px); }
+
+.pill { border: 1px solid var(--line2); border-radius: 999px; min-height: 44px; padding: 0 16px; font-weight: 600; }
+.pill.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.pill.red { background: var(--live); border-color: var(--live); color: #fff; }
+.pill.round { min-width: 52px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.deck { display: grid; grid-template-columns: 3fr 2fr; gap: 10px; }
+.deck figure { min-width: 0; }
+.deck img { width: 100%; display: block; background: var(--card); border: 1px solid var(--line); aspect-ratio: 16/9; object-fit: contain; }
+.deck figcaption { color: var(--dim); font-size: 13px; margin-top: 4px; }
+.turn { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; margin-top: 10px; }
+.turn .pill { min-height: 64px; font-size: 16px; }
+.turn span { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 18px; text-align: center; min-width: 74px; }
+
+.media { padding: 12px 14px; border-top: 1px solid var(--line); }
+.media:first-child { border-top: 0; }
+.media .top { display: flex; gap: 10px; align-items: center; }
+.media .top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.strip { display: flex; align-items: center; gap: 12px; }
+.strip b { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strip .tools { flex-wrap: nowrap; }
+.media time { color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
+.media input { width: 100%; accent-color: var(--accent); margin: 8px 0; height: 24px; }
+
+.score { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.score > div { background: var(--card); border: 1px solid var(--line); padding: 12px; text-align: center; min-width: 0; }
+.score strong { display: block; font-size: 40px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.score .two { display: grid; grid-template-columns: 1fr 1.6fr; gap: 6px; margin-top: 6px; }
+
+footer { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bg); border-top: 1px solid var(--line); z-index: 3; }
+footer div { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px max(16px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+footer .pill { min-height: 52px; font-size: 16px; width: 100%; display: flex; align-items: center; justify-content: center; gap: 9px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--live); }
+.blink { animation: blink 1.2s infinite alternate; }
+@keyframes blink { to { opacity: .25; } }
+
+#lost { position: sticky; top: 56px; z-index: 2; background: var(--warn); color: #14080E; padding: 10px 16px; font-weight: 600; text-align: center; }
+#login { max-width: 340px; margin: 12dvh auto 0; }
+#login h1 { font-size: 24px; letter-spacing: -.02em; margin-bottom: 6px; }
+#login p { color: var(--dim); margin-bottom: 20px; }
+#login input { width: 100%; background: var(--card); border: 1px solid var(--line2); padding: 14px; font-size: 28px; letter-spacing: .4em; text-align: center; font-variant-numeric: tabular-nums; border-radius: 0; }
+#login .pill { width: 100%; margin-top: 12px; min-height: 52px; }
+#error { color: var(--live); min-height: 22px; margin-top: 10px; }
+
+@media (min-width: 860px) {
+  #app { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 36px; }
+  .scenes { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+  .scene { min-height: 96px; }
+}
+@media (max-width: 480px) { header .name { display: none; } }
+@media (prefers-reduced-motion: reduce) { .blink { animation: none; } .switch::after { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M26,14H50A12,12 0,0 1,62,26V50A12,12 0,0 1,50,62H26A12,12 0,0 1,14,50V26A12,12 0,0 1,26,14ZM38,26H62A12,12 0,0 1,74,38V62A12,12 0,0 1,62,74H38A12,12 0,0 1,26,62V38A12,12 0,0 1,38,26ZM50,38H74A12,12 0,0 1,86,50V74A12,12 0,0 1,74,86H50A12,12 0,0 1,38,74V50A12,12 0,0 1,50,38ZM50,38H62V50A12,12 0,0 1,50,62H38V50A12,12 0,0 1,50,38Z"/><path fill="var(--accent)" d="M50,38H62V50A12,12 0,0 1,50,62H38V50A12,12 0,0 1,50,38Z"/></svg>
+  <span class="name">OPhoneLive</span>
+  <div id="status"><span id="info"></span><span id="badge" class="badge">OFFLINE</span></div>
+</header>
+<div id="lost" role="status" hidden></div>
+<main>
+  <form id="login" hidden>
+    <h1 data-t="login"></h1>
+    <p data-t="loginHint"></p>
+    <input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-label="PIN">
+    <button class="pill main" data-t="enter"></button>
+    <div id="error" role="alert"></div>
+  </form>
+  <div id="app" hidden>
+    <div class="col">
+      <section><h2 data-t="scenes"></h2><div id="scenes" class="scenes"></div></section>
+      <section id="deckBox" hidden></section>
+      <section id="mediaBox" hidden><h2 data-t="media"></h2><div id="media" class="rows"></div></section>
+      <section id="scoreBox" hidden><h2 data-t="score"></h2><div id="scores"></div></section>
+    </div>
+    <div class="col">
+      <section id="overlayBox" hidden><h2 data-t="overlays"></h2><div id="overlays" class="rows"></div></section>
+      <section><h2 data-t="audio"></h2><div id="audio" class="rows"></div></section>
+      <section id="zoomBox" hidden><h2 data-t="zoom"></h2><div id="zoom" class="tools"></div></section>
+      <section><h2 data-t="moments"></h2><div class="tools"><button id="marker" class="pill"></button><button id="replay" class="pill"></button></div></section>
+    </div>
+  </div>
+</main>
+<footer id="bar" hidden><div>
+  <button id="rec" class="pill"></button>
+  <button id="live" class="pill main"></button>
+</div></footer>
+<script>
+const LANG = '{{lang}}' === 'id' ? 'id' : 'en';
+const T = {
+  id: { login: 'Remote OPhoneLive', loginHint: 'Masukkan PIN yang tampil di aplikasi, di Studio › Kontrol › Remote control.', enter: 'Masuk', wrong: 'PIN salah. Cek lagi di aplikasi.',
+    scenes: 'Scene', onAir: 'Tayang', program: 'Program', media: 'Media', score: 'Skor', overlays: 'Overlay', audio: 'Suara', zoom: 'Zoom kamera', moments: 'Momen',
+    marker: 'Tandai momen', replay: 'Putar ulang', stopReplay: 'Hentikan putar ulang', rec: 'Rekam', stopRec: 'Berhenti rekam', live: 'Go Live', end: 'Akhiri live', sure: 'Tekan lagi untuk akhiri',
+    all: 'Semua suara', offline: 'OFFLINE', connecting: 'MENYAMBUNG', recording: 'REKAM', lost: 'Tidak tersambung ke HP. Mencoba lagi…', prev: 'Sebelumnya', next: 'Berikutnya', now: 'Tampil', then: 'Berikutnya', last: 'Slide terakhir', play: 'Putar', pause: 'Jeda', restart: 'Dari awal', team: 'Tim', noDest: 'Pilih tujuan siaran dulu di aplikasi.', Good: 'Koneksi baik', Fair: 'Koneksi cukup', Poor: 'Koneksi lemah' },
+  en: { login: 'OPhoneLive remote', loginHint: 'Enter the PIN shown in the app, in Studio › Controls › Remote control.', enter: 'Enter', wrong: 'Wrong PIN. Check the app again.',
+    scenes: 'Scenes', onAir: 'On air', program: 'Program', media: 'Media', score: 'Score', overlays: 'Overlays', audio: 'Sound', zoom: 'Camera zoom', moments: 'Moments',
+    marker: 'Mark moment', replay: 'Replay', stopReplay: 'Stop replay', rec: 'Record', stopRec: 'Stop recording', live: 'Go Live', end: 'End live', sure: 'Press again to end',
+    all: 'All sound', offline: 'OFFLINE', connecting: 'CONNECTING', recording: 'REC', lost: 'Not connected to the phone. Trying again…', prev: 'Previous', next: 'Next', now: 'Showing', then: 'Next', last: 'Last slide', play: 'Play', pause: 'Pause', restart: 'From the start', team: 'Team', noDest: 'Pick a stream destination in the app first.', Good: 'Good connection', Fair: 'Fair connection', Poor: 'Weak connection' },
+}[LANG];
+document.documentElement.lang = LANG;
+document.querySelectorAll('[data-t]').forEach((e) => { e.textContent = T[e.dataset.t]; });
+const $ = (id) => document.getElementById(id);
+const store = { get: () => { try { return localStorage.getItem('pin') || ''; } catch (e) { return ''; } }, set: (v) => { try { localStorage.setItem('pin', v); } catch (e) {} } };
+let pin = store.get(), misses = 0, busy = 0, armed = 0, seeking = null, last = '';
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function button(cls, text, onClick) { const b = el('button', cls, text); b.type = 'button'; b.onclick = onClick; return b; }
+const SHAPES = { play: 'M8 5v14l11-7z', pause: 'M7 5h4v14H7zM13 5h4v14h-4z', prev: 'M6 5h2v14H6zM20 5v14L9 12z', next: 'M16 5h2v14h-2zM4 5v14l11-7z' };
+function icon(shape, label, onClick, cls) {
+  const b = button('pill round ' + (cls || ''), null, onClick);
+  b.setAttribute('aria-label', label); b.title = label;
+  b.innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${SHAPES[shape]}"/></svg>`;
+  return b;
+}
+const clock = (ms) => { const s = Math.floor(ms / 1000), p = (n) => String(n).padStart(2, '0'); return s >= 3600 ? `${Math.floor(s / 3600)}:${p(Math.floor(s % 3600 / 60))}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`; };
+
+async function call(path, args) {
+  const action = path !== 'state';
+  if (action) busy++;
+  try {
+    const q = new URLSearchParams(Object.assign({ pin }, args));
+    const r = await fetch('/api/' + path + '?' + q, { cache: 'no-store' });
+    if (r.status === 403) { $('error').textContent = pin ? T.wrong : ''; pin = ''; store.set(''); show(false); return; }
+    const s = await r.json();
+    if (!s.scenes) return;
+    misses = 0;
+    $('lost').hidden = true;
+    show(true);
+    // Jawaban lama tidak boleh menimpa hasil tombol yang baru ditekan.
+    if (action || !busy) render(s);
+  } catch (e) {
+    if (++misses > 2) { $('lost').textContent = T.lost; $('lost').hidden = false; }
+  } finally { if (action) busy--; }
+}
+function show(on) { $('login').hidden = on; $('app').hidden = !on; $('bar').hidden = !on; $('status').hidden = !on; if (!on) $('pin').focus(); }
+
+/** Isi ulang hanya kalau datanya berubah, supaya tombol tidak hilang di bawah jari. */
+const drawn = {};
+function part(id, data, build) {
+  const key = JSON.stringify(data);
+  if (drawn[id] === key) return;
+  drawn[id] = key;
+  $(id).replaceChildren(...build(data));
+}
+function toggleRow(name, note, on, act) {
+  const b = button('row' + (on ? ' on' : ''), null, act);
+  b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', on);
+  const t = el('span', 'grow'); t.append(el('b', '', name)); if (note) t.append(el('small', '', note));
+  b.append(t, el('span', 'switch'));
+  return b;
+}
+
+function render(s) {
+  document.body.classList.toggle('islive', s.live);
+  const badge = $('badge');
+  badge.className = 'badge' + (s.live ? ' live' : '');
+  badge.textContent = s.live ? (s.onAir ? 'LIVE' : T.connecting) : (s.recording ? T.recording : T.offline);
+  $('info').textContent = [s.live ? clock(s.elapsed) : s.recording ? clock(s.recElapsed) : '', s.live && s.bitrate ? (s.bitrate / 1000).toFixed(1) + ' Mbps' : '', s.live && T[s.quality] || ''].filter(Boolean).join(' · ');
+
+  part('scenes', [s.scenes, s.program, s.live], ([list, program, live]) => list.map((x) => {
+    const on = x.id === program, b = button('scene' + (on ? ' on' : ''), x.name, () => call('scene', { id: x.id }));
+    b.append(el('small', '', on ? (live ? T.onAir : T.program) : ' '));
+    b.setAttribute('aria-pressed', on);
+    return b;
+  }));
+
+  $('overlayBox').hidden = !s.overlays.length;
+  part('overlays', s.overlays, (list) => list.map((x) => toggleRow(x.name, x.kind, x.on, () => call('overlay', { id: x.id, on: x.on ? 0 : 1 }))));
+
+  part('audio', [s.muted, s.channels], ([muted, list]) => [
+    toggleRow(T.all, '', !muted, () => call('mute')),
+    ...list.map((x) => toggleRow(x.name, '', !x.muted, () => call('channel', { id: x.id, muted: x.muted ? 0 : 1 }))),
+  ]);
+
+  $('deckBox').hidden = !s.deck;
+  if (s.deck) part('deckBox', s.deck, (d) => {
+    const pic = (page, cap) => {
+      const f = el('figure');
+      if (page < d.pages) { const i = el('img'); i.alt = ''; i.src = '/api/slide?' + new URLSearchParams({ pin, id: d.id, page }); f.append(i); }
+      f.append(el('figcaption', '', page < d.pages ? cap : T.last));
+      return f;
+    };
+    const h = el('h2', '', d.name), pics = el('div', 'deck'), turn = el('div', 'turn');
+    pics.append(pic(d.page, T.now), pic(d.page + 1, T.then));
+    const prev = button('pill', T.prev, () => call('deck', { id: d.id, by: -1 })), next = button('pill main', T.next, () => call('deck', { id: d.id, by: 1 }));
+    prev.disabled = d.page === 0; next.disabled = d.page >= d.pages - 1;
+    turn.append(prev, el('span', '', `${d.page + 1} / ${d.pages}`), next);
+    return [h, pics, turn];
+  });
+
+  $('mediaBox').hidden = !(s.media.length || s.music || s.slideshows.length);
+  const strip = (name, ...tools) => { const box = el('div', 'media strip'), t = el('div', 'tools'); t.append(...tools); box.append(el('b', '', name), t); return box; };
+  part('media', [s.media.map((m) => [m.id, m.name, m.playing, m.length]), s.music, s.slideshows], () => [...s.media.map((m) => {
+    const box = el('div', 'media'), top = el('div', 'top'), t = el('time'); t.id = 't-' + m.id;
+    top.append(el('b', '', m.name), t);
+    const range = el('input'); range.type = 'range'; range.min = 0; range.max = Math.max(1, m.length); range.id = 'r-' + m.id; range.setAttribute('aria-label', m.name);
+    range.oninput = () => { seeking = m.id; t.textContent = clock(+range.value) + ' / ' + clock(m.length); };
+    range.onchange = () => { call('media', { id: m.id, to: range.value }).then(() => { seeking = null; }); };
+    const tools = el('div', 'tools');
+    const at = () => +range.value;
+    tools.append(
+      icon('prev', T.restart, () => call('media', { id: m.id, to: 0 })), button('pill', '−10', () => call('media', { id: m.id, to: Math.max(0, at() - 10000) })),
+      icon(m.playing ? 'pause' : 'play', m.playing ? T.pause : T.play, () => call('media', { id: m.id }), 'main'), button('pill', '+10', () => call('media', { id: m.id, to: Math.min(m.length, at() + 10000) })),
+    );
+    box.append(top, range, tools);
+    return box;
+  }), ...(s.music ? [strip(s.music.name,
+    icon('prev', T.prev, () => call('music', { do: 'prev' })), icon(s.music.playing ? 'pause' : 'play', s.music.playing ? T.pause : T.play, () => call('music'), 'main'), icon('next', T.next, () => call('music', { do: 'next' })))] : []),
+  ...s.slideshows.map((x) => strip(`${x.name} · ${x.page + 1} / ${x.pages}`,
+    icon('prev', T.prev, () => call('slideshow', { id: x.id, by: -1 })), icon('next', T.next, () => call('slideshow', { id: x.id, by: 1 }))))]);
+  s.media.forEach((m) => { if (seeking === m.id) return; const r = $('r-' + m.id), t = $('t-' + m.id); if (r) { r.value = m.at; t.textContent = clock(m.at) + ' / ' + clock(m.length); } });
+
+  $('scoreBox').hidden = !s.scores.length;
+  part('scores', s.scores, (list) => list.map((x) => {
+    const g = el('div', 'score');
+    [['a', x.a, x.sa], ['b', x.b, x.sb]].forEach(([team, name, value]) => {
+      const c = el('div'), two = el('div', 'two');
+      two.append(button('pill', '−1', () => call('score', { id: x.id, team, d: -1 })), button('pill main', '+1', () => call('score', { id: x.id, team, d: 1 })));
+      c.append(el('b', '', name || T.team), el('strong', '', value), two);
+      g.append(c);
+    });
+    return g;
+  }));
+
+  $('zoomBox').hidden = !s.zoom;
+  if (s.zoom) part('zoom', s.zoom.steps.map((z) => [z, Math.abs(z - s.zoom.at) < z * .04]), (list) => list.map(([z, on]) => button('pill' + (on ? ' main' : ''), z + 'x', () => call('zoom', { to: z }))));
+
+  $('marker').textContent = T.marker + (s.markers ? ` (${s.markers})` : '');
+  $('marker').disabled = !(s.live || s.recording);
+  $('replay').textContent = s.replaying ? T.stopReplay : T.replay;
+  $('replay').className = 'pill' + (s.replaying ? ' red' : '');
+  $('replay').disabled = !(s.live || s.recording);
+
+  const rec = $('rec'), live = $('live');
+  rec.replaceChildren(el('i', 'dot' + (s.recording ? ' blink' : '')), document.createTextNode(s.recording ? T.stopRec : T.rec));
+  const sure = s.live && Date.now() < armed;
+  live.className = 'pill ' + (s.live ? 'red' : 'main');
+  live.textContent = s.live ? (sure ? T.sure : T.end) : T.live;
+  live.onclick = () => {
+    if (!s.live) return call('live', { on: 1 }).then(() => { if (!s.ready) alert(T.noDest); });
+    if (Date.now() < armed) { armed = 0; return call('live', { on: 0 }); }
+    armed = Date.now() + 4000; live.textContent = T.sure;
+  };
+}
+$('rec').onclick = () => call('rec');
+$('marker').onclick = () => call('marker');
+$('replay').onclick = () => call('replay');
+$('login').onsubmit = (e) => { e.preventDefault(); pin = $('pin').value.trim(); store.set(pin); $('error').textContent = ''; call('state'); };
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || $('app').hidden || $('deckBox').hidden) return;
+  const by = { ArrowRight: 1, PageDown: 1, ' ': 1, ArrowLeft: -1, PageUp: -1 }[e.key];
+  if (by) { e.preventDefault(); $('deckBox').querySelector(by > 0 ? '.turn .main' : '.turn .pill').click(); }
+});
+if (pin) call('state'); else show(false);
+setInterval(() => { if (pin && !document.hidden) call('state'); }, 1000);
+</script>
+</body>
+</html>

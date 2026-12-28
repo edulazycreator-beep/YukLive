@@ -70,6 +70,7 @@ fun YukLiveRoot(viewModel: RootViewModel = hiltViewModel()) {
         },
     ) { padding ->
         YukNavHost(navController, Modifier.padding(padding))
+        com.yuklive.app.feature.project.ProjectHost()
     }
 }
 

@@ -79,6 +79,13 @@ class FontRegistry @Inject constructor(
         CUSTOM_PREFIX + safe
     }.getOrNull()
 
+    fun file(name: String) = File(customDir, name)
+
+    /** Baca lagi isi foldernya (setelah project dibuka). */
+    fun refresh() {
+        _options.value = builtIn + listCustom()
+    }
+
     private fun listCustom(): List<FontOption> =
         customDir.listFiles()?.filter { it.isFile }?.sortedBy { it.name }?.map {
             FontOption(CUSTOM_PREFIX + it.name, it.nameWithoutExtension, custom = true)

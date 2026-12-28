@@ -1081,4 +1081,24 @@
     <string name="filter_key_outside">Hanya latar luar</string>
     <string name="filter_key_outside_hint">Warna yang sama di dalam objek (mis. huruf putih di logo) tetap utuh.</string>
     <string name="filter_chroma_image_hint">Hapus latar satu warna: hijau, biru, putih, atau warna lain di pojok gambar.</string>
+    <string name="project_title">Project</string>
+    <string name="project_save">Simpan project (.opl)</string>
+    <string name="project_save_hint">Semua scene beserta gambar, video, presentasi, dan musiknya dalam satu file.</string>
+    <string name="project_open">Buka project (.opl)</string>
+    <string name="project_saving">Menyimpan project…</string>
+    <string name="project_opening">Membuka project…</string>
+    <string name="project_ask">Ganti semua scene yang ada sekarang, atau tambahkan ke scene yang sudah ada?</string>
+    <string name="project_replace">Ganti semua scene</string>
+    <string name="project_add">Tambahkan ke scene sekarang</string>
+    <string name="project_saved">Project tersimpan. Stream key dan API key tidak ikut di dalamnya.</string>
+    <string name="project_saved_missing">Project tersimpan, tapi %1$d file tidak bisa dibaca (mungkin sudah dihapus atau dipindah).</string>
+    <string name="project_save_failed">Project tidak bisa disimpan. Periksa ruang penyimpanan lalu coba lagi.</string>
+    <string name="project_open_failed">Project tidak bisa dibuka. File-nya mungkin rusak atau ruang penyimpanan habis.</string>
+    <string name="project_not_opl">Ini bukan file project OPhoneLive (.opl).</string>
+    <string name="project_too_new">Project ini dibuat dengan OPhoneLive versi lebih baru. Perbarui aplikasinya dulu.</string>
+    <string name="project_busy">Hentikan live dan rekaman dulu sebelum membuka project.</string>
+    <string name="project_no_room">Scene sudah penuh (paling banyak 8). Hapus satu dulu, atau pilih Ganti semua scene.</string>
+    <string name="project_opened">Project sudah dibuka. Bisa dibatalkan dengan Urungkan di Studio.</string>
+    <string name="project_added_some">Hanya %1$d scene yang ditambahkan karena paling banyak 8 scene.</string>
+    <string name="project_failed_title">Tidak berhasil</string>
 </resources>

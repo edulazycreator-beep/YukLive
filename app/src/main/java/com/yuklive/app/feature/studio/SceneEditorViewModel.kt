@@ -115,6 +115,10 @@ class SceneEditorViewModel @Inject constructor(
     init {
         // Mesin perlu tahu scene Preview supaya panelnya menampilkan video scene itu.
         viewModelScope.launch { _previewSceneId.collect { engine.setPreviewScene(it) } }
+        // Scene yang sedang disiapkan bisa hilang karena project lain dibuka.
+        viewModelScope.launch {
+            repo.document.collect { doc -> if (doc.scenes.none { it.id == _previewSceneId.value }) _previewSceneId.value = doc.activeScene.id }
+        }
     }
 
     /** Scene yang sedang tayang (di Studio Mode: hasil transisi terakhir). */

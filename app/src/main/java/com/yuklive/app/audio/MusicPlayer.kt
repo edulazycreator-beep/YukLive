@@ -62,6 +62,13 @@ class MusicPlayer @Inject constructor(
         rebuildPlaylist()
     }
 
+    /** Ganti seluruh daftar lagu (dari file project). */
+    fun setTracks(tracks: List<MusicTrack>) {
+        _state.update { it.copy(tracks = tracks.distinctBy { t -> t.uri }, index = 0) }
+        save()
+        rebuildPlaylist()
+    }
+
     fun removeTrack(index: Int) {
         _state.update { s ->
             val list = s.tracks.toMutableList().apply { if (index in indices) removeAt(index) }

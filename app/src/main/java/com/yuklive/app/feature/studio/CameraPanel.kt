@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.studio
 
+import com.yuklive.app.video.CameraController
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -66,7 +67,6 @@ private val SHUTTER_STEPS = listOf(
     15, 20, 24, 25, 30, 40, 50, 60, 80, 100, 120, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500,
     3200, 4000, 5000, 6400, 8000,
 )
-private val ZOOM_PRESETS = listOf(0.6f, 1f, 2f, 3f, 5f, 10f)
 private const val DEFAULT_ISO = 400
 private const val DEFAULT_SHUTTER = 60
 private const val DEFAULT_KELVIN = 5200
@@ -159,7 +159,7 @@ private fun ZoomPart(cam: CameraUiState, vm: StudioViewModel) {
             HoldButton("+", stringResource(R.string.cam_zoom_in)) { on -> vm.zoomHold(if (on) 1 else 0) }
         }
         Spacer(Modifier.height(Dimens.S1))
-        val presets = ZOOM_PRESETS.filter { it in z }
+        val presets = CameraController.ZOOM_PRESETS.filter { it in z }
         ScrollPills(presets.map(::zoomLabel), presets.indexOfFirst { abs(it - cam.zoom) < it * 0.03f }, { vm.zoomTo(presets[it]) })
         Spacer(Modifier.height(Dimens.S1))
         Text(stringResource(R.string.cam_zoom_speed), style = YukType.BodySmall, color = YukColors.TextSecondary)

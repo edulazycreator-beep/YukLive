@@ -394,7 +394,10 @@ fun SettingsScreen(
             Spacer(Modifier.height(Dimens.S2))
             SessionsCard(viewModel) { openSession = it }
 
-            // ---------------- Cadangan
+            // ---------------- Project & cadangan
+            SettingsSection(stringResource(R.string.project_title))
+            ProjectCard()
+
             SettingsSection(stringResource(R.string.settings_section_backup))
             BackupCard(viewModel)
 
@@ -523,6 +526,17 @@ private fun Field(label: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun FieldDivider() = HairlineDivider()
+
+/** Simpan dan buka file project .opl. */
+@Composable
+private fun ProjectCard() {
+    val files = com.yuklive.app.feature.project.rememberProjectFiles()
+    SettingsCard {
+        ListRow(stringResource(R.string.project_save), subtitle = stringResource(R.string.project_save_hint), showChevron = true, onClick = files.save)
+        HairlineDivider()
+        ListRow(stringResource(R.string.project_open), showChevron = true, onClick = files.open)
+    }
+}
 
 /** Setelan teknis yang jarang perlu diubah: tertutup sampai dibuka pengguna. */
 @Composable

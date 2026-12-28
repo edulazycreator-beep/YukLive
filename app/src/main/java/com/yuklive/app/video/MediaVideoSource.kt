@@ -236,9 +236,11 @@ class MediaVideoSource(
     override fun getOrientationConfig() = OrientationConfig(forced = OrientationForced.LANDSCAPE)
 
     companion object {
+        private val VIDEO_FILES = setOf("mp4", "mov", "m4v", "mkv", "webm", "3gp", "ts", "avi")
+
         fun isVideo(context: Context, u: String): Boolean {
             val type = runCatching { context.contentResolver.getType(Uri.parse(u)) }.getOrNull().orEmpty()
-            return type.startsWith("video/") || u.endsWith(".mp4", true) || u.endsWith(".mov", true)
+            return type.startsWith("video/") || u.substringAfterLast('.', "").lowercase() in VIDEO_FILES
         }
     }
 

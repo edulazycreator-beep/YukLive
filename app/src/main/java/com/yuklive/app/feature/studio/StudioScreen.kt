@@ -207,6 +207,7 @@ private fun StudioContent(
     val deckImport by vm.deckImporting.collectAsStateWithLifecycle()
     deckImport?.let { DeckImportDialog(it, vm::cancelDeckImport) }
     var webControl by remember { mutableStateOf<String?>(null) }
+    val projectFiles = com.yuklive.app.feature.project.rememberProjectFiles()
     androidx.compose.runtime.DisposableEffect(Unit) {
         vm.setStudioVisible(true)
         onDispose { vm.setStudioVisible(false) }
@@ -553,6 +554,8 @@ private fun StudioContent(
                 .filter { it.type == com.yuklive.app.overlay.LayerType.Scoreboard }.distinctBy { it.id }
                 .distinctBy { it.text to it.subText },
             onScore = scenes::changeScore,
+            onSaveProject = projectFiles.save,
+            onOpenProject = projectFiles.open,
             automation = { AutomationSection(vm, engine.settings, doc.scenes, onOpenAi = { aiOpen = true }) },
             modifier = m,
         )

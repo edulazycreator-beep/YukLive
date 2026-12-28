@@ -392,6 +392,16 @@ class StreamEngine @Inject constructor(
         }
     }
 
+    /** Semua scene baru saja diganti (project dibuka): tayangkan scene aktifnya. */
+    fun showActiveScene() {
+        if (_studioMode.value) {
+            programSnapshot.value = overlayRepo.document.value.activeScene
+            compositor.programOverride = programSnapshot.value
+        }
+        applyVideoLayout()
+        compositor.invalidate()
+    }
+
     /** Scene yang dipilih di PREVIEW (Studio Mode). */
     fun setPreviewScene(id: String?) {
         if (id == previewSceneId) return
@@ -1342,6 +1352,13 @@ class StreamEngine @Inject constructor(
     }
 
     fun resetScore(id: String) = editScores(id) { it.copy(scoreA = 0, scoreB = 0) }
+
+    /** Tampilkan atau sembunyikan satu layer di siaran (dari remote), termasuk saat Studio Mode. */
+    fun setLayerVisible(id: String, on: Boolean) {
+        fun fix(s: Scene) = s.copy(layers = s.layers.map { if (it.id == id) it.copy(visible = on) else it })
+        programSnapshot.update { it?.let(::fix) }
+        overlayRepo.update { doc -> doc.copy(scenes = doc.scenes.map(::fix)) }
+    }
 
     private fun editScores(id: String, change: (OverlayLayer) -> OverlayLayer) {
         val board = (overlayRepo.document.value.scenes + programScene.value).flatMap { it.layers + it.verticalLayers }
