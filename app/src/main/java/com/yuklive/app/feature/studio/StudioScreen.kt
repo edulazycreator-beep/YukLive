@@ -353,8 +353,8 @@ private fun StudioContent(
         }
     }
     // Kemampuan HP dan internet dites dulu kalau belum diketahui.
-    val start: () -> Unit = {
-        val need = deviceTest.due()
+    val start: (Boolean) -> Unit = { local ->
+        val need = deviceTest.due(local)
         if (need == TestNeed.None) startNow() else testing = need
     }
     val onGoLive: () -> Unit = {
@@ -364,8 +364,8 @@ private fun StudioContent(
             isLive -> confirmEnd = true
             countdown > 0 -> countdown = 0
             target == null -> pickDestination = true
-            listOfNotNull(target, second).any { isLocalAddress(it.server) } -> withLocalNetwork(start)
-            else -> start()
+            listOfNotNull(target, second).any { isLocalAddress(it.server) } -> withLocalNetwork { start(listOfNotNull(target, second).all { isLocalAddress(it.server) }) }
+            else -> start(false)
         }
     }
     val stingerPicker = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -1036,8 +1036,8 @@ private fun StudioContent(
                         if (i > 0) HairlineDivider()
                         ListRow(title = d.name, subtitle = d.platform.displayName, showChevron = true, onClick = {
                             pickDestination = false
-                            if (isLocalAddress(d.server)) withLocalNetwork { vm.selectDestination(d.id, start) }
-                            else vm.selectDestination(d.id, start)
+                            if (isLocalAddress(d.server)) withLocalNetwork { vm.selectDestination(d.id) { start(true) } }
+                            else vm.selectDestination(d.id) { start(false) }
                         })
                     }
                 }

@@ -52,12 +52,18 @@ class DeviceTester @Inject constructor(
     /** Live terakhir tersendat: internetnya diperiksa lagi sebelum live berikutnya. */
     fun noteTrouble() = prefs.edit().putBoolean("trouble", true).apply()
 
-    /** Yang perlu dites sebelum live yang sekarang. */
-    fun due(): TestNeed {
+    /**
+     * Yang perlu dites sebelum live yang sekarang.
+     * @param local tujuannya di jaringan sendiri, jadi kecepatan internet tidak berpengaruh.
+     */
+    fun due(local: Boolean = false): TestNeed {
         if (_mode.value == TestMode.Off) return TestNeed.None
         val r = _report.value
         val now = System.currentTimeMillis()
-        if (r == null || !r.measured || prefs.getString("system", null) != Build.FINGERPRINT) return TestNeed.Full
+        if (r == null || prefs.getString("system", null) != Build.FINGERPRINT) return TestNeed.Full
+        // Encoder yang tidak bisa diukur tidak dicoba lagi setiap kali.
+        if (!r.measured && now - r.testedAt !in 0..TimeUnit.DAYS.toMillis(7)) return TestNeed.Full
+        if (local) return TestNeed.None
         val fresh = now - r.testedAt in 0..TimeUnit.HOURS.toMillis(12) && prefs.getString("network", null) == network() && !prefs.getBoolean("trouble", false)
         return if (_mode.value == TestMode.Always || !fresh) TestNeed.Internet else TestNeed.None
     }
@@ -65,7 +71,7 @@ class DeviceTester @Inject constructor(
     /** @param onStep bagian yang sedang berjalan, seberapa jauh (0..1), dan hasil sejauh ini. */
     suspend fun run(need: TestNeed, onStep: (TestStep, Float, DeviceReport) -> Unit): DeviceReport {
         var r = _report.value ?: DeviceReport()
-        if (need == TestNeed.Full || !r.measured) {
+        if (need == TestNeed.Full) {
             onStep(TestStep.Encoder, 0f, DeviceReport())
             val full = EncoderBench.measure(1920, 1080, 8_000)
             r = DeviceReport(fullHd = full, hd = full * 2)

@@ -104,7 +104,7 @@ class DeviceTestViewModel @Inject constructor(
     }
 
     /** Yang perlu dites sebelum GO LIVE. Selama merekam tidak dites, supaya rekamannya tidak tersendat. */
-    fun due(): TestNeed = if (engine.state.value.let { it.recording || it.isActive }) TestNeed.None else tester.due()
+    fun due(local: Boolean): TestNeed = if (engine.state.value.let { it.recording || it.isActive }) TestNeed.None else tester.due(local)
 
     fun start(need: TestNeed) {
         job?.cancel()
