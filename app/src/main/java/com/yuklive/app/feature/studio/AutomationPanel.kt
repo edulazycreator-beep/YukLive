@@ -35,7 +35,6 @@ import com.yuklive.app.ui.components.HairlineDivider
 import com.yuklive.app.ui.components.ListRow
 import com.yuklive.app.ui.components.RowGroup
 import com.yuklive.app.ui.components.ScrollPills
-import com.yuklive.app.ui.components.SectionHeader
 import com.yuklive.app.ui.components.ToggleRow
 import com.yuklive.app.ui.components.YukTextField
 import com.yuklive.app.ui.theme.Dimens

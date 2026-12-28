@@ -40,8 +40,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.aspectRatio
 import com.yuklive.app.ui.util.formatDuration
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable

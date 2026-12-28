@@ -58,7 +58,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import com.yuklive.app.ui.components.HairlineDivider
-import com.yuklive.app.ui.components.LabeledSlider
 import com.yuklive.app.ui.components.ListRow
 import com.yuklive.app.ui.components.RowGroup
 import com.yuklive.app.ui.components.ScreenHeader
@@ -76,7 +75,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import kotlin.math.roundToInt
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(

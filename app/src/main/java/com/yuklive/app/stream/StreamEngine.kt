@@ -11,7 +11,6 @@ import com.yuklive.app.core.destination.RoutePlan
 import com.yuklive.app.core.destination.Ingest
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Environment
 import android.os.SystemClock
 import android.view.SurfaceView
