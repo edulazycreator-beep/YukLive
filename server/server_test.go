@@ -395,6 +395,13 @@ func TestPengaturan(t *testing.T) {
 		n, _ = call("config", bad)
 		eq(t, "isian salah", n, 400)
 	}
+	n, _ = call("sale", map[string]any{"code": "OPL1-SALAH"})
+	eq(t, "kode salah tidak dicatat", n, 400)
+	n, _ = call("sale", map[string]any{"code": makeCode(2, dayOf(g.now), 365, "OPL-AAAA-0000-ABCD"), "name": "Siti"})
+	eq(t, "kode dicatat", n, 200)
+	_, o = call("state", nil)
+	sold := o["sales"].([]any)[0].(map[string]any)
+	eq(t, "isi catatan", sold["device"].(string)+P(int(sold["plan"].(float64)), int(sold["days"].(float64))), "OPL-AAAA-0000-ABCD"+P(2, 365))
 	price := func(r, was int) map[string]any {
 		return map[string]any{"prices": map[string]Price{"1": {r, 2.5, was}, "2": {199_000, 16, 0}, "3": {399_000, 32, 0}}}
 	}

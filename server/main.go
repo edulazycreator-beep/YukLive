@@ -43,6 +43,7 @@ func (s *Server) routes() http.Handler {
 	m.HandleFunc("POST /admin/api/config", s.admin(s.change))
 	m.HandleFunc("POST /admin/api/buyer", s.admin(s.buyer))
 	m.HandleFunc("POST /admin/api/test", s.admin(s.test))
+	m.HandleFunc("POST /admin/api/sale", s.admin(s.sale))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.secure {
 			w.Header().Set("Strict-Transport-Security", "max-age=31536000")

@@ -70,12 +70,24 @@ type Config struct {
 	Prices      map[int]Price  `json:"prices"`
 }
 
+// Sale mencatat kode yang dibuat di halaman pengaturan. Kodenya hanya berlaku di HP itu; kunci rahasianya tidak pernah
+// sampai ke server.
+type Sale struct {
+	Code   string    `json:"code"`
+	Device string    `json:"device"`
+	Plan   int       `json:"plan"`
+	Start  int       `json:"start"`
+	Days   int       `json:"days"`
+	At     time.Time `json:"at"`
+}
+
 type State struct {
 	AdminHash string             `json:"adminHash"`
 	Domain    string             `json:"domain"`
 	Config    Config             `json:"config"`
 	Plans     []PlanSet          `json:"plans"`
 	Devices   map[string]*Device `json:"devices"`
+	Sales     []Sale             `json:"sales,omitempty"`
 }
 
 type Store struct {

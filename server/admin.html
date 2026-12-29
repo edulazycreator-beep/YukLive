@@ -29,6 +29,19 @@ button{font-family:inherit;font-size:16px;font-weight:600;line-height:1.2;min-he
 <div id="app" hidden>
 <section id="todo" hidden><h2>Belum siap dipakai</h2><p class="dim" id="todo-t" style="margin:0"></p></section>
 
+<style>.plan{display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr));border:0;padding:0;margin:0}.plan legend{font-weight:500;padding:14px 0 6px}.plan label{margin:0;border:1px solid var(--line2);padding:12px 7px;font-size:15px;cursor:pointer;text-align:center}.plan input{position:absolute;opacity:0;width:1px;min-height:1px;padding:0}.plan label:has(:checked){border:2px solid var(--go);padding:11px 6px}.plan label:has(:focus-visible){outline:3px solid var(--soft)}#f-make,#f-open,#f-key{border:0;padding:0;margin:0}#reply{min-height:220px;margin-top:6px}</style>
+<section id="lisensi"><h2>Buat kode lisensi</h2>
+<form id="f-key" hidden><p class="dim">Pakai file cadangan <b>kunci-lisensi-ophonelive.txt</b>. Cukup sekali di browser ini. Kuncinya tetap di HP-mu dan tidak dikirim ke server.</p>
+<label for="k-file">Pilih file cadangan</label><input id="k-file" type="file" accept=".txt,.json,text/plain,application/json"><label for="k-text">Atau tempel isinya</label><textarea id="k-text" rows="3" spellcheck="false" autocomplete="off"></textarea>
+<label for="k-pw">Kata sandi kunci lisensi</label><input id="k-pw" type="password" autocomplete="off"><p class="err" role="alert"></p><div class="row"><button class="go">Pakai kunci ini</button></div></form>
+<form id="f-open" hidden><label for="o-pw">Kata sandi kunci lisensi</label><input id="o-pw" type="password" autocomplete="off"><p class="dim" style="margin:8px 0 0">Yang kamu buat bersama kunci lisensinya, bukan kata sandi halaman ini.</p><p class="err" role="alert"></p><div class="row"><button class="go">Buka</button><button type="button" id="k-other">Pakai file lain</button></div></form>
+<form id="f-make" hidden><label for="m-msg">Tempel pesan pembeli</label><textarea id="m-msg" rows="4" placeholder="ID HP dan paketnya terisi sendiri"></textarea><label for="m-dev">ID HP</label><input id="m-dev" placeholder="OPL-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" spellcheck="false">
+<fieldset class="plan"><legend>Paket</legend><label><input type="radio" name="plan" id="p1" value="1">1 Bulan</label><label><input type="radio" name="plan" id="p2" value="2">1 Tahun</label><label><input type="radio" name="plan" id="p3" value="3">Selamanya</label></fieldset>
+<label for="m-name">Nama pembeli, boleh kosong</label><input id="m-name" maxlength="60" autocomplete="off"><label id="m-more" hidden style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" id="m-add" checked style="width:24px;min-height:24px;flex:none"><span id="m-left"></span></label>
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Buat kode</button></div></form>
+<div id="answer" hidden><label for="reply">Balasan untuk pembeli</label><textarea id="reply" readonly></textarea><div class="row"><button type="button" class="go" id="m-copy">Salin balasan</button></div></div>
+<details id="sold" hidden><summary style="min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;margin-top:10px">Kode yang sudah dibuat</summary><div id="sales"></div></details></section>
+
 <form id="f-plans"><h2>Kuota tiap paket</h2><p class="dim">Kenaikan langsung berlaku untuk semua pembeli. Penurunan hanya untuk lisensi yang dibuat setelahnya.</p>
 <div class="grid h"><span>Paket</span><span>Kredit AI</span><span>Subtitle (jam)</span></div>
 <div class="grid"><b>1 Bulan</b><input id="c1" inputmode="numeric" aria-label="Kredit 1 Bulan"><input id="h1" inputmode="decimal" aria-label="Jam subtitle 1 Bulan"></div>
@@ -69,14 +82,14 @@ button{font-family:inherit;font-size:16px;font-weight:600;line-height:1.2;min-he
 <label for="e-key">API key baru</label><input id="e-key" type="password" autocomplete="off" placeholder="Kosongkan kalau tidak diganti">
 <p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button><button type="button" data-test="subtitle">Tes sambungan</button></div></form>
 
-<form id="f-pub"><h2>Kunci publik lisensi</h2><p class="dim">Dari halaman Pembuat kode lisensi, tombol "Salin kunci publik". Jangan tempel file cadangan kuncinya di sini.</p>
+<form id="f-pub"><h2>Kunci publik lisensi</h2><p class="dim">Pasangan dari kunci lisensimu, supaya server mengenali kodenya. Jangan diganti setelah ada yang terjual, dan jangan tempel file cadangan kuncinya di sini.</p>
 <label for="pub">Kunci publik</label><textarea id="pub" rows="4" spellcheck="false"></textarea><p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button></div></form>
 </div></main>
 <script>{
 const $=i=>document.getElementById(i),F=['titles','clips','chat','overlay'],P={1:'1 Bulan',2:'1 Tahun',3:'Selamanya'};let S=null
 const api=async(path,body)=>{let r;try{r=await fetch('/admin/api/'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-OPL-Admin':'1'},body:body===undefined?undefined:JSON.stringify(body)})}catch{throw Error('Server tidak bisa dihubungi.')}
  const o=await r.json().catch(()=>({}));if(r.ok)return o;if(r.status===401&&path!=='login')gate();throw Error(o.error?.message||'Gagal. Coba lagi.')}
-const gate=()=>{$('app').hidden=$('out').hidden=true;$('login').hidden=false;$('status').textContent='OPhoneLive'}
+const gate=()=>{sign=null;$('answer').hidden=true;$('reply').value='';$('app').hidden=$('out').hidden=true;$('login').hidden=false;$('status').textContent='OPhoneLive'}
 const num=(v,name)=>{const s=String(v).trim().replace(/\s/g,'');if(s==='')return 0;const n=Number(/^\d{1,3}(\.\d{3})+$/.test(s)?s.replace(/\./g,''):s.replace(',','.'));if(!Number.isFinite(n)||n<0)throw Error(name+' harus berupa angka.');return n}
 const int=(v,n)=>Math.round(num(v,n)),mins=(v,n)=>Math.round(num(v,n)*60)
 const hours=m=>(m/60).toLocaleString('id-ID',{maximumFractionDigits:2,useGrouping:false}),show=s=>{const m=Math.round(s/60);return m<60?m+' menit':hours(m)+' jam'}
@@ -90,14 +103,15 @@ async function load(fill=true){S=await api('state');$('login').hidden=true;$('ap
  $('status').textContent=S.buyers.length+' HP terdaftar'+(S.live?', '+S.live+' memakai subtitle sekarang':'')
  const st=(k,p)=>(k?'API key sudah tersimpan.':'API key belum diisi.')+(p?' Kesalahan terakhir, '+p+'.':'');$('s-ai').textContent=st(S.hasAiKey,S.problems.ai);$('s-el').textContent=st(S.hasElevenKey,S.problems.subtitle)
  if(fill){for(const i of[1,2,3]){$('c'+i).value=S.plans[i].credits;$('h'+i).value=hours(S.plans[i].minutes);const p=c.prices[i];$('r'+i).value=p.rupiah;$('d'+i).value=String(p.bnd).replace('.',',');$('w'+i).value=p.was||''}for(const k of F)$('k-'+k).value=c.cost[k]??0;$('packs').replaceChildren();(c.packs||[]).forEach(pack);$('a-base').value=c.aiBase;$('a-model').value=c.aiModel;$('e-model').value=c.elevenModel;$('pub').value=c.publicKey}
- draw()}
+ draw();license()}
 function draw(){const q=$('find').value.trim().toLowerCase(),l=S.buyers.filter(b=>!q||(b.name+' '+b.id).toLowerCase().includes(q));$('none').hidden=l.length>0;$('none').textContent=S.buyers.length?'Tidak ada yang cocok.':'Belum ada yang memakai AI bawaan.'
  $('buyers').replaceChildren(...l.slice(0,100).map(b=>{const d=document.createElement('div');d.className='buyer';const line=(t,c)=>{const p=document.createElement('p');p.textContent=t;if(c)p.className=c;d.append(p)}
   const h=document.createElement('b');h.textContent=b.name||b.id;d.append(h);if(b.name)line(b.id,'dim');line(b.plan?`${P[b.plan]}, ${b.until?(b.until<S.today?'berakhir ':'sampai ')+day(b.until):'tanpa batas waktu'}`:'Belum memakai lisensinya','dim')
   if(b.plan)line(`Kredit terpakai ${b.used} dari ${b.total}, subtitle ${show(b.usedSec)} dari ${show(b.totalSec)}`);if(b.extra||b.extraSec)line(`Sisa isi ulang: ${b.extra} kredit, ${show(b.extraSec)} subtitle`);line(`Sejak awal: ${b.everCredits} kredit, ${show(b.everSec)} subtitle`,'dim');if(b.blocked)line('AI bawaannya diblokir','err')
   const r=document.createElement('div');r.className='row';r.style.marginTop='10px';const btn=(t,f)=>{const x=document.createElement('button');x.type='button';x.className='small';x.textContent=t;x.onclick=()=>f(x);r.append(x)}
   btn('Isi ulang',()=>{$('dev').value=b.id;$('b-n').value=b.name;$('f-buyer').scrollIntoView();$('b-c').focus()});btn(b.blocked?'Buka blokir':'Blokir AI',async x=>{x.disabled=true;try{await api('buyer',{device:b.id,blocked:!b.blocked});await load(false)}catch(e){x.disabled=false;x.textContent=e.message}});d.append(r);return d}))}
-$('find').oninput=draw;$('add').onclick=()=>pack()
+$('find').oninput=draw;
+$('add').onclick=()=>pack()
 on('login',async()=>{await api('login',{password:$('pw').value});$('pw').value='';await load()})
 $('out').onclick=async()=>{try{await api('logout',{})}catch{}gate()}
 const save=async(b,m)=>{await api('config',b);await load(false);return m}
@@ -110,5 +124,31 @@ on('f-el',async()=>{const m=await save({elevenModel:$('e-model').value,elevenKey
 on('f-pub',()=>save({publicKey:$('pub').value}))
 on('f-buyer',async()=>{const credits=int($('b-c').value,'Kredit'),minutes=mins($('b-h').value,'Jam subtitle'),name=$('b-n').value.trim();if(!credits&&!minutes&&!name)throw Error('Isi kredit atau jam subtitle yang ditambahkan.');const r=await api('buyer',{device:$('dev').value,credits,minutes,...(name?{name}:{})});for(const i of['dev','b-c','b-h','b-n'])$(i).value='';await load(false);return`${name||r.id}: sisa isi ulang sekarang ${r.extra} kredit dan ${show(r.extraSec)} subtitle.`})
 document.querySelectorAll('[data-test]').forEach(b=>b.onclick=async()=>{const f=b.closest('form'),er=f.querySelector('.err'),ok=f.querySelector('.ok'),t=b.textContent;er.textContent=ok.textContent='';b.disabled=true;b.textContent='Mencoba…';try{await api('test?what='+b.dataset.test,{});ok.textContent='Tersambung.'}catch(e){er.textContent=e.message}b.disabled=false;b.textContent=t})
+
+/* Kode lisensi: dibuat di browser ini. Kunci rahasianya hanya disimpan di sini dalam keadaan terkunci kata sandi. */
+const C=crypto.subtle,A='0123456789ABCDEFGHJKMNPQRSTVWXYZ',KEY='opl-license-key',HOW={name:'ECDSA',hash:'SHA-256'},EC={name:'ECDSA',namedCurve:'P-256'},DAYS={1:30,2:365,3:0};let box=null,sign=null
+const un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),keep=v=>{try{v===undefined||(v===null?localStorage.removeItem(KEY):localStorage.setItem(KEY,v));return localStorage.getItem(KEY)}catch{return null}},same=(a,b)=>a.replace(/\s/g,'')===b.replace(/\s/g,'')
+function parseBox(t){try{const b=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1));if(b.app==='ophonelive-lisensi'&&b.publik&&b.salt&&b.iv&&b.kunci)return b}catch{}throw Error('Itu bukan isi file cadangan kunci lisensi.')}
+async function unlock(b,pw){const m=await C.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']),k=await C.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:un(b.salt),iterations:600000},m,{name:'AES-GCM',length:256},false,['decrypt']);let raw;try{raw=await C.decrypt({name:'AES-GCM',iv:un(b.iv)},k,un(b.kunci))}catch{throw Error('Kata sandi kunci lisensinya salah.')}
+ const p=await C.importKey('pkcs8',raw,EC,false,['sign']);new Uint8Array(raw).fill(0);return p}
+const plain=c=>c==='O'?'0':c==='I'||c==='L'?'1':c
+function parseDev(t){const r=t.toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/^OPL/,'');if(r.length!==12)return null;let v=0n;for(const c of r){const i=A.indexOf(plain(c));if(i<0)return null;v=v<<5n|BigInt(i)}return v}
+function devText(v){let s='';for(let i=11;i>=0;i--)s+=A[Number(v>>BigInt(5*i)&31n)];return'OPL-'+s.match(/.{4}/g).join('-')}
+function base32(b){let o='',n=0,k=0;for(const x of b){n=n<<8|x;k+=8;while(k>=5){k-=5;o+=A[n>>k&31]}n&=(1<<k)-1}if(k)o+=A[n<<5-k&31];return o}
+async function code(plan,dev,start,days){const p=new Uint8Array(14),q=start-20454;p[0]=1;p[1]=plan;for(let i=0;i<8;i++)p[2+i]=Number(dev>>BigInt(56-8*i)&255n);p[10]=q>>8;p[11]=q&255;p[12]=days>>8;p[13]=days&255;const s=new Uint8Array(await C.sign(HOW,sign,p)),all=new Uint8Array(78);all.set(p);all.set(s,14);return'OPL1-'+base32(all).match(/.{1,5}/g).join('-')}
+const picked=()=>+(document.querySelector('[name=plan]:checked')?.value||0),until=s=>s.days?'berlaku sampai '+day(s.start+s.days-1):'berlaku selamanya'
+function rest(){const v=parseDev($('m-dev').value),d=v===null?'':devText(v),n=Math.max(0,...S.sales.filter(s=>s.device===d&&s.days).map(s=>s.start+s.days-S.today)),on=n>0&&picked()&&picked()!==3;$('m-more').hidden=!on;$('m-left').textContent=`Tambahkan sisa ${n} hari dari lisensi HP ini yang masih aktif`;return on&&$('m-add').checked?n:0}
+function answer(s){$('reply').value=`Terima kasih sudah membeli OPhoneLive!\n\nPaket: ${P[s.plan]}, ${until(s)}\nHP: ${s.device}\n\nCara memakai:\n1. Salin seluruh pesan ini.\n2. Buka OPhoneLive > Pengaturan > Lisensi > Tukarkan lisensi.\n3. Tempel, lalu aktifkan.\n\nKode ini hanya berlaku untuk HP di atas.\n\n${s.code}`;$('answer').hidden=false}
+function license(){$('f-key').hidden=!!box;$('f-open').hidden=!box||!!sign;$('f-make').hidden=!sign;$('sold').hidden=!S.sales.length;const names=Object.fromEntries(S.buyers.map(b=>[b.id,b.name]))
+ $('sales').replaceChildren(...S.sales.slice().reverse().slice(0,100).map(s=>{const d=document.createElement('div'),h=document.createElement('b'),p=document.createElement('p'),r=document.createElement('div'),x=document.createElement('button');d.className='buyer';h.textContent=names[s.device]||s.device;p.className='dim';p.textContent=`${names[s.device]?s.device+', ':''}${P[s.plan]}, dibuat ${day(s.start)}, ${until(s)}`;x.type='button';x.className='small';x.textContent='Tampilkan balasan';x.onclick=()=>{answer(s);$('reply').scrollIntoView({block:'center'})};r.className='row';r.style.marginTop='10px';r.append(x);d.append(h,p,r);return d}))}
+$('k-file').onchange=async e=>{const f=e.target.files[0];if(f)$('k-text').value=await f.text()}
+on('f-key',async()=>{const b=parseBox($('k-text').value);if(S.config.publicKey&&!same(b.publik,S.config.publicKey))throw Error('Kunci ini bukan pasangan kunci publik di halaman ini, jadi aplikasi tidak akan mengenali kodenya.');sign=await unlock(b,$('k-pw').value);box=b;keep(JSON.stringify(b));$('k-text').value=$('k-pw').value=$('k-file').value='';license()})
+on('f-open',async()=>{sign=await unlock(box,$('o-pw').value);$('o-pw').value='';license()})
+$('k-other').onclick=()=>{box=sign=null;license()}
+$('m-msg').oninput=()=>{const t=$('m-msg').value,m=t.toUpperCase().match(/OPL(?:[\s-]*[0-9A-Z]{4}){3}(?![0-9A-Z])/),v=m&&parseDev(m[0]);if(m&&v!==null)$('m-dev').value=devText(v);const p=/selamanya|lifetime/i.test(t)?3:/1\s*(tahun|year)/i.test(t)?2:/1\s*(bulan|month)/i.test(t)?1:0;if(p)$('p'+p).checked=true;rest()}
+$('m-dev').oninput=rest;$('f-make').addEventListener('change',rest)
+on('f-make',async()=>{const v=parseDev($('m-dev').value),p=picked();if(v===null)throw Error('ID HP belum benar. Bentuknya OPL-XXXX-XXXX-XXXX.');if(!p)throw Error('Pilih paketnya dulu.');await load(false);const days=p===3?0:DAYS[p]+rest(),s={device:devText(v),plan:p,start:S.today,days,code:await code(p,v,S.today,days)};await api('sale',{code:s.code,name:$('m-name').value});answer(s);for(const i of['m-msg','m-dev','m-name'])$(i).value='';$('p'+p).checked=false;await load(false);rest();$('answer').scrollIntoView({block:'nearest'});return'Kodenya siap. Salin balasan di bawah, lalu kirim ke pembeli.'})
+$('m-copy').onclick=async e=>{const b=e.target;try{await navigator.clipboard.writeText($('reply').value);b.textContent='Tersalin'}catch{$('reply').select();b.textContent='Tekan lama untuk menyalin'}setTimeout(()=>b.textContent='Salin balasan',1800)}
+try{box=parseBox(keep()||'')}catch{}
 load().catch(e=>{if($('login').hidden)gate();if(!/Masuk/.test(e.message))$('login').querySelector('.err').textContent=e.message})
 }</script></body></html>

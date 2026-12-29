@@ -6,7 +6,7 @@ Perantara antara aplikasi dan provider AI, supaya pembeli lisensi PRO tidak perl
 - `POST /v1/chat/completions`: bentuk OpenAI. Model, batas panjang, dan kredit ditentukan server; fiturnya dibaca dari `X-OPL-Task` (`titles`, `clips`, `chat`, `overlay`).
 - `GET /v1/speech-to-text/realtime`: WebSocket berbentuk sama dengan ElevenLabs Scribe Realtime. Dihitung dari lama suara yang dikirim.
 - `GET /v1/prices`: harga lisensi yang tampil di aplikasi, terbuka untuk umum.
-- `/admin`: pengaturan harga lisensi, kuota paket, kredit per fitur, isi ulang, pembeli, provider, dan API key.
+- `/admin`: pembuat kode lisensi (ditandatangani di browser penjual; kunci rahasianya tidak pernah dikirim ke server), pengaturan harga lisensi, kuota paket, kredit per fitur, isi ulang, pembeli, provider, dan API key.
 
 Aturan kuota: jatah paket 1 Bulan dan 1 Tahun diperbarui tiap 30 hari sejak lisensi dibuat, Selamanya hanya sekali. Kenaikan berlaku untuk semua kode; penurunan hanya untuk kode yang dibuat setelahnya. Isi ulang menempel ke ID HP dan tidak hangus. Permintaan yang gagal mengembalikan kreditnya.
 

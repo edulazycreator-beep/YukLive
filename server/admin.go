@@ -120,6 +120,7 @@ func (s *Server) state(w http.ResponseWriter, _ *http.Request) {
 	last := s.st.s.Plans[len(s.st.s.Plans)-1].Plans
 	today := dayOf(s.st.now())
 	list := make([]buyer, 0, len(s.st.s.Devices))
+	sales := append([]Sale{}, s.st.s.Sales...)
 	for id, d := range s.st.s.Devices {
 		b := buyer{ID: id, Name: d.Name, Blocked: d.Blocked, Extra: d.ExtraCredits, ExtSec: d.ExtraSeconds, EverC: d.AllCredits, EverS: d.AllSeconds}
 		if !d.Last.IsZero() {
@@ -157,7 +158,7 @@ func (s *Server) state(w http.ResponseWriter, _ *http.Request) {
 	}
 	live := len(s.talking)
 	s.mu.Unlock()
-	reply(w, 200, map[string]any{"config": c, "plans": last, "hasAiKey": hasAi, "hasElevenKey": hasEleven, "buyers": list, "problems": problems, "live": live, "today": today})
+	reply(w, 200, map[string]any{"config": c, "plans": last, "hasAiKey": hasAi, "hasElevenKey": hasEleven, "buyers": list, "problems": problems, "live": live, "today": today, "sales": sales})
 }
 
 func goodURL(v string, secure bool) bool {
@@ -303,6 +304,36 @@ func (s *Server) buyer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, 200, res)
+}
+
+// sale mencatat kode yang baru dibuat di browser penjual. Isinya dibaca dari kodenya sendiri, jadi kode yang salah
+// ketahuan sebelum dikirim ke pembeli.
+func (s *Server) sale(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Code string `json:"code"`
+		Name string `json:"name"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in) != nil {
+		fail(w, 400, "request", "Isiannya tidak terbaca.")
+		return
+	}
+	s.st.mu.Lock()
+	defer s.st.mu.Unlock()
+	l, err := readLicense(in.Code, s.st.key)
+	if err != nil {
+		fail(w, 400, "code", "Kodenya tidak cocok dengan kunci publik di halaman ini.")
+		return
+	}
+	d := s.st.device(l.Device)
+	if n := []rune(strings.TrimSpace(in.Name)); len(n) > 0 {
+		d.Name = string(n[:min(len(n), 60)])
+	}
+	s.st.s.Sales = append(s.st.s.Sales, Sale{Code: in.Code, Device: l.Device, Plan: l.Plan, Start: l.Start, Days: l.Days, At: s.st.now()})
+	if err := s.st.save(); err != nil {
+		fail(w, 500, "server", "Server tidak bisa menyimpan data.")
+		return
+	}
+	reply(w, 200, map[string]bool{"ok": true})
 }
 
 func (s *Server) test(w http.ResponseWriter, r *http.Request) {
