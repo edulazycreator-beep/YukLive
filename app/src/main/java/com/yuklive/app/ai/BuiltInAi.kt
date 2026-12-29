@@ -21,7 +21,17 @@ import javax.inject.Singleton
 const val AI_SERVER = "https://ai.wartamimi.web.id"
 
 /** Isi ulang yang dijual; pilihannya diatur di server. */
-data class AiPack(val credits: Int, val minutes: Int, val rupiah: Int)
+data class AiPack(val credits: Int, val minutes: Int, val rupiah: Int, val dollars: Double = 0.0)
+
+/** Harga isi ulang yang jumlahnya dipilih sendiri: per 100 kredit dan per jam subtitle. Diatur di server. */
+data class AiCustom(val creditRupiah: Int, val creditDollars: Double, val hourRupiah: Int, val hourDollars: Double) {
+    /** Dibulatkan ke atas ke Rp500 dan 1 sen; halaman penjual menghitung dengan cara yang sama. */
+    fun pack(credits: Int, hours: Int): AiPack {
+        val rupiah = (credits.toLong() * creditRupiah + hours * 100L * hourRupiah + 49_999) / 50_000 * 500
+        val dollars = kotlin.math.ceil(credits * creditDollars + hours * 100 * hourDollars - 1e-6) / 100
+        return AiPack(credits, hours * 60, rupiah.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), dollars)
+    }
+}
 
 /** Jatah AI bawaan. Semua angkanya datang dari server, jadi bisa diubah tanpa memperbarui aplikasi. */
 data class AiQuota(
@@ -33,6 +43,8 @@ data class AiQuota(
     val renews: Long?,
     val cost: Map<String, Int>,
     val packs: List<AiPack>,
+    /** null = penjual tidak menawarkan jumlah bebas. */
+    val custom: AiCustom? = null,
 ) {
     companion object {
         fun parse(body: String): AiQuota {
@@ -44,7 +56,9 @@ data class AiQuota(
                 left.getInt("credits"), left.getInt("creditsTotal"), left.getDouble("seconds").toInt(), left.getDouble("secondsTotal").toInt(),
                 left.optLong("renews").takeIf { it > 0 },
                 cost?.keys()?.asSequence()?.associateWith { cost.optInt(it) }.orEmpty(),
-                (0 until (packs?.length() ?: 0)).mapNotNull { i -> packs!!.optJSONObject(i)?.let { AiPack(it.optInt("credits"), it.optInt("minutes"), it.optInt("rupiah")) } },
+                (0 until (packs?.length() ?: 0)).mapNotNull { i -> packs!!.optJSONObject(i)?.let { AiPack(it.optInt("credits"), it.optInt("minutes"), it.optInt("rupiah"), it.optDouble("usd", 0.0)) } },
+                o.optJSONObject("custom")?.let { AiCustom(it.optInt("creditRupiah"), it.optDouble("creditUsd", 0.0), it.optInt("hourRupiah"), it.optDouble("hourUsd", 0.0)) }
+                    ?.takeIf { it.creditRupiah > 0 || it.hourRupiah > 0 },
             )
         }
     }
@@ -52,7 +66,7 @@ data class AiQuota(
 
 data class BuiltInState(val quota: AiQuota? = null, val loading: Boolean = false, val problem: AiException? = null)
 
-/** AI bawaan OPhoneLive: dipakai dengan kode lisensi, tanpa API key. */
+/** AI OPhoneLive: dipakai dengan lisensi PRO, tanpa API key. */
 @Singleton
 class BuiltInAi @Inject constructor(private val license: LicenseManager, private val client: AiClient) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -60,12 +74,21 @@ class BuiltInAi @Inject constructor(private val license: LicenseManager, private
     val state: StateFlow<BuiltInState> = _state.asStateFlow()
     private var job: Job? = null
 
-    /** Kode lisensi yang aktif; kosong = belum ada. */
-    val code: String get() = license.code().orEmpty()
+    /** null = belum ada lisensi yang aktif. */
+    private val access: AiAccess? get() = license.code()?.let { AiAccess(it, license.phone) }
+
+    suspend fun ask(p: Prompt): String = try {
+        client.ask(access ?: throw AiException(AiProblem.NoLicense), p)
+    } catch (e: AiException) {
+        if (e.problem == AiProblem.Rejected) license.verify(now = true)
+        throw e
+    } finally {
+        refresh()
+    }
 
     @Synchronized fun refresh() {
-        val c = code
-        if (!offered || c.isEmpty()) {
+        val a = access
+        if (!offered || a == null) {
             job?.cancel()
             _state.value = BuiltInState()
             return
@@ -74,8 +97,9 @@ class BuiltInAi @Inject constructor(private val license: LicenseManager, private
         _state.value = _state.value.copy(loading = true)
         job = scope.launch {
             _state.value = try {
-                BuiltInState(client.quota(c))
+                BuiltInState(client.quota(a))
             } catch (e: AiException) {
+                if (e.problem == AiProblem.Rejected) license.verify(now = true)
                 // Angka terakhir tetap ditampilkan; yang gagal hanya pembaruannya.
                 BuiltInState(_state.value.quota, problem = e)
             }

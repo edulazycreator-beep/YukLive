@@ -27,13 +27,15 @@ const phone = "OPL-7K2M-9XQ4-1PRD"
 
 var signer, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 
-func makeCode(plan, start, days int, dev string) string {
+func makeCode(plan, start, days int, dev string) string { return makeAny(1, plan, start, days, dev) }
+
+func makeAny(kind byte, plan, start, days int, dev string) string {
 	var v uint64
 	for _, c := range strings.ReplaceAll(dev[4:], "-", "") {
 		v = v<<5 | uint64(strings.IndexRune(alphabet, c))
 	}
 	p := make([]byte, 14)
-	p[0], p[1] = 1, byte(plan)
+	p[0], p[1] = kind, byte(plan)
 	for i := range 8 {
 		p[2+i] = byte(v >> (56 - 8*i))
 	}
@@ -408,7 +410,7 @@ func TestPengaturan(t *testing.T) {
 	if strings.Contains(string(raw), "OPL-AAAA-0000-ABCD") {
 		t.Fatal("data pembeli masih tersisa")
 	}
-	for path, want := range map[string]string{"/": "Kebijakan Privasi", "/privasi": "Limited Use"} {
+	for path, want := range map[string]string{"/": "Kebijakan Privasi", "/privasi": "YouTube API Services"} {
 		a, err := g.c.Get(g.srv.URL + path)
 		if err != nil {
 			t.Fatal(err)
@@ -431,7 +433,7 @@ func TestPengaturan(t *testing.T) {
 	eq(t, "harga baru", n, 200)
 	_, o, _ = g.do("GET", "/v1/prices", "", nil)
 	raw, _ = json.Marshal(o)
-	eq(t, "harga terbuka untuk umum", string(raw), `{"prices":{"1":{"bnd":2.5,"rupiah":25000,"was":29000},"2":{"bnd":16,"rupiah":199000},"3":{"bnd":32,"rupiah":399000}}}`)
+	eq(t, "harga terbuka untuk umum", string(raw), `{"prices":{"1":{"rupiah":25000,"usd":2.5,"was":29000},"2":{"rupiah":199000,"usd":16},"3":{"rupiah":399000,"usd":32}}}`)
 	n, _ = call("test?what=ai", map[string]any{})
 	eq(t, "tes AI", n, 200)
 	n, _ = call("test?what=subtitle", map[string]any{})

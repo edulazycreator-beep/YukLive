@@ -102,6 +102,7 @@ fun MultiviewStage(
         val t = SystemClock.elapsedRealtime()
         if (studioMode && id == lastTapId && t - lastTap < DOUBLE_TAP_MS) {
             lastTapId = null
+            // Scene yang sudah tayang tidak ditayangkan ulang; [onTransition] sendiri memeriksa apakah isinya berubah.
             onTransition() // tap pertama sudah menaruh scene ini di Preview
         } else {
             lastTapId = id

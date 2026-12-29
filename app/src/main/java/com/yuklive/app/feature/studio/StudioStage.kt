@@ -161,13 +161,16 @@ fun StudioStage(
     editing: Boolean? = null,
 ) {
     if (!studioMode) {
-        Row(modifier, horizontalArrangement = Arrangement.spacedBy(METER_GAP - METER_SIZE)) {
+        BoxWithConstraints(modifier) {
+            val room = maxWidth - if (meter != null) METER_GAP else 0.dp
+            // Meternya menempel di gambar dan setinggi gambarnya, bukan setinggi tempatnya, juga selagi panel digeser.
+            val (w, h) = fit(room, maxHeight, outputRatio)
             ProgramPanel(
                 outputRatio, programScene, selectedKey, croppingId, renderer, editor, liveStartedAt,
                 editable = true, drawOverlay = !hideOverlay, label = null, isLive = isLive,
-                onAttach, onDetach, onFocus, onZoom, Modifier.weight(1f).fillMaxHeight(), onAddInput, cover, editing,
+                onAttach, onDetach, onFocus, onZoom, Modifier.width(room).fillMaxHeight(), onAddInput, cover, editing,
             )
-            meter?.invoke(true, Modifier.fillMaxHeight().width(METER_SIZE))
+            meter?.invoke(true, Modifier.align(Alignment.CenterStart).offset(x = (room + w) / 2 + METER_GAP - METER_SIZE).size(METER_SIZE, h))
         }
         return
     }
@@ -208,13 +211,14 @@ private fun PairLayout(
     val gap = if (between != null) METER_GAP else 6.dp
     val beside = fit((maxWidth - gap) / 2, maxHeight, ratio).second
     val stacked = fit(maxWidth, (maxHeight - gap) / 2, ratio).second
+    // Meternya selebar atau setinggi gambarnya.
     if (stacked > beside * 1.15f) Column(Modifier.fillMaxSize()) {
         first(Modifier.weight(1f).fillMaxWidth())
-        Box(Modifier.height(gap).fillMaxWidth(), contentAlignment = Alignment.Center) { between?.invoke(false, Modifier.fillMaxWidth().height(METER_SIZE)) }
+        Box(Modifier.height(gap).fillMaxWidth(), contentAlignment = Alignment.Center) { between?.invoke(false, Modifier.size(stacked * ratio, METER_SIZE)) }
         second(Modifier.weight(1f).fillMaxWidth())
     } else Row(Modifier.fillMaxSize()) {
         first(Modifier.weight(1f).fillMaxHeight())
-        Box(Modifier.width(gap).fillMaxHeight(), contentAlignment = Alignment.Center) { between?.invoke(true, Modifier.fillMaxHeight().width(METER_SIZE)) }
+        Box(Modifier.width(gap).fillMaxHeight(), contentAlignment = Alignment.Center) { between?.invoke(true, Modifier.size(METER_SIZE, beside)) }
         second(Modifier.weight(1f).fillMaxHeight())
     }
 }

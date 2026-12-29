@@ -345,6 +345,11 @@ class StudioViewModel @Inject constructor(
     fun toggleMute() = engine.setMuted(!mixer.state.value.masterMuted)
     fun setMasterMuted(muted: Boolean) = engine.setMuted(muted)
     fun selectUvcFormat(format: UvcFormat?) = uvc.selectFormat(format)
+    val uvcFrameRate: StateFlow<Int> = uvc.frameRate
+    fun setUvcOptions(options: com.yuklive.app.video.UvcOptions) = uvc.setOptions(options)
+    fun useUvcDevice(id: Int) = uvc.useDevice(id)
+    fun retryUvc() = uvc.retry()
+    fun uvcReport(): String = uvc.report()
 
     fun toggleOverlay() {
         val next = !_overlayOn.value

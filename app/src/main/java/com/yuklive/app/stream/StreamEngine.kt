@@ -335,7 +335,14 @@ class StreamEngine @Inject constructor(
                         message(R.string.msg_usb_attached, UiMessage.Level.Info)
                         applyVideoLayout()
                     }
-                    is UvcEvent.Error -> message(R.string.msg_usb_permission, UiMessage.Level.Error)
+                    is UvcEvent.Failed -> message(
+                        when (e.problem) {
+                            com.yuklive.app.video.UvcProblem.Denied -> R.string.msg_usb_permission
+                            com.yuklive.app.video.UvcProblem.NoPicture -> R.string.usb_no_picture
+                            else -> R.string.usb_error
+                        },
+                        UiMessage.Level.Error,
+                    )
                 }
             }
         }
@@ -497,7 +504,6 @@ class StreamEngine @Inject constructor(
         fun items(scene: Scene) = videosOf(scene).mapNotNull { l ->
             val item = videoItems[l.videoKey]
             val still = when {
-                item != null -> null
                 l.videoSource == SourceKind.Media -> l.mediaUri?.let(stills::get)
                 l.videoSource == SourceKind.Playlist -> l.tracks.firstOrNull()?.uri?.let(stills::get)
                 else -> null
@@ -1078,7 +1084,7 @@ class StreamEngine @Inject constructor(
         val current = _state.value.source
         if (kind == current || _state.value.switching) return
         if (kind == SourceKind.Usb && !uvc.isReady) {
-            if (announce) message(if (uvc.hasOtg()) R.string.msg_usb_not_ready else R.string.msg_no_otg, UiMessage.Level.Warning)
+            if (announce) message(if (uvc.state.value.status != com.yuklive.app.video.UvcStatus.NoOtg) R.string.msg_usb_not_ready else R.string.msg_no_otg, UiMessage.Level.Warning)
             return
         }
         val s = stream
@@ -1131,8 +1137,11 @@ class StreamEngine @Inject constructor(
         val doc = overlayRepo.document.value
         val target = doc.scenes.firstOrNull { it.id == sceneId } ?: return
         val studio = _studioMode.value
-        // Studio Mode: scene yang sama tetap boleh ditransisi (menayangkan hasil edit Preview).
-        if ((!studio && doc.activeScene.id == sceneId) || _state.value.switching || moving) return
+        // Studio Mode: scene yang sama hanya ditransisi kalau Preview-nya sudah diedit. Kalau isinya sama persis,
+        // gambarnya akan berkedip dan overlay-nya mulai lagi tanpa ada yang berubah.
+        val same = if (studio) programSnapshot.value?.let { it.id == sceneId && it.layers == target.layers && it.verticalLayers == target.verticalLayers } == true
+        else doc.activeScene.id == sceneId
+        if (same || _state.value.switching || moving) return
         val style = _state.value.settings.transition
         if (style == TransitionType.Stinger && _state.value.previewing && _state.value.settings.stingerUri.isNotBlank()) {
             playStinger(sceneId, target, studio)

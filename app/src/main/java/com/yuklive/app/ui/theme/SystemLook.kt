@@ -2,7 +2,6 @@ package com.yuklive.app.ui.theme
 
 import androidx.compose.ui.graphics.toArgb
 import android.graphics.drawable.ColorDrawable
-import androidx.compose.runtime.remember
 import android.app.Activity
 import android.os.Build
 import android.view.View
@@ -61,34 +60,6 @@ object SystemLook {
             // Putaran layar baru selesai beberapa saat kemudian.
             kotlinx.coroutines.delay(400)
             put()
-        }
-    }
-
-    /**
-     * Selama layar ini terbuka semua warnanya memakai tema gelap, apa pun pilihan pengguna.
-     * Panggil hasilnya tepat sebelum pindah layar, supaya layar berikutnya langsung memakai temanya sendiri.
-     */
-    @Composable
-    fun rememberDarkScreen(): () -> Unit {
-        val hold = remember { DarkHold() }
-        DisposableEffect(hold) {
-            hold.take()
-            onDispose { hold.release() }
-        }
-        return hold::release
-    }
-
-    private class DarkHold {
-        private var held = false
-
-        fun take() {
-            if (!held) YukColors.darkScreens++
-            held = true
-        }
-
-        fun release() {
-            if (held) YukColors.darkScreens--
-            held = false
         }
     }
 }

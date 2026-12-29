@@ -1,5 +1,7 @@
 package com.yuklive.app.feature.license
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import com.yuklive.app.core.license.Price
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -25,7 +27,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Redeem
 import androidx.compose.material3.Icon
@@ -51,7 +52,6 @@ import com.yuklive.app.core.license.LicenseState
 import com.yuklive.app.core.license.Plan
 import com.yuklive.app.core.license.ProFeature
 import com.yuklive.app.core.license.RedeemResult
-import com.yuklive.app.feature.studio.DockIcon
 import com.yuklive.app.feature.studio.StudioSheet
 import com.yuklive.app.ui.components.HairlineDivider
 import com.yuklive.app.ui.components.PillButton
@@ -64,7 +64,6 @@ import com.yuklive.app.ui.theme.Dimens
 import com.yuklive.app.ui.theme.PillShape
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
-import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Date
@@ -74,6 +73,11 @@ import java.util.concurrent.TimeUnit
 
 /** 29000 → "Rp29.000" */
 internal fun rupiah(v: Int) = "Rp" + NumberFormat.getIntegerInstance(Locale.forLanguageTag("id")).format(v)
+
+/** "Rp29.000 / US$1.99" */
+internal fun money(rupiah: Int, dollars: Double) = rupiah(rupiah) + if (dollars > 0) " / " + usd(dollars) else ""
+
+internal fun usd(v: Double) = "US$" + String.format(Locale.US, "%.2f", v).removeSuffix(".00")
 
 internal fun dateOf(day: Long): String = DateFormat.getDateInstance(DateFormat.LONG).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(TimeUnit.DAYS.toMillis(day)))
 
@@ -88,6 +92,7 @@ fun planDetail(s: LicenseState): String {
     return when {
         last != null -> stringResource(R.string.license_until, dateOf(last))
         s.pro -> stringResource(R.string.license_forever)
+        s.removed -> stringResource(R.string.license_removed)
         s.ended != null -> stringResource(R.string.license_ended, stringResource(s.ended.label))
         else -> stringResource(R.string.license_free_desc)
     }
@@ -103,11 +108,6 @@ fun LicenseScreen(onBack: () -> Unit) {
     LaunchedEffect(license) { license.prices.refresh() }
     var picked by rememberSaveable { mutableStateOf(Plan.Year) }
     var redeeming by remember { mutableStateOf(false) }
-    var copied by remember { mutableStateOf(false) }
-    LaunchedEffect(copied) {
-        delay(2_000)
-        copied = false
-    }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(stringResource(R.string.license_title), onBack = onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -121,19 +121,7 @@ fun LicenseScreen(onBack: () -> Unit) {
                         YukLabel(stringResource(R.string.license_yours))
                         Spacer(Modifier.height(6.dp))
                         Text(planName(state), style = YukType.Headline, color = YukColors.TextPrimary)
-                        Text(planDetail(state), style = YukType.Body, color = if (state.ended != null) YukColors.Warning else YukColors.TextSecondary)
-                    }
-                    HairlineDivider()
-                    Row(Modifier.padding(start = Dimens.S2), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                            Text(stringResource(if (copied) R.string.license_copied else R.string.license_device), style = YukType.BodySmall,
-                                color = if (copied) YukColors.Success else YukColors.TextSecondary)
-                            Text(state.device, style = YukType.Mono, color = YukColors.TextPrimary)
-                        }
-                        DockIcon(Icons.Outlined.ContentCopy, stringResource(R.string.license_copy)) {
-                            copy(context, state.device)
-                            copied = true
-                        }
+                        Text(planDetail(state), style = YukType.Body, color = if (state.ended != null || state.removed) YukColors.Warning else YukColors.TextSecondary)
                     }
                 }
                 if (state.open) StatusBanner(stringResource(R.string.license_open), YukColors.AccentSoft)
@@ -191,7 +179,7 @@ private fun PlanRow(p: Plan, prices: Map<Plan, Price>, on: Boolean, onPick: () -
                 Text(rupiah(it), style = YukType.BodySmall.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough), color = YukColors.TextSecondary)
             }
             Text(rupiah(price.rupiah), style = YukType.TitleSmall, color = YukColors.TextPrimary)
-            Text("B$" + price.ringgitBrunei, style = YukType.BodySmall, color = YukColors.TextSecondary)
+            Text(usd(price.dollars), style = YukType.BodySmall, color = YukColors.TextSecondary)
         }
     }
 }
@@ -233,8 +221,16 @@ private fun RedeemSheet(license: LicenseManager, onDismiss: () -> Unit) {
     val state by license.state.collectAsStateWithLifecycle()
     var text by rememberSaveable { mutableStateOf("") }
     var result by remember { mutableStateOf<RedeemResult?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     fun send(code: String) {
-        result = license.redeem(code)
+        if (busy) return
+        busy = true
+        result = null
+        scope.launch {
+            result = license.redeem(code)
+            busy = false
+        }
     }
     StudioSheet(stringResource(R.string.license_redeem), onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.S2)) {
@@ -254,8 +250,13 @@ private fun RedeemSheet(license: LicenseManager, onDismiss: () -> Unit) {
                 placeholder = "OPL1-…", singleLine = false, minLines = 3,
                 error = when (result) {
                     RedeemResult.NotCode -> stringResource(R.string.redeem_not_code)
-                    RedeemResult.OtherPhone -> stringResource(R.string.redeem_other_phone, state.device)
+                    RedeemResult.OtherPhone -> stringResource(R.string.redeem_other_phone)
                     RedeemResult.Ended -> stringResource(R.string.redeem_ended)
+                    RedeemResult.Used -> stringResource(R.string.redeem_used)
+                    RedeemResult.Blocked -> stringResource(R.string.redeem_blocked)
+                    RedeemResult.Forever -> stringResource(R.string.redeem_forever)
+                    RedeemResult.Offline -> stringResource(R.string.redeem_offline)
+                    RedeemResult.Server -> stringResource(R.string.redeem_server)
                     RedeemResult.NotOpenYet -> stringResource(R.string.redeem_not_open)
                     else -> null
                 },
@@ -267,7 +268,7 @@ private fun RedeemSheet(license: LicenseManager, onDismiss: () -> Unit) {
                         send(it)
                     }
                 }, variant = PillVariant.Secondary, icon = Icons.Outlined.ContentPaste, modifier = Modifier.weight(1f))
-                PillButton(stringResource(R.string.redeem_activate), onClick = { send(text) }, enabled = text.isNotBlank(), modifier = Modifier.weight(1f))
+                PillButton(stringResource(if (busy) R.string.redeem_busy else R.string.redeem_activate), onClick = { send(text) }, enabled = !busy && text.isNotBlank(), modifier = Modifier.weight(1f))
             }
         }
     }
@@ -282,8 +283,8 @@ internal fun copy(context: Context, text: String) =
 fun paste(context: Context): String? =
     (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()?.ifEmpty { null }
 
-/** Pesan untuk penjual, sudah berisi paket dan ID HP ini. */
+/** Pesan untuk penjual, sudah berisi paket dan jenis HP-nya. */
 private fun order(context: Context, plan: Plan, price: Price, state: LicenseState): String = context.getString(
-    R.string.license_message, context.getString(plan.label), rupiah(price.rupiah) + " / B$" + price.ringgitBrunei, state.device,
+    R.string.license_message, context.getString(plan.label), money(price.rupiah, price.dollars),
     "${Build.MANUFACTURER} ${Build.MODEL}", BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")",
 ) + (state.lastDay?.let { "\n" + context.getString(R.string.license_message_active, dateOf(it)) } ?: "")

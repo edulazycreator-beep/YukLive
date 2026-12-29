@@ -26,6 +26,10 @@ func (s *Server) routes() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /v1/quota", s.quota)
 	m.HandleFunc("GET /v1/prices", s.prices)
+	m.HandleFunc("POST /v1/redeem", s.redeem)
+	m.HandleFunc("GET /v1/app", s.app)
+	m.HandleFunc("GET /unduh", s.downloads)
+	m.HandleFunc("GET /unduh/OPhoneLive.apk", s.apk)
 	m.HandleFunc("POST /v1/chat/completions", s.ask)
 	m.HandleFunc("GET /v1/speech-to-text/realtime", s.subtitle)
 	m.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { reply(w, 200, map[string]bool{"ok": true}) })
@@ -47,6 +51,9 @@ func (s *Server) routes() http.Handler {
 	m.HandleFunc("POST /admin/api/buyer", s.admin(s.buyer))
 	m.HandleFunc("POST /admin/api/test", s.admin(s.test))
 	m.HandleFunc("POST /admin/api/sale", s.admin(s.sale))
+	m.HandleFunc("POST /admin/api/voucher", s.admin(s.voucher))
+	m.HandleFunc("POST /admin/api/apk", s.admin(s.upload))
+	m.HandleFunc("POST /admin/api/apk/notes", s.admin(s.notes))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.secure {
 			w.Header().Set("Strict-Transport-Security", "max-age=31536000")
@@ -64,13 +71,17 @@ var privacyPage []byte
 // public: halaman untuk siapa saja, tanpa skrip.
 func public(page []byte) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
-		h := w.Header()
-		h.Set("Content-Type", "text/html; charset=utf-8")
-		h.Set("Cache-Control", "public, max-age=300")
-		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
-		h.Set("X-Content-Type-Options", "nosniff")
+		pageHead(w)
 		w.Write(page)
 	}
+}
+
+func pageHead(w http.ResponseWriter) {
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Cache-Control", "public, max-age=300")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+	h.Set("X-Content-Type-Options", "nosniff")
 }
 
 func main() {
@@ -78,6 +89,14 @@ func main() {
 	data := flag.String("data", "/var/lib/ophonelive/data.json", "berkas data")
 	plainAt := flag.String("plain", "", "alamat tanpa HTTPS, mis. 127.0.0.1:8088, untuk di belakang server web lain")
 	flag.Parse()
+	if flag.Arg(0) == "apk" { // periksa satu file APK tanpa menyimpannya
+		code, name, err := readApk(flag.Arg(1))
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(code, name)
+		return
+	}
 	if err := os.MkdirAll(filepath.Dir(*data), 0o700); err != nil {
 		log.Fatal(err)
 	}

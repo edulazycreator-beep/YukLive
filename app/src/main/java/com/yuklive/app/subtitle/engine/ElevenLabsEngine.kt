@@ -1,10 +1,11 @@
 package com.yuklive.app.subtitle.engine
 
+import com.yuklive.app.ai.AiProtocol
+import com.yuklive.app.ai.AiAccess
+import com.yuklive.app.ai.AI_SERVER
 import android.os.SystemClock
 import android.util.Base64
 import com.yuklive.app.audio.PcmUtils
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -18,12 +19,12 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * Speech-to-text ElevenLabs (Scribe Realtime) lewat WebSocket, dengan API key pengguna atau lewat server AI bawaan.
+ * Subtitle AI lewat server OPhoneLive, yang meneruskan suaranya ke ElevenLabs Scribe Realtime (WebSocket).
  *
  * Biayanya dihitung dari lama audio yang dikirim, jadi sambungan ditutup kalau lama tidak ada suara dan
  * dibuka lagi begitu ada suara. Suara selama menyambung disimpan dulu, supaya kata pertama tidak hilang.
  */
-class ElevenLabsEngine(private val access: ElevenAccess, private val listener: TranscriptionListener) : TranscriptionEngine {
+class ElevenLabsEngine(private val access: AiAccess, private val listener: TranscriptionListener) : TranscriptionEngine {
     override val usesFeed = true
 
     /** Semua keadaan di bawah hanya disentuh di thread ini. */
@@ -150,9 +151,9 @@ class ElevenLabsEngine(private val access: ElevenAccess, private val listener: T
 
     /** Arti penolakan saat menyambung. */
     private fun refusal(code: Int?): String = when {
-        code == 401 || code == 403 -> "auth"
-        access.builtIn && code == 402 -> "quota"
-        access.builtIn && code == 503 -> "service"
+        code == 401 || code == 403 || code == 409 -> "auth"
+        code == 402 -> "quota"
+        code == 503 -> "service"
         else -> "network"
     }
 
@@ -169,8 +170,8 @@ class ElevenLabsEngine(private val access: ElevenAccess, private val listener: T
         }
         if (error != null) {
             failures++
-            // Server bawaan yang tidak menjawab terus-menerus: lebih baik pindah mesin daripada subtitle mati.
-            if (access.builtIn && failures >= 5) return lost("service")
+            // Server yang tidak menjawab terus-menerus: lebih baik pindah mesin daripada subtitle mati.
+            if (failures >= 5) return lost("service")
             retryAt = SystemClock.elapsedRealtime() + min(20_000L, 700L shl min(failures, 5))
             if (failures >= 2) listener.onError("network")
         }
@@ -184,53 +185,25 @@ class ElevenLabsEngine(private val access: ElevenAccess, private val listener: T
         private const val MAX_WAITING = 80
         private const val IDLE_MS = 12_000L
         private val NOTES = Regex("[(\\[][^)\\]]*[)\\]]")
-        private val FATAL = setOf("auth", "quota", "terms", "service")
+        private val FATAL = setOf("auth", "quota", "service")
 
         private val http by lazy { OkHttpClient.Builder().pingInterval(15, TimeUnit.SECONDS).connectTimeout(8, TimeUnit.SECONDS).build() }
 
-        /** Hanya diganti saat diuji. */
-        internal var server = "https://api.elevenlabs.io"
-
-        private fun request(access: ElevenAccess, language: String): Request {
+        private fun request(access: AiAccess, language: String): Request {
             val code = language.substringBefore('-').lowercase()
-            val url = "${access.server}/v1/speech-to-text/realtime?model_id=scribe_v2_realtime&audio_format=pcm_16000" +
-                "&commit_strategy=vad&vad_silence_threshold_secs=0.8" + if (code.isEmpty() || code == "auto") "" else "&language_code=$code"
-            return Request.Builder().url(url).apply {
-                if (access.builtIn) header("Authorization", "Bearer ${access.token}") else header("xi-api-key", access.token)
-            }.build()
+            val url = "$AI_SERVER/v1/speech-to-text/realtime" + if (code.isEmpty() || code == "auto") "" else "?language_code=$code"
+            return Request.Builder().url(url).apply { AiProtocol.headers(access).forEach { (k, v) -> header(k, v) } }.build()
         }
 
         /** Arti pesan kesalahan dari server; null = bukan kesalahan. */
         private fun errorOf(type: String): String? = when (type) {
             "auth_error" -> "auth"
             "quota_exceeded" -> "quota"
-            "unaccepted_terms" -> "terms"
+            "unaccepted_terms" -> "service"
             "service_unavailable" -> "service"
             "error", "rate_limited", "queue_overflow", "resource_exhausted", "session_time_limit_exceeded", "input_error",
             "invalid_request", "chunk_size_exceeded", "insufficient_audio_activity", "transcriber_error" -> "network"
             else -> null
-        }
-
-        /** Coba sambungkan sekali. @return null = berhasil, selain itu kode kesalahannya. */
-        suspend fun check(key: String): String? {
-            val result = CompletableDeferred<String?>()
-            val socket = http.newWebSocket(request(ElevenAccess(server, key, false), "auto"), object : WebSocketListener() {
-                override fun onMessage(webSocket: WebSocket, text: String) {
-                    val type = runCatching { JSONObject(text).optString("message_type") }.getOrDefault("")
-                    if (type == "session_started") result.complete(null) else errorOf(type)?.let(result::complete)
-                }
-                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                    result.complete("network")
-                }
-                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                    result.complete(if (response?.code == 401 || response?.code == 403) "auth" else "network")
-                }
-            })
-            try {
-                return withTimeoutOrNull(12_000) { result.await() ?: "" }.let { if (it == null) "network" else it.ifEmpty { null } }
-            } finally {
-                socket.close(1000, null)
-            }
         }
     }
 }

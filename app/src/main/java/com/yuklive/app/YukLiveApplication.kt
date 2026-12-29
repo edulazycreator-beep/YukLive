@@ -9,5 +9,7 @@ class YukLiveApplication : Application() {
         super.onCreate()
         com.yuklive.app.core.diagnostics.CrashReporter.install(this)
         com.yuklive.app.ui.theme.YukColors.load(this)
+        // API key penyedia AI dari versi lama tidak dipakai lagi, jadi tidak perlu tetap tersimpan.
+        listOf("ai", "elevenlabs").forEach(::deleteSharedPreferences)
     }
 }

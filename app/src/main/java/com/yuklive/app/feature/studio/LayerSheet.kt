@@ -52,9 +52,7 @@ import com.yuklive.app.stream.gl.LutPreset
 import com.yuklive.app.ui.components.ColorSwatches
 import com.yuklive.app.ui.components.HairlineDivider
 import com.yuklive.app.ui.components.LabeledSlider
-import com.yuklive.app.ui.components.ListRow
 import com.yuklive.app.ui.components.PillButton
-import com.yuklive.app.ui.components.PillToggle
 import com.yuklive.app.ui.components.PillVariant
 import com.yuklive.app.ui.components.RowGroup
 import com.yuklive.app.ui.components.ScrollPills
@@ -65,7 +63,6 @@ import com.yuklive.app.ui.components.YukTextField
 import com.yuklive.app.ui.theme.Dimens
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
-import com.yuklive.app.video.UvcStatus
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -167,7 +164,7 @@ private fun tabName(t: PropTab): Int = when (t) {
 }
 
 @Composable
-private fun Hint(text: Int) = Text(stringResource(text), style = YukType.BodySmall, color = YukColors.TextSecondary)
+internal fun Hint(text: Int) = Text(stringResource(text), style = YukType.BodySmall, color = YukColors.TextSecondary)
 
 private fun percent(v: Float) = "${(v * 100).roundToInt()}%"
 
@@ -196,7 +193,7 @@ private fun VideoInputTab(
                 if (cam.dualSupported) Hint(R.string.second_camera_hint)
                 else StatusBanner(stringResource(R.string.second_camera_unsupported), YukColors.Warning)
             }
-            SourceKind.Usb -> UsbInput(vm)
+            SourceKind.Usb -> UsbProperties(vm)
             SourceKind.Wifi -> WifiProperties(layer, scenes, vm)
             SourceKind.Ndi -> NdiProperties(layer, scenes, vm)
             SourceKind.Phone -> PhoneProperties(layer, vm) { phone, name -> scenes.setPhone(layer.id, phone, name) }
@@ -231,37 +228,6 @@ private fun CameraInput(vm: StudioViewModel, onOpenPanel: () -> Unit) {
     Spacer(Modifier.height(Dimens.S2))
     // Zoom, fokus, terang, warna, dan preset ada di satu tempat: kontrol kamera.
     PillButton(stringResource(R.string.cam_panel_open), onClick = onOpenPanel, modifier = Modifier.fillMaxWidth())
-}
-
-@Composable
-private fun UsbInput(vm: StudioViewModel) {
-    val uvc by vm.uvcState.collectAsStateWithLifecycle()
-    val name = uvc.deviceName.orEmpty()
-    when (uvc.status) {
-        UvcStatus.NoOtg -> StatusBanner(stringResource(R.string.usb_no_otg), YukColors.Live)
-        UvcStatus.Idle -> StatusBanner(stringResource(R.string.usb_idle), YukColors.TextSecondary)
-        UvcStatus.WaitingPermission -> StatusBanner(stringResource(R.string.usb_waiting_permission, name), YukColors.Warning)
-        UvcStatus.Opening -> StatusBanner(stringResource(R.string.usb_opening), YukColors.Warning)
-        UvcStatus.Ready -> StatusBanner(stringResource(R.string.usb_ready, name), YukColors.Success)
-        UvcStatus.Error -> StatusBanner(stringResource(R.string.usb_error), YukColors.Live)
-    }
-    if (uvc.formats.isEmpty()) return
-    Spacer(Modifier.height(Dimens.S1))
-    YukLabel(stringResource(R.string.usb_format))
-    Spacer(Modifier.height(6.dp))
-    RowGroup {
-        ListRow(
-            title = stringResource(R.string.usb_format_auto), subtitle = uvc.selected?.takeIf { uvc.auto }?.label,
-            onClick = { vm.selectUvcFormat(null) }, trailing = { PillToggle(uvc.auto, { vm.selectUvcFormat(null) }) },
-        )
-        uvc.formats.take(14).forEach { f ->
-            HairlineDivider()
-            val on = !uvc.auto && f == uvc.selected
-            ListRow(title = f.label, onClick = { vm.selectUvcFormat(f) }, trailing = { PillToggle(on, { vm.selectUvcFormat(f) }) })
-        }
-    }
-    Spacer(Modifier.height(Dimens.S1))
-    Hint(R.string.usb_format_hint)
 }
 
 @Composable

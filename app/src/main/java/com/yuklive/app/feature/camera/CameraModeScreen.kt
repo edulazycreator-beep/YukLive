@@ -65,7 +65,6 @@ import com.yuklive.app.ui.components.YukTextField
 import com.yuklive.app.ui.theme.Dimens
 import com.yuklive.app.ui.theme.PillShape
 import com.yuklive.app.ui.theme.SharpShape
-import com.yuklive.app.ui.theme.SystemLook
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
 import com.yuklive.app.ui.util.KeepScreenOn
@@ -110,8 +109,7 @@ fun CameraModeScreen(onBack: () -> Unit) {
 }
 
 /**
- * Gambar di tengah tanpa ada yang menutupinya, tombol di sisi kiri dan kanan. Selalu gelap: layar yang terang
- * mengganggu juru kamera dan memantul di lensa.
+ * Gambar di tengah tanpa ada yang menutupinya, tombol di sisi kiri dan kanan. Warnanya mengikuti tema pilihan pengguna.
  */
 @Composable
 private fun CameraModeContent(server: PhoneCameraServer, onBack: () -> Unit) {
@@ -119,12 +117,7 @@ private fun CameraModeContent(server: PhoneCameraServer, onBack: () -> Unit) {
     KeepScreenOn(true)
     LockOrientation(portrait = false)
     CalmDisplay()
-    val endDark = SystemLook.rememberDarkScreen()
-    val leave = {
-        endDark()
-        onBack()
-    }
-    BackHandler(onBack = leave)
+    BackHandler(onBack = onBack)
 
     var denied by remember { mutableStateOf(false) }
     val withLocalNetwork = rememberLocalNetworkAccess { denied = true }
@@ -141,7 +134,7 @@ private fun CameraModeContent(server: PhoneCameraServer, onBack: () -> Unit) {
 
     Row(Modifier.fillMaxSize().background(YukColors.Black).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Column(Modifier.width(LEFT_RAIL).fillMaxHeight().padding(vertical = 4.dp)) {
-            Box(Modifier.size(48.dp).clickable(onClick = leave), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back), tint = YukColors.TextPrimary)
             }
             Spacer(Modifier.weight(1f))
@@ -221,7 +214,7 @@ private fun Connection(st: PhoneCameraState, denied: Boolean) {
 private fun Viewfinder(server: PhoneCameraServer, st: PhoneCameraState, modifier: Modifier) {
     val (color, label) = when (st.tally) {
         Tally.Live -> YukColors.Live to stringResource(R.string.tally_live)
-        Tally.Program -> Color.White to stringResource(R.string.tally_program)
+        Tally.Program -> YukColors.TextPrimary to stringResource(R.string.tally_program)
         Tally.Preview -> YukColors.Success to stringResource(R.string.tally_preview)
         Tally.Off -> YukColors.Border to null
     }
@@ -235,7 +228,7 @@ private fun Viewfinder(server: PhoneCameraServer, st: PhoneCameraState, modifier
             CameraPreview(server, Modifier.fillMaxSize())
             if (label != null) {
                 Text(
-                    label.uppercase(), style = YukType.TitleSmall, color = if (st.tally == Tally.Live) Color.White else Color.Black,
+                    label.uppercase(), style = YukType.TitleSmall, color = if (st.tally == Tally.Program) YukColors.Black else if (st.tally == Tally.Live || YukColors.palette.light) Color.White else Color.Black,
                     modifier = Modifier.align(Alignment.TopCenter).background(color).padding(horizontal = 18.dp, vertical = 4.dp),
                 )
             }

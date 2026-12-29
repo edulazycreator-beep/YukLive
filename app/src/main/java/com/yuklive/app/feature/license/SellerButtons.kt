@@ -33,7 +33,7 @@ enum class Seller(val label: String, val contact: String, val link: String) {
     Telegram("Telegram", "@$SELLER_TELEGRAM", "https://t.me/$SELLER_TELEGRAM?text="),
 }
 
-/** Tombol pesan lewat WhatsApp dan Telegram. @param message dibuat saat ditekan, berisi pilihan dan ID HP ini. */
+/** Tombol pesan lewat WhatsApp dan Telegram. @param message dibuat saat ditekan, berisi pilihan pembeli. */
 @Composable
 fun SellerButtons(message: () -> String) {
     val context = LocalContext.current

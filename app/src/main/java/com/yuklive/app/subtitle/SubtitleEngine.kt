@@ -1,6 +1,6 @@
 package com.yuklive.app.subtitle
 
-import com.yuklive.app.subtitle.engine.ElevenLabsKey
+import com.yuklive.app.subtitle.engine.SubtitleAccess
 import com.yuklive.app.subtitle.engine.ElevenLabsEngine
 import android.content.Context
 import android.os.SystemClock
@@ -41,7 +41,7 @@ class SubtitleEngine @Inject constructor(
     private val repository: SubtitleRepository,
     private val mixer: AudioMixer,
     private val voskModels: VoskModelManager,
-    private val elevenLabs: ElevenLabsKey,
+    private val cloud: SubtitleAccess,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -107,7 +107,7 @@ class SubtitleEngine @Inject constructor(
         scope.launch {
             var lastKey: Any? = null
             // Subtitle AI dibayar per menit audio, jadi hanya mendengar selama Studio, siaran, atau layar subtitle dibuka.
-            combine(repository.config, studioOn, screenOn, elevenLabs.access) { c, studio, screen, key ->
+            combine(repository.config, studioOn, screenOn, cloud.access) { c, studio, screen, key ->
                 val used = c.engine != SpeechEngineType.ElevenLabs || studio || screen
                 Triple(c, used && c.enabled || studio && c.voiceCommands, key)
             }.collect { (c, listen, access) ->
@@ -118,7 +118,7 @@ class SubtitleEngine @Inject constructor(
                 if (key != lastKey) {
                     lastKey = key
                     // Paket Gratis: subtitle tetap jalan, dengan mesin gratis.
-                    backup = if (c.engine == SpeechEngineType.ElevenLabs && !elevenLabs.allowed) "license" else null
+                    backup = if (c.engine == SpeechEngineType.ElevenLabs && !cloud.allowed) "license" else null
                     if (listen) startRecognition() else stopRecognition()
                 }
             }
@@ -210,7 +210,8 @@ class SubtitleEngine @Inject constructor(
                 _recognizer.update { it.copy(status = if (listening) RecognizerStatus.Listening else it.status) }
             }
             override fun onError(code: String) {
-                if (type == SpeechEngineType.ElevenLabs && elevenLabs.builtIn.value && code in BACKUP) {
+                if (type == SpeechEngineType.ElevenLabs && code in BACKUP) {
+                    if (code == "auth") cloud.rejected()
                     scope.launch {
                         if (backup != null || engine == null || config.engine != SpeechEngineType.ElevenLabs) return@launch
                         backup = code
@@ -232,11 +233,7 @@ class SubtitleEngine @Inject constructor(
                 VoskEngine(voskModels.modelDir(name), listener)
             }
             SpeechEngineType.ElevenLabs -> {
-                val access = elevenLabs.current() ?: return // masih dibaca; dimulai lagi begitu siap
-                if (access.token.isEmpty()) {
-                    _recognizer.value = RecognizerState(RecognizerStatus.Error, errorCode = "nokey")
-                    return
-                }
+                val access = cloud.current() ?: return // lisensinya sedang diperiksa; dimulai lagi begitu siap
                 ElevenLabsEngine(access, listener)
             }
         }
@@ -247,7 +244,7 @@ class SubtitleEngine @Inject constructor(
             mixer.acquireMonitor()
             monitoring = true
         }
-        // "Otomatis" hanya dikenal ElevenLabs.
+        // "Otomatis" hanya dikenal subtitle AI.
         e.start(if (c.language == SubtitleConfig.AUTO && type != SpeechEngineType.ElevenLabs) "id-ID" else c.language)
     }
 

@@ -37,34 +37,10 @@ class SubtitleViewModel @Inject constructor(
     private val vosk: VoskModelManager,
     val renderer: SubtitleRenderer,
     private val overlays: com.yuklive.app.overlay.OverlayRepository,
-    private val elevenLabs: com.yuklive.app.subtitle.engine.ElevenLabsKey,
     val builtIn: com.yuklive.app.ai.BuiltInAi,
 ) : ViewModel() {
 
     fun setShown(on: Boolean) = engine.setScreenOn(on)
-
-    // ---- ElevenLabs
-    val elevenLabsKey: StateFlow<String?> = elevenLabs.key
-    val elevenBuiltIn: StateFlow<Boolean> = elevenLabs.builtIn
-    fun setElevenBuiltIn(on: Boolean) = elevenLabs.setBuiltIn(on)
-
-    /** null = belum dicoba; kosong = berhasil; selain itu kode kesalahan. */
-    private val _keyCheck = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-    val keyCheck: StateFlow<String?> = _keyCheck
-    private val _checking = kotlinx.coroutines.flow.MutableStateFlow(false)
-    val checking: StateFlow<Boolean> = _checking
-
-    /** Simpan API key lalu langsung dicoba. */
-    fun saveElevenLabsKey(key: String) {
-        elevenLabs.set(key)
-        _keyCheck.value = null
-        if (key.isBlank()) return
-        viewModelScope.launch {
-            _checking.value = true
-            _keyCheck.value = com.yuklive.app.subtitle.engine.ElevenLabsEngine.check(key.trim()).orEmpty()
-            _checking.value = false
-        }
-    }
 
     val config: StateFlow<SubtitleConfig> = repo.config
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SubtitleConfig())

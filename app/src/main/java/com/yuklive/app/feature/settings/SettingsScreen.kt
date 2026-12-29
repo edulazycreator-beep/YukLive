@@ -357,9 +357,9 @@ fun SettingsScreen(
             }
 
             // ---------------- AI
-            SettingsSection(stringResource(R.string.ai_settings_section))
+            SettingsSection(stringResource(R.string.builtin_credits))
             SettingsCard {
-                Column(Modifier.padding(horizontal = Dimens.S2, vertical = 12.dp)) { com.yuklive.app.feature.ai.AiProviderForm(ai) }
+                Column(Modifier.padding(horizontal = Dimens.S2, vertical = 12.dp)) { CreditSettings(ai.builtIn) }
             }
 
             // ---------------- Integrasi
@@ -401,8 +401,10 @@ fun SettingsScreen(
                         Text(stringResource(R.string.app_name), style = YukType.TitleSmall, color = YukColors.TextPrimary)
                         Text(stringResource(R.string.settings_about_desc), style = YukType.BodySmall, color = YukColors.TextSecondary)
                     }
-                    Text(BuildConfig.VERSION_NAME, style = YukType.BodySmall, color = YukColors.TextSecondary)
+                    Text("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = YukType.BodySmall, color = YukColors.TextSecondary)
                 }
+                HairlineDivider()
+                UpdateRow()
                 HairlineDivider()
                 val browser = androidx.compose.ui.platform.LocalUriHandler.current
                 ListRow(
@@ -419,6 +421,14 @@ fun SettingsScreen(
             Spacer(Modifier.height(Dimens.S4))
         }
     }
+}
+
+/** Sisa kredit untuk pemilik lisensi PRO, atau tawaran paketnya. */
+@Composable
+private fun CreditSettings(ai: com.yuklive.app.ai.BuiltInAi) {
+    com.yuklive.app.feature.ai.AiQuotaCard(ai)
+    Spacer(Modifier.height(Dimens.S1))
+    Text(stringResource(R.string.builtin_privacy), style = YukType.BodySmall, color = YukColors.TextSecondary)
 }
 
 @Composable

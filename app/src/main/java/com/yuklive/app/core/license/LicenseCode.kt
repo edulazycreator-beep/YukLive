@@ -51,15 +51,16 @@ object DeviceCode {
  * Bentuknya: OPL1- lalu 14 byte isi dan 64 byte tanda tangan ECDSA P-256 (r dan s), semuanya dalam Base32.
  * @param startDay hari sejak 1 Januari 1970
  * @param days 0 = tanpa batas waktu
+ * @param voucher tidak terikat HP tertentu: [device] hanya nomor acak, dan server mencatat HP pertama yang menukarkannya.
  */
-data class LicenseCode(val plan: Plan, val device: Long, val startDay: Long, val days: Int) {
+data class LicenseCode(val plan: Plan, val device: Long, val startDay: Long, val days: Int, val voucher: Boolean = false) {
     /** Hari pertama kodenya tidak berlaku lagi; null = selamanya. */
     val endDay: Long? get() = if (days == 0) null else startDay + days
 
     fun payload(): ByteArray {
         val since = (startDay - EPOCH_DAY).toInt()
         return ByteArray(PAYLOAD).also { b ->
-            b[0] = VERSION
+            b[0] = if (voucher) VOUCHER else VERSION
             b[1] = plan.id.toByte()
             for (i in 0 until 8) b[2 + i] = (device ushr (56 - 8 * i)).toByte()
             b[10] = (since shr 8).toByte()
@@ -72,6 +73,7 @@ data class LicenseCode(val plan: Plan, val device: Long, val startDay: Long, val
     companion object {
         const val PREFIX = "OPL1"
         private const val VERSION: Byte = 1
+        private const val VOUCHER: Byte = 2
         private const val PAYLOAD = 14
         private const val SIGNATURE = 64
         private const val CHARS = ((PAYLOAD + SIGNATURE) * 8 + 4) / 5
@@ -91,12 +93,12 @@ data class LicenseCode(val plan: Plan, val device: Long, val startDay: Long, val
         fun read(message: String, key: PublicKey): LicenseCode? {
             val bytes = decode(find(message) ?: return null)
             val payload = bytes.copyOfRange(0, PAYLOAD)
-            if (!verify(payload, bytes.copyOfRange(PAYLOAD, PAYLOAD + SIGNATURE), key) || payload[0] != VERSION) return null
+            if (!verify(payload, bytes.copyOfRange(PAYLOAD, PAYLOAD + SIGNATURE), key) || payload[0] !in VERSION..VOUCHER) return null
             fun word(i: Int) = (payload[i].toInt() and 0xFF shl 8) or (payload[i + 1].toInt() and 0xFF)
             var device = 0L
             for (i in 0 until 8) device = (device shl 8) or (payload[2 + i].toLong() and 0xFF)
             val plan = Plan.of(payload[1].toInt())?.takeIf { it != Plan.Free } ?: return null
-            return LicenseCode(plan, device, EPOCH_DAY + word(10), word(12))
+            return LicenseCode(plan, device, EPOCH_DAY + word(10), word(12), payload[0] == VOUCHER)
         }
 
         fun publicKey(base64: String): PublicKey =

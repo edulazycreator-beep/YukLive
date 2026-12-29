@@ -122,6 +122,15 @@ func (s *Server) state(w http.ResponseWriter, _ *http.Request) {
 	today := dayOf(s.st.now())
 	list := make([]buyer, 0, len(s.st.s.Devices))
 	sales := append([]Sale{}, s.st.s.Sales...)
+	type voucher struct {
+		ID string `json:"id"`
+		Voucher
+	}
+	vouchers := make([]voucher, 0, len(s.st.s.Vouchers))
+	for id, v := range s.st.s.Vouchers {
+		vouchers = append(vouchers, voucher{id, *v})
+	}
+	app := s.st.s.App
 	for id, d := range s.st.s.Devices {
 		b := buyer{ID: id, Name: d.Name, Blocked: d.Blocked, Extra: d.ExtraCredits, ExtSec: d.ExtraSeconds, EverC: d.AllCredits, EverS: d.AllSeconds}
 		if !d.Last.IsZero() {
@@ -150,6 +159,10 @@ func (s *Server) state(w http.ResponseWriter, _ *http.Request) {
 	sort.Slice(list, func(i, j int) bool {
 		return list[i].Last > list[j].Last || (list[i].Last == list[j].Last && list[i].ID < list[j].ID)
 	})
+	sort.Slice(vouchers, func(i, j int) bool {
+		a, b := vouchers[i], vouchers[j]
+		return a.At.After(b.At) || (a.At.Equal(b.At) && a.ID < b.ID)
+	})
 	hasAi, hasEleven := c.AiKey != "", c.ElevenKey != ""
 	c.AiKey, c.ElevenKey = "", "" // API key tidak pernah dikirim kembali
 	s.mu.Lock()
@@ -159,7 +172,7 @@ func (s *Server) state(w http.ResponseWriter, _ *http.Request) {
 	}
 	live := len(s.talking)
 	s.mu.Unlock()
-	reply(w, 200, map[string]any{"config": c, "plans": last, "hasAiKey": hasAi, "hasElevenKey": hasEleven, "buyers": list, "problems": problems, "live": live, "today": today, "sales": sales})
+	reply(w, 200, map[string]any{"config": c, "plans": last, "hasAiKey": hasAi, "hasElevenKey": hasEleven, "buyers": list, "problems": problems, "live": live, "today": today, "sales": sales, "vouchers": vouchers, "app": app})
 }
 
 func goodURL(v string, secure bool) bool {
@@ -173,6 +186,7 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request) {
 		Cost        map[string]int `json:"cost"`
 		Packs       *[]Pack        `json:"packs"`
 		Prices      map[int]Price  `json:"prices"`
+		Custom      *Custom        `json:"custom"`
 		PublicKey   *string        `json:"publicKey"`
 		AiBase      *string        `json:"aiBase"`
 		AiModel     *string        `json:"aiModel"`
@@ -199,8 +213,8 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, id := range []int{planMonth, planYear, planLifetime} {
 		// Batasnya sama dengan di aplikasi, yang mengabaikan harga di luar ini.
-		if p, ok := in.Prices[id]; in.Prices != nil && (!ok || p.Rupiah < 1_000 || p.Rupiah > 10_000_000 || p.Bnd < 0.1 || p.Bnd > 10_000) {
-			bad("Harga harus Rp1.000 sampai Rp10.000.000 dan B$0,10 sampai B$10.000.")
+		if p, ok := in.Prices[id]; in.Prices != nil && (!ok || p.Rupiah < 1_000 || p.Rupiah > 10_000_000 || p.Usd < 0.1 || p.Usd > 10_000) {
+			bad("Harga harus Rp1.000 sampai Rp10.000.000 dan US$0,10 sampai US$10.000.")
 			return
 		} else if ok && p.Was != 0 && (p.Was <= p.Rupiah || p.Was > 100_000_000) {
 			bad("Harga coret harus lebih tinggi dari harga jualnya.")
@@ -209,11 +223,16 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Packs != nil {
 		for _, p := range *in.Packs {
-			if len(*in.Packs) > 8 || p.Credits < 0 || p.Minutes < 0 || p.Rupiah < 0 || p.Credits+p.Minutes == 0 || p.Credits > 1_000_000 || p.Minutes > 1_000_000 {
+			if len(*in.Packs) > 8 || p.Credits < 0 || p.Minutes < 0 || p.Rupiah < 0 || p.Usd < 0 || p.Usd > 100_000 || p.Credits+p.Minutes == 0 || p.Credits > 1_000_000 || p.Minutes > 1_000_000 {
 				bad("Isi ulang harus berisi kredit atau jam subtitle.")
 				return
 			}
 		}
+	}
+	if c := in.Custom; c != nil && (c.CreditRupiah < 0 || c.CreditRupiah > 10_000_000 || c.HourRupiah < 0 || c.HourRupiah > 10_000_000 ||
+		c.CreditUsd < 0 || c.CreditUsd > 10_000 || c.HourUsd < 0 || c.HourUsd > 10_000) {
+		bad("Harga jumlah bebas harus Rp0 sampai Rp10.000.000 dan US$0 sampai US$10.000.")
+		return
 	}
 	if in.AiBase != nil && !goodURL(strings.TrimSpace(*in.AiBase), s.secure) {
 		bad("Alamat provider harus diawali https://")
@@ -254,6 +273,9 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request) {
 	if in.Packs != nil {
 		next.Packs = *in.Packs
 	}
+	if in.Custom != nil {
+		next.Custom = in.Custom
+	}
 	s.st.s.Config, s.st.key = next, key
 	if in.Plans != nil {
 		s.st.setPlans(in.Plans)
@@ -291,6 +313,11 @@ func (s *Server) buyer(w http.ResponseWriter, r *http.Request) {
 	if in.Forget {
 		delete(s.st.s.Devices, id)
 		s.st.s.Sales = slices.DeleteFunc(s.st.s.Sales, func(x Sale) bool { return x.Device == id })
+		for _, v := range s.st.s.Vouchers { // kodenya dimatikan, bukan dilupakan, supaya tidak bisa ditukarkan lagi
+			if v.Device == id || v.Prev == id {
+				v.Device, v.Prev, v.Name, v.Void = "", "", "", true
+			}
+		}
 		err := s.st.save()
 		s.st.mu.Unlock()
 		if err != nil {
@@ -338,12 +365,70 @@ func (s *Server) sale(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "code", "Kodenya tidak cocok dengan kunci publik di halaman ini.")
 		return
 	}
+	if l.Voucher {
+		fail(w, 400, "code", "Kode ini tidak memuat ID HP.")
+		return
+	}
 	d := s.st.device(l.Device)
 	if n := []rune(strings.TrimSpace(in.Name)); len(n) > 0 {
 		d.Name = string(n[:min(len(n), 60)])
 	}
 	s.st.s.Sales = append(s.st.s.Sales, Sale{Code: in.Code, Device: l.Device, Plan: l.Plan, Start: l.Start, Days: l.Days, At: s.st.now()})
 	if err := s.st.save(); err != nil {
+		fail(w, 500, "server", "Server tidak bisa menyimpan data.")
+		return
+	}
+	reply(w, 200, map[string]bool{"ok": true})
+}
+
+// voucher mencatat kode tanpa ID HP yang baru dibuat, atau mengubah satu kode: lepas dari HP-nya, matikan, atau pakai lagi.
+func (s *Server) voucher(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Codes []string `json:"codes"`
+		Name  string   `json:"name"`
+		ID    string   `json:"id"`
+		Do    string   `json:"do"` // release, void, restore
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 128<<10)).Decode(&in) != nil || len(in.Codes) > 200 || (len(in.Codes) == 0) == (in.ID == "") {
+		fail(w, 400, "request", "Isiannya tidak terbaca.")
+		return
+	}
+	name := []rune(strings.TrimSpace(in.Name))
+	s.st.mu.Lock()
+	defer s.st.mu.Unlock()
+	if in.ID != "" {
+		v := s.st.s.Vouchers[in.ID]
+		switch {
+		case v == nil:
+			fail(w, 404, "code", "Kodenya tidak ditemukan.")
+			return
+		case in.Do == "release" && v.Device != "":
+			v.Prev, v.Device = v.Device, ""
+		case in.Do == "void":
+			v.Void = true
+		case in.Do == "restore":
+			v.Void = false
+		default:
+			fail(w, 400, "request", "Kode ini belum dipakai di HP mana pun.")
+			return
+		}
+	}
+	read := make([]License, len(in.Codes))
+	for i, c := range in.Codes { // semuanya diperiksa dulu, supaya tidak tersimpan separuh
+		l, err := readLicense(c, s.st.key)
+		if err != nil || !l.Voucher || s.st.s.Vouchers[l.ID] != nil {
+			fail(w, 400, "code", "Kodenya tidak cocok dengan kunci publik di halaman ini.")
+			return
+		}
+		read[i] = l
+	}
+	for i, l := range read {
+		s.st.s.Vouchers[l.ID] = &Voucher{Code: in.Codes[i], Plan: l.Plan, Days: l.Days, At: s.st.now(), Name: string(name[:min(len(name), 60)])}
+	}
+	if err := s.st.save(); err != nil {
+		for _, l := range read {
+			delete(s.st.s.Vouchers, l.ID)
+		}
 		fail(w, 500, "server", "Server tidak bisa menyimpan data.")
 		return
 	}

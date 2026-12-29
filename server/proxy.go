@@ -57,18 +57,32 @@ func fail(w http.ResponseWriter, code int, kind, message string) {
 
 // license memeriksa kode di header Authorization dan menjawab sendiri kalau tidak sah.
 func (s *Server) license(w http.ResponseWriter, r *http.Request) (License, bool) {
-	l, err := s.st.check(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+	l, err := s.st.check(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), r.Header.Get("X-OPL-Device"))
+	return l, s.accepted(w, err)
+}
+
+// accepted menjawab sendiri kalau kodenya ditolak.
+func (s *Server) accepted(w http.ResponseWriter, err error) bool {
 	switch {
 	case err == nil:
-		return l, true
+		return true
 	case errors.Is(err, errEnded):
 		fail(w, 401, "ended", err.Error())
 	case errors.Is(err, errBlocked):
 		fail(w, 403, "blocked", err.Error())
-	default:
+	case errors.Is(err, errUsed):
+		fail(w, 409, "used", err.Error())
+	case errors.Is(err, errNew):
+		fail(w, 409, "new", err.Error())
+	case errors.Is(err, errForever):
+		fail(w, 409, "forever", err.Error())
+	case errors.Is(err, errCode):
 		fail(w, 401, "license", err.Error())
+	default:
+		log.Print("simpan: ", err)
+		fail(w, 500, "server", "server tidak bisa menyimpan data")
 	}
-	return l, false
+	return false
 }
 
 func (s *Server) problem(what, message string) {
@@ -89,8 +103,29 @@ func (s *Server) quota(w http.ResponseWriter, r *http.Request) {
 	c := s.st.config()
 	left := s.st.left(l)
 	reply(w, 200, map[string]any{
-		"left": left, "cost": c.Cost, "packs": c.Packs, "ai": c.AiKey != "", "subtitle": c.ElevenKey != "",
+		"left": left, "cost": c.Cost, "packs": c.Packs, "custom": c.Custom, "ai": c.AiKey != "", "subtitle": c.ElevenKey != "",
 	})
+}
+
+// redeem: aplikasi menukarkan kode tanpa ID HP. Dengan check, hanya memastikan kodenya masih milik HP itu.
+func (s *Server) redeem(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Code   string `json:"code"`
+		Device string `json:"device"`
+		Check  bool   `json:"check"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&in) != nil || in.Device == "" || findDevice(in.Device) != in.Device {
+		fail(w, 400, "request", "permintaannya tidak lengkap")
+		return
+	}
+	do := s.st.redeem
+	if in.Check {
+		do = s.st.check
+	}
+	l, err := do(in.Code, in.Device)
+	if s.accepted(w, err) {
+		reply(w, 200, map[string]int{"start": l.Start, "days": l.Days})
+	}
 }
 
 // prices terbuka untuk siapa saja: sama dengan yang tampil di layar Lisensi.

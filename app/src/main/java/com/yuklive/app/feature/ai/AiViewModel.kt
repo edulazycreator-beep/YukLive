@@ -7,13 +7,9 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yuklive.app.R
-import com.yuklive.app.ai.AiClient
 import com.yuklive.app.ai.AiException
 import com.yuklive.app.ai.AiProblem
-import com.yuklive.app.ai.AiProfile
 import com.yuklive.app.ai.AiProtocol
-import com.yuklive.app.ai.AiProvider
-import com.yuklive.app.ai.AiSettingsRepository
 import com.yuklive.app.ai.AiTasks
 import com.yuklive.app.ai.ChatDigest
 import com.yuklive.app.ai.ClipIdea
@@ -56,8 +52,6 @@ enum class CutState { Working, Saved, Failed }
 @HiltViewModel
 class AiViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val repo: AiSettingsRepository,
-    private val client: AiClient,
     val builtIn: BuiltInAi,
     private val transcripts: TranscriptStore,
     private val subtitles: SubtitleEngine,
@@ -65,7 +59,6 @@ class AiViewModel @Inject constructor(
     private val chat: YouTubeChat,
     history: SessionHistory,
 ) : ViewModel() {
-    val settings = repo.settings
     val sessions = history.items
     val chatState = chat.state
     val spokenLines = subtitles.transcriptCount
@@ -99,16 +92,9 @@ class AiViewModel @Inject constructor(
 
     private fun explain(e: AiException): UiText = when (e.problem) {
         AiProblem.NoLicense -> UiText.res(R.string.builtin_need)
-        AiProblem.NoKey -> UiText.res(R.string.ai_err_no_key)
-        AiProblem.NoAddress -> UiText.res(R.string.ai_err_no_address)
-        AiProblem.NotHttps -> UiText.res(R.string.ai_err_https)
-        AiProblem.NoModel -> UiText.res(R.string.ai_err_no_model)
-        AiProblem.BadKey -> UiText.res(R.string.ai_err_key, e.detail)
-        AiProblem.NoCredit -> UiText.res(R.string.ai_err_credit)
-        AiProblem.NoBuiltInCredit -> UiText.res(R.string.builtin_empty)
+        AiProblem.NoCredit -> UiText.res(R.string.builtin_empty)
         AiProblem.Rejected -> UiText.res(R.string.builtin_rejected, e.detail)
         AiProblem.TooMany -> UiText.res(R.string.ai_err_busy)
-        AiProblem.NotFound -> UiText.res(R.string.ai_err_model, e.detail)
         AiProblem.Server -> UiText.res(R.string.ai_err_server, e.detail)
         AiProblem.Network -> UiText.res(R.string.ai_err_network)
         AiProblem.Refused -> UiText.res(R.string.ai_err_refused)
@@ -116,48 +102,7 @@ class AiViewModel @Inject constructor(
         AiProblem.BadAnswer -> UiText.res(R.string.ai_err_answer)
     }
 
-    private suspend fun askJson(p: Prompt): JSONObject {
-        val t = repo.settings.value.target()
-        if (t.provider != AiProvider.OPhoneLive) return AiProtocol.json(client.ask(t, p))
-        try {
-            return AiProtocol.json(client.ask(t, p))
-        } catch (e: AiException) {
-            throw when (e.problem) {
-                AiProblem.NoCredit -> AiException(AiProblem.NoBuiltInCredit)
-                AiProblem.BadKey -> AiException(AiProblem.Rejected, e.detail)
-                else -> e
-            }
-        } finally {
-            builtIn.refresh()
-        }
-    }
-
-    // ---------------------------------------------------------------- Penyedia
-
-    private val modelTask = Task<List<String>>()
-    private val testTask = Task<String>()
-    val models: StateFlow<AiWork<List<String>>> = modelTask.state.asStateFlow()
-    val test: StateFlow<AiWork<String>> = testTask.state.asStateFlow()
-
-    fun setProvider(p: AiProvider) {
-        if (p == settings.value.active) return
-        repo.setActive(p)
-        modelTask.reset()
-        testTask.reset()
-    }
-
-    fun edit(f: (AiProfile) -> AiProfile) {
-        repo.edit(settings.value.active, f)
-        testTask.reset()
-    }
-
-    fun loadModels() = modelTask.run { client.models(settings.value.target()) }
-
-    fun runTest() = testTask.run {
-        val t = settings.value.target()
-        client.ask(t, Prompt("Reply with the single word OK.", "Test"))
-        t.model
-    }
+    private suspend fun askJson(p: Prompt): JSONObject = AiProtocol.json(builtIn.ask(p))
 
     // ---------------------------------------------------------------- Judul
 

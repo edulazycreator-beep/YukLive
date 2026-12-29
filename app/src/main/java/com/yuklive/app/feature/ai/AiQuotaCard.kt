@@ -1,5 +1,11 @@
 package com.yuklive.app.feature.ai
 
+import com.yuklive.app.ui.components.YukTextField
+import com.yuklive.app.ai.AiQuota
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.layout.Spacer
 import com.yuklive.app.ui.components.PillToggle
 import com.yuklive.app.feature.license.SellerButtons
 import androidx.compose.foundation.background
@@ -30,7 +36,7 @@ import com.yuklive.app.ai.BuiltInAi
 import com.yuklive.app.core.license.ProFeature
 import com.yuklive.app.feature.license.LocalLicense
 import com.yuklive.app.feature.license.dateOf
-import com.yuklive.app.feature.license.rupiah
+import com.yuklive.app.feature.license.money
 import com.yuklive.app.ui.components.HairlineDivider
 import com.yuklive.app.ui.components.ListRow
 import com.yuklive.app.ui.components.PillButton
@@ -41,6 +47,19 @@ import com.yuklive.app.ui.theme.Dimens
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
 import java.text.NumberFormat
+
+/** Fitur AI yang memakai internet terbuka untuk lisensi sekarang. */
+@Composable
+internal fun hasAi(): Boolean {
+    val state by LocalLicense.current.state.collectAsStateWithLifecycle()
+    return state.pro
+}
+
+@Composable
+internal fun Note(text: String) = Text(text, style = YukType.BodySmall, color = YukColors.TextSecondary)
+
+@Composable
+internal fun Gap() = Spacer(Modifier.height(Dimens.S1))
 
 /** Pengganti semua layar AI di paket Gratis. */
 @Composable
@@ -58,9 +77,7 @@ fun AiQuotaCard(ai: BuiltInAi) {
     val license = LocalLicense.current
     val plan by license.state.collectAsStateWithLifecycle()
     val state by ai.state.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     var topUp by remember { mutableStateOf(false) }
-    var picked by remember { mutableStateOf<AiPack?>(null) }
     LaunchedEffect(plan) { ai.refresh() }
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
         if (!plan.pro) {
@@ -72,7 +89,7 @@ fun AiQuotaCard(ai: BuiltInAi) {
             StatusBanner(
                 when (e.problem) {
                     AiProblem.Network -> stringResource(R.string.builtin_offline)
-                    AiProblem.BadKey -> stringResource(R.string.builtin_rejected, e.detail)
+                    AiProblem.Rejected -> stringResource(R.string.builtin_rejected, e.detail)
                     else -> stringResource(R.string.ai_err_server, e.detail)
                 },
                 YukColors.Warning, onClick = ai::refresh,
@@ -85,21 +102,56 @@ fun AiQuotaCard(ai: BuiltInAi) {
         Meter(stringResource(R.string.builtin_credits), stringResource(R.string.builtin_credits_left, number(q.credits)), q.credits, q.creditsTotal)
         Meter(stringResource(R.string.builtin_subtitle), stringResource(R.string.builtin_time_left, time(q.seconds)), q.seconds, q.secondsTotal)
         Note(q.renews?.let { stringResource(R.string.builtin_renews, dateOf(it)) } ?: stringResource(R.string.builtin_no_renew))
-        if (q.packs.isEmpty()) return@Column
+        if (q.packs.isEmpty() && q.custom == null) return@Column
         PillButton(stringResource(R.string.builtin_top_up), onClick = { topUp = !topUp }, variant = PillVariant.Secondary, height = 44.dp, modifier = Modifier.fillMaxWidth())
-        if (!topUp) return@Column
-        // Pilihannya bisa berubah di server selagi layar ini terbuka.
-        val pack = picked?.takeIf { it in q.packs } ?: q.packs.first()
-        RowGroup {
-            q.packs.forEachIndexed { i, p ->
-                if (i > 0) HairlineDivider()
-                ListRow(title = packName(p), value = rupiah(p.rupiah), onClick = { picked = p }, trailing = { PillToggle(p == pack, { picked = p }) })
-            }
-        }
-        val name = packName(pack)
-        SellerButtons { context.getString(R.string.builtin_message, name, rupiah(pack.rupiah), plan.device) }
-        Note(stringResource(R.string.builtin_top_up_hint))
+        if (topUp) TopUp(q, plan.device)
     }
+}
+
+/** Pilihan isi ulang dari server, atau jumlah yang dipilih sendiri. */
+@Composable
+private fun TopUp(q: AiQuota, customer: String) {
+    val context = LocalContext.current
+    var picked by remember { mutableIntStateOf(0) }
+    var credits by rememberSaveable { mutableStateOf("100") }
+    var hours by rememberSaveable { mutableStateOf("0") }
+    // Pilihannya bisa berubah di server selagi layar ini terbuka.
+    val last = if (q.custom == null) q.packs.lastIndex else q.packs.size
+    val at = picked.coerceAtMost(last)
+    RowGroup {
+        q.packs.forEachIndexed { i, p ->
+            if (i > 0) HairlineDivider()
+            ListRow(title = packName(p), subtitle = money(p.rupiah, p.dollars), onClick = { picked = i }, trailing = { PillToggle(i == at, { picked = i }) })
+        }
+        if (q.custom != null) {
+            if (q.packs.isNotEmpty()) HairlineDivider()
+            val i = q.packs.size
+            ListRow(title = stringResource(R.string.builtin_custom), onClick = { picked = i }, trailing = { PillToggle(i == at, { picked = i }) })
+        }
+    }
+    var pack = q.packs.getOrNull(at)
+    if (pack == null && q.custom != null) {
+        val c = q.custom
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+            if (c.creditRupiah > 0) YukTextField(
+                credits, { credits = it.filter(Char::isDigit).take(5) }, Modifier.weight(1f), label = stringResource(R.string.builtin_credits), keyboardType = KeyboardType.Number,
+            )
+            if (c.hourRupiah > 0) YukTextField(
+                hours, { hours = it.filter(Char::isDigit).take(3) }, Modifier.weight(1f), label = stringResource(R.string.builtin_custom_hours), keyboardType = KeyboardType.Number,
+            )
+        }
+        val mine = c.pack(if (c.creditRupiah > 0) credits.toIntOrNull() ?: 0 else 0, if (c.hourRupiah > 0) hours.toIntOrNull() ?: 0 else 0)
+        if (mine.credits == 0 && mine.minutes == 0) {
+            Note(stringResource(R.string.builtin_custom_empty))
+            return
+        }
+        Text(money(mine.rupiah, mine.dollars), style = YukType.Title, color = YukColors.TextPrimary)
+        pack = mine
+    }
+    val order = pack ?: return
+    val name = packName(order)
+    SellerButtons { context.getString(R.string.builtin_message, name, money(order.rupiah, order.dollars), customer) }
+    Note(stringResource(R.string.builtin_top_up_hint))
 }
 
 @Composable

@@ -1,6 +1,5 @@
 package com.yuklive.app.feature.ai
 
-import com.yuklive.app.ai.AiProvider
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -47,38 +46,34 @@ import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
 import com.yuklive.app.ui.util.formatDuration
 
-/** Asisten AI di Studio: overlay dari perintah, chat, judul, dan pilihan penyedia. */
+/** Asisten AI di Studio: overlay dari perintah, chat, judul, dan sisa kredit. */
 @Composable
 fun AiStudioContent(vm: AiViewModel, ratio: Float, sceneName: String, current: List<OverlayLayer>, onAdd: (List<OverlayLayer>) -> Unit,
-    /** Fitur AI yang jalan di HP; tidak memerlukan penyedia. */
+    /** Fitur AI yang jalan di HP; gratis. */
     mode: @Composable () -> Unit,
 ) {
-    val settings by vm.settings.collectAsStateWithLifecycle()
+    val pro = hasAi()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
         ScrollPills(
-            // Sumber AI hanya ada gunanya bagi pemilik lisensi PRO.
+            // Sisa kredit hanya ada gunanya bagi pemilik lisensi PRO.
             (listOf(R.string.ai_tab_mode, R.string.ai_tab_overlay, R.string.ai_tab_chat, R.string.ai_tab_title) +
-                if (settings.allowed) listOf(R.string.ai_tab_provider) else emptyList()).map { stringResource(it) },
+                if (pro) listOf(R.string.builtin_credits) else emptyList()).map { stringResource(it) },
             tab, { tab = it },
         )
         if (tab == 0) {
             mode()
             return@Column
         }
-        if (tab == 4) {
-            AiProviderForm(vm)
-            return@Column
-        }
-        if (settings.loaded && !settings.ready) {
-            if (settings.allowed && settings.active != AiProvider.OPhoneLive) StatusBanner(stringResource(R.string.ai_setup_first), YukColors.Warning)
-            AiProviderForm(vm)
+        if (!pro) {
+            AiOffer()
             return@Column
         }
         when (tab) {
             1 -> OverlayMaker(vm, ratio, sceneName, current, onAdd)
             2 -> ChatHelper(vm)
             3 -> TitleMaker(vm, startedAt = null)
+            else -> AiQuotaCard(vm.builtIn)
         }
     }
 }
@@ -204,7 +199,7 @@ private fun CopyRow(text: String) {
 @Composable
 fun SessionContent(startedAt: Long, vm: AiViewModel) {
     val sessions by vm.sessions.collectAsStateWithLifecycle()
-    val settings by vm.settings.collectAsStateWithLifecycle()
+    val pro = hasAi()
     val s = sessions.firstOrNull { it.startedAt == startedAt } ?: return
     var tab by rememberSaveable(startedAt) { mutableIntStateOf(0) }
     LaunchedEffect(startedAt) { vm.resetSession() }
@@ -231,9 +226,8 @@ fun SessionContent(startedAt: Long, vm: AiViewModel) {
             }
             return@Column
         }
-        if (settings.loaded && !settings.ready) {
-            if (settings.allowed && settings.active != AiProvider.OPhoneLive) StatusBanner(stringResource(R.string.ai_setup_first), YukColors.Warning)
-            AiProviderForm(vm)
+        if (!pro) {
+            AiOffer()
             return@Column
         }
         if (tab == 1) TitleMaker(vm, startedAt) else ClipFinder(vm, s)

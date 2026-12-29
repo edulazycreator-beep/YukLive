@@ -1,5 +1,11 @@
 package com.yuklive.app.core.license
 
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import android.annotation.SuppressLint
 import android.content.Context
 import android.provider.Settings
@@ -14,24 +20,26 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 data class LicenseState(
-    /** ID HP ini untuk ditulis di kode lisensi. */
+    /** Penanda HP ini di server; di aplikasi ditulis sebagai nomor pelanggan. */
     val device: String,
     val plan: Plan = Plan.Free,
     /** Hari terakhir berlaku (hari sejak 1970); null = tanpa batas waktu atau paket Gratis. */
     val lastDay: Long? = null,
     /** Lisensi yang dulu aktif dan sudah habis masa berlakunya. */
     val ended: Plan? = null,
+    /** Lisensinya dicabut: kodenya dipindah ke HP lain atau dimatikan penjual. */
+    val removed: Boolean = false,
     /** Penjualan belum dibuka: semua fitur PRO terbuka untuk semua orang. */
     val open: Boolean = false,
 ) {
     val pro: Boolean get() = plan != Plan.Free
 }
 
-enum class RedeemResult { Done, NotCode, OtherPhone, Ended, NotOpenYet }
+enum class RedeemResult { Done, NotCode, OtherPhone, Ended, NotOpenYet, Used, Blocked, Forever, Offline, Server }
 
 /**
- * Lisensi aplikasi. Diperiksa di HP tanpa server: kodenya ditandatangani pengembang dan hanya berlaku untuk HP yang
- * ID-nya tertulis di dalamnya.
+ * Lisensi aplikasi. Kodenya ditandatangani pengembang. Kode biasa ditukarkan lewat server sekali, supaya hanya dipakai
+ * di satu HP, lalu berlaku tanpa internet. Kode yang memuat ID HP ini diperiksa di HP saja.
  */
 @Singleton
 class LicenseManager @Inject constructor(@ApplicationContext private val context: Context, val prices: PriceList) {
@@ -76,30 +84,96 @@ class LicenseManager @Inject constructor(@ApplicationContext private val context
 
     /** Periksa lagi masa berlakunya; dipanggil saat aplikasi dibuka dan setelah live selesai. */
     fun refresh() {
-        if (!busy) _state.value = read()
+        if (busy) return
+        _state.value = read()
+        verify()
     }
+
+    /** HP ini di mata server, dikirim bersama kode lisensinya. */
+    val phone: String get() = device
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val gate = Mutex()
+
+    /**
+     * Pastikan kodenya masih milik HP ini, paling sering dua kali sehari. Tanpa internet lisensinya tetap berlaku.
+     * @param now true = tidak menunggu, karena server baru saja menolak kodenya.
+     */
+    fun verify(now: Boolean = false) {
+        val message = prefs.getString("code", null) ?: return
+        if (busy || prefs.getString("bound", null) == null) return
+        val last = prefs.getLong("checked", 0L)
+        val time = System.currentTimeMillis()
+        if (!now && time - last in 0 until CHECK_EVERY_MS) return
+        scope.launch {
+            if (!gate.tryLock()) return@launch
+            try {
+                val code = LicenseCode.find(message)?.let { "${LicenseCode.PREFIX}-$it" } ?: return@launch
+                var a = LicenseServer.redeem(code, device, check = true) ?: return@launch
+                // Catatan server hilang (mis. dipasang ulang): kodenya dikunci lagi ke HP ini.
+                if (a.problem == "new") a = LicenseServer.redeem(code, device, check = false) ?: return@launch
+                if (prefs.getString("code", null) != message) return@launch
+                when (a.problem) {
+                    null -> prefs.edit().putString("bound", bound(a)).putLong("checked", time).apply()
+                    "used", "blocked" -> if (!busy) prefs.edit().remove("code").remove("bound").putBoolean("removed", true).apply()
+                    else -> return@launch
+                }
+                if (!busy) _state.value = read()
+            } finally {
+                gate.unlock()
+            }
+        }
+    }
+
+    private fun bound(a: LicenseServer.Answer) = "$device|${a.start}|${a.days}"
 
     /** Kode lisensi yang sedang berlaku, tanpa isi pesan di sekitarnya; null = paket Gratis. */
     fun code(): String? =
         if (_state.value.pro) prefs.getString("code", null)?.let(LicenseCode::find)?.let { "${LicenseCode.PREFIX}-$it" } else null
 
     /** @param message kode, atau seluruh isi pesan yang memuat kodenya. */
-    fun redeem(message: String): RedeemResult {
-        if (LicenseCode.find(message) == null) return RedeemResult.NotCode
+    suspend fun redeem(message: String): RedeemResult {
+        val text = LicenseCode.find(message) ?: return RedeemResult.NotCode
         val k = key ?: return RedeemResult.NotOpenYet
         val code = LicenseCode.read(message, k) ?: return RedeemResult.NotCode
-        if (code.device != DeviceCode.parse(device)) return RedeemResult.OtherPhone
-        if (code.endDay?.let { it <= today() } == true) return RedeemResult.Ended
-        prefs.edit().putString("code", message).apply()
+        val now = _state.value
+        val same = prefs.getString("code", null)?.let(LicenseCode::find) == text
+        if (now.pro && now.lastDay == null && code.days != 0 && !same) return RedeemResult.Forever
+        val save = prefs.edit().putString("code", message).remove("removed")
+        if (code.voucher) {
+            val a = gate.withLock { LicenseServer.redeem("${LicenseCode.PREFIX}-$text", device, check = false) } ?: return RedeemResult.Offline
+            when (a.problem) {
+                null -> save.putString("bound", bound(a)).putLong("checked", System.currentTimeMillis())
+                "used" -> return RedeemResult.Used
+                "blocked" -> return RedeemResult.Blocked
+                "forever" -> return RedeemResult.Forever
+                "ended" -> return RedeemResult.Ended
+                "license" -> return RedeemResult.NotCode
+                else -> return RedeemResult.Server
+            }
+        } else {
+            if (code.device != DeviceCode.parse(device)) return RedeemResult.OtherPhone
+            if (code.endDay?.let { it <= today() } == true) return RedeemResult.Ended
+            save.remove("bound")
+        }
+        save.apply()
         _state.value = read()
         return RedeemResult.Done
     }
 
     private fun read(): LicenseState {
-        val free = LicenseState(device, open = key == null)
-        val code = prefs.getString("code", null)?.let { m -> key?.let { LicenseCode.read(m, it) } }?.takeIf { it.device == DeviceCode.parse(device) } ?: return free
+        val free = LicenseState(device, open = key == null, removed = prefs.getBoolean("removed", false))
+        val code = prefs.getString("code", null)?.let { m -> key?.let { LicenseCode.read(m, it) } }?.let(::mine) ?: return free
         val end = code.endDay
         return if (end != null && end <= today()) free.copy(ended = code.plan) else free.copy(plan = code.plan, lastDay = end?.minus(1))
+    }
+
+    /** Kode dengan masa berlakunya di HP ini; null = bukan untuk HP ini. */
+    private fun mine(code: LicenseCode): LicenseCode? {
+        if (!code.voucher) return code.takeIf { it.device == DeviceCode.parse(device) }
+        val (phone, start, days) = prefs.getString("bound", null)?.split('|')?.takeIf { it.size == 3 } ?: return null
+        if (phone != device) return null
+        return code.copy(startDay = start.toLongOrNull() ?: return null, days = days.toIntOrNull() ?: return null)
     }
 
     /** Hari ini. Jam yang dimundurkan tidak memperpanjang lisensi: hari terakhir yang pernah terlihat tetap dipakai. */
@@ -138,5 +212,9 @@ class LicenseManager @Inject constructor(@ApplicationContext private val context
             prefs.edit().putLong("seen", dayOf(real)).apply()
             refresh()
         }, "LicenseClock").start()
+    }
+
+    private companion object {
+        const val CHECK_EVERY_MS = 12 * 3_600_000L
     }
 }

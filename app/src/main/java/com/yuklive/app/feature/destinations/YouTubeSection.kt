@@ -110,6 +110,9 @@ private fun rememberGoogleLogin(onToken: (String) -> Unit, onError: (String?) ->
     }
 }
 
+/** Menunggu pendaftaran di Google Cloud selesai. Selama false, stream key disalin dari YouTube Studio. */
+private const val GOOGLE_LOGIN = false
+
 /** Masuk dengan Google untuk mengisi stream key, lalu (kalau mau) membuat siarannya sekalian. */
 @Composable
 internal fun YouTubeSection(viewModel: DestinationsViewModel, state: YouTubeState) {
@@ -121,11 +124,13 @@ internal fun YouTubeSection(viewModel: DestinationsViewModel, state: YouTubeStat
     ) {
         val stream = state.stream
         if (stream == null) {
-            PillButton(
-                stringResource(if (state.busy) R.string.youtube_loading else R.string.youtube_login), onClick = login, enabled = !state.busy,
-                icon = Icons.AutoMirrored.Outlined.Login, modifier = Modifier.fillMaxWidth(), height = 44.dp,
-            )
-            Text(stringResource(R.string.youtube_login_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+            if (GOOGLE_LOGIN) {
+                PillButton(
+                    stringResource(if (state.busy) R.string.youtube_loading else R.string.youtube_login), onClick = login, enabled = !state.busy,
+                    icon = Icons.AutoMirrored.Outlined.Login, modifier = Modifier.fillMaxWidth(), height = 44.dp,
+                )
+                Text(stringResource(R.string.youtube_login_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+            } else Text(stringResource(R.string.youtube_studio_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
             PillButton(
                 stringResource(R.string.youtube_open_studio), onClick = { open(context, "https://www.youtube.com/live_dashboard") },
                 variant = PillVariant.Secondary, icon = Icons.AutoMirrored.Outlined.OpenInNew, modifier = Modifier.fillMaxWidth(), height = 40.dp,

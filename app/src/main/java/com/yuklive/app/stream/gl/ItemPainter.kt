@@ -114,8 +114,9 @@ class ItemPainter(
         val vision = item.vision?.takeIf { !it.failed }
         val p = if (item.follow && vision != null) item.placement.following(vision.faces) else item.placement
         if (p.alpha <= 0f || p.right <= p.left || p.bottom <= p.top) return
-        val s = item.source
         val still = item.still
+        // Video yang baru mulai diputar: gambar diamnya tetap tampil sampai gambar pertamanya tiba.
+        val s = item.source?.takeIf { still == null || it.ready() }
         val texId = when {
             s != null -> if (s.ready()) s.textureId() else -1
             still != null -> textures.getOrPut(still.key) { upload(still.bitmap) }

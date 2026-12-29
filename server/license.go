@@ -13,6 +13,7 @@ import (
 )
 
 // Bentuk kode lisensi harus sama persis dengan LicenseCode.kt di aplikasi:
+// Isi versi 1 memuat ID HP; versi 2 (tanpa ID HP) memuat nomor acak, lalu terkunci ke HP pertama yang menukarkannya.
 // OPL1- lalu 14 byte isi dan 64 byte tanda tangan ECDSA P-256 (r dan s), dalam Base32 Crockford.
 
 const (
@@ -29,11 +30,12 @@ const (
 )
 
 type License struct {
-	Plan   int
-	Device string // OPL-XXXX-XXXX-XXXX
-	Start  int    // hari sejak 1970
-	Days   int    // 0 = selamanya
-	ID     string // sama untuk kode yang isinya sama, walau dibuat dua kali
+	Plan    int
+	Voucher bool   // tanpa ID HP: Device, Start, dan Days yang berlaku diisi dari catatan server
+	Device  string // OPL-XXXX-XXXX-XXXX
+	Start   int    // hari sejak 1970
+	Days    int    // 0 = selamanya
+	ID      string // sama untuk kode yang isinya sama, walau dibuat dua kali
 }
 
 var errCode = errors.New("kode lisensi tidak dikenali")
@@ -101,15 +103,19 @@ func readLicense(message string, key *ecdsa.PublicKey) (License, error) {
 	p := out[:payloadLen]
 	hash := sha256.Sum256(p)
 	r, s := new(big.Int).SetBytes(out[14:46]), new(big.Int).SetBytes(out[46:78])
-	if !ecdsa.Verify(key, hash[:], r, s) || p[0] != 1 || p[1] < planMonth || p[1] > planLifetime {
+	if !ecdsa.Verify(key, hash[:], r, s) || p[0] < 1 || p[0] > 2 || p[1] < planMonth || p[1] > planLifetime {
 		return License{}, errCode
 	}
 	var device uint64
 	for _, b := range p[2:10] {
 		device = device<<8 | uint64(b)
 	}
+	dev := deviceText(device)
+	if p[0] == 2 {
+		dev = ""
+	}
 	return License{
-		Plan: int(p[1]), Device: deviceText(device),
+		Plan: int(p[1]), Voucher: p[0] == 2, Device: dev,
 		Start: epochDay + int(p[10])<<8 + int(p[11]), Days: int(p[12])<<8 + int(p[13]),
 		ID: hex.EncodeToString(hash[:8]),
 	}, nil

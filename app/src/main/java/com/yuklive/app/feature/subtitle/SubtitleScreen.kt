@@ -133,7 +133,7 @@ fun SubtitleScreen(onBack: () -> Unit, viewModel: SubtitleViewModel = hiltViewMo
             if (config.engine == SpeechEngineType.ElevenLabs && !aiAllowed) {
                 com.yuklive.app.feature.ai.AiOffer()
             } else if (config.engine == SpeechEngineType.ElevenLabs) {
-                ElevenLabsSection(viewModel, config.language)
+                CloudSection(viewModel, config.language)
             } else if (config.engine == SpeechEngineType.Android) {
                 ScrollPills(
                     SubtitleConfig.Languages.map { it.second },
@@ -303,7 +303,6 @@ private fun recognizerText(status: RecognizerStatus, error: String?, backup: Str
         "network" -> stringResource(R.string.rec_err_network)
         "model" -> stringResource(R.string.rec_err_model)
         "unavailable" -> stringResource(R.string.rec_err_unavailable)
-        "nokey", "auth", "quota", "terms" -> stringResource(elevenLabsError(error))
         else -> stringResource(R.string.rec_err_generic)
     }
 }
@@ -341,49 +340,13 @@ private fun SubtitlePreview(viewModel: SubtitleViewModel, modifier: Modifier = M
     }
 }
 
-private fun elevenLabsError(code: String): Int = when (code) {
-    "nokey" -> R.string.eleven_no_key
-    "auth" -> R.string.eleven_wrong_key
-    "quota" -> R.string.eleven_quota
-    "terms" -> R.string.eleven_terms
-    else -> R.string.eleven_network
-}
-
-/** Subtitle lewat ElevenLabs: API key milik pengguna dan pilihan bahasa. */
+/** Subtitle AI: sisa kuotanya dan pilihan bahasa. */
 @Composable
-private fun ElevenLabsSection(viewModel: SubtitleViewModel, language: String) {
-    val saved by viewModel.elevenLabsKey.collectAsStateWithLifecycle()
-    val check by viewModel.keyCheck.collectAsStateWithLifecycle()
-    val checking by viewModel.checking.collectAsStateWithLifecycle()
-    var key by remember(saved) { mutableStateOf(saved.orEmpty()) }
-    val uri = androidx.compose.ui.platform.LocalUriHandler.current
-    val builtIn by viewModel.elevenBuiltIn.collectAsStateWithLifecycle()
+private fun CloudSection(viewModel: SubtitleViewModel, language: String) {
     Column {
-        if (com.yuklive.app.ai.BuiltInAi.offered) {
-            ScrollPills(listOf("OPhoneLive", stringResource(R.string.builtin_own_key)), if (builtIn) 0 else 1, { viewModel.setElevenBuiltIn(it == 0) })
-            Spacer(Modifier.height(Dimens.S1))
-        }
-        if (builtIn) {
-            com.yuklive.app.feature.ai.AiQuotaCard(viewModel.builtIn)
-            Spacer(Modifier.height(Dimens.S1))
-            Text(stringResource(R.string.builtin_subtitle_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
-        } else {
-            Text(stringResource(R.string.eleven_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
-            Spacer(Modifier.height(Dimens.S1))
-            YukTextField(key, { key = it.trim() }, label = stringResource(R.string.eleven_key), placeholder = "sk_…", password = true)
-            Spacer(Modifier.height(Dimens.S1))
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
-                PillButton(stringResource(if (checking) R.string.eleven_checking else R.string.eleven_save), onClick = { viewModel.saveElevenLabsKey(key) },
-                    enabled = !checking && saved != null && (key.isNotEmpty() || !saved.isNullOrEmpty()), height = 40.dp)
-                PillButton(stringResource(R.string.eleven_get_key), onClick = { runCatching { uri.openUri("https://elevenlabs.io/app/settings/api-keys") } },
-                    variant = PillVariant.Secondary, height = 40.dp)
-            }
-            check?.let { code ->
-                Spacer(Modifier.height(Dimens.S1))
-                if (code.isEmpty()) StatusBanner(stringResource(R.string.eleven_ok), YukColors.Success)
-                else StatusBanner(stringResource(elevenLabsError(code)), YukColors.Live)
-            }
-        }
+        com.yuklive.app.feature.ai.AiQuotaCard(viewModel.builtIn)
+        Spacer(Modifier.height(Dimens.S1))
+        Text(stringResource(R.string.builtin_subtitle_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
         Spacer(Modifier.height(Dimens.S2))
         YukLabel(stringResource(R.string.eleven_language))
         Spacer(Modifier.height(6.dp))

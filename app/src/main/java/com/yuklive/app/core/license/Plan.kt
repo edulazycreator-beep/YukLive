@@ -7,11 +7,11 @@ import com.yuklive.app.R
  * @param id nomor paket di dalam kode lisensi; jangan diubah setelah ada yang terjual.
  * @param days lama berlaku; 0 = tanpa batas waktu.
  */
-enum class Plan(val id: Int, val days: Int, val rupiah: Int, val ringgitBrunei: String, val label: Int) {
-    Free(0, 0, 0, "0", R.string.plan_free),
-    Month(1, 30, 29_000, "2,50", R.string.plan_month),
-    Year(2, 365, 199_000, "16", R.string.plan_year),
-    Lifetime(3, 0, 399_000, "32", R.string.plan_lifetime);
+enum class Plan(val id: Int, val days: Int, val rupiah: Int, val dollars: Double, val label: Int) {
+    Free(0, 0, 0, 0.0, R.string.plan_free),
+    Month(1, 30, 29_000, 1.99, R.string.plan_month),
+    Year(2, 365, 199_000, 12.99, R.string.plan_year),
+    Lifetime(3, 0, 399_000, 24.99, R.string.plan_lifetime);
 
     companion object {
         val Paid = listOf(Month, Year, Lifetime)
@@ -27,8 +27,8 @@ enum class ProFeature(val label: Int, val description: Int) {
     Replay(R.string.pro_replay, R.string.pro_replay_desc),
     Multiview(R.string.pro_multiview, R.string.pro_multiview_desc),
     CleanRecord(R.string.pro_clean, R.string.pro_clean_desc),
-    /** AI yang memakai internet: asisten dan subtitle AI. AI yang jalan di HP tetap gratis. Janji "tanpa API key" baru ditulis setelah servernya ada. */
-    Assistant(R.string.pro_ai, if (com.yuklive.app.ai.BuiltInAi.offered) R.string.pro_ai_desc else R.string.pro_ai_desc_own),
+    /** AI yang memakai internet: asisten dan subtitle AI. AI yang jalan di HP tetap gratis. */
+    Assistant(R.string.pro_ai, R.string.pro_ai_desc),
 }
 
 /** Nomor WhatsApp penjual, tanpa tanda + dan spasi. */

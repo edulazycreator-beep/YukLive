@@ -98,6 +98,16 @@ class LicenseCodeTest {
         assertNull(LicenseCode.read(month, keys.public))
     }
 
+    /** Kode tanpa ID HP, dibuat halaman pengaturan server dengan kunci sekali pakai. */
+    @Test fun kodeTanpaIdHp() {
+        val free = LicenseCode(Plan.Month, DeviceCode.parse(phone)!!, today, 30, voucher = true)
+        assertEquals(free, LicenseCode.read(make(free), keys.public))
+        assertNotEquals(LicenseCode.read(make(code(Plan.Month)), keys.public), LicenseCode.read(make(free), keys.public))
+        val made = LicenseCode.read("OPL1-080RB-YG6ZK-A1WS6-X05N0-07K21-E0KE3-G27MP-6G5JT-7K4DR-X1GEJ-AZ82E-53D5Y-73E7K-BYB36-1PT9W-ARVA1-2D8NR-HVG0M-BG39C-VG14M-X014F-2HHM8-84E71-WHNJD-JZG8G", LicenseCode.publicKey("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE3EBb3X4dA/MhvHKoPS06Ts4rXKAhOk7Xg23rJA9gv7cEJKYoa6CxMTe3kad27Fr/Hr8Y5wxa3XCANR6/ri9krA=="))!!
+        assertTrue(made.voucher)
+        assertEquals(Plan.Month to 30, made.plan to made.days)
+    }
+
     /** Kunci yang salah ketik akan membuka semua fitur PRO tanpa ada yang tahu. */
     @Test fun kunciPenjualTerbaca() {
         val key = LicenseCode.publicKey(com.yuklive.app.core.license.LICENSE_PUBLIC_KEY)

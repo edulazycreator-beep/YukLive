@@ -14,12 +14,11 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /** @param was harga coret untuk promo; null = tidak ada. */
-data class Price(val rupiah: Int, val ringgitBrunei: String, val was: Int? = null)
+data class Price(val rupiah: Int, val dollars: Double, val was: Int? = null)
 
 /**
  * Harga yang tampil di layar Lisensi. Bisa diubah di server tanpa memperbarui aplikasi: online, lalu yang terakhir
@@ -65,7 +64,7 @@ class PriceList @Inject constructor(@ApplicationContext context: Context) {
     companion object {
         private const val KEY = "last"
 
-        val builtIn: Map<Plan, Price> = Plan.Paid.associateWith { Price(it.rupiah, it.ringgitBrunei) }
+        val builtIn: Map<Plan, Price> = Plan.Paid.associateWith { Price(it.rupiah, it.dollars) }
 
         /** @return null kalau ada harga yang kurang atau tidak masuk akal; semuanya diabaikan, bukan sebagian. */
         fun parse(body: String): Map<Plan, Price>? = runCatching {
@@ -73,14 +72,10 @@ class PriceList @Inject constructor(@ApplicationContext context: Context) {
             Plan.Paid.associateWith { p ->
                 val o = all.getJSONObject(p.id.toString())
                 val rupiah = o.getInt("rupiah")
-                val bnd = o.getDouble("bnd")
-                require(rupiah in 1_000..10_000_000 && bnd in 0.1..10_000.0)
-                Price(rupiah, amount(bnd), o.optInt("was").takeIf { it > rupiah })
+                val dollars = o.getDouble("usd")
+                require(rupiah in 1_000..10_000_000 && dollars in 0.1..10_000.0)
+                Price(rupiah, dollars, o.optInt("was").takeIf { it > rupiah })
             }
         }.getOrNull()
-
-        /** 2.5 → "2,50", 16.0 → "16" */
-        private fun amount(v: Double): String =
-            if (v % 1.0 == 0.0) v.toInt().toString() else String.format(Locale.ROOT, "%.2f", v).replace('.', ',')
     }
 }
