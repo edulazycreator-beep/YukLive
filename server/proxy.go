@@ -29,7 +29,8 @@ type Server struct {
 	talking  map[string]*talk     // satu subtitle per HP; yang baru menggantikan yang lama
 	sessions map[string]time.Time // masuk ke halaman pengaturan
 	fails    []time.Time
-	lastErr  map[string]string // kesalahan terakhir dari provider, untuk ditampilkan di pengaturan
+	guesses  map[string][]time.Time // kode promo yang salah, per alamat
+	lastErr  map[string]string      // kesalahan terakhir dari provider, untuk ditampilkan di pengaturan
 }
 
 type talk struct{ stop context.CancelFunc }
@@ -40,7 +41,7 @@ func newServer(st *Store, secure bool) *Server {
 		http: &http.Client{Timeout: 110 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse // jangan bawa API key ke alamat lain
 		}},
-		asking: map[string]int{}, talking: map[string]*talk{}, sessions: map[string]time.Time{}, lastErr: map[string]string{},
+		asking: map[string]int{}, talking: map[string]*talk{}, sessions: map[string]time.Time{}, guesses: map[string][]time.Time{}, lastErr: map[string]string{},
 	}
 }
 

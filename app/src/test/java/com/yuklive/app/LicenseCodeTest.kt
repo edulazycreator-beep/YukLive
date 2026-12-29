@@ -108,6 +108,20 @@ class LicenseCodeTest {
         assertEquals(Plan.Month to 30, made.plan to made.days)
     }
 
+    @Test fun kodePromo() {
+        assertEquals("2027_baru", com.yuklive.app.core.license.PromoCode.clean(" 2027_baru\n"))
+        assertEquals("VIP-1", com.yuklive.app.core.license.PromoCode.clean("VIP-1"))
+        listOf("", "ab", "_awal", "a".repeat(25), "halo!", "kode.promo").forEach { assertNull(it, com.yuklive.app.core.license.PromoCode.clean(it)) }
+        // Jawaban server yang sebenarnya, dengan kunci sekali pakai.
+        val code = "OPL1-080TX-2KFP6-7AHAW-V05N0-01VTT-JFBAS-75DFJ-8MS64-55HSD-YBFP0-K0SBE-AZ9HW-07R47-2BZKS-CG26N-EXGXE-0E6AJ-893QR-BSJR2-8ZSWH-GNNAG-ZVN6S-2J63K-40ER4-A55JR"
+        val a = com.yuklive.app.core.license.LicenseServer.answer(200, """{"code":"$code","days":7,"start":20816}""")
+        assertEquals(20816L to 7, a.start to a.days)
+        val read = LicenseCode.read(a.code!!, LicenseCode.publicKey("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6QHVO4htCkUDtdj5322wNmsI3OMW2SUSbzEli2rLgFofcqZ3wzvM6JMyqZK0Pgu9zY6YvCer9OpcT0TYFI4Q6g=="))!!
+        assertTrue(read.voucher)
+        assertEquals(Plan.Month to 7, read.plan to read.days)
+        assertEquals("promoFull", com.yuklive.app.core.license.LicenseServer.answer(409, """{"error":{"code":"promoFull","message":"x"}}""").problem)
+    }
+
     /** Kunci yang salah ketik akan membuka semua fitur PRO tanpa ada yang tahu. */
     @Test fun kunciPenjualTerbaca() {
         val key = LicenseCode.publicKey(com.yuklive.app.core.license.LICENSE_PUBLIC_KEY)

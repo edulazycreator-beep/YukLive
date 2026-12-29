@@ -350,6 +350,7 @@ class StudioViewModel @Inject constructor(
     fun setUvcOptions(options: com.yuklive.app.video.UvcOptions) = uvc.setOptions(options)
     fun useUvcDevice(id: Int) = uvc.useDevice(id)
     fun retryUvc() = uvc.retry()
+    fun askUvc() = uvc.askAgain()
     fun uvcReport(): String = uvc.report()
 
     fun toggleOverlay() {

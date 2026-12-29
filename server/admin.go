@@ -128,8 +128,22 @@ func (s *Server) state(w http.ResponseWriter, _ *http.Request) {
 	}
 	vouchers := make([]voucher, 0, len(s.st.s.Vouchers))
 	for id, v := range s.st.s.Vouchers {
+		if v.Promo != "" && v.free() {
+			continue // cadangan kode promo, belum dipakai siapa pun
+		}
 		vouchers = append(vouchers, voucher{id, *v})
 	}
+	promos := make([]promoRow, 0, len(s.st.s.Promos))
+	for _, p := range s.st.s.Promos {
+		x := promoRow{Name: p.Name, Max: len(p.IDs), Until: p.Until, At: p.At, Void: p.Void, Plan: p.Plan, Days: p.Days}
+		for _, id := range p.IDs {
+			if !s.st.s.Vouchers[id].free() {
+				x.Used++
+			}
+		}
+		promos = append(promos, x)
+	}
+	sort.Slice(promos, func(i, j int) bool { return promos[i].At.After(promos[j].At) })
 	app := s.st.s.App
 	for id, d := range s.st.s.Devices {
 		b := buyer{ID: id, Name: d.Name, Blocked: d.Blocked, Extra: d.ExtraCredits, ExtSec: d.ExtraSeconds, EverC: d.AllCredits, EverS: d.AllSeconds}
@@ -172,7 +186,7 @@ func (s *Server) state(w http.ResponseWriter, _ *http.Request) {
 	}
 	live := len(s.talking)
 	s.mu.Unlock()
-	reply(w, 200, map[string]any{"config": c, "plans": last, "hasAiKey": hasAi, "hasElevenKey": hasEleven, "buyers": list, "problems": problems, "live": live, "today": today, "sales": sales, "vouchers": vouchers, "app": app})
+	reply(w, 200, map[string]any{"config": c, "plans": last, "hasAiKey": hasAi, "hasElevenKey": hasEleven, "buyers": list, "problems": problems, "live": live, "today": today, "sales": sales, "vouchers": vouchers, "promos": promos, "app": app})
 }
 
 func goodURL(v string, secure bool) bool {
@@ -317,6 +331,9 @@ func (s *Server) buyer(w http.ResponseWriter, r *http.Request) {
 			if v.Device == id || v.Prev == id {
 				v.Device, v.Prev, v.Name, v.Void = "", "", "", true
 			}
+		}
+		for _, p := range s.st.s.Promos {
+			delete(p.Claims, id)
 		}
 		err := s.st.save()
 		s.st.mu.Unlock()

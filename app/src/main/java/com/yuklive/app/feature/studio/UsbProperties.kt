@@ -1,5 +1,11 @@
 package com.yuklive.app.feature.studio
 
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.provider.Settings
+import android.net.Uri
+import android.content.Intent
+import android.Manifest
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,6 +57,7 @@ internal fun UsbProperties(vm: StudioViewModel) {
     val uvc by vm.uvcState.collectAsStateWithLifecycle()
     val (text, color) = status(uvc)
     StatusBanner(text, color)
+    Fix(vm, uvc)
     if (uvc.formats.isNotEmpty()) {
         Spacer(Modifier.height(Dimens.S1))
         YukLabel(stringResource(R.string.usb_format))
@@ -84,12 +91,36 @@ private fun status(uvc: UvcState): Pair<String, androidx.compose.ui.graphics.Col
         uvc.status == UvcStatus.NoOtg -> stringResource(R.string.usb_no_otg) to YukColors.Live
         uvc.status == UvcStatus.Idle -> stringResource(R.string.usb_idle) to YukColors.TextSecondary
         uvc.status == UvcStatus.NeedCamera -> stringResource(R.string.usb_need_camera) to YukColors.Warning
+        uvc.unasked -> stringResource(R.string.usb_unasked, name) to YukColors.Warning
         uvc.status == UvcStatus.WaitingPermission -> stringResource(R.string.usb_waiting_permission, name) to YukColors.Warning
         uvc.receiving -> stringResource(R.string.usb_ready, name) to YukColors.Success
         uvc.attempt > 0 -> stringResource(R.string.usb_trying, uvc.selected?.label.orEmpty(), uvc.attempt, uvc.attempts) to YukColors.Warning
         uvc.status == UvcStatus.Opening -> stringResource(R.string.usb_opening) to YukColors.Warning
         else -> stringResource(R.string.usb_waiting_picture, name) to YukColors.Warning
     }
+}
+
+/** Tombol untuk hal yang menahan capture card sekarang: izin USB, izin kamera, atau OTG yang belum menyala. */
+@Composable
+private fun Fix(vm: StudioViewModel, uvc: UvcState) {
+    val context = LocalContext.current
+    var refused by rememberSaveable { mutableStateOf(false) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refused = !it }
+    fun open(intent: Intent) {
+        runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+    val (label, action) = when {
+        uvc.problem == UvcProblem.Denied || uvc.status == UvcStatus.WaitingPermission -> R.string.usb_ask_again to vm::askUvc
+        // Setelah ditolak dua kali Android tidak menampilkan pertanyaannya lagi; tinggal lewat Pengaturan.
+        uvc.status == UvcStatus.NeedCamera && refused -> R.string.usb_camera_settings to {
+            open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+        }
+        uvc.status == UvcStatus.NeedCamera -> R.string.usb_allow_camera to { camera.launch(Manifest.permission.CAMERA) }
+        uvc.status == UvcStatus.Idle -> R.string.usb_phone_settings to { open(Intent(Settings.ACTION_SETTINGS)) }
+        else -> return
+    }
+    Spacer(Modifier.height(Dimens.S1))
+    PillButton(stringResource(label), onClick = action, variant = PillVariant.Secondary, height = 44.dp, modifier = Modifier.fillMaxWidth())
 }
 
 @Composable

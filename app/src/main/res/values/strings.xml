@@ -165,7 +165,7 @@
     <string name="msg_switch_failed">Gagal mengganti sumber video.</string>
     <string name="msg_usb_attached">Capture card terdeteksi. Izinkan akses USB bila diminta.</string>
     <string name="msg_usb_not_ready">Capture card belum siap. Colokkan lewat OTG dan izinkan akses USB.</string>
-    <string name="msg_usb_permission">Akses USB ditolak. Cabut-colok capture card lalu pilih Izinkan.</string>
+    <string name="msg_usb_permission">Akses USB ditolak. Tekan Minta izin lagi di properti capture card, lalu pilih OK.</string>
     <string name="net_latency">Latensi (ms)</string>
     <string name="net_listener_hint">HP ini menjadi penerima SRT. Di HP pengirim, stream ke alamat di bawah (atau pindai QR).</string>
     <string name="net_no_wifi">Tidak ada IP lokal. Sambungkan HP ke Wi-Fi atau nyalakan hotspot.</string>
@@ -1268,4 +1268,18 @@
     <string name="refused_edit">Ubah stream key</string>
     <string name="destinations_server_odd">Ini bukan alamat YouTube.</string>
     <string name="destinations_server_fix">Pakai alamat YouTube</string>
+    <string name="plan_promo">PRO Promo</string>
+    <string name="promo_redeem">Tukarkan kode promo</string>
+    <string name="promo_hint">Ketik kode promonya. Setiap kode promo hanya bisa dipakai sekali di satu HP. HP harus terhubung ke internet.</string>
+    <string name="promo_example">Contoh: 2027_baru</string>
+    <string name="promo_unknown">Kode promo ini tidak ada. Periksa lagi ejaannya.</string>
+    <string name="promo_over">Kode promo ini sudah berakhir.</string>
+    <string name="promo_full">Kode promo ini sudah habis dipakai.</string>
+    <string name="promo_used">Kode promo ini sudah pernah dipakai di HP ini.</string>
+    <string name="promo_wait">Terlalu banyak kode yang salah. Tunggu 15 menit, lalu coba lagi.</string>
+    <string name="usb_unasked">%1$s terdeteksi, tapi HP belum menampilkan pertanyaan izinnya. Tekan Minta izin lagi. Kalau tetap tidak muncul, cabut lalu colok lagi dan pilih OPhoneLive.</string>
+    <string name="usb_ask_again">Minta izin lagi</string>
+    <string name="usb_allow_camera">Izinkan kamera</string>
+    <string name="usb_camera_settings">Buka izin aplikasi</string>
+    <string name="usb_phone_settings">Buka Pengaturan HP</string>
 </resources>

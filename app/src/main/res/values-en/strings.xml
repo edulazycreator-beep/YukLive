@@ -159,7 +159,7 @@
     <string name="msg_switch_failed">Couldn\'t switch the video source.</string>
     <string name="msg_usb_attached">Capture card detected. Allow USB access if asked.</string>
     <string name="msg_usb_not_ready">Capture card isn\'t ready. Plug it in via OTG and allow USB access.</string>
-    <string name="msg_usb_permission">USB access denied. Replug the capture card and tap Allow.</string>
+    <string name="msg_usb_permission">USB access was denied. Tap Ask again in the capture card properties, then choose OK.</string>
     <string name="net_latency">Latency (ms)</string>
     <string name="net_listener_hint">This phone becomes an SRT receiver. On the sending phone, stream to the address below (or scan the QR).</string>
     <string name="net_no_wifi">No local IP. Connect to Wi-Fi or turn on the hotspot.</string>
@@ -1265,4 +1265,18 @@
     <string name="refused_edit">Change stream key</string>
     <string name="destinations_server_odd">This is not a YouTube address.</string>
     <string name="destinations_server_fix">Use the YouTube address</string>
+    <string name="plan_promo">PRO Promo</string>
+    <string name="promo_redeem">Redeem a promo code</string>
+    <string name="promo_hint">Type the promo code. Each promo code works only once per phone. The phone must be online.</string>
+    <string name="promo_example">Example: 2027_new</string>
+    <string name="promo_unknown">This promo code does not exist. Check the spelling.</string>
+    <string name="promo_over">This promo code has ended.</string>
+    <string name="promo_full">This promo code has been fully used.</string>
+    <string name="promo_used">This promo code was already used on this phone.</string>
+    <string name="promo_wait">Too many wrong codes. Wait 15 minutes, then try again.</string>
+    <string name="usb_unasked">%1$s was detected, but the phone has not shown the permission question. Tap Ask again. If it still does not appear, unplug and replug it and choose OPhoneLive.</string>
+    <string name="usb_ask_again">Ask again</string>
+    <string name="usb_allow_camera">Allow camera</string>
+    <string name="usb_camera_settings">Open app permissions</string>
+    <string name="usb_phone_settings">Open phone Settings</string>
 </resources>

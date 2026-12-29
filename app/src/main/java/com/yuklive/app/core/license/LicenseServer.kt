@@ -10,7 +10,7 @@ import java.net.URL
 /** Percakapan dengan server pengembang yang tidak memerlukan kuota: menukarkan kode dan menanyakan versi terbaru. */
 object LicenseServer {
     /** @param problem kode penolakan dari server; null = diterima. */
-    data class Answer(val start: Long, val days: Int, val problem: String?)
+    data class Answer(val start: Long, val days: Int, val problem: String?, val code: String? = null)
 
     /** Versi yang bisa diunduh. */
     data class Release(val code: Int, val name: String, val notes: String, val size: Long)
@@ -24,10 +24,16 @@ object LicenseServer {
         return runCatching { answer(status, text) }.getOrDefault(Answer(0, 0, "server"))
     }
 
+    /** Menukarkan kode promo; [Answer.code] = kode lisensi yang didapat. @return null = server tidak bisa dihubungi. */
+    suspend fun promo(name: String, device: String): Answer? {
+        val (status, text) = call("/v1/promo", JSONObject().put("promo", name).put("device", device).toString()) ?: return null
+        return runCatching { answer(status, text) }.getOrDefault(Answer(0, 0, "server"))
+    }
+
     fun answer(status: Int, text: String): Answer {
         val o = JSONObject(text)
         if (status != 200) return Answer(0, 0, o.optJSONObject("error")?.optString("code")?.ifEmpty { null } ?: "server")
-        return Answer(o.getLong("start"), o.getInt("days"), null)
+        return Answer(o.getLong("start"), o.getInt("days"), null, o.optString("code").ifEmpty { null })
     }
 
     /** @return versi di server; [Result.failure] = tidak bisa ditanyakan, null = belum ada yang diunggah. */
