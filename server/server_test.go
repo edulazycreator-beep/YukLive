@@ -402,6 +402,24 @@ func TestPengaturan(t *testing.T) {
 	_, o = call("state", nil)
 	sold := o["sales"].([]any)[0].(map[string]any)
 	eq(t, "isi catatan", sold["device"].(string)+P(int(sold["plan"].(float64)), int(sold["days"].(float64))), "OPL-AAAA-0000-ABCD"+P(2, 365))
+	n, _ = call("buyer", map[string]any{"device": "OPL-AAAA-0000-ABCD", "forget": true})
+	eq(t, "data dihapus", n, 200)
+	raw, _ = json.Marshal(g.st.s)
+	if strings.Contains(string(raw), "OPL-AAAA-0000-ABCD") {
+		t.Fatal("data pembeli masih tersisa")
+	}
+	for path, want := range map[string]string{"/": "Kebijakan Privasi", "/privasi": "Limited Use"} {
+		a, err := g.c.Get(g.srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, _ := io.ReadAll(a.Body)
+		a.Body.Close()
+		eq(t, path, a.StatusCode, 200)
+		eq(t, "isi "+path, strings.Contains(string(page), want), true)
+	}
+	a, _ := g.c.Get(g.srv.URL + "/lain")
+	eq(t, "alamat lain", a.StatusCode, 404)
 	price := func(r, was int) map[string]any {
 		return map[string]any{"prices": map[string]Price{"1": {r, 2.5, was}, "2": {199_000, 16, 0}, "3": {399_000, 32, 0}}}
 	}

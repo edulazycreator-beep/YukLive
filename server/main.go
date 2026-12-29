@@ -5,6 +5,7 @@ package main
 import (
 	"bufio"
 	"context"
+	_ "embed"
 	"errors"
 	"flag"
 	"fmt"
@@ -28,6 +29,8 @@ func (s *Server) routes() http.Handler {
 	m.HandleFunc("POST /v1/chat/completions", s.ask)
 	m.HandleFunc("GET /v1/speech-to-text/realtime", s.subtitle)
 	m.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { reply(w, 200, map[string]bool{"ok": true}) })
+	m.HandleFunc("GET /{$}", public(homePage))
+	m.HandleFunc("GET /privasi", public(privacyPage))
 	m.HandleFunc("GET /admin", func(w http.ResponseWriter, _ *http.Request) {
 		h := w.Header()
 		h.Set("Content-Type", "text/html; charset=utf-8")
@@ -50,6 +53,24 @@ func (s *Server) routes() http.Handler {
 		}
 		m.ServeHTTP(w, r)
 	})
+}
+
+//go:embed beranda.html
+var homePage []byte
+
+//go:embed privasi.html
+var privacyPage []byte
+
+// public: halaman untuk siapa saja, tanpa skrip.
+func public(page []byte) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		h := w.Header()
+		h.Set("Content-Type", "text/html; charset=utf-8")
+		h.Set("Cache-Control", "public, max-age=300")
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		w.Write(page)
+	}
 }
 
 func main() {

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -271,6 +272,7 @@ func (s *Server) buyer(w http.ResponseWriter, r *http.Request) {
 		Minutes int     `json:"minutes"`
 		Name    *string `json:"name"`
 		Blocked *bool   `json:"blocked"`
+		Forget  bool    `json:"forget"` // atas permintaan pembeli, sesuai kebijakan privasi
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in) != nil {
 		fail(w, 400, "request", "Isiannya tidak terbaca.")
@@ -286,6 +288,18 @@ func (s *Server) buyer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.st.mu.Lock()
+	if in.Forget {
+		delete(s.st.s.Devices, id)
+		s.st.s.Sales = slices.DeleteFunc(s.st.s.Sales, func(x Sale) bool { return x.Device == id })
+		err := s.st.save()
+		s.st.mu.Unlock()
+		if err != nil {
+			fail(w, 500, "server", "Server tidak bisa menyimpan data.")
+			return
+		}
+		reply(w, 200, map[string]any{"id": id, "extra": 0, "extraSec": 0})
+		return
+	}
 	d := s.st.device(id)
 	d.ExtraCredits = max(0, d.ExtraCredits+in.Credits)
 	d.ExtraSeconds = max(0, d.ExtraSeconds+float64(in.Minutes*60))

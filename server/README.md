@@ -5,6 +5,7 @@ Perantara antara aplikasi dan provider AI, supaya pembeli lisensi PRO tidak perl
 - `GET /v1/quota`: sisa jatah untuk kode lisensi di `Authorization: Bearer OPL1-…`.
 - `POST /v1/chat/completions`: bentuk OpenAI. Model, batas panjang, dan kredit ditentukan server; fiturnya dibaca dari `X-OPL-Task` (`titles`, `clips`, `chat`, `overlay`).
 - `GET /v1/speech-to-text/realtime`: WebSocket berbentuk sama dengan ElevenLabs Scribe Realtime. Dihitung dari lama suara yang dikirim.
+- `/` dan `/privasi`: beranda dan kebijakan privasi (Indonesia dan Inggris), dipakai juga untuk verifikasi Google.
 - `GET /v1/prices`: harga lisensi yang tampil di aplikasi, terbuka untuk umum.
 - `/admin`: pembuat kode lisensi (ditandatangani di browser penjual; kunci rahasianya tidak pernah dikirim ke server), pengaturan harga lisensi, kuota paket, kredit per fitur, isi ulang, pembeli, provider, dan API key.
 
