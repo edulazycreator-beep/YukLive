@@ -84,4 +84,17 @@ class LicenseCodeTest {
         val text = Base64.getMimeEncoder().encodeToString(keys.public.encoded)
         assertEquals(keys.public, LicenseCode.publicKey(text))
     }
+
+    /** Balasan yang benar-benar dibuat oleh alat pembuat kode (halaman web), dengan kunci sekali pakai untuk pengujian. */
+    @Test fun kodeDariAlatPembuatKode() {
+        val key = LicenseCode.publicKey("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAExiNtm/8IMCaOtpESt8qgEKA2VJ1mFmLqYehJ5ffti/i4+2FgJk61QdEtCe3Ypd2jFA5c+3Ks4wEsBjNW2NoGjw==")
+        val month = "Terima kasih sudah membeli OPhoneLive!\n\nPaket: 1 Bulan, berlaku sampai 27 Januari 2027\nHP: OPL-7K2M-9XQ4-1PRD\n\nCara memakai:\n1. Salin seluruh pesan ini.\n2. Buka OPhoneLive > Pengaturan > Lisensi > Tukarkan lisensi.\n3. Tempel, lalu tukarkan.\n\nKode ini hanya berlaku untuk HP di atas.\n\nOPL1-040G7-K2M9X-Q41PR-D05N0-07QG0-GPRCH-J35VD-P911F-PRG6G-90CR4-5FRY1-95ZJZ-NQKYK-9MTDH-FGVKH-437ZM-ZDRN5-N9DZR-H1EQD-4S2MD-RRZAJ-Q1EF1-ND3M1-M8HMQ-WG7CY"
+        val year = "OPL1-04107-K2M9X-Q41PR-D05N0-32ZYM-RJR41-QZ7Y5-KKY4G-DDFJA-GTTQX-J7EB2-PSHD0-RKPFG-164HN-RN3WZ-RQN57-PCD2Z-QX5B4-K45HK-4T519-P1GTQ-BMM84-0NS8S-EC847-ZMTR0"
+        val lifetime = "OPL1-041GZ-ZZZ00-00ABC-D05N0-0040G-GWH8G-11FQT-J64BQ-XYRA7-FJ5CB-SS188-96796-6G9WZ-9CRE2-RSYW5-QAE7W-9FP6B-VA69J-RK5TV-G8AP9-FBZ15-2ZWM9-0S127-PQVRA-R37E6"
+        val first = DeviceCode.parse("OPL-7K2M-9XQ4-1PRD")!!
+        assertEquals(LicenseCode(Plan.Month, first, today, 30), LicenseCode.read(month, key))
+        assertEquals(LicenseCode(Plan.Year, first, today, 395), LicenseCode.read(year, key))
+        assertEquals(LicenseCode(Plan.Lifetime, DeviceCode.parse("OPL-ZZZZ-0000-ABCD")!!, today, 0), LicenseCode.read(lifetime, key))
+        assertNull(LicenseCode.read(month, keys.public))
+    }
 }
