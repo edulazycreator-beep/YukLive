@@ -4,18 +4,44 @@ Sebelumnya bernama YukLive. Package `com.yuklive.app` sengaja dipertahankan supa
 
 Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukuran HP: scene, overlay, mixer audio, dan subtitle live.
 
+**Versi 0.2.0 (build 93, 29 Desember 2026)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
+
 - Package: `com.yuklive.app` (build debug: `com.yuklive.app.debug`, supaya bisa terpasang berdampingan)
 - minSdk 26 · targetSdk/compileSdk 37 · ABI: arm64-v8a, armeabi-v7a
 - Kotlin 2.4 · AGP 9.5 (Kotlin bawaan) · Gradle 9.6 · Compose BOM 2026.09 · Hilt 2.60.1 · KSP 2.3.10
 
+## Yang baru di 0.2.0
+
+- **Kode promo** singkat, misalnya `2027_baru`: satu HP hanya bisa memakainya sekali. Dibuat di halaman `/admin` server.
+- **Lisensi tanpa ID HP:** kode terkunci ke HP pertama yang menukarkannya, dan masa berlakunya mulai saat itu.
+- **Isi ulang kredit AI** dengan jumlah bebas, harga dalam rupiah dan dolar AS, dan tombol **Cek pembaruan**.
+- **Paket:** Multiview gratis, OPLCall memerlukan PRO. Pilihan penyedia AI dan API key AI sendiri dihapus.
+- **Capture card:** izin USB diminta lagi kalau pertanyaannya hilang, format lain dicoba kalau gambarnya tidak datang, dan ada setelan lanjutan beserta laporan.
+- **YouTube:** alamat dan stream key yang salah tempel dirapikan, dan key yang ditolak dibedakan dari jaringan yang memblokir.
+- **Kamera kedua** dicoba langsung, tidak lagi ditolak hanya karena daftar resmi HP kosong.
+- **Multiview:** gambar Program tidak lagi hanya mengisi satu sudut setelah panelnya membesar.
+
+Build 92 dan 93 belum diuji di emulator. Capture card, kamera kedua, dan Multiview masih menunggu uji di HP yang dulu bermasalah.
+
 ## Isi aplikasi
 
-- **Input:** kamera HP (dengan smooth zoom), capture card USB, video dan foto, playlist media, PowerPoint dan PDF, layar HP, halaman web yang bisa dikontrol, OPLCall (tamu jarak jauh lewat tautan), HP lain sebagai kamera, NDI, dan kamera Wi-Fi (RTSP, SRT, RTMP, HTTP-FLV).
-- **Studio:** scene dengan transisi, Studio Mode, multiview, output 16:9 dan 9:16 sekaligus (kedua panggung tampil bersamaan), meter audio master, chroma key untuk video dan gambar, putar ulang, remote control lewat browser, dan Asisten AI.
+- **Input:** kamera HP (dengan smooth zoom), kamera kedua, capture card USB, video dan foto, playlist media, PowerPoint dan PDF, layar HP, halaman web yang bisa dikontrol, OPLCall (tamu jarak jauh lewat tautan), HP lain sebagai kamera, NDI, dan kamera Wi-Fi (RTSP, SRT, RTMP, HTTP-FLV).
+- **Studio:** scene dengan transisi, Studio Mode, multiview, output 16:9 dan 9:16 sekaligus (kedua panggung tampil bersamaan), meter audio master, chroma key untuk video dan gambar, putar ulang, remote control lewat browser, pindah scene otomatis, perintah suara, dan Asisten AI.
 - **Suara:** mixer per kanal, musik, efek suara, dan Radio Online (direktori terbuka radio-browser.info).
 - **Tes HP:** sebelum live, aplikasi mengukur encoder, kamera, dan kecepatan upload, lalu menyarankan dan menerapkan setelan yang sanggup dipakai.
 - **Subtitle live:** mesin bawaan HP atau Vosk (offline), dan subtitle AI untuk pemilik lisensi PRO.
 - **Project:** semua scene beserta medianya disimpan ke satu file `.opl` (ZIP). Stream key dan API key tidak pernah ikut.
+
+## Gratis dan PRO
+
+| Gratis | PRO |
+|---|---|
+| Scene, overlay, mixer, rekaman, Studio Mode, Multiview | Output 16:9 dan 9:16 sekaligus |
+| Semua input selain NDI dan OPLCall | NDI dan OPLCall |
+| AI yang jalan di HP: hapus atau buramkan latar, ikut wajah, peredam bising | AI lewat internet dengan kredit: judul, saran klip, asisten chat, overlay otomatis |
+| Subtitle mesin HP dan Vosk, pindah scene otomatis, perintah suara | Subtitle AI, 4K, putar ulang, rekaman bersih |
+
+Paket PRO: 1 Bulan, 1 Tahun, dan Selamanya. Harga dan kuotanya diatur di server, tanpa memperbarui aplikasi.
 
 ## Arsitektur
 
@@ -33,13 +59,15 @@ Audio: Mic / USB / Wi-Fi ─> AudioMixer (gain, mute, VU) ─> AAC encoder
 | Paket | Isi |
 |---|---|
 | `stream/` | `StreamEngine` (inti: prepare, preview, live, reconnect, ABR, rekam, ganti sumber, throttle panas), `StreamCompositor` (overlay+subtitle ~30 fps), `StreamService` (foreground service + notifikasi "Akhiri") |
-| `video/` | `CameraController` (lensa, smooth zoom, kontrol manual), `UvcVideoSource` (capture card), `PlaylistVideoSource`, `network/` (ExoPlayer, SRT), `ndi/` (jembatan C di `cpp/ndi_jni.c`), `deck/` (PowerPoint & PDF menjadi gambar), `call/` (OPLCall), `WebVideoSource` |
+| `video/` | `CameraController` (lensa, smooth zoom, kontrol manual), `SecondCamera`, `UvcVideoSource` dan `SystemUsbCamera` (capture card), `PlaylistVideoSource`, `network/` (ExoPlayer, SRT), `ndi/` (jembatan C di `cpp/ndi_jni.c`), `deck/` (PowerPoint & PDF menjadi gambar), `call/` (OPLCall), `WebVideoSource` |
 | `audio/` | `AudioMixer` (AudioSource RootEncoder + mixer + tap PCM), `MixerPlayer` (ExoPlayer yang suaranya masuk mixer), `radio/` (Radio Online), `PcmUtils` |
+| `ai/` | Asisten AI dan sambungan ke server OPhoneLive |
 | `overlay/` | Model layer & scene, `OverlayRepository` (JSON), `OverlayRenderer` (Canvas), `OverlayFilterRender` (GL), `FontRegistry` |
-| `subtitle/` | `SubtitleEngine` (potongan kata, auto-clear, transkrip, ekspor), `SubtitleRenderer` (animasi kinetik), `engine/` (Android STT, Vosk, ElevenLabs, unduh model) |
-| `core/` | Pengaturan (DataStore), tujuan stream + enkripsi Keystore, `device/` (baterai/suhu/termal/internet, tes HP, saran setelan), `project/` (file `.opl`), `license/` |
-| `feature/` | Layar Compose: Beranda, Studio, Pengaturan, Subtitle, Tujuan Stream, Mode kamera, Tes HP, Lisensi |
+| `subtitle/` | `SubtitleEngine` (potongan kata, auto-clear, transkrip, ekspor), `SubtitleRenderer` (animasi kinetik), `engine/` (Android STT, Vosk, subtitle AI, unduh model) |
+| `core/` | Pengaturan (DataStore), tujuan stream + enkripsi Keystore, `device/` (baterai/suhu/termal/internet, tes HP, saran setelan), `project/` (file `.opl`), `license/` (paket, kode lisensi, kode promo, harga) |
+| `feature/` | Layar Compose: Beranda, Studio, Pengaturan, Subtitle, Tujuan Stream, Mode kamera, Tes HP, Asisten AI, Lisensi |
 | `assets/` | `remote/` (halaman web controller), `call/` (sisi aplikasi OPLCall), `deck/` (pengubah slide; sumbernya di `tools/deck`) |
+| `server/` (di akar repo) | Server lisensi, kode promo, harga, kuota AI, dan halaman unduh, ditulis dengan Go |
 
 ## Library
 
@@ -51,7 +79,10 @@ Audio: Mic / USB / Wi-Fi ─> AudioMixer (gain, mute, VU) ─> AAC encoder
 | Input SRT | srtdroid 1.10.1 |
 | STT offline | Vosk 0.3.47 |
 | QR code | ZXing core 3.5.3 |
-| Subtitle ElevenLabs | OkHttp 4.12.0 (WebSocket) |
+| NDI | `libndi.so` dari Devolay 2.1.1 |
+| Hapus latar dan ikut wajah | ML Kit (selfie segmentation, face detection) |
+| Peredam bising | RNNoise |
+| Subtitle AI | OkHttp 4.12.0 (WebSocket) |
 | PowerPoint | pptx-renderer 1.4.0 di WebView |
 | Panggilan jarak jauh | VDO.Ninja SDK 1.6.2 di WebView |
 
@@ -59,6 +90,8 @@ Audio: Mic / USB / Wi-Fi ─> AudioMixer (gain, mute, VU) ─> AAC encoder
 
 - **Subtitle dari audio stream** memakai `RecognizerIntent.EXTRA_AUDIO_SOURCE`, hanya tersedia di Android 13+. Di Android 12 ke bawah, mesin Android hanya mendengar mic; pakai Vosk untuk menerjemahkan audio stream.
 - **Model Vosk Bahasa Indonesia** belum ada di daftar resmi Vosk. Aplikasi menyediakan model Inggris + kolom URL .zip untuk model lain.
+- **Ukuran halaman 16 KB** belum didukung semua pustaka native (antara lain `libndi`, `librtmp-jni`, dan `libvosk`). Direncanakan untuk build berikutnya. Android menampilkan peringatannya di APK debug.
+- **Capture card dan webcam USB** memerlukan izin kamera sebelum izin USB. Di sebagian HP, OTG harus dinyalakan dulu di Pengaturan.
 - **NDI.** Yang dipakai dari Devolay hanya `libndi.so`. Jembatan JNI bawaannya (`libdevolay-natives.so`) tidak membawa pustaka standar C++, jadi tidak pernah bisa dimuat di Android; gantinya ada di `cpp/ndi_jni.c`.
 - **OPLCall** bergantung pada layanan gratis VDO.Ninja untuk mempertemukan kedua perangkat. Gambar dan suaranya dikirim langsung antar perangkat.
 - **TikTok & Instagram** memberi server URL baru tiap sesi; salin dari Live Producer / Live Studio sebelum siaran.
@@ -66,7 +99,7 @@ Audio: Mic / USB / Wi-Fi ─> AudioMixer (gain, mute, VU) ─> AAC encoder
 
 ## Build lewat GitHub Actions
 
-Setiap push ke `main`, tag `v*`, pull request, atau tombol **Run workflow** menghasilkan artifact `OPhoneLive-debug-N` dan `OPhoneLive-release-N`.
+Setiap push ke `main`, tag `v*`, pull request, atau tombol **Run workflow** menghasilkan artifact `OPhoneLive-debug-N` dan `OPhoneLive-release-N`. `N` adalah nomor build, sekaligus `versionCode`. Yang dibagikan ke pengguna adalah versi release.
 
 ### Signing release (GitHub Secrets)
 
@@ -84,7 +117,9 @@ Setiap push ke `main`, tag `v*`, pull request, atau tombol **Run workflow** meng
 
 Tanpa secret, APK release tetap dibangun tapi tidak ditandatangani. APK debug memakai kunci yang sama kalau secret-nya ada; kalau tidak, kuncinya bisa berbeda di setiap build.
 
-### Login Google (stream key YouTube)
+### Login Google (stream key YouTube), sedang dinonaktifkan
+
+Tombolnya disembunyikan dulu (`GOOGLE_LOGIN = false` di `YouTubeSection.kt`); stream key disalin dari YouTube Studio. Langkah di bawah berlaku kalau dinyalakan lagi.
 
 Tombol **Masuk dengan Google** memakai layanan Google di HP (`AuthorizationClient`) dengan izin `https://www.googleapis.com/auth/youtube`. Tidak ada client ID atau rahasia di dalam aplikasi: Google mengenali aplikasi dari nama paket dan SHA-1 tanda tangannya. Jadi signing di atas harus diisi dulu, supaya SHA-1-nya tetap.
 
@@ -97,8 +132,10 @@ Kalau pendaftarannya belum cocok, dialognya menampilkan nama paket dan SHA-1 APK
 
 ### Lisensi PRO
 
-Paket, harga bawaan, serta nomor WhatsApp dan nama Telegram penjual ada di satu berkas: `core/license/Plan.kt`. Kode lisensi diperiksa di HP tanpa server: isinya (paket, ID HP, tanggal mulai, lama) ditandatangani ECDSA P-256 dengan kunci rahasia milik pengembang, dan aplikasi hanya membawa kunci publiknya.
+Paket, harga bawaan, serta nomor WhatsApp dan nama Telegram penjual ada di satu berkas: `core/license/Plan.kt`. Kode lisensi (paket, nomor kode, dan lama berlaku) ditandatangani ECDSA P-256 dengan kunci rahasia milik pengembang di browsernya; aplikasi hanya membawa kunci publiknya.
 
+- Kode ditukarkan sekali lewat server, lalu terkunci ke HP itu. Setelah aktif, lisensinya tetap berlaku tanpa internet. Aplikasi sesekali bertanya ke server untuk mengetahui kode yang dipindah atau dimatikan. Kode lama yang memuat ID HP tetap berlaku.
+- Kode promo adalah nama singkat untuk sekumpulan kode lisensi yang sudah ditandatangani, satu untuk tiap HP, jadi server tidak pernah memerlukan kunci rahasianya.
 - `LICENSE_PUBLIC_KEY` sudah berisi kunci publik penjual (SPKI, base64), jadi fitur PRO perlu lisensi. Jangan diganti setelah ada yang terjual: kode lama tidak akan dikenali.
 - Harga yang tampil dibaca dari server AI (`/v1/prices`); yang ada di `Plan.kt` hanya bawaan. Server dan cara pasangnya: [`server/README.md`](server/README.md).
 - **Kunci rahasianya tidak boleh masuk ke repo atau aplikasi.** Siapa pun yang memegangnya bisa membuat kode.
@@ -114,6 +151,6 @@ Untuk release lokal, buat `keystore.properties` (sudah di `.gitignore`) berisi `
 
 Daftar lengkap ada di [`licenses/README.md`](licenses/README.md).
 
-AI yang jalan di HP (hapus latar, ikut wajah, peredam bising) gratis. AI yang memakai internet memerlukan lisensi PRO: lewat server OPhoneLive dengan kuota, atau penyedia pilihan pengguna dengan API key miliknya sendiri. Tidak ada API key di dalam kode atau APK; key milik pengguna disimpan terenkripsi di HP-nya, dan key milik penjual hanya ada di server.
+Tidak ada API key di dalam kode atau APK. AI yang memakai internet berjalan lewat server OPhoneLive, dan API key penyedianya hanya ada di server itu. API key YouTube untuk overlay chat diisi pengguna sendiri.
 
 Pustaka NDI® milik Vizrt NDI AB punya ketentuan lisensinya sendiri. Periksa ketentuan untuk Android di https://ndi.video sebelum merilis aplikasi ke publik. NDI® adalah merek dagang terdaftar milik Vizrt NDI AB.
