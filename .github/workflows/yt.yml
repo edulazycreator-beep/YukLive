@@ -1,0 +1,8 @@
+name: Cek YouTube
+on: { push: { branches: [cek-youtube] } }
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -q ffmpeg >/dev/null 2>&1; python3 cek.py
