@@ -114,7 +114,7 @@ fun SubtitleScreen(onBack: () -> Unit, viewModel: SubtitleViewModel = hiltViewMo
             SectionHeader(stringResource(R.string.subtitle_section_engine))
             RowGroup {
                 ToggleRow(stringResource(R.string.subtitle_enable), config.enabled, viewModel::setEnabled,
-                    subtitle = recognizerText(rec.status, rec.errorCode))
+                    subtitle = recognizerText(rec.status, rec.errorCode, rec.backup))
             }
             if (rec.partial.isNotBlank()) {
                 Spacer(Modifier.height(Dimens.S1))
@@ -282,7 +282,9 @@ fun SubtitleScreen(onBack: () -> Unit, viewModel: SubtitleViewModel = hiltViewMo
 }
 
 @Composable
-private fun recognizerText(status: RecognizerStatus, error: String?): String = when (status) {
+private fun recognizerText(status: RecognizerStatus, error: String?, backup: String?): String = if (backup != null && status != RecognizerStatus.Error) {
+    stringResource(if (backup == "quota") R.string.builtin_backup_quota else R.string.builtin_backup)
+} else when (status) {
     RecognizerStatus.Off -> stringResource(R.string.rec_off)
     RecognizerStatus.Starting -> stringResource(R.string.rec_starting)
     RecognizerStatus.Listening -> stringResource(R.string.rec_listening)
@@ -292,6 +294,7 @@ private fun recognizerText(status: RecognizerStatus, error: String?): String = w
         "network" -> stringResource(R.string.rec_err_network)
         "model" -> stringResource(R.string.rec_err_model)
         "unavailable" -> stringResource(R.string.rec_err_unavailable)
+        "nolicense" -> stringResource(R.string.builtin_hint)
         "nokey", "auth", "quota", "terms" -> stringResource(elevenLabsError(error))
         else -> stringResource(R.string.rec_err_generic)
     }
@@ -346,21 +349,32 @@ private fun ElevenLabsSection(viewModel: SubtitleViewModel, language: String) {
     val checking by viewModel.checking.collectAsStateWithLifecycle()
     var key by remember(saved) { mutableStateOf(saved.orEmpty()) }
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val builtIn by viewModel.elevenBuiltIn.collectAsStateWithLifecycle()
     Column {
-        Text(stringResource(R.string.eleven_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
-        Spacer(Modifier.height(Dimens.S1))
-        YukTextField(key, { key = it.trim() }, label = stringResource(R.string.eleven_key), placeholder = "sk_…", password = true)
-        Spacer(Modifier.height(Dimens.S1))
-        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
-            PillButton(stringResource(if (checking) R.string.eleven_checking else R.string.eleven_save), onClick = { viewModel.saveElevenLabsKey(key) },
-                enabled = !checking && saved != null && (key.isNotEmpty() || !saved.isNullOrEmpty()), height = 40.dp)
-            PillButton(stringResource(R.string.eleven_get_key), onClick = { runCatching { uri.openUri("https://elevenlabs.io/app/settings/api-keys") } },
-                variant = PillVariant.Secondary, height = 40.dp)
-        }
-        check?.let { code ->
+        if (com.yuklive.app.ai.BuiltInAi.offered) {
+            ScrollPills(listOf("OPhoneLive", stringResource(R.string.builtin_own_key)), if (builtIn) 0 else 1, { viewModel.setElevenBuiltIn(it == 0) })
             Spacer(Modifier.height(Dimens.S1))
-            if (code.isEmpty()) StatusBanner(stringResource(R.string.eleven_ok), YukColors.Success)
-            else StatusBanner(stringResource(elevenLabsError(code)), YukColors.Live)
+        }
+        if (builtIn) {
+            com.yuklive.app.feature.ai.AiQuotaCard(viewModel.builtIn)
+            Spacer(Modifier.height(Dimens.S1))
+            Text(stringResource(R.string.builtin_subtitle_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+        } else {
+            Text(stringResource(R.string.eleven_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+            Spacer(Modifier.height(Dimens.S1))
+            YukTextField(key, { key = it.trim() }, label = stringResource(R.string.eleven_key), placeholder = "sk_…", password = true)
+            Spacer(Modifier.height(Dimens.S1))
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+                PillButton(stringResource(if (checking) R.string.eleven_checking else R.string.eleven_save), onClick = { viewModel.saveElevenLabsKey(key) },
+                    enabled = !checking && saved != null && (key.isNotEmpty() || !saved.isNullOrEmpty()), height = 40.dp)
+                PillButton(stringResource(R.string.eleven_get_key), onClick = { runCatching { uri.openUri("https://elevenlabs.io/app/settings/api-keys") } },
+                    variant = PillVariant.Secondary, height = 40.dp)
+            }
+            check?.let { code ->
+                Spacer(Modifier.height(Dimens.S1))
+                if (code.isEmpty()) StatusBanner(stringResource(R.string.eleven_ok), YukColors.Success)
+                else StatusBanner(stringResource(elevenLabsError(code)), YukColors.Live)
+            }
         }
         Spacer(Modifier.height(Dimens.S2))
         YukLabel(stringResource(R.string.eleven_language))

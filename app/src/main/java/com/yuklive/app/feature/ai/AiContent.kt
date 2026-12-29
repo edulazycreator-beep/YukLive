@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.ai
 
+import com.yuklive.app.ai.AiProvider
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -68,7 +69,7 @@ fun AiStudioContent(vm: AiViewModel, ratio: Float, sceneName: String, current: L
             return@Column
         }
         if (settings.loaded && !settings.ready) {
-            StatusBanner(stringResource(R.string.ai_setup_first), YukColors.Warning)
+            if (settings.active != AiProvider.OPhoneLive) StatusBanner(stringResource(R.string.ai_setup_first), YukColors.Warning)
             AiProviderForm(vm)
             return@Column
         }
@@ -229,7 +230,7 @@ fun SessionContent(startedAt: Long, vm: AiViewModel) {
             return@Column
         }
         if (settings.loaded && !settings.ready) {
-            StatusBanner(stringResource(R.string.ai_setup_first), YukColors.Warning)
+            if (settings.active != AiProvider.OPhoneLive) StatusBanner(stringResource(R.string.ai_setup_first), YukColors.Warning)
             AiProviderForm(vm)
             return@Column
         }

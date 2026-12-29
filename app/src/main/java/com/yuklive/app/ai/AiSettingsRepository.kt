@@ -1,5 +1,6 @@
 package com.yuklive.app.ai
 
+import com.yuklive.app.core.license.LicenseManager
 import android.content.Context
 import com.yuklive.app.core.security.CryptoManager
 import com.yuklive.app.core.settings.enumOr
@@ -33,6 +34,7 @@ data class AiSettings(
 class AiSettingsRepository @Inject constructor(
     @ApplicationContext context: Context,
     private val crypto: CryptoManager,
+    private val license: LicenseManager,
 ) {
     private val prefs = context.getSharedPreferences("ai", Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -43,6 +45,11 @@ class AiSettingsRepository @Inject constructor(
         scope.launch {
             val s = runCatching { decode(crypto.decrypt(prefs.getString(KEY, "").orEmpty())) }.getOrDefault(AiSettings())
             _settings.value = s.copy(loaded = true)
+            // AI bawaan memakai kode lisensi yang sedang aktif.
+            license.state.collect {
+                val code = AiProfile(key = license.code().orEmpty())
+                _settings.update { now -> now.copy(profiles = now.profiles + (AiProvider.OPhoneLive to code)) }
+            }
         }
     }
 
@@ -60,16 +67,16 @@ class AiSettingsRepository @Inject constructor(
 
     private fun encode(s: AiSettings): String {
         val list = JSONObject()
-        s.profiles.forEach { (p, v) -> list.put(p.name, JSONObject().put("key", v.key).put("model", v.model).put("url", v.baseUrl)) }
+        s.profiles.forEach { (p, v) -> if (p != AiProvider.OPhoneLive) list.put(p.name, JSONObject().put("key", v.key).put("model", v.model).put("url", v.baseUrl)) }
         return JSONObject().put("active", s.active.name).put("list", list).toString()
     }
 
     private fun decode(json: String): AiSettings {
-        if (json.isBlank()) return AiSettings()
+        if (json.isBlank()) return AiSettings(active = AiProvider.shown.first())
         val o = JSONObject(json)
         val list = o.optJSONObject("list")
         return AiSettings(
-            active = enumOr(o.optString("active"), AiProvider.DeepSeek),
+            active = enumOr(o.optString("active"), AiProvider.DeepSeek).takeIf { it in AiProvider.shown } ?: AiProvider.DeepSeek,
             profiles = AiProvider.entries.mapNotNull { p ->
                 list?.optJSONObject(p.name)?.let { p to AiProfile(it.optString("key"), it.optString("model"), it.optString("url")) }
             }.toMap(),

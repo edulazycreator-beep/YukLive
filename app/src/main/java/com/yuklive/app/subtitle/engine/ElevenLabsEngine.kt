@@ -18,12 +18,12 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * Speech-to-text ElevenLabs (Scribe Realtime) lewat WebSocket, memakai API key milik pengguna.
+ * Speech-to-text ElevenLabs (Scribe Realtime) lewat WebSocket, dengan API key pengguna atau lewat server AI bawaan.
  *
  * Biayanya dihitung dari lama audio yang dikirim, jadi sambungan ditutup kalau lama tidak ada suara dan
  * dibuka lagi begitu ada suara. Suara selama menyambung disimpan dulu, supaya kata pertama tidak hilang.
  */
-class ElevenLabsEngine(private val apiKey: String, private val listener: TranscriptionListener) : TranscriptionEngine {
+class ElevenLabsEngine(private val access: ElevenAccess, private val listener: TranscriptionListener) : TranscriptionEngine {
     override val usesFeed = true
 
     /** Semua keadaan di bawah hanya disentuh di thread ini. */
@@ -116,7 +116,7 @@ class ElevenLabsEngine(private val apiKey: String, private val listener: Transcr
     }
 
     private fun connect() {
-        val request = request(apiKey, language)
+        val request = request(access, language)
         socket = http.newWebSocket(request, object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) = run { if (webSocket === socket) message(text) }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
@@ -125,7 +125,7 @@ class ElevenLabsEngine(private val apiKey: String, private val listener: Transcr
             }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 val code = response?.code
-                run { if (webSocket === socket) lost(if (code == 401 || code == 403) "auth" else "network") }
+                run { if (webSocket === socket) lost(refusal(code)) }
             }
         })
     }
@@ -148,6 +148,14 @@ class ElevenLabsEngine(private val apiKey: String, private val listener: Transcr
     /** Keterangan bunyi seperti "(tepuk tangan)" bukan ucapan. */
     private fun clean(o: JSONObject): String? = o.optString("text").replace(NOTES, " ").trim().ifEmpty { null }
 
+    /** Arti penolakan saat menyambung. */
+    private fun refusal(code: Int?): String = when {
+        code == 401 || code == 403 -> "auth"
+        access.builtIn && code == 402 -> "quota"
+        access.builtIn && code == 503 -> "service"
+        else -> "network"
+    }
+
     private fun lost(error: String?) {
         ready = false
         socket?.cancel()
@@ -161,6 +169,8 @@ class ElevenLabsEngine(private val apiKey: String, private val listener: Transcr
         }
         if (error != null) {
             failures++
+            // Server bawaan yang tidak menjawab terus-menerus: lebih baik pindah mesin daripada subtitle mati.
+            if (access.builtIn && failures >= 5) return lost("service")
             retryAt = SystemClock.elapsedRealtime() + min(20_000L, 700L shl min(failures, 5))
             if (failures >= 2) listener.onError("network")
         }
@@ -174,18 +184,20 @@ class ElevenLabsEngine(private val apiKey: String, private val listener: Transcr
         private const val MAX_WAITING = 80
         private const val IDLE_MS = 12_000L
         private val NOTES = Regex("[(\\[][^)\\]]*[)\\]]")
-        private val FATAL = setOf("auth", "quota", "terms")
+        private val FATAL = setOf("auth", "quota", "terms", "service")
 
         private val http by lazy { OkHttpClient.Builder().pingInterval(15, TimeUnit.SECONDS).connectTimeout(8, TimeUnit.SECONDS).build() }
 
         /** Hanya diganti saat diuji. */
         internal var server = "https://api.elevenlabs.io"
 
-        private fun request(key: String, language: String): Request {
+        private fun request(access: ElevenAccess, language: String): Request {
             val code = language.substringBefore('-').lowercase()
-            val url = "$server/v1/speech-to-text/realtime?model_id=scribe_v2_realtime&audio_format=pcm_16000" +
+            val url = "${access.server}/v1/speech-to-text/realtime?model_id=scribe_v2_realtime&audio_format=pcm_16000" +
                 "&commit_strategy=vad&vad_silence_threshold_secs=0.8" + if (code.isEmpty() || code == "auto") "" else "&language_code=$code"
-            return Request.Builder().url(url).header("xi-api-key", key).build()
+            return Request.Builder().url(url).apply {
+                if (access.builtIn) header("Authorization", "Bearer ${access.token}") else header("xi-api-key", access.token)
+            }.build()
         }
 
         /** Arti pesan kesalahan dari server; null = bukan kesalahan. */
@@ -193,6 +205,7 @@ class ElevenLabsEngine(private val apiKey: String, private val listener: Transcr
             "auth_error" -> "auth"
             "quota_exceeded" -> "quota"
             "unaccepted_terms" -> "terms"
+            "service_unavailable" -> "service"
             "error", "rate_limited", "queue_overflow", "resource_exhausted", "session_time_limit_exceeded", "input_error",
             "invalid_request", "chunk_size_exceeded", "insufficient_audio_activity", "transcriber_error" -> "network"
             else -> null
@@ -201,7 +214,7 @@ class ElevenLabsEngine(private val apiKey: String, private val listener: Transcr
         /** Coba sambungkan sekali. @return null = berhasil, selain itu kode kesalahannya. */
         suspend fun check(key: String): String? {
             val result = CompletableDeferred<String?>()
-            val socket = http.newWebSocket(request(key, "auto"), object : WebSocketListener() {
+            val socket = http.newWebSocket(request(ElevenAccess(server, key, false), "auto"), object : WebSocketListener() {
                 override fun onMessage(webSocket: WebSocket, text: String) {
                     val type = runCatching { JSONObject(text).optString("message_type") }.getOrDefault("")
                     if (type == "session_started") result.complete(null) else errorOf(type)?.let(result::complete)

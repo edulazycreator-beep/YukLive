@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><title>Server AI OPhoneLive</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F5F3F4,#14080E);--card:light-dark(#fff,#20131A);--line:light-dark(#E2DCDF,#34242C);--line2:light-dark(#B9AFB5,#6F5F67);--ink:light-dark(#1B1216,#fff);--dim:light-dark(#675B61,#B0A3A9);--go:light-dark(#3B8033,#519D48);--on:light-dark(#fff,#14080E);--soft:light-dark(#2F6B28,#9BD192);--bad:light-dark(#D42A20,#FF6A61)}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Host Grotesk",system-ui,sans-serif}
+main{max-width:860px;margin:auto;padding:24px 16px 64px}
+header{display:flex;align-items:center;gap:14px;margin-bottom:20px}header svg{width:48px;height:48px;flex:none}header p{margin:2px 0 0}header button{margin-left:auto}
+h1{font-size:28px;line-height:1.1;margin:0}h2{font-size:20px;line-height:1.25;margin:0 0 4px}p{margin:0 0 12px}
+.dim{color:var(--dim)}.err{color:var(--bad);margin:10px 0 0}.ok{color:var(--soft);margin:10px 0 0}.err:empty,.ok:empty{display:none}
+form,section{background:var(--card);border:1px solid var(--line);padding:18px;margin-bottom:16px}
+label{display:block;font-weight:500;margin:12px 0 6px}
+input,textarea,select{width:100%;font-family:inherit;font-size:16px;line-height:1.4;color:var(--ink);background:var(--bg);border:1px solid var(--line2);padding:10px 12px;min-height:46px;border-radius:0}
+button{font-family:inherit;font-size:16px;font-weight:600;line-height:1.2;min-height:46px;padding:10px 18px;border-radius:99px;border:1px solid var(--line2);background:none;color:var(--ink);cursor:pointer}
+.go{background:var(--go);border-color:var(--go);color:var(--on)}button:disabled{opacity:.45}.small{min-height:44px;font-size:15px;padding:8px 14px}
+:focus-visible{outline:3px solid var(--soft);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;align-items:center}
+.grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center}.grid b{font-weight:500}.grid.h{color:var(--dim);font-size:14px;margin:12px 0 6px}.grid+.grid{margin-top:8px}
+.grid.p{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr) minmax(0,.7fr) minmax(0,1.05fr);gap:6px;font-size:15px}.grid.p input{padding:10px 8px}
+.pack{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,.8fr) minmax(0,1.3fr) 44px;gap:6px;margin-top:8px}.pack input{padding:10px 8px}.pack button{padding:0;border-radius:0}
+.buyer{border-top:1px solid var(--line);padding:14px 0}.buyer p{margin:2px 0 0}
+</style></head><body><main>
+<header><svg viewBox="0 0 100 100" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M26,14H50A12,12 0,0 1,62,26V50A12,12 0,0 1,50,62H26A12,12 0,0 1,14,50V26A12,12 0,0 1,26,14ZM38,26H62A12,12 0,0 1,74,38V62A12,12 0,0 1,62,74H38A12,12 0,0 1,26,62V38A12,12 0,0 1,38,26ZM50,38H74A12,12 0,0 1,86,50V74A12,12 0,0 1,74,86H50A12,12 0,0 1,38,74V50A12,12 0,0 1,50,38ZM50,38H62V50A12,12 0,0 1,50,62H38V50A12,12 0,0 1,50,38Z"/><path fill="#519D48" d="M50,38H62V50A12,12 0,0 1,50,62H38V50A12,12 0,0 1,50,38Z"/></svg>
+<div><h1>Server AI</h1><p class="dim" id="status">OPhoneLive</p></div><button class="small" id="out" hidden>Keluar</button></header>
+
+<form id="login" hidden style="max-width:440px"><h2>Masuk</h2><label for="pw">Kata sandi</label><input id="pw" type="password" autocomplete="current-password"><p class="err" role="alert"></p><div class="row"><button class="go">Masuk</button></div></form>
+
+<div id="app" hidden>
+<section id="todo" hidden><h2>Belum siap dipakai</h2><p class="dim" id="todo-t" style="margin:0"></p></section>
+
+<form id="f-plans"><h2>Kuota tiap paket</h2><p class="dim">Kenaikan langsung berlaku untuk semua pembeli. Penurunan hanya untuk lisensi yang dibuat setelahnya.</p>
+<div class="grid h"><span>Paket</span><span>Kredit AI</span><span>Subtitle (jam)</span></div>
+<div class="grid"><b>1 Bulan</b><input id="c1" inputmode="numeric" aria-label="Kredit 1 Bulan"><input id="h1" inputmode="decimal" aria-label="Jam subtitle 1 Bulan"></div>
+<div class="grid"><b>1 Tahun<br><span class="dim" style="font-size:14px">per bulan</span></b><input id="c2" inputmode="numeric" aria-label="Kredit 1 Tahun"><input id="h2" inputmode="decimal" aria-label="Jam subtitle 1 Tahun"></div>
+<div class="grid"><b>Selamanya<br><span class="dim" style="font-size:14px">sekali saja</span></b><input id="c3" inputmode="numeric" aria-label="Kredit Selamanya"><input id="h3" inputmode="decimal" aria-label="Jam subtitle Selamanya"></div>
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan kuota</button></div></form>
+
+<form id="f-price"><h2>Harga lisensi</h2><p class="dim">Tampil di aplikasi begitu layar Lisensi dibuka. Kode yang sudah terjual tidak terpengaruh. Harga coret untuk promo, boleh kosong.</p>
+<div class="grid p h"><span>Paket</span><span>Rupiah</span><span>B$</span><span>Coret (Rp)</span></div>
+<div class="grid p"><b>1 Bulan</b><input id="r1" inputmode="numeric" aria-label="Rupiah 1 Bulan"><input id="d1" inputmode="decimal" aria-label="Dolar Brunei 1 Bulan"><input id="w1" inputmode="numeric" aria-label="Harga coret 1 Bulan"></div>
+<div class="grid p"><b>1 Tahun</b><input id="r2" inputmode="numeric" aria-label="Rupiah 1 Tahun"><input id="d2" inputmode="decimal" aria-label="Dolar Brunei 1 Tahun"><input id="w2" inputmode="numeric" aria-label="Harga coret 1 Tahun"></div>
+<div class="grid p"><b>Selamanya</b><input id="r3" inputmode="numeric" aria-label="Rupiah Selamanya"><input id="d3" inputmode="decimal" aria-label="Dolar Brunei Selamanya"><input id="w3" inputmode="numeric" aria-label="Harga coret Selamanya"></div>
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan harga</button></div></form>
+
+<form id="f-cost"><h2>Kredit yang dipakai tiap fitur</h2><p class="dim">Sekali tekan. Saran klip dihitung kira-kira per jam rekaman.</p>
+<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label for="k-titles">Judul</label><input id="k-titles" inputmode="numeric"><label for="k-clips">Saran klip</label><input id="k-clips" inputmode="numeric"><label for="k-chat">Asisten chat</label><input id="k-chat" inputmode="numeric"><label for="k-overlay">Buat overlay</label><input id="k-overlay" inputmode="numeric"></div>
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button></div></form>
+
+<form id="f-packs"><h2>Paket isi ulang</h2><p class="dim">Pilihan ini tampil di aplikasi dan mengarah ke WhatsApp-mu.</p>
+<div class="pack dim" style="font-size:14px;margin:0"><span>Kredit AI</span><span>Subtitle (jam)</span><span>Harga (Rp)</span></div><div id="packs"></div>
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button><button type="button" id="add">Tambah pilihan</button></div></form>
+
+<form id="f-buyer"><h2>Isi ulang atau bonus</h2><p class="dim">Isi setelah pembayarannya masuk. Tidak hangus saat kuota bulanan diperbarui.</p>
+<label for="dev">Pesan WhatsApp atau ID HP pembeli</label><textarea id="dev" rows="3" placeholder="OPL-XXXX-XXXX-XXXX"></textarea>
+<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label for="b-c">Tambah kredit AI</label><label for="b-h">Tambah subtitle (jam)</label><input id="b-c" inputmode="numeric" placeholder="0"><input id="b-h" inputmode="decimal" placeholder="0"></div>
+<label for="b-n">Nama pembeli, boleh kosong</label><input id="b-n" maxlength="60" autocomplete="off">
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Tambahkan</button></div></form>
+
+<section><h2>Pembeli</h2><input id="find" type="search" placeholder="Cari nama atau ID HP" aria-label="Cari pembeli" style="margin:8px 0 14px"><p class="dim" id="none">Belum ada yang memakai AI bawaan.</p><div id="buyers"></div></section>
+
+<form id="f-ai"><h2>AI teks</h2><p class="dim" id="s-ai"></p>
+<label for="a-base">Alamat</label><input id="a-base" inputmode="url" autocapitalize="none" spellcheck="false"><label for="a-model">Model</label><input id="a-model" autocapitalize="none" spellcheck="false">
+<label for="a-key">API key baru</label><input id="a-key" type="password" autocomplete="off" placeholder="Kosongkan kalau tidak diganti">
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button><button type="button" data-test="ai">Tes sambungan</button></div></form>
+
+<form id="f-el"><h2>Subtitle ElevenLabs</h2><p class="dim" id="s-el"></p>
+<label for="e-model">Model</label><input id="e-model" autocapitalize="none" spellcheck="false">
+<label for="e-key">API key baru</label><input id="e-key" type="password" autocomplete="off" placeholder="Kosongkan kalau tidak diganti">
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button><button type="button" data-test="subtitle">Tes sambungan</button></div></form>
+
+<form id="f-pub"><h2>Kunci publik lisensi</h2><p class="dim">Dari halaman Pembuat kode lisensi, tombol "Salin kunci publik". Jangan tempel file cadangan kuncinya di sini.</p>
+<label for="pub">Kunci publik</label><textarea id="pub" rows="4" spellcheck="false"></textarea><p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button></div></form>
+</div></main>
+<script>{
+const $=i=>document.getElementById(i),F=['titles','clips','chat','overlay'],P={1:'1 Bulan',2:'1 Tahun',3:'Selamanya'};let S=null
+const api=async(path,body)=>{let r;try{r=await fetch('/admin/api/'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-OPL-Admin':'1'},body:body===undefined?undefined:JSON.stringify(body)})}catch{throw Error('Server tidak bisa dihubungi.')}
+ const o=await r.json().catch(()=>({}));if(r.ok)return o;if(r.status===401&&path!=='login')gate();throw Error(o.error?.message||'Gagal. Coba lagi.')}
+const gate=()=>{$('app').hidden=$('out').hidden=true;$('login').hidden=false;$('status').textContent='OPhoneLive'}
+const num=(v,name)=>{const s=String(v).trim().replace(/\s/g,'');if(s==='')return 0;const n=Number(/^\d{1,3}(\.\d{3})+$/.test(s)?s.replace(/\./g,''):s.replace(',','.'));if(!Number.isFinite(n)||n<0)throw Error(name+' harus berupa angka.');return n}
+const int=(v,n)=>Math.round(num(v,n)),mins=(v,n)=>Math.round(num(v,n)*60)
+const hours=m=>(m/60).toLocaleString('id-ID',{maximumFractionDigits:2,useGrouping:false}),show=s=>{const m=Math.round(s/60);return m<60?m+' menit':hours(m)+' jam'}
+const day=n=>new Date(n*864e5).toLocaleDateString('id-ID',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'})
+function on(id,job,done){$(id).onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('.row button'),t=b.textContent,er=f.querySelector('.err'),ok=f.querySelector('.ok');er.textContent='';if(ok)ok.textContent='';b.disabled=true;b.textContent='Sebentar…'
+ try{const m=await job();if(ok)ok.textContent=m||'Tersimpan. Langsung berlaku.'}catch(x){er.textContent=x.message}b.disabled=false;b.textContent=t}}
+function pack(p={credits:0,minutes:0,rupiah:0}){const d=document.createElement('div');d.className='pack';for(const[v,l]of[[p.credits||'','Kredit AI'],[p.minutes?hours(p.minutes):'','Jam subtitle'],[p.rupiah||'','Harga rupiah']]){const i=document.createElement('input');i.value=v;i.setAttribute('aria-label',l);i.inputMode='decimal';d.append(i)}
+ const x=document.createElement('button');x.type='button';x.textContent='✕';x.setAttribute('aria-label','Hapus pilihan');x.onclick=()=>d.remove();d.append(x);$('packs').append(d)}
+async function load(fill=true){S=await api('state');$('login').hidden=true;$('app').hidden=$('out').hidden=false;const c=S.config
+ const miss=[];if(!c.publicKey)miss.push('kunci publik lisensi');if(!S.hasAiKey)miss.push('API key AI teks');if(!S.hasElevenKey)miss.push('API key ElevenLabs');$('todo').hidden=!miss.length;$('todo-t').textContent='Masih perlu diisi di bawah: '+miss.join(', ')+'.'
+ $('status').textContent=S.buyers.length+' HP terdaftar'+(S.live?', '+S.live+' memakai subtitle sekarang':'')
+ const st=(k,p)=>(k?'API key sudah tersimpan.':'API key belum diisi.')+(p?' Kesalahan terakhir, '+p+'.':'');$('s-ai').textContent=st(S.hasAiKey,S.problems.ai);$('s-el').textContent=st(S.hasElevenKey,S.problems.subtitle)
+ if(fill){for(const i of[1,2,3]){$('c'+i).value=S.plans[i].credits;$('h'+i).value=hours(S.plans[i].minutes);const p=c.prices[i];$('r'+i).value=p.rupiah;$('d'+i).value=String(p.bnd).replace('.',',');$('w'+i).value=p.was||''}for(const k of F)$('k-'+k).value=c.cost[k]??0;$('packs').replaceChildren();(c.packs||[]).forEach(pack);$('a-base').value=c.aiBase;$('a-model').value=c.aiModel;$('e-model').value=c.elevenModel;$('pub').value=c.publicKey}
+ draw()}
+function draw(){const q=$('find').value.trim().toLowerCase(),l=S.buyers.filter(b=>!q||(b.name+' '+b.id).toLowerCase().includes(q));$('none').hidden=l.length>0;$('none').textContent=S.buyers.length?'Tidak ada yang cocok.':'Belum ada yang memakai AI bawaan.'
+ $('buyers').replaceChildren(...l.slice(0,100).map(b=>{const d=document.createElement('div');d.className='buyer';const line=(t,c)=>{const p=document.createElement('p');p.textContent=t;if(c)p.className=c;d.append(p)}
+  const h=document.createElement('b');h.textContent=b.name||b.id;d.append(h);if(b.name)line(b.id,'dim');line(b.plan?`${P[b.plan]}, ${b.until?(b.until<S.today?'berakhir ':'sampai ')+day(b.until):'tanpa batas waktu'}`:'Belum memakai lisensinya','dim')
+  if(b.plan)line(`Kredit terpakai ${b.used} dari ${b.total}, subtitle ${show(b.usedSec)} dari ${show(b.totalSec)}`);if(b.extra||b.extraSec)line(`Sisa isi ulang: ${b.extra} kredit, ${show(b.extraSec)} subtitle`);line(`Sejak awal: ${b.everCredits} kredit, ${show(b.everSec)} subtitle`,'dim');if(b.blocked)line('AI bawaannya diblokir','err')
+  const r=document.createElement('div');r.className='row';r.style.marginTop='10px';const btn=(t,f)=>{const x=document.createElement('button');x.type='button';x.className='small';x.textContent=t;x.onclick=()=>f(x);r.append(x)}
+  btn('Isi ulang',()=>{$('dev').value=b.id;$('b-n').value=b.name;$('f-buyer').scrollIntoView();$('b-c').focus()});btn(b.blocked?'Buka blokir':'Blokir AI',async x=>{x.disabled=true;try{await api('buyer',{device:b.id,blocked:!b.blocked});await load(false)}catch(e){x.disabled=false;x.textContent=e.message}});d.append(r);return d}))}
+$('find').oninput=draw;$('add').onclick=()=>pack()
+on('login',async()=>{await api('login',{password:$('pw').value});$('pw').value='';await load()})
+$('out').onclick=async()=>{try{await api('logout',{})}catch{}gate()}
+const save=async(b,m)=>{await api('config',b);await load(false);return m}
+on('f-plans',()=>save({plans:Object.fromEntries([1,2,3].map(i=>[i,{credits:int($('c'+i).value,'Kredit'),minutes:mins($('h'+i).value,'Jam subtitle')}]))}))
+on('f-price',()=>save({prices:Object.fromEntries([1,2,3].map(i=>[i,{rupiah:int($('r'+i).value,'Harga rupiah'),bnd:Math.round(num($('d'+i).value,'Harga B$')*100)/100,was:int($('w'+i).value,'Harga coret')}]))}))
+on('f-cost',()=>save({cost:Object.fromEntries(F.map(k=>[k,int($('k-'+k).value,'Kredit')]))}))
+on('f-packs',()=>save({packs:[...$('packs').children].map(d=>{const[c,h,r]=d.querySelectorAll('input');return{credits:int(c.value,'Kredit'),minutes:mins(h.value,'Jam subtitle'),rupiah:int(r.value,'Harga')}})}))
+on('f-ai',async()=>{const moved=$('a-base').value.trim()!==S.config.aiBase&&!$('a-key').value;const m=await save({aiBase:$('a-base').value,aiModel:$('a-model').value,aiKey:$('a-key').value});$('a-key').value='';return moved?'Tersimpan. Alamatnya berganti, jadi isi API key yang baru.':m})
+on('f-el',async()=>{const m=await save({elevenModel:$('e-model').value,elevenKey:$('e-key').value});$('e-key').value='';return m})
+on('f-pub',()=>save({publicKey:$('pub').value}))
+on('f-buyer',async()=>{const credits=int($('b-c').value,'Kredit'),minutes=mins($('b-h').value,'Jam subtitle'),name=$('b-n').value.trim();if(!credits&&!minutes&&!name)throw Error('Isi kredit atau jam subtitle yang ditambahkan.');const r=await api('buyer',{device:$('dev').value,credits,minutes,...(name?{name}:{})});for(const i of['dev','b-c','b-h','b-n'])$(i).value='';await load(false);return`${name||r.id}: sisa isi ulang sekarang ${r.extra} kredit dan ${show(r.extraSec)} subtitle.`})
+document.querySelectorAll('[data-test]').forEach(b=>b.onclick=async()=>{const f=b.closest('form'),er=f.querySelector('.err'),ok=f.querySelector('.ok'),t=b.textContent;er.textContent=ok.textContent='';b.disabled=true;b.textContent='Mencoba…';try{await api('test?what='+b.dataset.test,{});ok.textContent='Tersambung.'}catch(e){er.textContent=e.message}b.disabled=false;b.textContent=t})
+load().catch(e=>{if($('login').hidden)gate();if(!/Masuk/.test(e.message))$('login').querySelector('.err').textContent=e.message})
+}</script></body></html>

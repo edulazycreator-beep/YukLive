@@ -88,4 +88,6 @@ data class RecognizerState(
     val status: RecognizerStatus = RecognizerStatus.Off,
     val partial: String = "",
     val errorCode: String? = null,
+    /** Alasan subtitle bawaan pindah ke mesin gratis; null = tidak pindah. */
+    val backup: String? = null,
 )

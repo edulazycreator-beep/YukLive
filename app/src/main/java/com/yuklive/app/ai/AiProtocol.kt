@@ -5,10 +5,17 @@ import org.json.JSONObject
 
 /** Penyedia AI. Claude memakai format aslinya sendiri, yang lain format OpenAI. */
 enum class AiProvider(val label: String, val baseUrl: String, val defaultModel: String) {
+    /** AI bawaan lewat server pengembang; key-nya adalah kode lisensi, dan modelnya ditentukan server. */
+    OPhoneLive("OPhoneLive", "$AI_SERVER/v1", "opl"),
     DeepSeek("DeepSeek", "https://api.deepseek.com", "deepseek-flash"),
     OpenAi("ChatGPT", "https://api.openai.com/v1", ""),
     Claude("Claude", "https://api.anthropic.com/v1", "claude-haiku-5-5"),
-    Custom("Custom", "", ""),
+    Custom("Custom", "", "");
+
+    companion object {
+        /** Yang bisa dipilih pengguna. */
+        val shown: List<AiProvider> = entries.filter { it != OPhoneLive || BuiltInAi.offered }
+    }
 }
 
 /** Isian pengguna untuk satu penyedia. */
@@ -21,6 +28,7 @@ data class AiTarget(val provider: AiProvider, val profile: AiProfile) {
 
     /** Yang masih kurang sebelum bisa dipakai. */
     val missing: AiProblem? get() = when {
+        provider == AiProvider.OPhoneLive && profile.key.isBlank() -> AiProblem.NoLicense
         provider == AiProvider.Custom && base.isEmpty() -> AiProblem.NoAddress
         provider == AiProvider.Custom && !base.startsWith("https://") -> AiProblem.NotHttps
         // Server custom ada yang tidak memakai key.
@@ -29,7 +37,7 @@ data class AiTarget(val provider: AiProvider, val profile: AiProfile) {
     }
 }
 
-enum class AiProblem { NoKey, NoAddress, NotHttps, NoModel, BadKey, NoCredit, TooMany, NotFound, Server, Network, Refused, TooLong, BadAnswer }
+enum class AiProblem { NoLicense, NoKey, NoAddress, NotHttps, NoModel, BadKey, NoCredit, TooMany, NotFound, Server, Network, Refused, TooLong, BadAnswer, NoBuiltInCredit, Rejected }
 
 class AiException(val problem: AiProblem, val detail: String = "") : Exception(detail)
 
@@ -57,10 +65,15 @@ object AiProtocol {
         }
     }
 
+    fun quota(code: String) = HttpCall(AiProvider.OPhoneLive.baseUrl + "/quota", headers(AiTarget(AiProvider.OPhoneLive, AiProfile(code))), null)
+
     fun models(t: AiTarget) = HttpCall(t.base + "/models" + if (t.provider == AiProvider.Claude) "?limit=100" else "", headers(t), null)
 
-    /** @param limited false = tanpa batas panjang jawaban, untuk server yang menolak parameternya. */
-    fun ask(t: AiTarget, system: String, user: String, limited: Boolean = true): HttpCall {
+    /**
+     * @param limited false = tanpa batas panjang jawaban, untuk server yang menolak parameternya.
+     * @param task nama fitur, dipakai AI bawaan untuk menghitung kreditnya.
+     */
+    fun ask(t: AiTarget, system: String, user: String, limited: Boolean = true, task: String = ""): HttpCall {
         val body = JSONObject().put("model", t.model)
         val messages = JSONArray()
         if (t.provider == AiProvider.Claude) {
@@ -73,7 +86,8 @@ object AiProtocol {
         body.put("messages", messages)
         // Tugasnya ringan: tanpa mode berpikir jawabannya jauh lebih cepat.
         if (t.provider == AiProvider.DeepSeek) body.put("thinking", JSONObject().put("type", "disabled"))
-        return HttpCall(t.base + if (t.provider == AiProvider.Claude) "/messages" else "/chat/completions", headers(t), body.toString())
+        return HttpCall(t.base + if (t.provider == AiProvider.Claude) "/messages" else "/chat/completions",
+            if (t.provider == AiProvider.OPhoneLive) headers(t) + ("X-OPL-Task" to task) else headers(t), body.toString())
     }
 
     /** Server menolak batas panjang jawaban? Coba lagi tanpa itu. */

@@ -92,6 +92,8 @@ class SubtitleEngine @Inject constructor(
 
     private var engine: TranscriptionEngine? = null
     private var monitoring = false
+    /** Kuota atau server AI bawaan habis di tengah jalan: alasannya, dan mesin gratis yang dipakai sampai subtitle dinyalakan lagi. */
+    private var backup: String? = null
     private var testJob: kotlinx.coroutines.Job? = null
 
     private val pcmListener = PcmListener { samples, length, rate, channels ->
@@ -105,16 +107,17 @@ class SubtitleEngine @Inject constructor(
         scope.launch {
             var lastKey: Any? = null
             // ElevenLabs dibayar per menit audio, jadi hanya mendengar selama Studio, siaran, atau layar subtitle dibuka.
-            combine(repository.config, studioOn, screenOn, elevenLabs.key) { c, studio, screen, key ->
+            combine(repository.config, studioOn, screenOn, elevenLabs.access) { c, studio, screen, key ->
                 val used = c.engine != SpeechEngineType.ElevenLabs || studio || screen
                 Triple(c, used && c.enabled || studio && c.voiceCommands, key)
-            }.collect { (c, listen, apiKey) ->
+            }.collect { (c, listen, access) ->
                 config = c
                 offsetOverride?.let { o -> if (o.first == c.style.offsetX && o.second == c.style.offsetY) offsetOverride = null }
                 synchronized(lock) { version++ }
-                val key = listOf(listen, c.engine, c.language, c.voskModel, if (c.engine == SpeechEngineType.ElevenLabs) apiKey else null)
+                val key = listOf(listen, c.engine, c.language, c.voskModel, if (c.engine == SpeechEngineType.ElevenLabs) access else null)
                 if (key != lastKey) {
                     lastKey = key
+                    backup = null
                     if (listen) startRecognition() else stopRecognition()
                 }
             }
@@ -194,6 +197,11 @@ class SubtitleEngine @Inject constructor(
     private fun startRecognition() {
         stopRecognition()
         val c = config
+        val type = when {
+            backup == null -> c.engine
+            c.voskModel?.let(voskModels::isInstalled) == true -> SpeechEngineType.Vosk
+            else -> SpeechEngineType.Android
+        }
         val listener = object : TranscriptionListener {
             override fun onPartial(text: String) = onUpdate(text, final = false, record = true)
             override fun onFinal(text: String) = onUpdate(text, final = true, record = true)
@@ -201,10 +209,18 @@ class SubtitleEngine @Inject constructor(
                 _recognizer.update { it.copy(status = if (listening) RecognizerStatus.Listening else it.status) }
             }
             override fun onError(code: String) {
+                if (type == SpeechEngineType.ElevenLabs && elevenLabs.builtIn.value && code in BACKUP) {
+                    scope.launch {
+                        if (backup != null || engine == null || config.engine != SpeechEngineType.ElevenLabs) return@launch
+                        backup = code
+                        startRecognition()
+                    }
+                    return
+                }
                 _recognizer.update { it.copy(status = RecognizerStatus.Error, errorCode = code) }
             }
         }
-        val e: TranscriptionEngine = when (c.engine) {
+        val e: TranscriptionEngine = when (type) {
             SpeechEngineType.Android -> AndroidSpeechEngine(context, listener)
             SpeechEngineType.Vosk -> {
                 val name = c.voskModel
@@ -215,23 +231,23 @@ class SubtitleEngine @Inject constructor(
                 VoskEngine(voskModels.modelDir(name), listener)
             }
             SpeechEngineType.ElevenLabs -> {
-                val key = elevenLabs.key.value ?: return // masih dibaca; dimulai lagi begitu siap
-                if (key.isEmpty()) {
-                    _recognizer.value = RecognizerState(RecognizerStatus.Error, errorCode = "nokey")
+                val access = elevenLabs.current() ?: return // masih dibaca; dimulai lagi begitu siap
+                if (access.token.isEmpty()) {
+                    _recognizer.value = RecognizerState(RecognizerStatus.Error, errorCode = if (access.builtIn) "nolicense" else "nokey")
                     return
                 }
-                ElevenLabsEngine(key, listener)
+                ElevenLabsEngine(access, listener)
             }
         }
         engine = e
-        _recognizer.value = RecognizerState(RecognizerStatus.Starting)
+        _recognizer.value = RecognizerState(RecognizerStatus.Starting, backup = backup)
         if (e.usesFeed) {
             mixer.addPcmListener(pcmListener)
             mixer.acquireMonitor()
             monitoring = true
         }
         // "Otomatis" hanya dikenal ElevenLabs.
-        e.start(if (c.language == SubtitleConfig.AUTO && c.engine != SpeechEngineType.ElevenLabs) "id-ID" else c.language)
+        e.start(if (c.language == SubtitleConfig.AUTO && type != SpeechEngineType.ElevenLabs) "id-ID" else c.language)
     }
 
     private fun stopRecognition() {
@@ -347,4 +363,8 @@ class SubtitleEngine @Inject constructor(
 
     fun exportSrt(): String = TranscriptFormat.srt(transcriptSnapshot())
     fun exportTxt(): String = TranscriptFormat.txt(transcriptSnapshot())
+
+    private companion object {
+        val BACKUP = setOf("auth", "quota", "service")
+    }
 }

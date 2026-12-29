@@ -34,7 +34,7 @@ enum class RedeemResult { Done, NotCode, OtherPhone, Ended, NotOpenYet }
  * ID-nya tertulis di dalamnya.
  */
 @Singleton
-class LicenseManager @Inject constructor(@ApplicationContext private val context: Context) {
+class LicenseManager @Inject constructor(@ApplicationContext private val context: Context, val prices: PriceList) {
     private val prefs = context.getSharedPreferences("license", Context.MODE_PRIVATE)
 
     /** Berubah kalau HP disetel ulang pabrik, atau kalau aplikasi ditandatangani dengan kunci lain. */
@@ -78,6 +78,10 @@ class LicenseManager @Inject constructor(@ApplicationContext private val context
     fun refresh() {
         if (!busy) _state.value = read()
     }
+
+    /** Kode lisensi yang sedang berlaku, tanpa isi pesan di sekitarnya; null = paket Gratis. */
+    fun code(): String? =
+        if (_state.value.pro) prefs.getString("code", null)?.let(LicenseCode::find)?.let { "${LicenseCode.PREFIX}-$it" } else null
 
     /** @param message kode, atau seluruh isi pesan yang memuat kodenya. */
     fun redeem(message: String): RedeemResult {

@@ -3,7 +3,7 @@ package com.yuklive.app.core.license
 import com.yuklive.app.R
 
 /**
- * Paket lisensi. Semua harga dan lama berlakunya hanya diatur di sini.
+ * Paket lisensi. Harga di sini hanya bawaan; yang tampil bisa diubah di server, lihat [PriceList].
  * @param id nomor paket di dalam kode lisensi; jangan diubah setelah ada yang terjual.
  * @param days lama berlaku; 0 = tanpa batas waktu.
  */
@@ -28,6 +28,12 @@ enum class ProFeature(val label: Int, val description: Int) {
     Replay(R.string.pro_replay, R.string.pro_replay_desc),
     Multiview(R.string.pro_multiview, R.string.pro_multiview_desc),
     CleanRecord(R.string.pro_clean, R.string.pro_clean_desc),
+    BuiltInAi(R.string.pro_ai, R.string.pro_ai_desc);
+
+    companion object {
+        /** AI bawaan baru ditawarkan setelah servernya ada. */
+        val offered: List<ProFeature> = entries.filter { it != BuiltInAi || com.yuklive.app.ai.BuiltInAi.offered }
+    }
 }
 
 /** Nomor WhatsApp penjual, tanpa tanda + dan spasi. */

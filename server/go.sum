@@ -1,0 +1,8 @@
+github.com/coder/websocket v1.8.17 h1:nA5x7JVYEZI8GU0EG97skw9fhLA7pmsODOSM8En1JdU=
+github.com/coder/websocket v1.8.17/go.mod h1:slZlZ2RCpBuY7SoXP2ua+STdhFHqyi8S9HbNrP06H18=
+github.com/golang/crypto v0.62.0 h1:cHKVk2XYucFdvGj8H5n9SxFugirZOEca5r4ns3qbbvA=
+github.com/golang/crypto v0.62.0/go.mod h1:qywgRrkk8CUzHAezvsBJWGQjrBXHTAgebh8POubonFg=
+github.com/golang/net v0.65.0 h1:35RfarHKN8M4kAU8en6HEBx+7Pw/hmdwhFWS+vZphI8=
+github.com/golang/net v0.65.0/go.mod h1:ZX1VKpGHFtZWlJzoohc4zR6CQMLvEsAdDFWxAOLWRwQ=
+github.com/golang/text v0.45.0 h1:IJ6OBR3mfkWA/vamWHjvMXQdZDVkei+p/JBl4z30xdk=
+github.com/golang/text v0.45.0/go.mod h1:HyjXI45nxFL2/k49Jgo8aVuS9htpab6JRFtRaNntmaU=

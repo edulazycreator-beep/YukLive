@@ -44,7 +44,12 @@ fun AiProviderForm(vm: AiViewModel) {
     val custom = provider == AiProvider.Custom
 
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
-        ScrollPills(AiProvider.entries.map { it.label }, provider.ordinal, { vm.setProvider(AiProvider.entries[it]) })
+        ScrollPills(AiProvider.shown.map { it.label }, AiProvider.shown.indexOf(provider), { vm.setProvider(AiProvider.shown[it]) })
+        if (provider == AiProvider.OPhoneLive) {
+            AiQuotaCard(vm.builtIn)
+            Note(stringResource(R.string.builtin_privacy))
+            return@Column
+        }
         // Isian disimpan sendiri di layar supaya kursor tidak melompat, lalu disimpan setelah berhenti mengetik.
         if (custom) SavedField(provider, profile.baseUrl, R.string.ai_base_url, "https://…/v1") { v -> vm.edit { it.copy(baseUrl = v) } }
         SavedField(provider, profile.key, R.string.ai_key, if (custom) stringResource(R.string.ai_key_optional) else null, password = true) { v ->

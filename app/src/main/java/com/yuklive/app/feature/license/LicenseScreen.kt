@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.license
 
+import com.yuklive.app.core.license.Price
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -76,9 +77,9 @@ import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 /** 29000 → "Rp29.000" */
-private fun rupiah(v: Int) = "Rp" + NumberFormat.getIntegerInstance(Locale.forLanguageTag("id")).format(v)
+internal fun rupiah(v: Int) = "Rp" + NumberFormat.getIntegerInstance(Locale.forLanguageTag("id")).format(v)
 
-private fun dateOf(day: Long): String = DateFormat.getDateInstance(DateFormat.LONG).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(TimeUnit.DAYS.toMillis(day)))
+internal fun dateOf(day: Long): String = DateFormat.getDateInstance(DateFormat.LONG).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(TimeUnit.DAYS.toMillis(day)))
 
 /** "PRO 1 Tahun", atau "Gratis". */
 @Composable
@@ -101,7 +102,9 @@ fun planDetail(s: LicenseState): String {
 fun LicenseScreen(onBack: () -> Unit) {
     val license = LocalLicense.current
     val state by license.state.collectAsStateWithLifecycle()
+    val prices by license.prices.prices.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    LaunchedEffect(license) { license.prices.refresh() }
     var picked by rememberSaveable { mutableStateOf(Plan.Year) }
     var redeeming by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
@@ -143,10 +146,10 @@ fun LicenseScreen(onBack: () -> Unit) {
                 // ---------------- Pilih paket
                 Text(stringResource(R.string.license_pick), style = YukType.TitleSmall, color = YukColors.TextPrimary)
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
-                    Plan.Paid.forEach { p -> PlanRow(p, p == picked) { picked = p } }
+                    Plan.Paid.forEach { p -> PlanRow(p, prices, p == picked) { picked = p } }
                 }
                 PillButton(
-                    stringResource(R.string.license_buy), onClick = { noWhatsApp = !buy(context, picked, state) }, modifier = Modifier.fillMaxWidth(),
+                    stringResource(R.string.license_buy), onClick = { noWhatsApp = !buy(context, picked, prices.getValue(picked), state) }, modifier = Modifier.fillMaxWidth(),
                     icon = Icons.AutoMirrored.Outlined.Chat,
                 )
                 if (noWhatsApp) StatusBanner(stringResource(R.string.license_no_whatsapp), YukColors.Warning)
@@ -167,7 +170,9 @@ fun LicenseScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun PlanRow(p: Plan, on: Boolean, onPick: () -> Unit) {
+private fun PlanRow(p: Plan, prices: Map<Plan, Price>, on: Boolean, onPick: () -> Unit) {
+    val price = prices.getValue(p)
+    val saved = 100 - (price.rupiah * 100L / (prices.getValue(Plan.Month).rupiah * 12L)).toInt()
     Row(
         Modifier.fillMaxWidth().background(YukColors.Surface).border(if (on) 2.dp else 1.dp, if (on) YukColors.Accent else YukColors.Border)
             .selectable(on, role = Role.RadioButton, onClick = onPick).padding(Dimens.S2),
@@ -180,9 +185,10 @@ private fun PlanRow(p: Plan, on: Boolean, onPick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(stringResource(p.label), style = YukType.TitleSmall, color = YukColors.TextPrimary)
             Text(
-                when (p) {
-                    Plan.Year -> stringResource(R.string.plan_year_hint, 100 - p.rupiah * 100 / (Plan.Month.rupiah * 12))
-                    Plan.Lifetime -> stringResource(R.string.plan_lifetime_hint)
+                when {
+                    p == Plan.Year && saved > 0 -> stringResource(R.string.plan_year_hint, saved)
+                    p == Plan.Year -> stringResource(R.string.plan_year_plain)
+                    p == Plan.Lifetime -> stringResource(R.string.plan_lifetime_hint)
                     else -> stringResource(R.string.plan_month_hint)
                 },
                 style = YukType.BodySmall, color = if (p == Plan.Year) YukColors.AccentSoft else YukColors.TextSecondary,
@@ -190,8 +196,11 @@ private fun PlanRow(p: Plan, on: Boolean, onPick: () -> Unit) {
         }
         Spacer(Modifier.width(Dimens.S1))
         Column(horizontalAlignment = Alignment.End) {
-            Text(rupiah(p.rupiah), style = YukType.TitleSmall, color = YukColors.TextPrimary)
-            Text("B$" + p.ringgitBrunei, style = YukType.BodySmall, color = YukColors.TextSecondary)
+            price.was?.let {
+                Text(rupiah(it), style = YukType.BodySmall.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough), color = YukColors.TextSecondary)
+            }
+            Text(rupiah(price.rupiah), style = YukType.TitleSmall, color = YukColors.TextPrimary)
+            Text("B$" + price.ringgitBrunei, style = YukType.BodySmall, color = YukColors.TextSecondary)
         }
     }
 }
@@ -206,7 +215,7 @@ private fun Compare() {
             YukLabel("PRO", Modifier.width(COLUMN), color = YukColors.AccentSoft)
         }
         listOf(R.string.free_live, R.string.free_inputs, R.string.free_overlay, R.string.free_audio, R.string.free_record).forEach { CompareRow(stringResource(it), null, true) }
-        ProFeature.entries.forEach { CompareRow(stringResource(it.label), stringResource(it.description), false) }
+        ProFeature.offered.forEach { CompareRow(stringResource(it.label), stringResource(it.description), false) }
     }
 }
 
@@ -283,11 +292,16 @@ fun paste(context: Context): String? =
     (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()?.ifEmpty { null }
 
 /** Buka WhatsApp penjual dengan pesan yang sudah berisi paket dan ID HP ini. @return false = tidak bisa dibuka, pesannya disalin. */
-private fun buy(context: Context, plan: Plan, state: LicenseState): Boolean {
+private fun buy(context: Context, plan: Plan, price: Price, state: LicenseState): Boolean {
     val message = context.getString(
-        R.string.license_message, context.getString(plan.label), rupiah(plan.rupiah) + " / B$" + plan.ringgitBrunei, state.device,
+        R.string.license_message, context.getString(plan.label), rupiah(price.rupiah) + " / B$" + price.ringgitBrunei, state.device,
         "${Build.MANUFACTURER} ${Build.MODEL}", BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")",
     ) + (state.lastDay?.let { "\n" + context.getString(R.string.license_message_active, dateOf(it)) } ?: "")
+    return messageSeller(context, message)
+}
+
+/** Buka WhatsApp penjual. @return false = tidak bisa dibuka, pesannya disalin. */
+internal fun messageSeller(context: Context, message: String): Boolean {
     val link = Uri.parse("https://wa.me/$SELLER_WHATSAPP?text=" + Uri.encode(message))
     val opened = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, link)) }.isSuccess
     if (!opened) copy(context, "+$SELLER_WHATSAPP\n$message")

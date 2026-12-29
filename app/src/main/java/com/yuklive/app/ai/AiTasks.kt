@@ -18,7 +18,8 @@ data class ChatQuestion(val author: String, val question: String, val answer: St
 
 data class ChatDigest(val summary: String, val questions: List<ChatQuestion>)
 
-class Prompt(val system: String, val user: String)
+/** @param task nama fitur untuk menghitung kredit AI bawaan; harus sama dengan di server. */
+class Prompt(val system: String, val user: String, val task: String = "")
 
 /** Perintah untuk AI dan pemeriksaan jawabannya. Jawaban tidak pernah dipercaya mentah-mentah. */
 object AiTasks {
@@ -39,6 +40,7 @@ object AiTasks {
             if (topic.isNotBlank()) append("<topic>\n").append(topic.trim().take(2_000)).append("\n</topic>\n")
             if (transcript.isNotEmpty()) append("<transcript>\n").append(sample(transcript, 40_000)).append("\n</transcript>")
         },
+        "titles",
     )
 
     fun readTitles(o: JSONObject): TitleIdeas {
@@ -74,6 +76,7 @@ object AiTasks {
             " Each transcript line starts with its time in seconds. Format: {\"clips\": [{\"start\": seconds, \"end\": seconds, " +
             "\"title\": \"under 80 characters\", \"reason\": \"one short sentence\"}]} with at most 6 clips, best first.",
         "<transcript>\n" + lines(part) + "</transcript>",
+        "clips",
     )
 
     /** Rapikan ke batas ucapan yang sebenarnya; yang waktunya tidak masuk akal atau bertumpuk dibuang. */
@@ -110,11 +113,13 @@ object AiTasks {
         buildString {
             if (about.isNotEmpty()) append("<streamer_said>\n").append(lines(about).takeLast(12_000)).append("</streamer_said>\n")
             append("<chat>\n")
-            messages.takeLast(200).forEach { (who, what) ->
-                append(who.replace('\n', ' ').take(40)).append(": ").append(what.replace('\n', ' ').take(300)).append('\n')
-            }
+            // Chat yang sangat ramai dipotong dari yang paling lama, supaya biayanya tetap wajar.
+            var room = 40_000
+            messages.takeLast(200).map { (who, what) -> who.replace('\n', ' ').take(40) + ": " + what.replace('\n', ' ').take(300) + "\n" }
+                .takeLastWhile { line -> (room - line.length).also { room = it } >= 0 }.forEach { append(it) }
             append("</chat>")
         },
+        "chat",
     )
 
     fun readChat(o: JSONObject): ChatDigest {
@@ -143,6 +148,7 @@ object AiTasks {
             "qr text is the link. At most 6 layers. If the request needs something else (photos, video, music), return the closest text layers, or an empty list.",
         "<request>\n" + request.trim().take(1_500) + "\n</request>" +
             if (taken.isEmpty()) "" else "\nAlready on screen (avoid these spots):\n" + taken.joinToString("\n"),
+        "overlay",
     )
 
     /** Hanya jenis layer yang dikenal, dengan semua angka dipaksa ke rentang yang wajar. */

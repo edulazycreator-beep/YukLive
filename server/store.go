@@ -1,0 +1,333 @@
+package main
+
+import (
+	"crypto/ecdsa"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+)
+
+type Quota struct {
+	Credits int `json:"credits"`
+	Minutes int `json:"minutes"`
+}
+
+// PlanSet adalah pembagian kuota yang berlaku mulai From. Yang lama tidak dihapus, supaya pembeli lama tetap
+// mendapat kuota yang dijanjikan saat ia membeli.
+type PlanSet struct {
+	From  time.Time     `json:"from"`
+	Plans map[int]Quota `json:"plans"`
+}
+
+type Pack struct {
+	Credits int `json:"credits"`
+	Minutes int `json:"minutes"`
+	Rupiah  int `json:"rupiah"`
+}
+
+// Price hanya mengubah harga yang tampil di aplikasi; kode lisensi tidak memuat harga.
+type Price struct {
+	Rupiah int     `json:"rupiah"`
+	Bnd    float64 `json:"bnd"`
+	Was    int     `json:"was,omitempty"` // harga coret dalam rupiah; 0 = tidak ada promo
+}
+
+type Usage struct {
+	Plan    int     `json:"plan"`
+	Start   int     `json:"start"`
+	Days    int     `json:"days"`
+	Period  int     `json:"period"`
+	Credits int     `json:"credits"`
+	Seconds float64 `json:"seconds"`
+}
+
+type Device struct {
+	Name         string            `json:"name,omitempty"`
+	Blocked      bool              `json:"blocked,omitempty"`
+	ExtraCredits int               `json:"extraCredits"`
+	ExtraSeconds float64           `json:"extraSeconds"`
+	AllCredits   int               `json:"allCredits"`
+	AllSeconds   float64           `json:"allSeconds"`
+	Last         time.Time         `json:"last"`
+	Codes        map[string]*Usage `json:"codes"`
+}
+
+type Config struct {
+	PublicKey   string         `json:"publicKey"`
+	AiBase      string         `json:"aiBase"`
+	AiModel     string         `json:"aiModel"`
+	AiKey       string         `json:"aiKey"`
+	ElevenBase  string         `json:"elevenBase"`
+	ElevenModel string         `json:"elevenModel"`
+	ElevenKey   string         `json:"elevenKey"`
+	Cost        map[string]int `json:"cost"`
+	MaxChars    int            `json:"maxChars"`
+	MaxOutput   int            `json:"maxOutput"`
+	Packs       []Pack         `json:"packs"`
+	Prices      map[int]Price  `json:"prices"`
+}
+
+type State struct {
+	AdminHash string             `json:"adminHash"`
+	Domain    string             `json:"domain"`
+	Config    Config             `json:"config"`
+	Plans     []PlanSet          `json:"plans"`
+	Devices   map[string]*Device `json:"devices"`
+}
+
+type Store struct {
+	mu    sync.Mutex
+	path  string
+	s     State
+	key   *ecdsa.PublicKey
+	dirty bool
+	now   func() time.Time
+}
+
+// Hari dihitung dengan jam Brunei dan Indonesia Tengah (UTC+8).
+var zone = time.FixedZone("WITA", 8*3600)
+
+func dayOf(t time.Time) int {
+	_, off := t.In(zone).Zone()
+	return int((t.Unix() + int64(off)) / 86400)
+}
+
+func defaults() State {
+	return State{
+		Config: Config{
+			AiBase: "https://api.deepseek.com", AiModel: "deepseek-flash",
+			ElevenBase: "https://api.elevenlabs.io", ElevenModel: "scribe_v2_realtime",
+			Cost:     map[string]int{"titles": 1, "clips": 1, "chat": 1, "overlay": 1},
+			MaxChars: 62_000, MaxOutput: 2_000,
+			Packs:  []Pack{{Credits: 100, Rupiah: 20_000}, {Minutes: 600, Rupiah: 60_000}},
+			Prices: map[int]Price{planMonth: {Rupiah: 29_000, Bnd: 2.5}, planYear: {Rupiah: 199_000, Bnd: 16}, planLifetime: {Rupiah: 399_000, Bnd: 32}},
+		},
+		Plans:   []PlanSet{{Plans: map[int]Quota{planMonth: {60, 120}, planYear: {60, 120}, planLifetime: {500, 600}}}},
+		Devices: map[string]*Device{},
+	}
+}
+
+func openStore(path string) (*Store, error) {
+	st := &Store{path: path, s: defaults(), now: time.Now}
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return st, nil
+	} else if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(raw, &st.s); err != nil {
+		return nil, err
+	}
+	if st.s.Devices == nil {
+		st.s.Devices = map[string]*Device{}
+	}
+	st.key, _ = parsePublicKey(st.s.Config.PublicKey)
+	return st, nil
+}
+
+// save menulis ke file sementara dulu, jadi data lama tidak rusak kalau listrik mati di tengah jalan.
+func (st *Store) save() error {
+	raw, err := json.MarshalIndent(&st.s, "", " ")
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(st.path), ".data-*") // hanya bisa dibaca pemiliknya (0600)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err = tmp.Write(raw); err == nil {
+		err = tmp.Sync()
+	}
+	if e := tmp.Close(); err == nil {
+		err = e
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), st.path)
+	}
+	if err == nil {
+		st.dirty = false
+	}
+	return err
+}
+
+func (st *Store) flush() error {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if !st.dirty {
+		return nil
+	}
+	return st.save()
+}
+
+func (st *Store) config() Config {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.s.Config
+}
+
+// quota: kenaikan langsung berlaku untuk semua, penurunan hanya untuk kode yang dibuat setelahnya.
+func (st *Store) quota(l License) Quota {
+	sets := st.s.Plans
+	q := sets[len(sets)-1].Plans[l.Plan]
+	for i, set := range sets {
+		began := i == 0 || dayOf(set.From) <= l.Start
+		replaced := i+1 < len(sets) && dayOf(sets[i+1].From) < l.Start
+		if began && !replaced {
+			p := set.Plans[l.Plan]
+			q.Credits, q.Minutes = max(q.Credits, p.Credits), max(q.Minutes, p.Minutes)
+		}
+	}
+	return q
+}
+
+var (
+	errEnded   = errors.New("masa berlaku lisensinya sudah habis")
+	errBlocked = errors.New("lisensi ini diblokir penjual")
+	errCredit  = errors.New("kredit AI habis")
+	errMinutes = errors.New("kuota subtitle habis")
+)
+
+func (st *Store) check(code string) (License, error) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	l, err := readLicense(code, st.key)
+	if err != nil {
+		return l, err
+	}
+	if l.ended(dayOf(st.now())) {
+		return l, errEnded
+	}
+	if d := st.s.Devices[l.Device]; d != nil && d.Blocked {
+		return l, errBlocked
+	}
+	return l, nil
+}
+
+func (st *Store) device(id string) *Device {
+	d := st.s.Devices[id]
+	if d == nil {
+		d = &Device{}
+		st.s.Devices[id] = d
+	}
+	if d.Codes == nil {
+		d.Codes = map[string]*Usage{}
+	}
+	return d
+}
+
+func (st *Store) usage(l License) (*Device, *Usage) {
+	d := st.device(l.Device)
+	u := d.Codes[l.ID]
+	if u == nil {
+		u = &Usage{Plan: l.Plan, Start: l.Start, Days: l.Days}
+		d.Codes[l.ID] = u
+	}
+	if p := l.period(dayOf(st.now())); p != u.Period {
+		u.Period, u.Credits, u.Seconds = p, 0, 0
+	}
+	return d, u
+}
+
+type Left struct {
+	Credits      int     `json:"credits"`      // sisa, termasuk isi ulang
+	CreditsTotal int     `json:"creditsTotal"` // jatah paket
+	Seconds      float64 `json:"seconds"`
+	SecondsTotal float64 `json:"secondsTotal"`
+	Renews       int     `json:"renews"` // hari sejak 1970; 0 = tidak diisi ulang otomatis
+}
+
+func (st *Store) left(l License) Left {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	q := st.quota(l)
+	d, u := st.usage(l)
+	r := Left{
+		Credits: max(0, q.Credits-u.Credits) + d.ExtraCredits, CreditsTotal: q.Credits,
+		Seconds: max(0, float64(q.Minutes*60)-u.Seconds) + d.ExtraSeconds, SecondsTotal: float64(q.Minutes * 60),
+	}
+	if l.Plan != planLifetime {
+		if next := l.Start + (u.Period+1)*30; l.Days == 0 || next < l.Start+l.Days {
+			r.Renews = next
+		}
+	}
+	return r
+}
+
+// spend memotong jatah paket dulu, baru isi ulang. Hasilnya dipakai untuk mengembalikan kalau permintaannya gagal.
+func (st *Store) spend(l License, n int) (refund func(), err error) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	q := st.quota(l)
+	d, u := st.usage(l)
+	plan := min(n, max(0, q.Credits-u.Credits))
+	extra := n - plan
+	if extra > d.ExtraCredits {
+		return nil, errCredit
+	}
+	u.Credits += plan
+	d.ExtraCredits -= extra
+	d.AllCredits += n
+	d.Last = st.now()
+	period := u.Period
+	if err := st.save(); err != nil {
+		u.Credits -= plan
+		d.ExtraCredits += extra
+		d.AllCredits -= n
+		return nil, err
+	}
+	return func() {
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		if u.Period == period {
+			u.Credits -= plan
+		}
+		d.ExtraCredits += extra
+		d.AllCredits -= n
+		st.dirty = true
+	}, nil
+}
+
+// listen memotong waktu subtitle; false = habis. Disimpan berkala oleh server, bukan tiap potongan suara.
+func (st *Store) listen(l License, sec float64) bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	q := st.quota(l)
+	d, u := st.usage(l)
+	plan := min(sec, max(0, float64(q.Minutes*60)-u.Seconds))
+	extra := sec - plan
+	if d.Blocked || extra > d.ExtraSeconds {
+		return false
+	}
+	u.Seconds += plan
+	d.ExtraSeconds -= extra
+	d.AllSeconds += sec
+	d.Last = st.now()
+	st.dirty = true
+	return true
+}
+
+func (st *Store) setPlans(p map[int]Quota) {
+	last := &st.s.Plans[len(st.s.Plans)-1]
+	same := true
+	for _, id := range []int{planMonth, planYear, planLifetime} {
+		same = same && last.Plans[id] == p[id]
+	}
+	if same {
+		return
+	}
+	// Selama belum ada yang memakai, tidak ada janji yang perlu dijaga.
+	if len(st.s.Devices) == 0 {
+		st.s.Plans = []PlanSet{{Plans: p}}
+		return
+	}
+	// Salah ketik yang langsung dibetulkan bukan janji ke pembeli.
+	if st.now().Sub(last.From) < time.Hour {
+		last.Plans = p
+		return
+	}
+	st.s.Plans = append(st.s.Plans, PlanSet{From: st.now(), Plans: p})
+}

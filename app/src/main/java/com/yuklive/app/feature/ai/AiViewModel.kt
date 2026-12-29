@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.ai
 
+import com.yuklive.app.ai.BuiltInAi
 import com.yuklive.app.overlay.isSound
 import android.content.Context
 import android.net.Uri
@@ -57,6 +58,7 @@ class AiViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repo: AiSettingsRepository,
     private val client: AiClient,
+    val builtIn: BuiltInAi,
     private val transcripts: TranscriptStore,
     private val subtitles: SubtitleEngine,
     private val cutter: ClipCutter,
@@ -96,12 +98,15 @@ class AiViewModel @Inject constructor(
     }
 
     private fun explain(e: AiException): UiText = when (e.problem) {
+        AiProblem.NoLicense -> UiText.res(R.string.builtin_hint)
         AiProblem.NoKey -> UiText.res(R.string.ai_err_no_key)
         AiProblem.NoAddress -> UiText.res(R.string.ai_err_no_address)
         AiProblem.NotHttps -> UiText.res(R.string.ai_err_https)
         AiProblem.NoModel -> UiText.res(R.string.ai_err_no_model)
         AiProblem.BadKey -> UiText.res(R.string.ai_err_key, e.detail)
         AiProblem.NoCredit -> UiText.res(R.string.ai_err_credit)
+        AiProblem.NoBuiltInCredit -> UiText.res(R.string.builtin_empty)
+        AiProblem.Rejected -> UiText.res(R.string.builtin_rejected, e.detail)
         AiProblem.TooMany -> UiText.res(R.string.ai_err_busy)
         AiProblem.NotFound -> UiText.res(R.string.ai_err_model, e.detail)
         AiProblem.Server -> UiText.res(R.string.ai_err_server, e.detail)
@@ -111,7 +116,21 @@ class AiViewModel @Inject constructor(
         AiProblem.BadAnswer -> UiText.res(R.string.ai_err_answer)
     }
 
-    private suspend fun askJson(p: Prompt): JSONObject = AiProtocol.json(client.ask(repo.settings.value.target(), p))
+    private suspend fun askJson(p: Prompt): JSONObject {
+        val t = repo.settings.value.target()
+        if (t.provider != AiProvider.OPhoneLive) return AiProtocol.json(client.ask(t, p))
+        try {
+            return AiProtocol.json(client.ask(t, p))
+        } catch (e: AiException) {
+            throw when (e.problem) {
+                AiProblem.NoCredit -> AiException(AiProblem.NoBuiltInCredit)
+                AiProblem.BadKey -> AiException(AiProblem.Rejected, e.detail)
+                else -> e
+            }
+        } finally {
+            builtIn.refresh()
+        }
+    }
 
     // ---------------------------------------------------------------- Penyedia
 

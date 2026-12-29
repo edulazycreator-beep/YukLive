@@ -151,4 +151,6 @@ dependencies {
     implementation(libs.zxing.core)
 
     testImplementation(libs.junit)
+    // Di uji lokal, JSONObject bawaan Android hanya kerangka kosong.
+    testImplementation(libs.org.json)
 }

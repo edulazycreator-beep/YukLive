@@ -9,7 +9,7 @@ import java.net.URL
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Memanggil penyedia AI langsung dari HP pengguna, dengan API key miliknya sendiri. */
+/** Memanggil penyedia AI: langsung dengan API key milik pengguna, atau AI bawaan dengan kode lisensinya. */
 @Singleton
 class AiClient @Inject constructor() {
 
@@ -20,12 +20,19 @@ class AiClient @Inject constructor() {
         return AiProtocol.chatModels(t.provider, AiProtocol.parseModels(body))
     }
 
+    /** Sisa jatah AI bawaan untuk kode lisensi ini. */
+    suspend fun quota(code: String): AiQuota {
+        val (status, body) = send(AiProtocol.quota(code), 15_000)
+        if (status !in 200..299) throw AiProtocol.problem(status, body)
+        return runCatching { AiQuota.parse(body) }.getOrElse { throw AiException(AiProblem.BadAnswer) }
+    }
+
     suspend fun ask(t: AiTarget, p: Prompt): String {
         t.missing?.let { throw AiException(it) }
         if (t.model.isEmpty()) throw AiException(AiProblem.NoModel)
-        var (code, body) = send(AiProtocol.ask(t, p.system, p.user), 120_000)
+        var (code, body) = send(AiProtocol.ask(t, p.system, p.user, task = p.task), 120_000)
         if (AiProtocol.rejectsLimit(code, body) && t.provider != AiProvider.Claude) {
-            val again = send(AiProtocol.ask(t, p.system, p.user, limited = false), 120_000)
+            val again = send(AiProtocol.ask(t, p.system, p.user, limited = false, task = p.task), 120_000)
             code = again.first
             body = again.second
         }
