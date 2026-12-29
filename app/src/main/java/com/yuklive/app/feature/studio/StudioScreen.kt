@@ -1,5 +1,8 @@
 package com.yuklive.app.feature.studio
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import com.yuklive.app.core.license.proFeatureOf
 import com.yuklive.app.feature.license.LocalLicense
 import com.yuklive.app.core.license.ProFeature
 import com.yuklive.app.feature.devicetest.DeviceTestViewModel
@@ -125,7 +128,7 @@ private fun StudioContent(
     val subtitleOn by vm.subtitleEnabled.collectAsStateWithLifecycle()
     val camState = vm.cameraState.collectAsStateWithLifecycle()
     val lens by remember { derivedStateOf { camState.value.selected } }
-    val dualSupported by remember { derivedStateOf { camState.value.dualSupported } }
+    val second by vm.secondCamera.status.collectAsStateWithLifecycle()
     val uvc by vm.uvcState.collectAsStateWithLifecycle()
     val senders by vm.networkSenders.collectAsStateWithLifecycle()
     val netStates by vm.networkStates.collectAsStateWithLifecycle()
@@ -279,11 +282,11 @@ private fun StudioContent(
                 SourceKind.Color -> stringResource(R.string.sources_color)
                 SourceKind.Web -> l.mediaUri?.substringAfter("://") ?: stringResource(R.string.web_pick)
                 SourceKind.Deck -> decks[l.mediaUri]?.let { "${(deckPlaces[it.id]?.page ?: 0) + 1} / ${it.pages}" } ?: stringResource(R.string.deck_missing)
-                SourceKind.Call -> callStatusText(callStates[l.mediaUri])
+                SourceKind.Call -> if (!license.allows(ProFeature.Call)) stringResource(R.string.pro_needed) else callStatusText(callStates[l.mediaUri])
                 SourceKind.Phone -> if (l.mediaUri == null) stringResource(R.string.phone_pick) else phoneStatusText(phoneLinks[l.mediaUri])
                 SourceKind.None -> stringResource(R.string.no_input)
                 SourceKind.Ndi -> if (!license.allows(ProFeature.Ndi)) stringResource(R.string.pro_needed) else l.mediaUri?.let { ndiStatusText(it, ndiLinks[it]) } ?: stringResource(R.string.ndi_pick)
-                SourceKind.SecondCamera -> stringResource(if (dualSupported) R.string.second_camera_status else R.string.second_camera_unsupported)
+                SourceKind.SecondCamera -> secondCameraText(second)
             }
             com.yuklive.app.overlay.LayerType.Music -> music.current?.title?.let {
                 if (music.playing) stringResource(R.string.music_now, it) else it
@@ -389,7 +392,7 @@ private fun StudioContent(
         bigStage = false
     }
     val openAi: () -> Unit = { aiOpen = true }
-    val setMultiview: (Boolean) -> Unit = { on -> if (on) license.need(ProFeature.Multiview) { showMultiview(true) } else showMultiview(false) }
+    val setMultiview: (Boolean) -> Unit = showMultiview
     val noSignal by vm.noSignalScenes.collectAsStateWithLifecycle()
     val multiviewHost = remember(vm) {
         MultiviewHost(vm::setMultiview, vm::setMultiviewSlots, vm::attachMultiview, vm::detachMultiview)
@@ -440,12 +443,14 @@ private fun StudioContent(
         } else {
             if (target == null) scenes.addVideoLayer(k) else scenes.setLayerSource(target, k)
             if (k == SourceKind.Screen && !screenOn) vm.requestScreen()
+            // Dipasang lagi setelah pernah ditolak HP: dicoba dari awal.
+            if (k == SourceKind.SecondCamera && second == com.yuklive.app.video.SecondStatus.Refused) vm.secondCamera.retry()
             // Masih perlu diisi pengguna (pengirim NDI / Wi-Fi, alamat web): langsung buka propertinya.
             if (k == SourceKind.Ndi || k == SourceKind.Wifi || k == SourceKind.Web || k == SourceKind.Phone || k == SourceKind.Call) (target ?: scenes.selected.value)?.let { openProps = it }
         }
     }
     val pickVideo: (String?, SourceKind) -> Unit = { target, k ->
-        if (k == SourceKind.Ndi) license.need(ProFeature.Ndi) { useVideo(target, k) } else useVideo(target, k)
+        proFeatureOf(k)?.let { license.need(it) { useVideo(target, k) } } ?: useVideo(target, k)
     }
     val onAddInput: (String?) -> Unit = { target -> sheet = if (target == null) Sheet.AddOverlay else Sheet.PickInput(target) }
 
@@ -853,6 +858,34 @@ private fun StudioContent(
     webControl?.let { id ->
         val layer = (editingScene.layers + programScene.layers).firstOrNull { it.id == id }
         if (layer == null) LaunchedEffect(id) { webControl = null } else WebControlDialog(layer, vm) { webControl = null }
+    }
+
+    engine.youtubeRefused?.let { odd ->
+        val links = androidx.compose.ui.platform.LocalUriHandler.current
+        AlertDialog(
+            onDismissRequest = vm::dismissYoutubeRefused,
+            shape = SharpShape, containerColor = YukColors.Surface, tonalElevation = 0.dp,
+            title = { Text(stringResource(R.string.refused_title), style = YukType.Title) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+                    Text(stringResource(R.string.refused_intro), style = YukType.Body, color = YukColors.TextPrimary)
+                    if (odd) Text(stringResource(R.string.destinations_key_odd), style = YukType.Body, color = YukColors.Warning)
+                    Text(stringResource(R.string.refused_key), style = YukType.Body, color = YukColors.TextSecondary)
+                    Text(stringResource(R.string.refused_channel), style = YukType.Body, color = YukColors.TextSecondary)
+                    PillButton(
+                        stringResource(R.string.youtube_enable_live), onClick = { runCatching { links.openUri("https://www.youtube.com/features") } },
+                        variant = PillVariant.Secondary, height = 40.dp,
+                    )
+                }
+            },
+            confirmButton = {
+                PillButton(stringResource(R.string.refused_edit), onClick = {
+                    vm.dismissYoutubeRefused()
+                    onOpenDestinations()
+                }, height = 40.dp)
+            },
+            dismissButton = { PillButton(stringResource(R.string.action_close), onClick = vm::dismissYoutubeRefused, variant = PillVariant.Secondary, height = 40.dp) },
+        )
     }
 
     val session by vm.lastSession.collectAsStateWithLifecycle()

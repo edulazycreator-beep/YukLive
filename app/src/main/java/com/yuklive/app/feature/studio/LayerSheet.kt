@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.studio
 
+import com.yuklive.app.video.SecondStatus
 import com.yuklive.app.overlay.isSound
 import com.yuklive.app.ui.components.rememberFitGroup
 import com.yuklive.app.ui.components.FitGroup
@@ -188,11 +189,7 @@ private fun VideoInputTab(
                 PillButton(stringResource(R.string.add_input), onClick = actions.onPickInput, modifier = Modifier.fillMaxWidth())
             }
             SourceKind.Camera -> CameraInput(vm, actions.onOpenCameraPanel)
-            SourceKind.SecondCamera -> {
-                val cam by vm.cameraState.collectAsStateWithLifecycle()
-                if (cam.dualSupported) Hint(R.string.second_camera_hint)
-                else StatusBanner(stringResource(R.string.second_camera_unsupported), YukColors.Warning)
-            }
+            SourceKind.SecondCamera -> SecondCameraInput(vm)
             SourceKind.Usb -> UsbProperties(vm)
             SourceKind.Wifi -> WifiProperties(layer, scenes, vm)
             SourceKind.Ndi -> NdiProperties(layer, scenes, vm)
@@ -216,6 +213,47 @@ private fun VideoInputTab(
             SourceKind.Call -> CallProperties(layer, vm)
         }
     }
+}
+
+@Composable
+internal fun secondCameraText(status: SecondStatus): String = stringResource(
+    when (status) {
+        SecondStatus.Running -> R.string.second_camera_running
+        SecondStatus.Refused -> R.string.second_camera_refused
+        SecondStatus.Opening -> R.string.second_camera_opening
+        SecondStatus.Off -> R.string.second_camera_status
+    },
+)
+
+@Composable
+private fun SecondCameraInput(vm: StudioViewModel) {
+    val second = vm.secondCamera
+    val cam by vm.cameraState.collectAsStateWithLifecycle()
+    val status by second.status.collectAsStateWithLifecycle()
+    val choice by second.choice.collectAsStateWithLifecycle()
+    // Dibaca ulang saat lensa kamera utama berganti.
+    val lenses = remember(cam.selected, cam.lenses) { second.options() }
+    val color = when (status) {
+        SecondStatus.Running -> YukColors.Success
+        SecondStatus.Refused, SecondStatus.Opening -> YukColors.Warning
+        SecondStatus.Off -> YukColors.TextSecondary
+    }
+    StatusBanner(secondCameraText(status), color)
+    if (status == SecondStatus.Refused) {
+        Spacer(Modifier.height(Dimens.S1))
+        PillButton(stringResource(R.string.second_camera_retry), onClick = second::retry, variant = PillVariant.Secondary, modifier = Modifier.fillMaxWidth())
+    }
+    if (lenses.size > 1) {
+        Spacer(Modifier.height(Dimens.S2))
+        YukLabel(stringResource(R.string.cam_lens))
+        Spacer(Modifier.height(6.dp))
+        ScrollPills(
+            listOf(stringResource(R.string.cam_mode_auto)) + lenses.map { stringResource(lensName(it.kind)) }, lenses.indexOfFirst { it.kind == choice } + 1,
+            { i -> second.choose(lenses.getOrNull(i - 1)?.kind) },
+        )
+    }
+    Spacer(Modifier.height(Dimens.S1))
+    Hint(R.string.second_camera_hint)
 }
 
 @Composable

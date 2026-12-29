@@ -4,6 +4,8 @@ import com.yuklive.app.core.destination.Destination
 import com.yuklive.app.core.destination.Ingest
 import com.yuklive.app.core.destination.Platform
 import com.yuklive.app.core.destination.RoutePlan
+import com.yuklive.app.core.destination.YoutubeVerdict
+import com.yuklive.app.core.destination.judgeYoutube
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -57,5 +59,28 @@ class IngestTest {
         assertTrue(p.failed()); assertEquals("a", p.current)
         val one = RoutePlan(listOf("a"))
         repeat(9) { assertFalse(one.failed()) }
+    }
+
+    @Test fun alamatDanKeyYoutubeYangKeliruTempel() {
+        listOf("rtmps://b.rtmps.youtube.com:443/live2?backup=1", "a.rtmps.youtube.com/live2", "https://studio.youtube.com/channel/UC1/livestreaming", "rtmps://youtube.com/live2", "$secure/$key")
+            .forEach { assertEquals(it, secure, Ingest.cleanServer(it)) }
+        listOf("rtmp://b.rtmp.youtube.com/live2?backup=1", "a.rtmp.youtube.com/live2", "$plain/$key", "rtmp://a.rtmp.youtube.com:1935/live2").forEach { assertEquals(it, plain, Ingest.cleanServer(it)) }
+        listOf("abcd1234efgh5678ijkl", "abcd\u20131234\u2013efgh\u20135678\u2013ijkl", "ABCD-1234-EFGH-5678-IJKL").forEach { assertEquals(it, key, Ingest.cleanKey(it, secure)) }
+        assertEquals("$plain/$key", Ingest.routes("$plain/$key", "").first())
+        assertEquals("$plain/$key", Ingest.routes("$plain/$key", key).first())
+        assertEquals("", Ingest.keyIn(secure))
+        assertEquals("", Ingest.keyIn("rtmp://live.twitch.tv/app/$key"))
+    }
+
+    @Test fun alasanYoutubeTidakTersambung() {
+        val eof = "Error configure stream, Stream closed"
+        val slow = "Error configure stream, failed to connect to a.rtmps.youtube.com/1.2.3.4 (port 443) after 2000ms"
+        assertEquals(YoutubeVerdict.KeyRefused, judgeYoutube(eof, listOf(true, true), 0))
+        assertEquals(YoutubeVerdict.KeyRefused, judgeYoutube("onStatus: NetStream.Publish.BadName", listOf(true, false), 0))
+        assertEquals(YoutubeVerdict.OtherRoute, judgeYoutube(eof, listOf(false, true), 0))
+        assertEquals(YoutubeVerdict.Blocked, judgeYoutube(slow, listOf(false, false), 1))
+        assertEquals(YoutubeVerdict.Unknown, judgeYoutube(slow, listOf(true, true), 0))
+        val p = RoutePlan(listOf("a", "b"))
+        p.use(1); assertEquals("b", p.current); assertFalse(p.failed())
     }
 }

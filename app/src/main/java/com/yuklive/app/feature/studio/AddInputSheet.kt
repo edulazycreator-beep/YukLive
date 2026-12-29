@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.studio
 
+import com.yuklive.app.core.license.proFeatureOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuklive.app.feature.license.LocalLicense
 import androidx.compose.foundation.background
@@ -136,7 +137,7 @@ private fun videoItems(used: (SourceKind) -> Boolean, onPick: (SourceKind) -> Un
             videoIcon(k), stringResource(SceneEditorViewModel.sourceName(k)),
             note = when {
                 used(k) -> stringResource(R.string.add_used_short)
-                k == SourceKind.Ndi && !license.pro -> "PRO"
+                proFeatureOf(k) != null && !license.pro -> "PRO"
                 else -> null
             },
             onPick = { onPick(k) },

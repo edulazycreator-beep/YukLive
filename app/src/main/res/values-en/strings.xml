@@ -528,9 +528,8 @@
     <string name="screen_need_permission">Needs screen capture permission</string>
     <string name="screen_hint">Show the phone screen (games, apps) with its internal audio (Android 10+). Notifications may also be visible — turn on Do Not Disturb.</string>
     <string name="screen_grant">Grant screen capture</string>
-    <string name="second_camera_status">Opposite-facing camera</string>
-    <string name="second_camera_hint">The opposite camera from the main one (front ↔ back) shows at the same time. Use Rotate 90° or Mirror if its orientation is off. The phone will run warmer.</string>
-    <string name="second_camera_unsupported">This phone cannot run two cameras at once</string>
+    <string name="second_camera_status">Waiting for the main camera</string>
+    <string name="second_camera_hint">Automatic = facing the opposite way from the main camera. If the direction is off, rotate 90° in the Position tab or use Mirror in the Look tab. The phone will run warmer.</string>
     <string name="notif_screen">Sharing screen for OPhoneLive</string>
     <string name="mixer_screen">Phone screen audio</string>
     <string name="remote_title">Remote control (Wi-Fi)</string>
@@ -1136,8 +1135,6 @@
     <string name="pro_ndi_desc">Receive video from vMix, OBS, and NDI cameras on the same network.</string>
     <string name="pro_replay">Slow-motion replay</string>
     <string name="pro_replay_desc">Show the last few seconds again in slow motion during the stream.</string>
-    <string name="pro_multiview">Multiview</string>
-    <string name="pro_multiview_desc">See every scene at once with live video.</string>
     <string name="pro_clean">Clean recording</string>
     <string name="pro_clean_desc">A second file without text and overlays, ready for editing.</string>
     <string name="pro_ask_body">This feature opens with a PRO license. All main features stay free.</string>
@@ -1162,8 +1159,8 @@
     <string name="license_row">%1$s plan</string>
     <string name="license_row_hint">See PRO features, prices, and redeem a code</string>
     <string name="free_live">Stream to any platform up to 1080p 60 fps</string>
-    <string name="free_inputs">Camera, capture card, Wi-Fi, media, web, and OPLCall</string>
-    <string name="free_overlay">All overlays, scenes, transitions, and live subtitles</string>
+    <string name="free_inputs">Cameras, capture card, Wi-Fi, media, web, and other phones</string>
+    <string name="free_overlay">All overlays, scenes, Multiview, transitions, and live subtitles</string>
     <string name="free_audio">Audio mixer, music, and Online Radio</string>
     <string name="free_record">Recording, clips, and .opl projects</string>
     <string name="redeem_hint">Paste the code or the whole message you received.</string>
@@ -1227,7 +1224,7 @@
     <string name="redeem_offline">The license server cannot be reached. Check the internet, then try again. The code is still unused.</string>
     <string name="redeem_server">The license server has a problem. Try again in a few minutes.</string>
     <string name="redeem_busy">Checking…</string>
-    <string name="youtube_studio_hint">Copy the stream key in YouTube Studio, then paste it in the Stream key field below. Usually only once.</string>
+    <string name="youtube_studio_hint">Copy the stream key in YouTube Studio, then paste it into the Stream key field below. Usually once is enough. For a scheduled stream, turn on Auto-start in YouTube Studio, or press Go live there once connected.</string>
     <string name="update_check">Check for updates</string>
     <string name="update_checking">Checking…</string>
     <string name="update_none">This is the latest version.</string>
@@ -1254,4 +1251,18 @@
     <string name="usb_retry">Reconnect</string>
     <string name="usb_report">Copy report</string>
     <string name="usb_report_hint">The report contains the phone model and technical data of the capture card. Send it to the developer if it still does not work.</string>
+    <string name="pro_call">OPLCall guests</string>
+    <string name="pro_call_desc">Invite remote guests with a link, straight into your stream.</string>
+    <string name="second_camera_opening">Opening the second camera. The main camera may blink briefly.</string>
+    <string name="second_camera_running">Both cameras are running</string>
+    <string name="second_camera_refused">This phone refuses two cameras at once for other apps. Try another lens, or close apps that use the camera.</string>
+    <string name="second_camera_retry">Try again</string>
+    <string name="reason_youtube_blocked">This network cannot reach YouTube. Switch to mobile data or another Wi-Fi, and turn off any VPN.</string>
+    <string name="refused_title">YouTube refused this stream</string>
+    <string name="refused_intro">Your internet and the server address are fine. Check these:</string>
+    <string name="refused_key">1. Stream key. Copy it again from YouTube Studio; an old key stops working after a reset.</string>
+    <string name="refused_channel">2. Live streaming on the channel. Enable it first; the first activation can take up to 24 hours.</string>
+    <string name="refused_edit">Change stream key</string>
+    <string name="destinations_server_odd">This is not a YouTube address.</string>
+    <string name="destinations_server_fix">Use the YouTube address</string>
 </resources>

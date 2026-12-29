@@ -1,6 +1,5 @@
 package com.yuklive.app.feature.studio
 
-import com.yuklive.app.feature.license.proLabel
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
@@ -989,7 +988,7 @@ fun ControlsPanel(
             Group {
                 ToggleRow(stringResource(R.string.studio_mode), studioMode, onStudioMode, subtitle = stringResource(R.string.studio_mode_hint))
                 HairlineDivider()
-                ToggleRow(proLabel(stringResource(R.string.multiview_title)), multiview, onMultiview, subtitle = stringResource(R.string.multiview_hint))
+                ToggleRow(stringResource(R.string.multiview_title), multiview, onMultiview, subtitle = stringResource(R.string.multiview_hint))
             }
             SectionHeader(stringResource(R.string.quick_section_transition))
             ScrollPills(

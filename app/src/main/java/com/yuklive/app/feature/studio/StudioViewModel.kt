@@ -173,6 +173,7 @@ class StudioViewModel @Inject constructor(
     fun updatePrompter(f: (PrompterState) -> PrompterState) = prompterStore.update(f)
 
     val lastSession = engine.lastSession
+    fun dismissYoutubeRefused() = engine.dismissYoutubeRefused()
     val markers = engine.markers
     fun addMarker() = engine.addMarker()
     val recordMarkers = engine.recordMarkers
@@ -367,6 +368,7 @@ class StudioViewModel @Inject constructor(
 
     // Kamera
     fun selectLens(lens: CameraLens) = camera.selectLens(lens)
+    val secondCamera get() = camera.second
     fun setZoom(z: Float) = camera.setZoom(z)
     fun zoomTo(z: Float) = camera.zoomTo(z)
     fun zoomHold(direction: Int) = camera.zoomHold(direction)

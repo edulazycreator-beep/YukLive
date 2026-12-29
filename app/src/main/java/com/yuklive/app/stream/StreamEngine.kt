@@ -1,5 +1,8 @@
 package com.yuklive.app.stream
 
+import com.yuklive.app.core.destination.judgeYoutube
+import com.yuklive.app.core.destination.YoutubeVerdict
+import com.yuklive.app.core.license.proFeatureOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.yuklive.app.core.license.ProFeature
@@ -148,6 +151,8 @@ data class EngineState(
     val destinationName: String? = null,
     /** Kenapa siaran terputus atau belum tersambung; tampil selama menyambung ulang. */
     val problem: String? = null,
+    /** YouTube menutup siaran padahal jaringannya baik; nilainya true kalau bentuk stream key-nya juga janggal. */
+    val youtubeRefused: Boolean? = null,
     val online: Boolean = true,
     val device: DeviceStatus = DeviceStatus(),
     val switching: Boolean = false,
@@ -196,6 +201,7 @@ class StreamEngine @Inject constructor(
     private val radio: com.yuklive.app.audio.radio.RadioHub,
     private val recordings: RecordingStore,
     private val license: LicenseManager,
+    private val connectionTest: com.yuklive.app.core.diagnostics.ConnectionTest,
     deviceMonitor: DeviceStatusMonitor,
 ) : ConnectChecker {
 
@@ -225,6 +231,9 @@ class StreamEngine @Inject constructor(
     private var liveTo: Destination? = null
     private var connectedAt = 0L
     private var shortLives = 0
+    /** Berapa kali YouTube menutup sambungan karena key atau kanalnya. */
+    private var refusals = 0
+    private var lastFailure = 0L
     private var userEnding = false
     private var reconnectAttempt = 0
     private var countdownJob: Job? = null
@@ -316,8 +325,36 @@ class StreamEngine @Inject constructor(
                 if (online && ph is StreamPhase.Reconnecting && ph.waitingNetwork) retryNow(ph.attempt)
             }
         }
+        camera.second.host = object : com.yuklive.app.video.SecondCamera.Host {
+            override fun mainWanted() = _state.value.source == SourceKind.Camera && preparedWith != null && (_state.value.previewing || _state.value.isActive || _state.value.recording)
+            override fun mainOpen() = camera.state.value.isOpen
+            override fun mainStamp() = runCatching { stream?.getGlInterface()?.surfaceTexture?.timestamp }.getOrNull() ?: 0L
+            override fun stopMain() {
+                runCatching { camera.source.stop() }
+                camera.onClosed()
+            }
+            override fun startMain() {
+                if (camera.state.value.isOpen) return
+                lastReopen = 0L
+                reopenCamera()
+                // Lensa pilihan pengguna dipasang lagi setelah kameranya terbuka.
+                scope.launch {
+                    delay(600)
+                    camera.applySelectedLens()
+                }
+            }
+        }
+        // Kamera kedua ditolak HP, atau dicoba lagi: kotaknya dilepas atau dipasang lagi.
+        scope.launch {
+            camera.second.status.map { it == com.yuklive.app.video.SecondStatus.Refused }.distinctUntilChanged().drop(1).collect { refused ->
+                if (refused) message(R.string.second_camera_refused, UiMessage.Level.Warning)
+                applyVideoLayout()
+            }
+        }
         scope.launch {
             camera.events.collect { e ->
+                // Sedang mencoba dua kamera sekaligus: kegagalannya diurus dan dilaporkan di sana.
+                if (camera.second.status.value == com.yuklive.app.video.SecondStatus.Opening) return@collect
                 when (e) {
                     CameraEvent.InUseByOtherApp -> message(R.string.msg_camera_in_use, UiMessage.Level.Error)
                     is CameraEvent.Error -> message(R.string.msg_camera_error, UiMessage.Level.Error)
@@ -489,7 +526,7 @@ class StreamEngine @Inject constructor(
     private fun videosOf(scene: Scene): List<OverlayLayer> {
         return scene.layers.filter {
             it.type == LayerType.Video && it.visible && it.videoSource != SourceKind.None && !it.needsAddress &&
-                (it.videoSource != SourceKind.Ndi || license.allows(ProFeature.Ndi))
+                proFeatureOf(it.videoSource)?.let(license::allows) != false
         }
     }
 
@@ -703,6 +740,7 @@ class StreamEngine @Inject constructor(
         } else {
             applyVideoLayout()
             ensureOverlayFilter(s)
+            camera.aim()
             s.startPreview(surface, size.width(), size.height())
             applyOrientation(s, _state.value.source)
             compositor.invalidate()
@@ -796,12 +834,13 @@ class StreamEngine @Inject constructor(
         liveTo = destination
         connectedAt = 0L
         shortLives = 0
+        refusals = 0
         silentSeconds = 0
         userEnding = false
         reconnectAttempt = 0
         batteryWarned = false
         subtitles.resetTranscript()
-        _state.update { it.copy(phase = StreamPhase.Connecting, destinationName = destination.name, problem = null) }
+        _state.update { it.copy(phase = StreamPhase.Connecting, destinationName = destination.name, problem = null, youtubeRefused = null) }
         _stats.value = StreamStats(targetBitrateKbps = settings.videoBitrateKbps)
         weakCount = 0
         if (_state.value.recording) earlierRecordMarkers = earlierRecordMarkers + _markers.value
@@ -820,6 +859,8 @@ class StreamEngine @Inject constructor(
         compositor.start()
         runCatching {
             s.getStreamClient().setReTries(MAX_RETRIES)
+            // Bawaan pustaka 5 detik, dibagi ke semua alamat server: terlalu singkat untuk sinyal lemah.
+            s.getStreamClient().setSocketTimeout(SOCKET_TIMEOUT_MS)
             ensureOverlayFilter(s)
             compositor.warmUp()
             s.startStream(plan.current)
@@ -1487,6 +1528,7 @@ class StreamEngine @Inject constructor(
         val s = stream ?: return
         runCatching {
             s.changeVideoSource(blank)
+            camera.aim()
             s.changeVideoSource(camera.source)
             // Kamera yang sudah mati tidak dihitung "berjalan", jadi pustaka tidak menyalakannya lagi.
             if (!camera.source.isRunning()) camera.source.start(s.getGlInterface().surfaceTexture)
@@ -1547,7 +1589,7 @@ class StreamEngine @Inject constructor(
     fun setMuted(muted: Boolean) = mixer.setMasterMuted(muted)
 
     private fun sourceFor(kind: SourceKind): VideoSource = when (kind) {
-        SourceKind.Camera -> camera.source
+        SourceKind.Camera -> camera.source.also { camera.aim() }
         SourceKind.Usb -> uvc
         else -> blank
     }
@@ -1655,7 +1697,7 @@ class StreamEngine @Inject constructor(
         val active = videos.distinctBy { it.videoKey }.filter {
             (it.videoSource != SourceKind.Usb || uvc.isReady) &&
                 (it.videoSource != SourceKind.Screen || screen.projection.value != null) &&
-                (it.videoSource != SourceKind.SecondCamera || camera.state.value.dualSupported) &&
+                (it.videoSource != SourceKind.SecondCamera || camera.second.status.value != com.yuklive.app.video.SecondStatus.Refused) &&
                 (it.videoSource != SourceKind.Media || it.mediaUri != null) && (it.videoSource != SourceKind.Playlist || it.tracks.isNotEmpty())
         }
         val keys = active.map { it.videoKey }.toSet()
@@ -1844,11 +1886,7 @@ class StreamEngine @Inject constructor(
                 screen, portrait = { (preparedSettings ?: _state.value.settings).orientation == StreamOrientation.Portrait },
             )
             SourceKind.Ndi -> ndi.source(layer.mediaUri.orEmpty())
-            SourceKind.SecondCamera -> com.pedro.encoder.input.sources.video.Camera2Source(context).also {
-                // Kamera kedua = arah berlawanan dari kamera utama.
-                if (camera.source.getCameraFacing() == com.pedro.encoder.input.video.CameraHelper.Facing.FRONT) Unit
-                else it.switchCamera()
-            }
+            SourceKind.SecondCamera -> camera.second
             SourceKind.Web -> resting.remove(layer.videoKey) ?: com.yuklive.app.video.WebVideoSource(context, mixer)
             SourceKind.Call -> resting.remove(layer.videoKey) ?: calls.source(layer.mediaUri.orEmpty())
             SourceKind.Deck -> com.yuklive.app.video.deck.DeckVideoSource(decks, layer.mediaUri.orEmpty())
@@ -2221,6 +2259,10 @@ class StreamEngine @Inject constructor(
         scope.launch {
             if (userEnding || !_state.value.isActive) return@launch
             val s = stream ?: return@launch
+            // Pustaka kadang melaporkan satu kegagalan dua kali.
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastFailure < 400) return@launch
+            lastFailure = now
             reconnectAttempt++
             session.reconnects++
             // Internet putus: tunggu tanpa menghabiskan jatah coba ulang; sambung begitu kembali.
@@ -2231,9 +2273,36 @@ class StreamEngine @Inject constructor(
             }
             if (connectedAt > 0 && SystemClock.elapsedRealtime() - connectedAt < SHORT_LIVE_MS) shortLives++
             connectedAt = 0L
-            val problem = friendlyReason(reason)
+            var problem = friendlyReason(reason)
+            var changed = false
+            // Belum pernah tayang di YouTube: cari tahu dulu apakah jaringannya, jalurnya, atau key-nya.
+            if (plan.routes.size > 1 && !liveSession.state.value.isLive) {
+                val p = plan
+                val seen = connectionTest.run(p.routes.map { it.substringBeforeLast('/') }).map { it.ms != null }
+                if (plan !== p || stream !== s || userEnding || !_state.value.isActive) return@launch
+                when (judgeYoutube(reason, seen, p.index)) {
+                    YoutubeVerdict.KeyRefused -> {
+                        problem = context.getString(R.string.reason_youtube_key)
+                        if (++refusals >= MAX_REFUSALS) {
+                            session.active = false
+                            userEnding = true
+                            stopMainStream(s)
+                            cleanupAfterEnd()
+                            val odd = liveTo?.let { !Ingest.looksLikeYoutubeKey(it.streamKey) } ?: false
+                            _state.update { it.copy(youtubeRefused = odd) }
+                            return@launch
+                        }
+                    }
+                    YoutubeVerdict.Blocked -> problem = context.getString(R.string.reason_youtube_blocked)
+                    YoutubeVerdict.OtherRoute -> {
+                        p.use(seen.indexOf(true))
+                        changed = true
+                    }
+                    YoutubeVerdict.Unknown -> Unit
+                }
+            }
             _state.update { it.copy(problem = problem) }
-            if (plan.failed()) message(R.string.msg_route_changed, UiMessage.Level.Info)
+            if (changed || plan.failed()) message(R.string.msg_route_changed, UiMessage.Level.Info)
             val canRetry = runCatching { s.getStreamClient().reTry(RETRY_DELAY_MS, reason, plan.current) }.getOrDefault(false)
             if (canRetry) {
                 startCountdown(reconnectAttempt)
@@ -2244,6 +2313,8 @@ class StreamEngine @Inject constructor(
             }
         }
     }
+
+    fun dismissYoutubeRefused() = _state.update { it.copy(youtubeRefused = null) }
 
     override fun onDisconnect() {}
 
@@ -2431,6 +2502,9 @@ class StreamEngine @Inject constructor(
     private companion object {
         const val MAX_RETRIES = 30
         const val RETRY_DELAY_MS = 5000L
+        const val SOCKET_TIMEOUT_MS = 12_000L
+        /** YouTube menolak sebanyak ini sebelum pernah tayang: mengulang lagi percuma. */
+        const val MAX_REFUSALS = 3
         /** Siaran yang putus secepat ini berarti ditolak server, bukan gangguan sinyal. */
         const val SHORT_LIVE_MS = 20_000L
         const val SILENT_LIMIT_S = 8

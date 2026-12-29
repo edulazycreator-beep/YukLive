@@ -1,5 +1,6 @@
 package com.yuklive.app.core.license
 
+import com.yuklive.app.core.settings.SourceKind
 import com.yuklive.app.R
 
 /**
@@ -24,11 +25,18 @@ enum class ProFeature(val label: Int, val description: Int) {
     Both(R.string.pro_both, R.string.pro_both_desc),
     Uhd(R.string.pro_uhd, R.string.pro_uhd_desc),
     Ndi(R.string.pro_ndi, R.string.pro_ndi_desc),
+    Call(R.string.pro_call, R.string.pro_call_desc),
     Replay(R.string.pro_replay, R.string.pro_replay_desc),
-    Multiview(R.string.pro_multiview, R.string.pro_multiview_desc),
     CleanRecord(R.string.pro_clean, R.string.pro_clean_desc),
     /** AI yang memakai internet: asisten dan subtitle AI. AI yang jalan di HP tetap gratis. */
     Assistant(R.string.pro_ai, R.string.pro_ai_desc),
+}
+
+/** Lisensi yang diperlukan satu jenis input; null = terbuka di paket Gratis. */
+fun proFeatureOf(kind: SourceKind): ProFeature? = when (kind) {
+    SourceKind.Ndi -> ProFeature.Ndi
+    SourceKind.Call -> ProFeature.Call
+    else -> null
 }
 
 /** Nomor WhatsApp penjual, tanpa tanda + dan spasi. */

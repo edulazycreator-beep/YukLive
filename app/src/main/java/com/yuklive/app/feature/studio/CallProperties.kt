@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.studio
 
+import com.yuklive.app.core.license.ProFeature
 import androidx.compose.foundation.layout.fillMaxSize
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -76,6 +77,16 @@ internal fun shareText(context: Context, text: String, title: String) {
 /** Undang tamu OPLCall: tautan dan kode QR yang tetap sama selama input ini ada. */
 @Composable
 internal fun CallProperties(layer: OverlayLayer, vm: StudioViewModel) {
+    val license = com.yuklive.app.feature.license.LocalLicense.current
+    val plan by license.state.collectAsStateWithLifecycle()
+    if (!plan.pro && !plan.open) {
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+            StatusBanner(stringResource(R.string.pro_needed), YukColors.Warning)
+            Text(stringResource(ProFeature.Call.description), style = YukType.Body, color = YukColors.TextPrimary)
+            PillButton(stringResource(R.string.pro_see_plans), onClick = { license.need(ProFeature.Call) {} }, modifier = Modifier.fillMaxWidth())
+        }
+        return
+    }
     val id = layer.mediaUri ?: return
     val states by vm.callStates.collectAsStateWithLifecycle()
     val state = states[id]

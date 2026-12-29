@@ -271,7 +271,7 @@ private fun DestinationDialog(
 
     val srt = platform == Platform.CustomSrt
     val draft = initial.copy(platform = platform, name = name.trim(),
-        server = if (srt) server.trim() else Ingest.cleanServer(server), streamKey = if (srt) key.trim() else Ingest.cleanKey(key, server),
+        server = if (srt) server.trim() else Ingest.cleanServer(server), streamKey = if (srt) key.trim() else Ingest.cleanKey(key, server).ifEmpty { Ingest.keyIn(server) },
         srtLatencyMs = if (platform == Platform.CustomSrt) latency.toIntOrNull()?.coerceIn(0, 8000) ?: 0 else 0,
         srtPassphrase = if (platform == Platform.CustomSrt) pass.trim() else "")
 
@@ -291,6 +291,8 @@ private fun DestinationDialog(
                     val p = platforms[i]
                     if (name.isBlank() || Platform.entries.any { it.displayName == name }) name = p.displayName
                     if (server.isBlank() || Platform.entries.any { it.defaultServer == server }) server = p.defaultServer
+                    // Alamat platform lain yang tertinggal di kolomnya tidak akan pernah sampai ke YouTube.
+                    if (p == Platform.YouTube && !Ingest.isYoutube(server)) server = p.defaultServer
                     platform = p
                 })
                 if (platform == Platform.YouTube) YouTubeSection(viewModel, youtube)
@@ -303,6 +305,10 @@ private fun DestinationDialog(
                         DestinationError.BadScheme -> stringResource(R.string.err_dest_scheme)
                         else -> null
                     })
+                if (platform == Platform.YouTube && !Ingest.isYoutube(server)) {
+                    Text(stringResource(R.string.destinations_server_odd), style = YukType.BodySmall, color = YukColors.Warning)
+                    PillButton(stringResource(R.string.destinations_server_fix), onClick = { server = Platform.YouTube.defaultServer }, variant = PillVariant.Secondary, height = 40.dp)
+                }
                 if (platform == Platform.TikTok || platform == Platform.Instagram) {
                     Text(stringResource(R.string.destinations_server_hint_dynamic), style = YukType.BodySmall, color = YukColors.TextSecondary)
                 }

@@ -235,6 +235,7 @@ class VerticalOutput @Inject constructor(
             installFilters(s)
             s.getStreamClient().setReTries(30)
             compositor.warmUp()
+            s.getStreamClient().setSocketTimeout(12_000L)
             s.startStream(p.current)
         }.onFailure { _state.update { it.copy(phase = VerticalPhase.Failed) } }
     }

@@ -534,9 +534,8 @@
     <string name="screen_need_permission">Perlu izin rekam layar</string>
     <string name="screen_hint">Tampilkan layar HP (game, aplikasi) beserta suara internalnya (Android 10+). Notifikasi juga bisa ikut terlihat — aktifkan mode Jangan Ganggu.</string>
     <string name="screen_grant">Beri izin rekam layar</string>
-    <string name="second_camera_status">Kamera berlawanan arah</string>
-    <string name="second_camera_hint">Kamera berlawanan dari kamera utama (depan ↔ belakang) tampil bersamaan. Pakai Putar 90° atau Mirror di Transform/Filter kalau arahnya belum pas. HP akan lebih cepat panas.</string>
-    <string name="second_camera_unsupported">HP ini tidak mendukung dua kamera sekaligus</string>
+    <string name="second_camera_status">Menunggu kamera utama</string>
+    <string name="second_camera_hint">Otomatis = berlawanan arah dari kamera utama. Kalau arahnya belum pas, putar 90° di tab Posisi atau pakai Mirror di tab Tampilan. HP akan lebih cepat panas.</string>
     <string name="notif_screen">Berbagi layar untuk OPhoneLive</string>
     <string name="mixer_screen">Suara layar HP</string>
     <string name="remote_title">Remote control (Wi-Fi)</string>
@@ -1139,8 +1138,6 @@
     <string name="pro_ndi_desc">Terima gambar dari vMix, OBS, dan kamera NDI lewat jaringan yang sama.</string>
     <string name="pro_replay">Putar ulang gerak lambat</string>
     <string name="pro_replay_desc">Tayangkan lagi beberapa detik terakhir dengan gerak lambat di tengah siaran.</string>
-    <string name="pro_multiview">Multiview</string>
-    <string name="pro_multiview_desc">Lihat semua scene sekaligus dengan gambar langsung.</string>
     <string name="pro_clean">Rekaman bersih</string>
     <string name="pro_clean_desc">File kedua tanpa teks dan overlay, siap untuk diedit.</string>
     <string name="pro_ask_body">Fitur ini terbuka dengan lisensi PRO. Semua fitur utama tetap gratis.</string>
@@ -1165,8 +1162,8 @@
     <string name="license_row">Paket %1$s</string>
     <string name="license_row_hint">Lihat fitur PRO, harga, dan tukarkan kode</string>
     <string name="free_live">Live ke semua platform sampai 1080p 60 fps</string>
-    <string name="free_inputs">Kamera, capture card, Wi-Fi, media, web, dan OPLCall</string>
-    <string name="free_overlay">Semua overlay, scene, transisi, dan subtitle live</string>
+    <string name="free_inputs">Kamera, capture card, Wi-Fi, media, web, dan HP lain</string>
+    <string name="free_overlay">Semua overlay, scene, Multiview, transisi, dan subtitle live</string>
     <string name="free_audio">Mixer audio, musik, dan Radio Online</string>
     <string name="free_record">Rekaman, klip, dan project .opl</string>
     <string name="redeem_hint">Tempel kode atau seluruh pesan yang kamu terima.</string>
@@ -1230,7 +1227,7 @@
     <string name="redeem_offline">Server lisensi tidak bisa dihubungi. Periksa internet, lalu coba lagi. Kodenya belum terpakai.</string>
     <string name="redeem_server">Server lisensi sedang bermasalah. Coba lagi beberapa menit lagi.</string>
     <string name="redeem_busy">Memeriksa…</string>
-    <string name="youtube_studio_hint">Salin stream key di YouTube Studio, lalu tempel di kolom Stream key di bawah. Biasanya cukup sekali.</string>
+    <string name="youtube_studio_hint">Salin stream key di YouTube Studio, lalu tempel di kolom Stream key di bawah. Biasanya cukup sekali. Untuk siaran terjadwal, aktifkan Mulai otomatis di YouTube Studio, atau tekan Mulai di sana setelah tersambung.</string>
     <string name="update_check">Cek pembaruan</string>
     <string name="update_checking">Memeriksa…</string>
     <string name="update_none">Ini sudah versi terbaru.</string>
@@ -1257,4 +1254,18 @@
     <string name="usb_retry">Sambungkan ulang</string>
     <string name="usb_report">Salin laporan</string>
     <string name="usb_report_hint">Laporannya berisi jenis HP dan data teknis capture card. Kirim ke pengembang kalau masih belum jalan.</string>
+    <string name="pro_call">Panggilan OPLCall</string>
+    <string name="pro_call_desc">Undang tamu jarak jauh lewat tautan, langsung tampil di siaran.</string>
+    <string name="second_camera_opening">Membuka kamera kedua. Kamera utama bisa berkedip sebentar.</string>
+    <string name="second_camera_running">Dua kamera menyala bersamaan</string>
+    <string name="second_camera_refused">HP ini menolak dua kamera sekaligus untuk aplikasi lain. Coba lensa lain, atau tutup aplikasi yang memakai kamera.</string>
+    <string name="second_camera_retry">Coba lagi</string>
+    <string name="reason_youtube_blocked">Jaringan ini tidak bisa mencapai YouTube. Ganti ke data seluler atau Wi-Fi lain, dan matikan VPN.</string>
+    <string name="refused_title">YouTube menolak siaran ini</string>
+    <string name="refused_intro">Internet dan alamat servernya sudah benar. Yang perlu diperiksa:</string>
+    <string name="refused_key">1. Stream key. Salin ulang dari YouTube Studio; key lama tidak berlaku lagi setelah direset.</string>
+    <string name="refused_channel">2. Fitur live di kanal. Aktifkan dulu; aktivasi pertama bisa sampai 24 jam.</string>
+    <string name="refused_edit">Ubah stream key</string>
+    <string name="destinations_server_odd">Ini bukan alamat YouTube.</string>
+    <string name="destinations_server_fix">Pakai alamat YouTube</string>
 </resources>

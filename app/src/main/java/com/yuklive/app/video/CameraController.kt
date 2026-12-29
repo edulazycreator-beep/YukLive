@@ -68,8 +68,6 @@ data class CameraUiState(
     val shutterRange: LongRange = 125_000L..33_333_333L,
     val minFocusDiopter: Float = 0f,
     val manual: ManualCamera = ManualCamera(),
-    /** HP bisa membuka kamera depan & belakang bersamaan (Android 11+). */
-    val dualSupported: Boolean = false,
     val zoomSpeed: ZoomSpeed = ZoomSpeed.Medium,
 )
 
@@ -175,6 +173,9 @@ class CameraController @Inject constructor(
 ) {
     val source = Camera2Source(context)
 
+    /** Kamera kedua; dipakai bersama kamera utama. */
+    val second = SecondCamera(context, { _state.value.selected }, { _state.value.lenses })
+
     /** Fps stream: menentukan durasi frame (dan batas shutter) saat exposure manual. */
     @Volatile var targetFps: Int = 30
     private val frameNs: Long get() = 1_000_000_000L / targetFps.coerceIn(15, 120)
@@ -192,13 +193,7 @@ class CameraController @Inject constructor(
 
     init {
         val lenses = runCatching { discoverLenses() }.getOrDefault(emptyList())
-        val dual = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && runCatching {
-            manager.concurrentCameraIds.any { set ->
-                val facings = set.mapNotNull { id -> manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) }
-                CameraCharacteristics.LENS_FACING_FRONT in facings && CameraCharacteristics.LENS_FACING_BACK in facings
-            }
-        }.getOrDefault(false)
-        _state.update { it.copy(dualSupported = dual, zoomSpeed = ZoomSpeed.entries.firstOrNull { s -> s.name == prefs.getString("zoomSpeed", null) } ?: ZoomSpeed.Medium, lenses = lenses, selected = lenses.firstOrNull { l -> l.kind == LensKind.Back } ?: lenses.firstOrNull()) }
+        _state.update { it.copy(zoomSpeed = ZoomSpeed.entries.firstOrNull { s -> s.name == prefs.getString("zoomSpeed", null) } ?: ZoomSpeed.Medium, lenses = lenses, selected = lenses.firstOrNull { l -> l.kind == LensKind.Back } ?: lenses.firstOrNull()) }
         source.setCameraCallback(object : CameraCallbacks {
             override fun onCameraChanged(facing: CameraHelper.Facing) = refreshCapabilities()
             override fun onCameraOpened() {
@@ -219,6 +214,17 @@ class CameraController @Inject constructor(
                 _events.tryEmit(if (inUse) CameraEvent.InUseByOtherApp else CameraEvent.Error(error))
             }
         })
+    }
+
+    /**
+     * Sebelum kamera dinyalakan: langsung ke arah lensa pilihan. Pustaka selalu mulai dari kamera belakang, padahal
+     * kamera belakang bisa sedang dipakai kamera kedua.
+     */
+    fun aim() {
+        val lens = _state.value.selected ?: return
+        if (source.isRunning()) return
+        val want = if (lens.kind == LensKind.Front) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
+        if (source.getCameraFacing() != want) source.switchCamera()
     }
 
     /** Dipanggil setelah kamera mulai jalan supaya lensa pilihan pengguna dipakai. */
@@ -254,6 +260,7 @@ class CameraController @Inject constructor(
 
     fun selectLens(lens: CameraLens) {
         gliding = false
+        second.beforeMain(lens)
         _state.update { it.copy(selected = lens, torch = false, focusLocked = false, whiteBalance = WhiteBalance.Auto) }
         applySelectedLens()
     }
