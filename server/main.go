@@ -27,6 +27,7 @@ func (s *Server) routes() http.Handler {
 	m.HandleFunc("GET /v1/quota", s.quota)
 	m.HandleFunc("GET /v1/prices", s.prices)
 	m.HandleFunc("POST /v1/redeem", s.redeem)
+	m.HandleFunc("POST /v1/promo", s.promo)
 	m.HandleFunc("GET /v1/app", s.app)
 	m.HandleFunc("GET /unduh", s.downloads)
 	m.HandleFunc("GET /unduh/OPhoneLive.apk", s.apk)
@@ -52,6 +53,7 @@ func (s *Server) routes() http.Handler {
 	m.HandleFunc("POST /admin/api/test", s.admin(s.test))
 	m.HandleFunc("POST /admin/api/sale", s.admin(s.sale))
 	m.HandleFunc("POST /admin/api/voucher", s.admin(s.voucher))
+	m.HandleFunc("POST /admin/api/promo", s.admin(s.promos))
 	m.HandleFunc("POST /admin/api/apk", s.admin(s.upload))
 	m.HandleFunc("POST /admin/api/apk/notes", s.admin(s.notes))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

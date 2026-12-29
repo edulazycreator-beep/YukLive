@@ -29,7 +29,7 @@ button{font-family:inherit;font-size:16px;font-weight:600;line-height:1.2;min-he
 <div id="app" hidden>
 <section id="todo" hidden><h2>Belum siap dipakai</h2><p class="dim" id="todo-t" style="margin:0"></p></section>
 
-<style>.plan{display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr));border:0;padding:0;margin:0}.plan legend{font-weight:500;padding:14px 0 6px}.plan label{margin:0;border:1px solid var(--line2);padding:12px 7px;font-size:15px;cursor:pointer;text-align:center}.plan input{position:absolute;opacity:0;width:1px;min-height:1px;padding:0}.plan label:has(:checked){border:2px solid var(--go);padding:11px 6px}.plan label:has(:focus-visible){outline:3px solid var(--soft)}#f-make,#f-open,#f-key{border:0;padding:0;margin:0}#reply{min-height:220px;margin-top:6px}</style>
+<style>.plan{display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr));border:0;padding:0;margin:0}.plan legend{font-weight:500;padding:14px 0 6px}.plan label{margin:0;border:1px solid var(--line2);padding:12px 7px;font-size:15px;cursor:pointer;text-align:center}.plan input{position:absolute;opacity:0;width:1px;min-height:1px;padding:0}.plan label:has(:checked){border:2px solid var(--go);padding:11px 6px}.plan label:has(:focus-visible){outline:3px solid var(--soft)}#f-make,#f-open,#f-key{border:0;padding:0;margin:0}.more{width:92px;min-height:44px;padding:8px 10px}#reply{min-height:220px;margin-top:6px}</style>
 <section id="lisensi"><h2>Buat kode lisensi</h2>
 <form id="f-key" hidden><p class="dim">Pakai file cadangan <b>kunci-lisensi-ophonelive.txt</b>. Cukup sekali di browser ini. Kuncinya tetap di HP-mu dan tidak dikirim ke server.</p>
 <label for="k-file">Pilih file cadangan</label><input id="k-file" type="file" accept=".txt,.json,text/plain,application/json"><label for="k-text">Atau tempel isinya</label><textarea id="k-text" rows="3" spellcheck="false" autocomplete="off"></textarea>
@@ -41,6 +41,13 @@ button{font-family:inherit;font-size:16px;font-weight:600;line-height:1.2;min-he
 <p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Buat kode</button></div></form>
 <div id="answer" hidden><label for="reply" id="reply-t">Balasan untuk pembeli</label><textarea id="reply" readonly></textarea><div class="row"><button type="button" class="go" id="m-copy">Salin balasan</button></div></div>
 <details id="sold" hidden><summary>Kode yang sudah dibuat</summary><input id="c-find" type="search" placeholder="Cari nama, kode, atau ID HP" aria-label="Cari kode"><div id="sales"></div></details></section>
+
+<section id="promo"><h2>Kode promo</h2><p class="dim">Kode singkat yang bisa kamu bagikan, misalnya 2027_baru. Satu HP hanya bisa memakainya sekali.</p>
+<p class="dim" id="p-lock" style="margin:0">Buka kunci lisensimu dulu di bagian Buat kode lisensi.</p>
+<form id="f-promo" hidden style="border:0;padding:0;margin:0"><label for="q-name">Kode promo</label><input id="q-name" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="2027_baru">
+<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label for="q-days">Lama PRO</label><label for="q-max">Untuk berapa HP</label><select id="q-days"><option value="3">3 hari</option><option value="7" selected>7 hari</option><option value="14">14 hari</option><option value="30">30 hari</option><option value="90">90 hari</option><option value="365">1 tahun</option><option value="0">Selamanya</option></select><input id="q-max" inputmode="numeric" value="1"></div>
+<label for="q-until">Terakhir bisa ditukarkan, boleh kosong</label><input id="q-until" type="date"><p class="dim" id="q-cost" style="margin:10px 0 0"></p>
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Buat kode promo</button></div></form><div id="promos" style="margin-top:16px"></div></section>
 
 <form id="f-apk"><h2>Pembaruan aplikasi</h2><p class="dim" id="apk-now"></p>
 <label for="apk">File APK</label><input id="apk" type="file"><p class="dim" style="margin:8px 0 0">Pakai APK dari OPhoneLive-release. Nomor versinya dibaca sendiri.</p><progress id="apk-p" max="100" value="0" hidden></progress>
@@ -114,7 +121,7 @@ async function load(fill=true){S=await api('state');$('login').hidden=true;$('ap
  const st=(k,p)=>(k?'API key sudah tersimpan.':'API key belum diisi.')+(p?' Kesalahan terakhir, '+p+'.':'');$('s-ai').textContent=st(S.hasAiKey,S.problems.ai);$('s-el').textContent=st(S.hasElevenKey,S.problems.subtitle)
  if(fill){for(const i of[1,2,3]){$('c'+i).value=S.plans[i].credits;$('h'+i).value=hours(S.plans[i].minutes);const p=c.prices[i];$('r'+i).value=p.rupiah;$('d'+i).value=dec(p.usd);$('w'+i).value=p.was||''}for(const k of F)$('k-'+k).value=c.cost[k]??0;$('packs').replaceChildren();(c.packs||[]).forEach(p=>pack(p));const u=c.custom||{};$('u-cr').value=u.creditRupiah||0;$('u-cd').value=dec(u.creditUsd)||0;$('u-hr').value=u.hourRupiah||0;$('u-hd').value=dec(u.hourUsd)||0;$('apk-n').value=S.app?.notes||'';$('a-base').value=c.aiBase;$('a-model').value=c.aiModel;$('e-model').value=c.elevenModel;$('pub').value=c.publicKey}
  $('apk-now').textContent=S.app?`Sekarang: versi ${S.app.name} (${S.app.code}), ${Math.round(S.app.size/1048576)} MB, diunggah ${new Date(S.app.at).toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'})}.`:'Belum ada. Tombol Cek pembaruan di aplikasi dan halaman unduh memakai file ini.'
- draw();license()}
+ draw();license();promos()}
 /* Dua kali tekan untuk yang tidak bisa dibatalkan. */
 function sure(x,ask,job){const t=x.textContent;x.onclick=async()=>{if(!x.dataset.sure){x.dataset.sure=1;x.textContent=ask;setTimeout(()=>{delete x.dataset.sure;if(!x.disabled)x.textContent=t},4000);return}x.disabled=true;try{await job();await load(false)}catch(e){x.disabled=false;x.textContent=e.message}}}
 function draw(){const q=$('find').value.trim().toLowerCase(),l=S.buyers.filter(b=>!q||(b.name+' '+b.id).toLowerCase().includes(q));$('none').hidden=l.length>0;$('none').textContent=S.buyers.length?'Tidak ada yang cocok.':'Belum ada yang memakai AI bawaan.'
@@ -164,18 +171,18 @@ function tell(text,many){$('reply').value=text;$('reply-t').textContent=many?'Se
 const letter=v=>`Terima kasih sudah membeli OPhoneLive!\n\nPaket: ${P[v.plan]}, ${span(v)}\n\n${how}Kode ini hanya bisa dipakai di satu HP.\n\n${v.code}`
 const old=s=>`Terima kasih sudah membeli OPhoneLive!\n\nPaket: ${P[s.plan]}, ${until(s)}\nHP: ${s.device}\n\n${how.replace(' HP harus terhubung ke internet.','')}Kode ini hanya berlaku untuk HP di atas.\n\n${s.code}`
 function license(){$('f-key').hidden=!!box;$('f-open').hidden=!box||!!sign;$('f-make').hidden=!sign;$('sold').hidden=!S.sales.length&&!S.vouchers.length;const names=Object.fromEntries(S.buyers.map(b=>[b.id,b.name])),q=$('c-find').value.trim().toLowerCase()
- const all=[...S.vouchers.map(v=>({...v,when:Date.parse(v.at)})),...S.sales.map(s=>({...s,when:Date.parse(s.at),fixed:true}))].sort((a,b)=>b.when-a.when).filter(v=>!q||[v.name,names[v.device],v.device,v.code].join(' ').toLowerCase().includes(q))
+ const all=[...S.vouchers.map(v=>({...v,when:Date.parse(v.at)})),...S.sales.map(s=>({...s,when:Date.parse(s.at),fixed:true}))].sort((a,b)=>b.when-a.when).filter(v=>!q||[v.name,names[v.device],v.device,v.code,v.promo].join(' ').toLowerCase().includes(q))
  $('sales').replaceChildren(...all.slice(0,150).map(v=>{const d=document.createElement('div'),h=document.createElement('b'),p=document.createElement('p'),r=document.createElement('div');d.className='buyer';r.className='row';r.style.marginTop='10px';const btn=(n,f)=>{const x=document.createElement('button');x.type='button';x.className='small';x.textContent=n;if(f)x.onclick=f;r.append(x);return x}
-  const user=v.name||names[v.device];h.textContent=user||P[v.plan]+' '+v.code.slice(-11);p.className='dim'
-  p.textContent=v.fixed?`${user?v.device+', ':''}${P[v.plan]}, ${until(v)}`:[P[v.plan],v.void?'Dimatikan':v.device?`Aktif di ${v.device}, ${until(v)}`:v.start?`Dilepas dari HP lama, ${until(v)}`:'Belum dipakai'].join('. ')+'.'
-  btn('Tampilkan balasan',()=>{tell(v.fixed?old(v):letter(v));$('reply').scrollIntoView({block:'center'})})
+  const user=v.name||names[v.device];h.textContent=user||(v.promo?'Promo '+v.promo:P[v.plan]+' '+v.code.slice(-11));p.className='dim'
+  p.textContent=v.fixed?`${user?v.device+', ':''}${P[v.plan]}, ${until(v)}`:[v.promo?'Promo '+v.promo:P[v.plan],v.void?'Dimatikan':v.device?`Aktif di ${v.device}, ${until(v)}`:v.start?`Dilepas dari HP lama, ${until(v)}`:'Belum dipakai'].join('. ')+'.'
+  if(!v.promo)btn('Tampilkan balasan',()=>{tell(v.fixed?old(v):letter(v));$('reply').scrollIntoView({block:'center'})})
   if(!v.fixed){if(v.device)sure(btn('Lepas HP'),'HP lama jadi Gratis. Tekan lagi',()=>api('voucher',{id:v.id,do:'release'}));if(v.void)sure(btn('Aktifkan lagi'),'Tekan lagi',()=>api('voucher',{id:v.id,do:'restore'}));else sure(btn('Matikan'),'Tekan lagi untuk mematikan',()=>api('voucher',{id:v.id,do:'void'}))}
   d.append(h,p,r);return d}))}
 $('c-find').oninput=license
 $('k-file').onchange=async e=>{const f=e.target.files[0];if(f)$('k-text').value=await f.text()}
-on('f-key',async()=>{const b=parseBox($('k-text').value);if(S.config.publicKey&&!same(b.publik,S.config.publicKey))throw Error('Kunci ini bukan pasangan kunci publik di halaman ini, jadi aplikasi tidak akan mengenali kodenya.');sign=await unlock(b,$('k-pw').value);box=b;keep(JSON.stringify(b));$('k-text').value=$('k-pw').value=$('k-file').value='';license()})
-on('f-open',async()=>{sign=await unlock(box,$('o-pw').value);$('o-pw').value='';license()})
-$('k-other').onclick=()=>{box=sign=null;license()}
+on('f-key',async()=>{const b=parseBox($('k-text').value);if(S.config.publicKey&&!same(b.publik,S.config.publicKey))throw Error('Kunci ini bukan pasangan kunci publik di halaman ini, jadi aplikasi tidak akan mengenali kodenya.');sign=await unlock(b,$('k-pw').value);box=b;keep(JSON.stringify(b));$('k-text').value=$('k-pw').value=$('k-file').value='';license();promos()})
+on('f-open',async()=>{sign=await unlock(box,$('o-pw').value);$('o-pw').value='';license();promos()})
+$('k-other').onclick=()=>{box=sign=null;license();promos()}
 $('m-dev').oninput=rest;$('f-make').addEventListener('change',rest)
 const serial=()=>crypto.getRandomValues(new BigUint64Array(1))[0]
 on('f-make',async()=>{const p=picked(),dev=$('m-dev').value.trim(),name=$('m-name').value;if(!p)throw Error('Pilih paketnya dulu.');await load(false);let note
@@ -184,6 +191,20 @@ on('f-make',async()=>{const p=picked(),dev=$('m-dev').value.trim(),name=$('m-nam
   if(n===1){tell(letter({plan:p,days:DAYS[p],code:codes[0]}));note='Kodenya siap. Salin balasan di bawah, lalu kirim ke pembeli.'}else{tell(codes.join('\n\n'),true);note=n+' kode siap. Kirim satu kode untuk satu pembeli.'}}
  for(const i of['m-dev','m-name'])$(i).value='';$('m-count').value=1;$('p'+p).checked=false;await load(false);rest();$('answer').scrollIntoView({block:'nearest'});return note})
 $('m-copy').onclick=async e=>{const b=e.target,was=$('reply-t').textContent==='Semua kode'?'Salin semua':'Salin balasan';try{await navigator.clipboard.writeText($('reply').value);b.textContent='Tersalin'}catch{$('reply').select();b.textContent='Tekan lama untuk menyalin'}setTimeout(()=>b.textContent=was,1800)}
+/* Kode promo: satu kode lisensi untuk tiap HP, ditandatangani di sini juga. */
+const len=n=>n===0?'PRO selamanya':n===365?'PRO 1 tahun':`PRO ${n} hari`,planOf=n=>n===0?3:n>=365?2:1
+async function stock(n,days){const l=[];for(let i=0;i<n;i++)l.push(await code(planOf(days),serial(),S.today,days,true));return l}
+function cost(){const n=+$('q-days').value,q=S.plans[planOf(n)],m=+$('q-max').value||0;$('q-cost').textContent=`Tiap HP mendapat ${q.credits} kredit AI dan ${hours(q.minutes)} jam subtitle${n>30?', diperbarui tiap 30 hari':''}.`+(m>1?` Kalau ${m} HP memakai semuanya: ${(q.credits*m).toLocaleString('id-ID')} kredit dan ${hours(q.minutes*m)} jam.`:'')}
+$('f-promo').addEventListener('input',cost)
+function promos(){$('f-promo').hidden=!sign;$('p-lock').hidden=!!sign;cost();$('promos').replaceChildren(...(S.promos||[]).map(p=>{const d=document.createElement('div'),h=document.createElement('b'),t=document.createElement('p'),e=document.createElement('p'),r=document.createElement('div');d.className='buyer';r.className='row';r.style.marginTop='10px';e.className='err';e.setAttribute('role','alert');h.textContent=p.name;t.className='dim'
+ const over=p.until&&p.until<S.today;t.textContent=[len(p.days),`dipakai ${p.used} dari ${p.max} HP`,p.void?'dimatikan':over?'berakhir '+day(p.until):p.used>=p.max?'habis':p.until?'sampai '+day(p.until):'tanpa batas tanggal'].join(', ')+'.'
+ const btn=n=>{const x=document.createElement('button');x.type='button';x.className='small';x.textContent=n;r.append(x);return x}
+ if(!p.void&&!over&&p.used<p.max){const c=btn('Salin ajakan');c.onclick=async()=>{const m=`Kode promo OPhoneLive: ${p.name}\n\n${len(p.days)}, gratis. Untuk ${p.max-p.used} HP lagi${p.until?', sampai '+day(p.until):''}.\n\nBuka OPhoneLive > Pengaturan > Lisensi > Tukarkan kode promo.`;try{await navigator.clipboard.writeText(m);c.textContent='Tersalin'}catch{c.textContent='Tidak bisa menyalin'}setTimeout(()=>c.textContent='Salin ajakan',1800)}}
+ sure(btn(p.void?'Aktifkan lagi':'Matikan'),'Tekan lagi',()=>api('promo',{name:p.name,do:p.void?'restore':'void'}));if(!p.used)sure(btn('Hapus'),'Tekan lagi untuk menghapus',()=>api('promo',{name:p.name,do:'delete'}))
+ if(sign&&!p.void&&!over&&p.max<500){const i=document.createElement('input');i.className='more';i.inputMode='numeric';i.placeholder='10';i.setAttribute('aria-label','Tambah berapa HP untuk '+p.name);r.append(i);const x=btn('Tambah HP');x.onclick=async()=>{e.textContent='';x.disabled=true;try{const n=int(i.value,'Jumlahnya');if(n<1||p.max+n>500)throw Error('Satu kode promo paling banyak untuk 500 HP.');await api('promo',{name:p.name,do:'add',codes:await stock(n,p.days)});await load(false)}catch(y){e.textContent=y.message;x.disabled=false}}}
+ d.append(h,t,r,e);return d}))}
+on('f-promo',async()=>{const name=$('q-name').value.trim(),days=+$('q-days').value,n=int($('q-max').value,'Jumlah HP'),u=$('q-until').value;if(!/^[a-z0-9][a-z0-9_-]{2,23}$/i.test(name))throw Error('Kode promonya 3 sampai 24 huruf atau angka, boleh memakai _ dan -, tanpa spasi.');if(n<1||n>500)throw Error('Satu kode promo untuk 1 sampai 500 HP.');await load(false)
+ await api('promo',{do:'create',name,until:u?Date.parse(u+'T00:00Z')/864e5:0,codes:await stock(n,days)});$('q-name').value=$('q-until').value='';$('q-max').value=1;await load(false);return`${name} siap dibagikan.`})
 try{box=parseBox(keep()||'')}catch{}
 load().catch(e=>{if($('login').hidden)gate();if(!/Masuk/.test(e.message))$('login').querySelector('.err').textContent=e.message})
 }</script></body></html>

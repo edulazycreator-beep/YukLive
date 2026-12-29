@@ -29,13 +29,15 @@ data class LicenseState(
     val ended: Plan? = null,
     /** Lisensinya dicabut: kodenya dipindah ke HP lain atau dimatikan penjual. */
     val removed: Boolean = false,
+    /** Didapat dari kode promo. */
+    val promo: Boolean = false,
     /** Penjualan belum dibuka: semua fitur PRO terbuka untuk semua orang. */
     val open: Boolean = false,
 ) {
     val pro: Boolean get() = plan != Plan.Free
 }
 
-enum class RedeemResult { Done, NotCode, OtherPhone, Ended, NotOpenYet, Used, Blocked, Forever, Offline, Server }
+enum class RedeemResult { Done, NotCode, OtherPhone, Ended, NotOpenYet, Used, Blocked, Forever, Offline, Server, NotPromo, PromoOver, PromoFull, PromoUsed, Wait }
 
 /**
  * Lisensi aplikasi. Kodenya ditandatangani pengembang. Kode biasa ditukarkan lewat server sekali, supaya hanya dipakai
@@ -139,7 +141,7 @@ class LicenseManager @Inject constructor(@ApplicationContext private val context
         val now = _state.value
         val same = prefs.getString("code", null)?.let(LicenseCode::find) == text
         if (now.pro && now.lastDay == null && code.days != 0 && !same) return RedeemResult.Forever
-        val save = prefs.edit().putString("code", message).remove("removed")
+        val save = prefs.edit().putString("code", message).remove("removed").remove("promo")
         if (code.voucher) {
             val a = gate.withLock { LicenseServer.redeem("${LicenseCode.PREFIX}-$text", device, check = false) } ?: return RedeemResult.Offline
             when (a.problem) {
@@ -161,11 +163,40 @@ class LicenseManager @Inject constructor(@ApplicationContext private val context
         return RedeemResult.Done
     }
 
+    /** Kode promo singkat, mis. 2027_baru. Satu HP hanya bisa memakainya sekali. */
+    suspend fun redeemPromo(text: String): RedeemResult {
+        if (LicenseCode.find(text) != null) return redeem(text) // yang ditempel ternyata kode lisensi
+        val k = key ?: return RedeemResult.NotOpenYet
+        val name = PromoCode.clean(text) ?: return RedeemResult.NotPromo
+        val now = _state.value
+        if (now.pro && now.lastDay == null) return RedeemResult.Forever
+        val a = gate.withLock { LicenseServer.promo(name, device) } ?: return RedeemResult.Offline
+        when (a.problem) {
+            null -> Unit
+            "promo" -> return RedeemResult.NotPromo
+            "promoOver" -> return RedeemResult.PromoOver
+            "promoFull" -> return RedeemResult.PromoFull
+            "promoUsed", "used", "ended" -> return RedeemResult.PromoUsed
+            "blocked" -> return RedeemResult.Blocked
+            "forever" -> return RedeemResult.Forever
+            "wait" -> return RedeemResult.Wait
+            else -> return RedeemResult.Server
+        }
+        val message = a.code ?: return RedeemResult.Server
+        if (LicenseCode.read(message, k)?.voucher != true) return RedeemResult.Server
+        // Ditukarkan lagi setelah membeli lisensi yang lebih lama: yang dibeli tidak boleh tertimpa.
+        if (now.lastDay != null && a.days != 0 && prefs.getString("code", null) != message && a.start + a.days <= now.lastDay + 1) return RedeemResult.PromoUsed
+        prefs.edit().putString("code", message).remove("removed").putBoolean("promo", true)
+            .putString("bound", bound(a)).putLong("checked", System.currentTimeMillis()).apply()
+        _state.value = read()
+        return RedeemResult.Done
+    }
+
     private fun read(): LicenseState {
         val free = LicenseState(device, open = key == null, removed = prefs.getBoolean("removed", false))
         val code = prefs.getString("code", null)?.let { m -> key?.let { LicenseCode.read(m, it) } }?.let(::mine) ?: return free
         val end = code.endDay
-        return if (end != null && end <= today()) free.copy(ended = code.plan) else free.copy(plan = code.plan, lastDay = end?.minus(1))
+        return if (end != null && end <= today()) free.copy(ended = code.plan) else free.copy(plan = code.plan, lastDay = end?.minus(1), promo = prefs.getBoolean("promo", false))
     }
 
     /** Kode dengan masa berlakunya di HP ini; null = bukan untuk HP ini. */

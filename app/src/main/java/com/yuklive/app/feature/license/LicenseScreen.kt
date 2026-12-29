@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.license
 
+import androidx.compose.material.icons.outlined.LocalOffer
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import com.yuklive.app.core.license.Price
@@ -83,7 +84,11 @@ internal fun dateOf(day: Long): String = DateFormat.getDateInstance(DateFormat.L
 
 /** "PRO 1 Tahun", atau "Gratis". */
 @Composable
-fun planName(s: LicenseState): String = if (s.pro) "PRO " + stringResource(s.plan.label) else stringResource(Plan.Free.label)
+fun planName(s: LicenseState): String = when {
+    !s.pro -> stringResource(Plan.Free.label)
+    s.promo && s.lastDay != null -> stringResource(R.string.plan_promo)
+    else -> "PRO " + stringResource(s.plan.label)
+}
 
 /** Sampai kapan lisensinya berlaku, dalam satu baris. */
 @Composable
@@ -108,6 +113,7 @@ fun LicenseScreen(onBack: () -> Unit) {
     LaunchedEffect(license) { license.prices.refresh() }
     var picked by rememberSaveable { mutableStateOf(Plan.Year) }
     var redeeming by remember { mutableStateOf(false) }
+    var promo by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(stringResource(R.string.license_title), onBack = onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -136,6 +142,10 @@ fun LicenseScreen(onBack: () -> Unit) {
                     stringResource(R.string.license_redeem), onClick = { redeeming = true }, variant = PillVariant.Secondary, modifier = Modifier.fillMaxWidth(),
                     icon = Icons.Outlined.Redeem,
                 )
+                PillButton(
+                    stringResource(R.string.promo_redeem), onClick = { promo = true }, variant = PillVariant.Secondary, modifier = Modifier.fillMaxWidth(),
+                    icon = Icons.Outlined.LocalOffer,
+                )
                 Text(stringResource(R.string.license_how), style = YukType.BodySmall, color = YukColors.TextSecondary)
 
                 // ---------------- Isi paket
@@ -145,7 +155,8 @@ fun LicenseScreen(onBack: () -> Unit) {
             }
         }
     }
-    if (redeeming) RedeemSheet(license) { redeeming = false }
+    if (redeeming) RedeemSheet(license, promo = false) { redeeming = false }
+    if (promo) RedeemSheet(license, promo = true) { promo = false }
 }
 
 @Composable
@@ -216,7 +227,7 @@ private fun CompareRow(title: String, detail: String?, free: Boolean) {
 }
 
 @Composable
-private fun RedeemSheet(license: LicenseManager, onDismiss: () -> Unit) {
+private fun RedeemSheet(license: LicenseManager, promo: Boolean, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val state by license.state.collectAsStateWithLifecycle()
     var text by rememberSaveable { mutableStateOf("") }
@@ -228,11 +239,11 @@ private fun RedeemSheet(license: LicenseManager, onDismiss: () -> Unit) {
         busy = true
         result = null
         scope.launch {
-            result = license.redeem(code)
+            result = if (promo) license.redeemPromo(code) else license.redeem(code)
             busy = false
         }
     }
-    StudioSheet(stringResource(R.string.license_redeem), onDismiss) {
+    StudioSheet(stringResource(if (promo) R.string.promo_redeem else R.string.license_redeem), onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.S2)) {
             if (result == RedeemResult.Done) {
                 Text(stringResource(R.string.redeem_done, planName(state)), style = YukType.Title, color = YukColors.Success)
@@ -240,14 +251,14 @@ private fun RedeemSheet(license: LicenseManager, onDismiss: () -> Unit) {
                 PillButton(stringResource(R.string.action_close), onClick = onDismiss, modifier = Modifier.fillMaxWidth())
                 return@Column
             }
-            Text(stringResource(R.string.redeem_hint), style = YukType.Body, color = YukColors.TextSecondary)
+            Text(stringResource(if (promo) R.string.promo_hint else R.string.redeem_hint), style = YukType.Body, color = YukColors.TextSecondary)
             YukTextField(
                 text,
                 {
                     text = it
                     result = null
                 },
-                placeholder = "OPL1-…", singleLine = false, minLines = 3,
+                placeholder = if (promo) stringResource(R.string.promo_example) else "OPL1-…", singleLine = promo, minLines = if (promo) 1 else 3,
                 error = when (result) {
                     RedeemResult.NotCode -> stringResource(R.string.redeem_not_code)
                     RedeemResult.OtherPhone -> stringResource(R.string.redeem_other_phone)
@@ -257,6 +268,11 @@ private fun RedeemSheet(license: LicenseManager, onDismiss: () -> Unit) {
                     RedeemResult.Forever -> stringResource(R.string.redeem_forever)
                     RedeemResult.Offline -> stringResource(R.string.redeem_offline)
                     RedeemResult.Server -> stringResource(R.string.redeem_server)
+                    RedeemResult.NotPromo -> stringResource(R.string.promo_unknown)
+                    RedeemResult.PromoOver -> stringResource(R.string.promo_over)
+                    RedeemResult.PromoFull -> stringResource(R.string.promo_full)
+                    RedeemResult.PromoUsed -> stringResource(R.string.promo_used)
+                    RedeemResult.Wait -> stringResource(R.string.promo_wait)
                     RedeemResult.NotOpenYet -> stringResource(R.string.redeem_not_open)
                     else -> null
                 },

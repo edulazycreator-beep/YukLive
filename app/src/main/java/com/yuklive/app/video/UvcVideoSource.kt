@@ -1,5 +1,8 @@
 package com.yuklive.app.video
 
+import android.os.Bundle
+import android.app.Application
+import android.app.Activity
 import android.Manifest
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -89,6 +92,8 @@ data class UvcState(
     val options: UvcOptions = UvcOptions(),
     /** HP ini mengenali kamera USB sendiri, jadi jalur sistem bisa dipilih. */
     val systemSupported: Boolean = false,
+    /** Izin sudah diminta beberapa kali, tapi Android tidak menampilkan pertanyaannya. */
+    val unasked: Boolean = false,
 )
 
 sealed interface UvcEvent {
@@ -177,6 +182,7 @@ class UvcVideoSource @Inject constructor(
             return
         }
         ContextCompat.registerReceiver(context, permission, IntentFilter(ACTION_PERMISSION), ContextCompat.RECEIVER_NOT_EXPORTED)
+        (context.applicationContext as? Application)?.registerActivityLifecycleCallbacks(screens)
         // Yang sudah tercolok sebelum aplikasi dibuka ikut dilaporkan lewat onAttach.
         helper = runCatching { CameraHelper().also { it.setStateCallback(callback) } }
             .onFailure { fail(UvcProblem.OpenFailed) }
@@ -248,7 +254,10 @@ class UvcVideoSource @Inject constructor(
         stalls = 0
         closing = false
         _state.update { UvcState(UvcStatus.WaitingPermission, nameOf(d), auto = it.auto, options = it.options, systemSupported = it.systemSupported, devices = names(), device = d.deviceId) }
-        if (!_state.value.options.system) return ask(d)
+        asks = 0
+        // Saat dicolok, Android bisa menampilkan "Buka OPhoneLive?" lebih dulu. Dua pertanyaan sekaligus saling menutup,
+        // jadi ditunggu sebentar; menjawabnya juga memberi izin.
+        if (!_state.value.options.system) return later(if (permitted(d)) 0 else ATTACH_WAIT_MS) { ask(d) }
         // Android perlu waktu sebentar untuk mengenali kamera yang baru dicolok.
         _state.update { it.copy(status = UvcStatus.Opening) }
         later(2_500) { if (!cameraOpen) openSystem() }
@@ -265,24 +274,85 @@ class UvcVideoSource @Inject constructor(
             _state.update { it.copy(status = UvcStatus.NeedCamera) }
             return later(1_000) { ask(d) }
         }
-        if (runCatching { manager.hasPermission(d) }.getOrDefault(false)) return select()
+        if (permitted(d)) return select()
         _state.update { it.copy(status = UvcStatus.WaitingPermission) }
+        // Pertanyaan yang diminta saat aplikasi tertutup jendela lain bisa hilang tanpa jawaban.
+        if (!front) return later(400) { ask(d) }
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
         val answer = PendingIntent.getBroadcast(context, 0, Intent(ACTION_PERMISSION).setPackage(context.packageName), flags)
+        asks++
+        askedAt = SystemClock.elapsedRealtime()
+        questionSeen = false
         if (runCatching { manager.requestPermission(d, answer) }.isFailure) return fail(UvcProblem.Denied)
+        val hadFocus = focused()
+        var backAt = 0L
         fun wait() {
             if (_state.value.status != UvcStatus.WaitingPermission) return
-            if (runCatching { manager.hasPermission(d) }.getOrDefault(false)) select() else later(500, ::wait)
+            if (permitted(d)) return select()
+            val now = SystemClock.elapsedRealtime()
+            if (!front || hadFocus && !focused()) { // pertanyaannya sedang tampil di atas aplikasi
+                questionSeen = true
+                backAt = 0L
+            } else {
+                if (backAt == 0L) backAt = now
+                val lost = if (questionSeen) now - backAt > ANSWER_WAIT_MS else now - askedAt > QUESTION_WAIT_MS
+                if (lost && asks < MAX_ASKS) return ask(d)
+                if (lost && !_state.value.unasked) _state.update { it.copy(unasked = true) }
+            }
+            later(500, ::wait)
         }
         later(500, ::wait)
+    }
+
+    private fun permitted(d: UsbDevice) = runCatching { usb?.hasPermission(d) }.getOrNull() == true
+
+    /** Minta izin USB dari awal, atas permintaan pengguna. */
+    fun askAgain() {
+        val d = device
+        if (d == null || opened || permitted(d)) return retry()
+        turn++
+        asks = 0
+        _state.update { it.copy(status = UvcStatus.WaitingPermission, problem = null, unasked = false) }
+        ask(d)
+    }
+
+    private var asks = 0
+    private var askedAt = 0L
+    /** Pertanyaan izin terakhir sempat tampil di layar. */
+    private var questionSeen = false
+    private var front = true
+    private var screen: java.lang.ref.WeakReference<Activity>? = null
+
+    private fun focused() = screen?.get()?.hasWindowFocus() ?: true
+
+    private val screens = object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityResumed(activity: Activity) {
+            screen = java.lang.ref.WeakReference(activity)
+            front = true
+        }
+        override fun onActivityPaused(activity: Activity) {
+            if (screen == null || screen?.get() === activity) front = false
+        }
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+        override fun onActivityStarted(activity: Activity) = Unit
+        override fun onActivityStopped(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) = Unit
     }
 
     private val permission = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
             val d = device ?: return
             if (_state.value.status != UvcStatus.WaitingPermission) return
-            if (runCatching { usb?.hasPermission(d) }.getOrNull() == true) select()
-            else if (!intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) fail(UvcProblem.Denied)
+            if (permitted(d)) return select()
+            if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) return
+            // Ditolak seketika tanpa ada yang sempat menjawab: itu penolakan dari sistem HP, bukan dari pengguna.
+            if (!questionSeen && SystemClock.elapsedRealtime() - askedAt < 1_000 && asks < MAX_ASKS) {
+                turn++
+                later(ATTACH_WAIT_MS) { ask(d) }
+            } else {
+                fail(UvcProblem.Denied)
+            }
         }
     }
 
@@ -298,7 +368,7 @@ class UvcVideoSource @Inject constructor(
         val d = device ?: return
         closing = false
         fixNow = plan.getOrNull(step)?.fix ?: defaultFix()
-        _state.update { it.copy(status = UvcStatus.Opening, receiving = false) }
+        _state.update { it.copy(status = UvcStatus.Opening, receiving = false, unasked = false) }
         helper?.selectDevice(d)
         later(OPEN_MS) { if (!cameraOpen) openFailed(UvcProblem.OpenFailed) }
     }
@@ -653,6 +723,8 @@ class UvcVideoSource @Inject constructor(
         appendLine("${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, ${Build.HARDWARE}")
         appendLine("USB host: ${context.packageManager.hasSystemFeature(PackageManager.FEATURE_USB_HOST)}, kamera USB Android: ${s.systemSupported}")
         appendLine("Status: ${s.status}, masalah: ${s.problem ?: "-"}, gambar: ${frames.get()} (${_fps.value} per detik)")
+        val camera = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        appendLine("Izin kamera: $camera, izin USB: ${device?.let(::permitted) ?: "-"}, diminta: $asks kali, pertanyaannya tampil: $questionSeen")
         appendLine("Setelan: ${s.options}, bandwidth dihitung ulang: $fixNow")
         appendLine("Percobaan: ${plan.mapIndexed { i, t -> (if (i == step) "*" else "") + t.key }}")
         runCatching { usb?.deviceList?.values.orEmpty() }.getOrDefault(emptyList()).forEach { d ->
@@ -668,6 +740,12 @@ class UvcVideoSource @Inject constructor(
     private companion object {
         const val ACTION_PERMISSION = "com.yuklive.app.USB_PERMISSION"
         const val WATCH_MS = 1_000L
+        const val ATTACH_WAIT_MS = 1_200L
+        const val MAX_ASKS = 3
+        /** Sebanyak ini tanpa pertanyaan di layar = permintaannya hilang. */
+        const val QUESTION_WAIT_MS = 6_000L
+        /** Jawabannya biasanya sampai seketika setelah pertanyaannya ditutup. */
+        const val ANSWER_WAIT_MS = 1_500L
         const val OPEN_MS = 9_000L
         const val FIRST_FRAME_MS = 5_000L
         const val STALL_MS = 5_000L

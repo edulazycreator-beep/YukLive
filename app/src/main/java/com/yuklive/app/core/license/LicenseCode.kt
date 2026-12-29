@@ -44,6 +44,14 @@ object DeviceCode {
     }
 }
 
+/** Kode promo yang singkat. Isinya hanya dikenali server. */
+object PromoCode {
+    private val shape = Regex("[A-Za-z0-9][A-Za-z0-9_-]{2,23}")
+
+    /** @return kodenya tanpa spasi; null = bentuknya bukan kode promo. */
+    fun clean(text: String): String? = text.filterNot { it.isWhitespace() }.takeIf(shape::matches)
+}
+
 /**
  * Isi kode lisensi: paket, HP yang boleh memakainya, tanggal mulai, dan lamanya. Ditandatangani dengan kunci rahasia
  * milik pengembang, jadi kode tidak bisa dibuat atau diubah dari aplikasi, dan bisa diperiksa tanpa internet.

@@ -733,6 +733,7 @@ class StreamEngine @Inject constructor(
         val surface = view.holder.surface
         val size = view.holder.surfaceFrame
         val gl = s.getGlInterface()
+        drawnSize = size.width() to size.height()
         if (s.isOnPreview && gl.isRunning) {
             gate.onWorker { gl.attachPreview(surface) }
             gl.setPreviewResolution(size.width(), size.height())
@@ -767,11 +768,36 @@ class StreamEngine @Inject constructor(
                 if (previewView !== view) return
                 composer.programSize = width to height
                 runCatching { stream?.getGlInterface()?.setPreviewResolution(width, height) }
+                refit(view, width, height)
             }
             override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {
                 if (previewView === view) hidePreview()
             }
         })
+    }
+
+    private var drawnSize = 0 to 0
+    private var refit: Job? = null
+
+    /**
+     * Panggungnya berganti ukuran tanpa permukaan baru. Di sebagian HP gambarnya tertinggal di ukuran lama dan hanya
+     * mengisi satu sudut, jadi permukaannya disambung lagi setelah ukurannya tenang.
+     */
+    private fun refit(view: SurfaceView, width: Int, height: Int) {
+        refit?.cancel()
+        if (drawnSize == width to height) return
+        refit = scope.launch {
+            delay(REFIT_MS)
+            val s = stream ?: return@launch
+            val gl = s.getGlInterface()
+            if (previewView !== view || !view.holder.surface.isValid || !s.isOnPreview || !gl.isRunning) return@launch
+            drawnSize = width to height
+            runCatching {
+                gate.onWorker { gl.attachPreview(view.holder.surface) }
+                gl.setPreviewResolution(width, height)
+                compositor.invalidate()
+            }
+        }
     }
 
     private var previewEnd: Job? = null
@@ -2510,6 +2536,7 @@ class StreamEngine @Inject constructor(
         const val SILENT_LIMIT_S = 8
         /** Jeda sebelum input dimatikan setelah panggung hilang; cukup untuk layar yang berputar. */
         const val PREVIEW_LINGER_MS = 4_000L
+        const val REFIT_MS = 150L
         /** Bitrate dianggap selesai diubah setelah diam selama ini. */
         const val SETTLE_MS = 600L
         const val FADE_MS = 250L

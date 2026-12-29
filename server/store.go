@@ -104,6 +104,7 @@ type Voucher struct {
 	Start  int       `json:"start,omitempty"`
 	Prev   string    `json:"prev,omitempty"` // HP yang dilepas; jatahnya ikut pindah
 	Void   bool      `json:"void,omitempty"`
+	Promo  string    `json:"promo,omitempty"` // dibagikan lewat kode promo ini
 }
 
 // App adalah APK yang ditawarkan di halaman unduh dan tombol Cek pembaruan.
@@ -124,6 +125,7 @@ type State struct {
 	Devices   map[string]*Device  `json:"devices"`
 	Sales     []Sale              `json:"sales,omitempty"`
 	Vouchers  map[string]*Voucher `json:"vouchers,omitempty"`
+	Promos    map[string]*Promo   `json:"promos,omitempty"`
 	App       *App                `json:"app,omitempty"`
 }
 
@@ -156,7 +158,7 @@ func defaults() State {
 			Prices: map[int]Price{planMonth: {Rupiah: 29_000, Usd: 1.99}, planYear: {Rupiah: 199_000, Usd: 12.99}, planLifetime: {Rupiah: 399_000, Usd: 24.99}},
 		},
 		Plans:   []PlanSet{{Plans: map[int]Quota{planMonth: {60, 120}, planYear: {60, 120}, planLifetime: {500, 600}}}},
-		Devices: map[string]*Device{}, Vouchers: map[string]*Voucher{},
+		Devices: map[string]*Device{}, Vouchers: map[string]*Voucher{}, Promos: map[string]*Promo{},
 	}
 }
 
@@ -182,6 +184,9 @@ func openStore(path string) (*Store, error) {
 	}
 	if st.s.Vouchers == nil {
 		st.s.Vouchers = map[string]*Voucher{}
+	}
+	if st.s.Promos == nil {
+		st.s.Promos = map[string]*Promo{}
 	}
 	// Data dari versi yang belum mengenal harga dolar AS: dihitung dari rupiahnya, supaya tidak tampil US$0.
 	for id, p := range st.s.Config.Prices {
@@ -302,6 +307,10 @@ func (st *Store) check(code, device string) (License, error) {
 func (st *Store) redeem(code, device string) (License, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	return st.bind(code, device)
+}
+
+func (st *Store) bind(code, device string) (License, error) {
 	l, err := readLicense(code, st.key)
 	if err != nil || !l.Voucher {
 		return l, errCode
