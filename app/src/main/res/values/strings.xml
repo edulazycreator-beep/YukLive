@@ -1188,8 +1188,7 @@
     <string name="license_copied">ID HP disalin</string>
     <string name="license_open">Masa uji coba: semua fitur PRO terbuka untuk semua orang.</string>
     <string name="license_pick">Pilih paket PRO</string>
-    <string name="license_buy">Beli lewat WhatsApp</string>
-    <string name="license_no_whatsapp">WhatsApp tidak bisa dibuka. Nomor dan pesannya sudah disalin.</string>
+    <string name="license_buy">Beli lewat</string>
     <string name="license_redeem">Tukarkan lisensi</string>
     <string name="license_how">Pesannya sudah berisi paket dan ID HP ini. Setelah membayar, kamu menerima kode yang hanya berlaku di HP ini.</string>
     <string name="license_compare">Isi paket</string>
@@ -1238,7 +1237,7 @@
     <string name="builtin_renews">Kuota paket diisi lagi pada %1$s.</string>
     <string name="builtin_no_renew">Kuota ini tidak diisi otomatis. Isi ulang kalau sudah habis.</string>
     <string name="builtin_top_up">Isi ulang</string>
-    <string name="builtin_top_up_hint">Pilih satu untuk memesan lewat WhatsApp. Kuotanya bertambah setelah pembayaran diterima, dan tidak hangus saat kuota paket diisi lagi.</string>
+    <string name="builtin_top_up_hint">Kuotanya bertambah setelah pembayaran diterima, dan tidak hangus saat kuota paket diisi lagi.</string>
     <string name="builtin_pack_credits">%1$s kredit AI</string>
     <string name="builtin_pack_time">%1$s subtitle</string>
     <string name="builtin_message">Halo, saya mau isi ulang AI OPhoneLive.\nPilihan: %1$s (%2$s)\nID HP: %3$s</string>
@@ -1254,4 +1253,6 @@
     <string name="builtin_backup_license">Mendengarkan dengan mesin gratis, karena subtitle AI memerlukan lisensi PRO</string>
     <string name="engine_ai">Subtitle AI</string>
     <string name="free_ai">AI di HP: hapus latar, ikut wajah, dan peredam bising</string>
+    <string name="license_no_app">%1$s tidak bisa dibuka. Pesannya sudah disalin; kirim ke %2$s.</string>
+    <string name="license_paste_hint">Kalau pesannya belum terisi di Telegram, tempel saja. Isinya sudah disalin.</string>
 </resources>

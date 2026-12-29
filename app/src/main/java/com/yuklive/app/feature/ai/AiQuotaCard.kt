@@ -1,5 +1,7 @@
 package com.yuklive.app.feature.ai
 
+import com.yuklive.app.ui.components.PillToggle
+import com.yuklive.app.feature.license.SellerButtons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +30,6 @@ import com.yuklive.app.ai.BuiltInAi
 import com.yuklive.app.core.license.ProFeature
 import com.yuklive.app.feature.license.LocalLicense
 import com.yuklive.app.feature.license.dateOf
-import com.yuklive.app.feature.license.messageSeller
 import com.yuklive.app.feature.license.rupiah
 import com.yuklive.app.ui.components.HairlineDivider
 import com.yuklive.app.ui.components.ListRow
@@ -59,7 +60,7 @@ fun AiQuotaCard(ai: BuiltInAi) {
     val state by ai.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var topUp by remember { mutableStateOf(false) }
-    var noWhatsApp by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf<AiPack?>(null) }
     LaunchedEffect(plan) { ai.refresh() }
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
         if (!plan.pro) {
@@ -87,16 +88,16 @@ fun AiQuotaCard(ai: BuiltInAi) {
         if (q.packs.isEmpty()) return@Column
         PillButton(stringResource(R.string.builtin_top_up), onClick = { topUp = !topUp }, variant = PillVariant.Secondary, height = 44.dp, modifier = Modifier.fillMaxWidth())
         if (!topUp) return@Column
+        // Pilihannya bisa berubah di server selagi layar ini terbuka.
+        val pack = picked?.takeIf { it in q.packs } ?: q.packs.first()
         RowGroup {
             q.packs.forEachIndexed { i, p ->
                 if (i > 0) HairlineDivider()
-                val name = packName(p)
-                ListRow(title = name, value = rupiah(p.rupiah), showChevron = true, onClick = {
-                    noWhatsApp = !messageSeller(context, context.getString(R.string.builtin_message, name, rupiah(p.rupiah), plan.device))
-                })
+                ListRow(title = packName(p), value = rupiah(p.rupiah), onClick = { picked = p }, trailing = { PillToggle(p == pack, { picked = p }) })
             }
         }
-        if (noWhatsApp) StatusBanner(stringResource(R.string.license_no_whatsapp), YukColors.Warning)
+        val name = packName(pack)
+        SellerButtons { context.getString(R.string.builtin_message, name, rupiah(pack.rupiah), plan.device) }
         Note(stringResource(R.string.builtin_top_up_hint))
     }
 }

@@ -34,6 +34,9 @@ enum class ProFeature(val label: Int, val description: Int) {
 /** Nomor WhatsApp penjual, tanpa tanda + dan spasi. */
 const val SELLER_WHATSAPP = "6737126597"
 
+/** Nama pengguna Telegram penjual, tanpa tanda @. */
+const val SELLER_TELEGRAM = "ophonelive"
+
 /**
  * Kunci publik untuk memeriksa kode lisensi (SPKI, base64). Aman dibaca siapa saja; pasangan rahasianya hanya ada di
  * pembuat kode milik pengembang dan tidak pernah disimpan di sini.

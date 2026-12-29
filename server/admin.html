@@ -47,12 +47,12 @@ button{font-family:inherit;font-size:16px;font-weight:600;line-height:1.2;min-he
 <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label for="k-titles">Judul</label><input id="k-titles" inputmode="numeric"><label for="k-clips">Saran klip</label><input id="k-clips" inputmode="numeric"><label for="k-chat">Asisten chat</label><input id="k-chat" inputmode="numeric"><label for="k-overlay">Buat overlay</label><input id="k-overlay" inputmode="numeric"></div>
 <p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button></div></form>
 
-<form id="f-packs"><h2>Paket isi ulang</h2><p class="dim">Pilihan ini tampil di aplikasi dan mengarah ke WhatsApp-mu.</p>
+<form id="f-packs"><h2>Paket isi ulang</h2><p class="dim">Pilihan ini tampil di aplikasi dan mengarah ke WhatsApp atau Telegram-mu.</p>
 <div class="pack dim" style="font-size:14px;margin:0"><span>Kredit AI</span><span>Subtitle (jam)</span><span>Harga (Rp)</span></div><div id="packs"></div>
 <p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button><button type="button" id="add">Tambah pilihan</button></div></form>
 
 <form id="f-buyer"><h2>Isi ulang atau bonus</h2><p class="dim">Isi setelah pembayarannya masuk. Tidak hangus saat kuota bulanan diperbarui.</p>
-<label for="dev">Pesan WhatsApp atau ID HP pembeli</label><textarea id="dev" rows="3" placeholder="OPL-XXXX-XXXX-XXXX"></textarea>
+<label for="dev">Pesan atau ID HP pembeli</label><textarea id="dev" rows="3" placeholder="OPL-XXXX-XXXX-XXXX"></textarea>
 <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label for="b-c">Tambah kredit AI</label><label for="b-h">Tambah subtitle (jam)</label><input id="b-c" inputmode="numeric" placeholder="0"><input id="b-h" inputmode="decimal" placeholder="0"></div>
 <label for="b-n">Nama pembeli, boleh kosong</label><input id="b-n" maxlength="60" autocomplete="off">
 <p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Tambahkan</button></div></form>

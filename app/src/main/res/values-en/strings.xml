@@ -1185,8 +1185,7 @@
     <string name="license_copied">Phone ID copied</string>
     <string name="license_open">Trial period: every PRO feature is open to everyone.</string>
     <string name="license_pick">Choose a PRO plan</string>
-    <string name="license_buy">Buy on WhatsApp</string>
-    <string name="license_no_whatsapp">WhatsApp could not be opened. The number and message were copied.</string>
+    <string name="license_buy">Buy through</string>
     <string name="license_redeem">Redeem a license</string>
     <string name="license_how">The message already includes the plan and this phone ID. After paying you receive a code that only works on this phone.</string>
     <string name="license_compare">What you get</string>
@@ -1235,7 +1234,7 @@
     <string name="builtin_renews">Your plan quota refills on %1$s.</string>
     <string name="builtin_no_renew">This quota does not refill automatically. Top up when it runs out.</string>
     <string name="builtin_top_up">Top up</string>
-    <string name="builtin_top_up_hint">Pick one to order on WhatsApp. It is added after your payment arrives and does not expire when your plan quota refills.</string>
+    <string name="builtin_top_up_hint">It is added after your payment arrives and does not expire when your plan quota refills.</string>
     <string name="builtin_pack_credits">%1$s AI credits</string>
     <string name="builtin_pack_time">%1$s of subtitles</string>
     <string name="builtin_message">Hello, I would like to top up OPhoneLive AI.\nPack: %1$s (%2$s)\nPhone ID: %3$s</string>
@@ -1251,4 +1250,6 @@
     <string name="builtin_backup_license">Listening with a free engine because AI subtitles need a PRO license</string>
     <string name="engine_ai">AI subtitles</string>
     <string name="free_ai">On-device AI: background removal, face tracking, and noise removal</string>
+    <string name="license_no_app">%1$s could not be opened. The message is copied; send it to %2$s.</string>
+    <string name="license_paste_hint">If the message is not filled in on Telegram, just paste it. It is already copied.</string>
 </resources>

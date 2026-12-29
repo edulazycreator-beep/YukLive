@@ -97,7 +97,7 @@ Kalau pendaftarannya belum cocok, dialognya menampilkan nama paket dan SHA-1 APK
 
 ### Lisensi PRO
 
-Paket, harga, dan nomor WhatsApp penjual ada di satu berkas: `core/license/Plan.kt`. Kode lisensi diperiksa di HP tanpa server: isinya (paket, ID HP, tanggal mulai, lama) ditandatangani ECDSA P-256 dengan kunci rahasia milik pengembang, dan aplikasi hanya membawa kunci publiknya.
+Paket, harga bawaan, serta nomor WhatsApp dan nama Telegram penjual ada di satu berkas: `core/license/Plan.kt`. Kode lisensi diperiksa di HP tanpa server: isinya (paket, ID HP, tanggal mulai, lama) ditandatangani ECDSA P-256 dengan kunci rahasia milik pengembang, dan aplikasi hanya membawa kunci publiknya.
 
 - `LICENSE_PUBLIC_KEY` sudah berisi kunci publik penjual (SPKI, base64), jadi fitur PRO perlu lisensi. Jangan diganti setelah ada yang terjual: kode lama tidak akan dikenali.
 - Harga yang tampil dibaca dari server AI (`/v1/prices`); yang ada di `Plan.kt` hanya bawaan. Server dan cara pasangnya: [`server/README.md`](server/README.md).

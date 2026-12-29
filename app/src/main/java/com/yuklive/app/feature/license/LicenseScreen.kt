@@ -4,8 +4,6 @@ import com.yuklive.app.core.license.Price
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,7 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -54,7 +51,6 @@ import com.yuklive.app.core.license.LicenseState
 import com.yuklive.app.core.license.Plan
 import com.yuklive.app.core.license.ProFeature
 import com.yuklive.app.core.license.RedeemResult
-import com.yuklive.app.core.license.SELLER_WHATSAPP
 import com.yuklive.app.feature.studio.DockIcon
 import com.yuklive.app.feature.studio.StudioSheet
 import com.yuklive.app.ui.components.HairlineDivider
@@ -97,7 +93,7 @@ fun planDetail(s: LicenseState): String {
     }
 }
 
-/** Paket, harga, beli lewat WhatsApp, dan menukarkan kode. */
+/** Paket, harga, beli lewat WhatsApp atau Telegram, dan menukarkan kode. */
 @Composable
 fun LicenseScreen(onBack: () -> Unit) {
     val license = LocalLicense.current
@@ -108,7 +104,6 @@ fun LicenseScreen(onBack: () -> Unit) {
     var picked by rememberSaveable { mutableStateOf(Plan.Year) }
     var redeeming by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
-    var noWhatsApp by remember { mutableStateOf(false) }
     LaunchedEffect(copied) {
         delay(2_000)
         copied = false
@@ -148,11 +143,7 @@ fun LicenseScreen(onBack: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
                     Plan.Paid.forEach { p -> PlanRow(p, prices, p == picked) { picked = p } }
                 }
-                PillButton(
-                    stringResource(R.string.license_buy), onClick = { noWhatsApp = !buy(context, picked, prices.getValue(picked), state) }, modifier = Modifier.fillMaxWidth(),
-                    icon = Icons.AutoMirrored.Outlined.Chat,
-                )
-                if (noWhatsApp) StatusBanner(stringResource(R.string.license_no_whatsapp), YukColors.Warning)
+                SellerButtons { order(context, picked, prices.getValue(picked), state) }
                 PillButton(
                     stringResource(R.string.license_redeem), onClick = { redeeming = true }, variant = PillVariant.Secondary, modifier = Modifier.fillMaxWidth(),
                     icon = Icons.Outlined.Redeem,
@@ -291,19 +282,8 @@ internal fun copy(context: Context, text: String) =
 fun paste(context: Context): String? =
     (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()?.ifEmpty { null }
 
-/** Buka WhatsApp penjual dengan pesan yang sudah berisi paket dan ID HP ini. @return false = tidak bisa dibuka, pesannya disalin. */
-private fun buy(context: Context, plan: Plan, price: Price, state: LicenseState): Boolean {
-    val message = context.getString(
-        R.string.license_message, context.getString(plan.label), rupiah(price.rupiah) + " / B$" + price.ringgitBrunei, state.device,
-        "${Build.MANUFACTURER} ${Build.MODEL}", BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")",
-    ) + (state.lastDay?.let { "\n" + context.getString(R.string.license_message_active, dateOf(it)) } ?: "")
-    return messageSeller(context, message)
-}
-
-/** Buka WhatsApp penjual. @return false = tidak bisa dibuka, pesannya disalin. */
-internal fun messageSeller(context: Context, message: String): Boolean {
-    val link = Uri.parse("https://wa.me/$SELLER_WHATSAPP?text=" + Uri.encode(message))
-    val opened = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, link)) }.isSuccess
-    if (!opened) copy(context, "+$SELLER_WHATSAPP\n$message")
-    return opened
-}
+/** Pesan untuk penjual, sudah berisi paket dan ID HP ini. */
+private fun order(context: Context, plan: Plan, price: Price, state: LicenseState): String = context.getString(
+    R.string.license_message, context.getString(plan.label), rupiah(price.rupiah) + " / B$" + price.ringgitBrunei, state.device,
+    "${Build.MANUFACTURER} ${Build.MODEL}", BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")",
+) + (state.lastDay?.let { "\n" + context.getString(R.string.license_message_active, dateOf(it)) } ?: "")
