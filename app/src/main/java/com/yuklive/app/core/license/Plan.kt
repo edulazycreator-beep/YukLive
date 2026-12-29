@@ -45,4 +45,5 @@ const val SELLER_WHATSAPP = "6737126597"
  *
  * Kosong = penjualan belum dibuka: semua fitur PRO tetap terbuka dan kode belum bisa ditukarkan.
  */
-const val LICENSE_PUBLIC_KEY = ""
+const val LICENSE_PUBLIC_KEY =
+    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDW3Abmfo3ZGICzSTwCj/wf1Nklhtmp4IyJcOmXbCDiQ5U1qXcRjihg5mGkKb0FYEUQBFUGKcOR4AsLWnOI27lw=="

@@ -97,4 +97,11 @@ class LicenseCodeTest {
         assertEquals(LicenseCode(Plan.Lifetime, DeviceCode.parse("OPL-ZZZZ-0000-ABCD")!!, today, 0), LicenseCode.read(lifetime, key))
         assertNull(LicenseCode.read(month, keys.public))
     }
+
+    /** Kunci yang salah ketik akan membuka semua fitur PRO tanpa ada yang tahu. */
+    @Test fun kunciPenjualTerbaca() {
+        val key = LicenseCode.publicKey(com.yuklive.app.core.license.LICENSE_PUBLIC_KEY)
+        assertEquals("EC", key.algorithm)
+        assertNull(LicenseCode.read(make(code()), key))
+    }
 }

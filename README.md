@@ -99,7 +99,8 @@ Kalau pendaftarannya belum cocok, dialognya menampilkan nama paket dan SHA-1 APK
 
 Paket, harga, dan nomor WhatsApp penjual ada di satu berkas: `core/license/Plan.kt`. Kode lisensi diperiksa di HP tanpa server: isinya (paket, ID HP, tanggal mulai, lama) ditandatangani ECDSA P-256 dengan kunci rahasia milik pengembang, dan aplikasi hanya membawa kunci publiknya.
 
-- `LICENSE_PUBLIC_KEY` kosong = penjualan belum dibuka: semua fitur PRO terbuka dan kode belum bisa ditukarkan. Isi dengan kunci publik (SPKI, base64) untuk mulai menjual.
+- `LICENSE_PUBLIC_KEY` sudah berisi kunci publik penjual (SPKI, base64), jadi fitur PRO perlu lisensi. Jangan diganti setelah ada yang terjual: kode lama tidak akan dikenali.
+- Harga yang tampil dibaca dari server AI (`/v1/prices`); yang ada di `Plan.kt` hanya bawaan. Server dan cara pasangnya: [`server/README.md`](server/README.md).
 - **Kunci rahasianya tidak boleh masuk ke repo atau aplikasi.** Siapa pun yang memegangnya bisa membuat kode.
 - ID HP dibuat dari `ANDROID_ID`, yang nilainya bergantung pada kunci tanda tangan APK. Jadi keystore tetap (di atas) harus sudah dipakai sebelum lisensi pertama dijual; kalau keystore diganti, semua ID HP ikut berubah.
 - Selama repo ini publik, orang lain bisa membangun versi tanpa pemeriksaan lisensi.
