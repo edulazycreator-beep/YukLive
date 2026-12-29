@@ -401,11 +401,6 @@ class StreamEngine @Inject constructor(
             combine(state, studioShown) { st, shown -> st.previewing && shown || st.isActive || st.recording }
                 .collect { subtitles.setStudioOn(it) }
         }
-        // Peredam bising AI termasuk PRO; di paket Gratis suaranya tetap dibersihkan oleh peredam bawaan HP.
-        scope.launch {
-            combine(license.state, mixer.state) { _, m -> m.noiseAi && !license.allows(ProFeature.Assistant) }
-                .collect { if (it) mixer.setNoiseMode(native = true, ai = false) }
-        }
         subtitles.voiceScenes = { overlayRepo.document.value.scenes.map { it.name } }
         scope.launch { subtitles.voiceCommands.collect { onVoiceCommand(it) } }
         // Studio Mode: scene Preview diedit → susun ulang panel PREVIEW (video langsung).
@@ -485,12 +480,10 @@ class StreamEngine @Inject constructor(
     private val stills = MediaStills(context, scope) { updateComposer() }
 
     private fun videosOf(scene: Scene): List<OverlayLayer> {
-        val videos = scene.layers.filter {
+        return scene.layers.filter {
             it.type == LayerType.Video && it.visible && it.videoSource != SourceKind.None && !it.needsAddress &&
                 (it.videoSource != SourceKind.Ndi || license.allows(ProFeature.Ndi))
         }
-        if (license.allows(ProFeature.AiCamera)) return videos
-        return videos.map { if (it.cutout != Cutout.Off || it.followFace) it.copy(cutout = Cutout.Off, followFace = false) else it }
     }
 
     private fun previewScene(): Scene? {

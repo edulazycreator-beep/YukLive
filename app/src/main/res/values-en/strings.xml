@@ -1164,8 +1164,6 @@
     <string name="pro_uhd_desc">Stream and record at 3840 × 2160 on phones that support it.</string>
     <string name="pro_ndi">NDI input</string>
     <string name="pro_ndi_desc">Receive video from vMix, OBS, and NDI cameras on the same network.</string>
-    <string name="pro_ai_camera">Background removal and face follow</string>
-    <string name="pro_ai_camera_desc">On-device AI removes or blurs the background, and the frame follows the face.</string>
     <string name="pro_replay">Slow-motion replay</string>
     <string name="pro_replay_desc">Show the last few seconds again in slow motion during the stream.</string>
     <string name="pro_multiview">Multiview</string>
@@ -1222,8 +1220,8 @@
     <string name="youtube_key_ok">The key works. YouTube chat is ready.</string>
     <string name="youtube_key_wrong">YouTube refused this key. Copy it again, or remove its restrictions in Google Cloud.</string>
     <string name="youtube_key_not_enabled">The YouTube Data API is not enabled for this key. Open step 1 and press Enable.</string>
-    <string name="pro_ai">All AI features</string>
-    <string name="pro_ai_desc">Automatic titles, clip ideas, chat assistant and overlays, AI subtitles, and AI noise removal. Use the ready-made OPhoneLive AI or your own AI provider.</string>
+    <string name="pro_ai">AI assistant and AI subtitles</string>
+    <string name="pro_ai_desc">Automatic titles, clip ideas, chat assistant and overlays, plus AI subtitles. Use the ready-made OPhoneLive AI or your own AI provider.</string>
     <string name="builtin_loading">Checking your quota…</string>
     <string name="builtin_offline">Could not check your quota. Check your internet, then tap to try again.</string>
     <string name="builtin_rejected">The AI server did not accept this license. %1$s</string>
@@ -1248,8 +1246,9 @@
     <string name="builtin_backup_quota">Listening with a free engine because your AI subtitle quota ran out</string>
     <string name="builtin_backup">Listening with a free engine because OPhoneLive subtitles are not available right now</string>
     <string name="plan_year_plain">Pay once for 365 days</string>
-    <string name="pro_ai_desc_own">Automatic titles, clip ideas, chat assistant and overlays, AI subtitles, and AI noise removal, with the AI provider you choose.</string>
+    <string name="pro_ai_desc_own">Automatic titles, clip ideas, chat assistant and overlays, plus AI subtitles, with the AI provider you choose.</string>
     <string name="builtin_need">OPhoneLive AI needs a PRO license.</string>
     <string name="builtin_backup_license">Listening with a free engine because AI subtitles need a PRO license</string>
     <string name="engine_ai">AI subtitles</string>
+    <string name="free_ai">On-device AI: background removal, face tracking, and noise removal</string>
 </resources>

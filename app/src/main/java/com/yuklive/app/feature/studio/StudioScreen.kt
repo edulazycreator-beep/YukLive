@@ -388,7 +388,7 @@ private fun StudioContent(
         collapsed = on // panel dikecilkan supaya kotaknya besar
         bigStage = false
     }
-    val openAi: () -> Unit = { license.need(ProFeature.Assistant) { aiOpen = true } }
+    val openAi: () -> Unit = { aiOpen = true }
     val setMultiview: (Boolean) -> Unit = { on -> if (on) license.need(ProFeature.Multiview) { showMultiview(true) } else showMultiview(false) }
     val noSignal by vm.noSignalScenes.collectAsStateWithLifecycle()
     val multiviewHost = remember(vm) {
@@ -560,7 +560,7 @@ private fun StudioContent(
         AudioPanel(
             mixer, vm::level, vm::setMasterMuted, vm::setChannelMuted, vm::setGain,
             onSelectMic = vm::selectMic, onRefreshMics = vm::refreshMics,
-            onNoiseMode = { native, on -> if (on) license.need(ProFeature.Assistant) { vm.setNoiseMode(native, true) } else vm.setNoiseMode(native, false) }, noiseAiAvailable = vm.noiseAiAvailable, onLimiter = vm::setLimiter,
+            onNoiseMode = vm::setNoiseMode, noiseAiAvailable = vm.noiseAiAvailable, onLimiter = vm::setLimiter,
             sounds = sounds,
             onPlaySound = vm.soundBoard::play,
             onRemoveSound = vm.soundBoard::remove,

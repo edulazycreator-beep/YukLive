@@ -57,7 +57,9 @@ fun AiStudioContent(vm: AiViewModel, ratio: Float, sceneName: String, current: L
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
         ScrollPills(
-            listOf(R.string.ai_tab_mode, R.string.ai_tab_overlay, R.string.ai_tab_chat, R.string.ai_tab_title, R.string.ai_tab_provider).map { stringResource(it) },
+            // Sumber AI hanya ada gunanya bagi pemilik lisensi PRO.
+            (listOf(R.string.ai_tab_mode, R.string.ai_tab_overlay, R.string.ai_tab_chat, R.string.ai_tab_title) +
+                if (settings.allowed) listOf(R.string.ai_tab_provider) else emptyList()).map { stringResource(it) },
             tab, { tab = it },
         )
         if (tab == 0) {

@@ -24,11 +24,10 @@ enum class ProFeature(val label: Int, val description: Int) {
     Both(R.string.pro_both, R.string.pro_both_desc),
     Uhd(R.string.pro_uhd, R.string.pro_uhd_desc),
     Ndi(R.string.pro_ndi, R.string.pro_ndi_desc),
-    AiCamera(R.string.pro_ai_camera, R.string.pro_ai_camera_desc),
     Replay(R.string.pro_replay, R.string.pro_replay_desc),
     Multiview(R.string.pro_multiview, R.string.pro_multiview_desc),
     CleanRecord(R.string.pro_clean, R.string.pro_clean_desc),
-    /** Semua fitur AI: asisten, subtitle AI, dan peredam bising AI. Janji "tanpa API key" baru ditulis setelah servernya ada. */
+    /** AI yang memakai internet: asisten dan subtitle AI. AI yang jalan di HP tetap gratis. Janji "tanpa API key" baru ditulis setelah servernya ada. */
     Assistant(R.string.pro_ai, if (com.yuklive.app.ai.BuiltInAi.offered) R.string.pro_ai_desc else R.string.pro_ai_desc_own),
 }
 

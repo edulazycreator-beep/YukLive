@@ -1,8 +1,5 @@
 package com.yuklive.app.feature.studio
 
-import com.yuklive.app.feature.license.proLabel
-import com.yuklive.app.feature.license.LocalLicense
-import com.yuklive.app.core.license.ProFeature
 import com.yuklive.app.overlay.isSound
 import com.yuklive.app.ui.components.rememberFitGroup
 import com.yuklive.app.ui.components.FitGroup
@@ -447,7 +444,6 @@ private fun TimerButtons(layer: OverlayLayer, upd: Edit) {
 @Composable
 private fun PositionTab(layer: OverlayLayer, verticalFeed: Boolean, upd: Edit, scenes: SceneEditorViewModel, vm: StudioViewModel) {
     val id = layer.id
-    val license = LocalLicense.current
     val video = layer.type == LayerType.Video
     val pattern = video && !verticalFeed && layer.videoSource.isPattern
     val ticker = layer.type == LayerType.Ticker
@@ -490,8 +486,7 @@ private fun PositionTab(layer: OverlayLayer, verticalFeed: Boolean, upd: Edit, s
     if (!video || pattern) return
 
     if (verticalFeed || layer.videoSource.canSeePeople) RowGroup {
-        ToggleRow(proLabel(stringResource(R.string.follow_title)), layer.followFace,
-            { on -> if (on) license.need(ProFeature.AiCamera) { scenes.setFollowFace(id, true, verticalFeed) } else scenes.setFollowFace(id, false, verticalFeed) },
+        ToggleRow(stringResource(R.string.follow_title), layer.followFace, { on -> scenes.setFollowFace(id, on, verticalFeed) },
             subtitle = stringResource(if (verticalFeed) R.string.follow_vertical_hint else R.string.follow_hint))
     }
     ZoomProperties(layer, scenes)
@@ -526,17 +521,13 @@ private fun OpacitySlider(layer: OverlayLayer, upd: Edit) =
 @Composable
 private fun VideoLookTab(layer: OverlayLayer, verticalFeed: Boolean, upd: Edit, scenes: SceneEditorViewModel) {
     val id = layer.id
-    val license = LocalLicense.current
     // ---------------- AI: latar di belakang orang
     if (!verticalFeed && layer.videoSource.canSeePeople) {
-        YukLabel(proLabel(stringResource(R.string.cutout_title)))
+        YukLabel(stringResource(R.string.cutout_title))
         ScrollPills(
             listOf(stringResource(R.string.cutout_off), stringResource(R.string.cutout_remove), stringResource(R.string.cutout_blur)),
             layer.cutout.ordinal,
-            { i ->
-                val use = { upd { it.copy(cutout = Cutout.entries[i]) } }
-                if (i == 0) use() else license.need(ProFeature.AiCamera, use)
-            },
+            { i -> upd { it.copy(cutout = Cutout.entries[i]) } },
         )
         Hint(if (layer.cutout == Cutout.Remove) R.string.cutout_remove_hint else R.string.cutout_hint)
     }

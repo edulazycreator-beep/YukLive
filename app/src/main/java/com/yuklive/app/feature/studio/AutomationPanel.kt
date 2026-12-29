@@ -1,8 +1,5 @@
 package com.yuklive.app.feature.studio
 
-import com.yuklive.app.feature.license.proLabel
-import com.yuklive.app.feature.license.LocalLicense
-import com.yuklive.app.core.license.ProFeature
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -123,7 +120,6 @@ fun AiModeSection(
     vm: StudioViewModel, editor: SceneEditorViewModel, s: StreamSettings, scenes: List<Scene>, scene: Scene, mixer: MixerState,
 ) {
     val voice by vm.voice.collectAsStateWithLifecycle()
-    val license = LocalLicense.current
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
         // Input yang bisa berisi orang di scene yang sedang diedit; yang sama cukup sekali.
         val people = scene.layers.filter { it.type == LayerType.Video && it.visible && it.videoSource.canSeePeople }
@@ -131,21 +127,15 @@ fun AiModeSection(
             RowGroup {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
                     Text(l.name, style = YukType.Body, color = YukColors.TextPrimary)
-                    Label(proLabel(stringResource(R.string.cutout_title)))
+                    Label(stringResource(R.string.cutout_title))
                     ScrollPills(
                         listOf(stringResource(R.string.cutout_off), stringResource(R.string.cutout_remove), stringResource(R.string.cutout_blur)),
                         l.cutout.ordinal,
-                        { i ->
-                            val use = { editor.update(l.id) { it.copy(cutout = Cutout.entries[i]) } }
-                            if (i == 0) use() else license.need(ProFeature.AiCamera, use)
-                        },
+                        { i -> editor.update(l.id) { it.copy(cutout = Cutout.entries[i]) } },
                     )
                 }
                 HairlineDivider()
-                ToggleRow(proLabel(stringResource(R.string.follow_title)), l.followFace, { on ->
-                    if (on) license.need(ProFeature.AiCamera) { editor.setFollowFace(l.id, true, verticalFeed = false) }
-                    else editor.setFollowFace(l.id, false, verticalFeed = false)
-                })
+                ToggleRow(stringResource(R.string.follow_title), l.followFace, { on -> editor.setFollowFace(l.id, on, verticalFeed = false) })
             }
         }
         if (people.isEmpty()) Text(stringResource(R.string.ai_mode_no_camera), style = YukType.BodySmall, color = YukColors.TextSecondary)

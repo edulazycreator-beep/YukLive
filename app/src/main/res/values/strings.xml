@@ -1167,8 +1167,6 @@
     <string name="pro_uhd_desc">Siaran dan rekaman 3840 × 2160 di HP yang mendukung.</string>
     <string name="pro_ndi">Input NDI</string>
     <string name="pro_ndi_desc">Terima gambar dari vMix, OBS, dan kamera NDI lewat jaringan yang sama.</string>
-    <string name="pro_ai_camera">Hapus latar dan ikut wajah</string>
-    <string name="pro_ai_camera_desc">AI menghapus atau memburamkan latar, dan bingkai mengikuti wajah, langsung di HP.</string>
     <string name="pro_replay">Putar ulang gerak lambat</string>
     <string name="pro_replay_desc">Tayangkan lagi beberapa detik terakhir dengan gerak lambat di tengah siaran.</string>
     <string name="pro_multiview">Multiview</string>
@@ -1225,8 +1223,8 @@
     <string name="youtube_key_ok">Key berfungsi. Chat YouTube siap dipakai.</string>
     <string name="youtube_key_wrong">Key ini ditolak YouTube. Salin lagi, atau hapus pembatasannya di Google Cloud.</string>
     <string name="youtube_key_not_enabled">YouTube Data API belum aktif di project key ini. Buka langkah 1 dan tekan Enable.</string>
-    <string name="pro_ai">Semua fitur AI</string>
-    <string name="pro_ai_desc">Judul, saran klip, asisten chat, dan overlay otomatis, subtitle AI, dan peredam bising AI. Pakai AI OPhoneLive yang langsung jadi, atau penyedia AI sendiri.</string>
+    <string name="pro_ai">Asisten AI dan subtitle AI</string>
+    <string name="pro_ai_desc">Judul, saran klip, asisten chat, dan overlay otomatis, serta subtitle AI. Pakai AI OPhoneLive yang langsung jadi, atau penyedia AI sendiri.</string>
     <string name="builtin_loading">Memeriksa sisa kuota…</string>
     <string name="builtin_offline">Sisa kuota belum bisa diperiksa. Periksa internet, lalu sentuh untuk mencoba lagi.</string>
     <string name="builtin_rejected">Lisensi ini tidak diterima server AI. %1$s</string>
@@ -1251,8 +1249,9 @@
     <string name="builtin_backup_quota">Mendengarkan dengan mesin gratis, karena kuota subtitle AI habis</string>
     <string name="builtin_backup">Mendengarkan dengan mesin gratis, karena subtitle OPhoneLive sedang tidak bisa dipakai</string>
     <string name="plan_year_plain">Bayar sekali untuk 365 hari</string>
-    <string name="pro_ai_desc_own">Judul, saran klip, asisten chat, dan overlay otomatis, subtitle AI, dan peredam bising AI, dengan penyedia AI pilihanmu.</string>
+    <string name="pro_ai_desc_own">Judul, saran klip, asisten chat, dan overlay otomatis, serta subtitle AI, dengan penyedia AI pilihanmu.</string>
     <string name="builtin_need">AI OPhoneLive memerlukan lisensi PRO.</string>
     <string name="builtin_backup_license">Mendengarkan dengan mesin gratis, karena subtitle AI memerlukan lisensi PRO</string>
     <string name="engine_ai">Subtitle AI</string>
+    <string name="free_ai">AI di HP: hapus latar, ikut wajah, dan peredam bising</string>
 </resources>

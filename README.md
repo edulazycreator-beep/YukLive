@@ -114,6 +114,6 @@ Untuk release lokal, buat `keystore.properties` (sudah di `.gitignore`) berisi `
 
 Daftar lengkap ada di [`licenses/README.md`](licenses/README.md).
 
-Semua fitur AI memerlukan lisensi PRO: lewat server OPhoneLive dengan kuota, atau penyedia pilihan pengguna dengan API key miliknya sendiri. Tidak ada API key di dalam kode atau APK; key milik pengguna disimpan terenkripsi di HP-nya, dan key milik penjual hanya ada di server.
+AI yang jalan di HP (hapus latar, ikut wajah, peredam bising) gratis. AI yang memakai internet memerlukan lisensi PRO: lewat server OPhoneLive dengan kuota, atau penyedia pilihan pengguna dengan API key miliknya sendiri. Tidak ada API key di dalam kode atau APK; key milik pengguna disimpan terenkripsi di HP-nya, dan key milik penjual hanya ada di server.
 
 Pustaka NDI® milik Vizrt NDI AB punya ketentuan lisensinya sendiri. Periksa ketentuan untuk Android di https://ndi.video sebelum merilis aplikasi ke publik. NDI® adalah merek dagang terdaftar milik Vizrt NDI AB.

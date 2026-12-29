@@ -214,7 +214,7 @@ private fun Compare() {
             YukLabel(stringResource(Plan.Free.label), Modifier.width(COLUMN))
             YukLabel("PRO", Modifier.width(COLUMN), color = YukColors.AccentSoft)
         }
-        listOf(R.string.free_live, R.string.free_inputs, R.string.free_overlay, R.string.free_audio, R.string.free_record).forEach { CompareRow(stringResource(it), null, true) }
+        listOf(R.string.free_live, R.string.free_inputs, R.string.free_overlay, R.string.free_audio, R.string.free_ai, R.string.free_record).forEach { CompareRow(stringResource(it), null, true) }
         ProFeature.entries.forEach { CompareRow(stringResource(it.label), stringResource(it.description), false) }
     }
 }
