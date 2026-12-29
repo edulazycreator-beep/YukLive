@@ -18,7 +18,7 @@ import javax.inject.Singleton
  * Alamat server AI milik pengembang (folder server/ di repo ini), mis. https://ai.namadomain.com.
  * Kosong = AI bawaan belum dibuka dan tidak tampil di mana pun. API key-nya hanya ada di server, tidak pernah di sini.
  */
-const val AI_SERVER = ""
+const val AI_SERVER = "https://ai.wartamimi.web.id"
 
 /** Isi ulang yang dijual; pilihannya diatur di server. */
 data class AiPack(val credits: Int, val minutes: Int, val rupiah: Int)
