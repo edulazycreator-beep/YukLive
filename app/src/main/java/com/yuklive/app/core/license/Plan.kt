@@ -28,12 +28,8 @@ enum class ProFeature(val label: Int, val description: Int) {
     Replay(R.string.pro_replay, R.string.pro_replay_desc),
     Multiview(R.string.pro_multiview, R.string.pro_multiview_desc),
     CleanRecord(R.string.pro_clean, R.string.pro_clean_desc),
-    BuiltInAi(R.string.pro_ai, R.string.pro_ai_desc);
-
-    companion object {
-        /** AI bawaan baru ditawarkan setelah servernya ada. */
-        val offered: List<ProFeature> = entries.filter { it != BuiltInAi || com.yuklive.app.ai.BuiltInAi.offered }
-    }
+    /** Semua fitur AI: asisten, subtitle AI, dan peredam bising AI. Janji "tanpa API key" baru ditulis setelah servernya ada. */
+    Assistant(R.string.pro_ai, if (com.yuklive.app.ai.BuiltInAi.offered) R.string.pro_ai_desc else R.string.pro_ai_desc_own),
 }
 
 /** Nomor WhatsApp penjual, tanpa tanda + dan spasi. */

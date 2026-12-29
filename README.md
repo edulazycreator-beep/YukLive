@@ -14,7 +14,7 @@ Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukur
 - **Studio:** scene dengan transisi, Studio Mode, multiview, output 16:9 dan 9:16 sekaligus (kedua panggung tampil bersamaan), meter audio master, chroma key untuk video dan gambar, putar ulang, remote control lewat browser, dan Asisten AI.
 - **Suara:** mixer per kanal, musik, efek suara, dan Radio Online (direktori terbuka radio-browser.info).
 - **Tes HP:** sebelum live, aplikasi mengukur encoder, kamera, dan kecepatan upload, lalu menyarankan dan menerapkan setelan yang sanggup dipakai.
-- **Subtitle live:** mesin bawaan HP, Vosk (offline), atau ElevenLabs dengan API key milik pengguna.
+- **Subtitle live:** mesin bawaan HP atau Vosk (offline), dan subtitle AI untuk pemilik lisensi PRO.
 - **Project:** semua scene beserta medianya disimpan ke satu file `.opl` (ZIP). Stream key dan API key tidak pernah ikut.
 
 ## Arsitektur
@@ -114,6 +114,6 @@ Untuk release lokal, buat `keystore.properties` (sudah di `.gitignore`) berisi `
 
 Daftar lengkap ada di [`licenses/README.md`](licenses/README.md).
 
-Asisten AI dan subtitle ElevenLabs memanggil penyedia pilihan pengguna dengan API key milik pengguna sendiri; tidak ada API key di dalam kode atau APK.
+Semua fitur AI memerlukan lisensi PRO: lewat server OPhoneLive dengan kuota, atau penyedia pilihan pengguna dengan API key miliknya sendiri. Tidak ada API key di dalam kode atau APK; key milik pengguna disimpan terenkripsi di HP-nya, dan key milik penjual hanya ada di server.
 
 Pustaka NDI® milik Vizrt NDI AB punya ketentuan lisensinya sendiri. Periksa ketentuan untuk Android di https://ndi.video sebelum merilis aplikasi ke publik. NDI® adalah merek dagang terdaftar milik Vizrt NDI AB.

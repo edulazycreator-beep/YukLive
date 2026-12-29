@@ -900,7 +900,7 @@ fun AudioPanel(
                     if (noiseAiAvailable) Triple(false, true, R.string.audio_noise_ai) else null,
                 )
                 ScrollPills(
-                    modes.map { stringResource(it.third) },
+                    modes.map { m -> stringResource(m.third).let { if (m.second) com.yuklive.app.feature.license.proLabel(it) else it } },
                     modes.indexOfFirst { it.first == (mixer.noiseSuppression && !mixer.noiseAi) && it.second == mixer.noiseAi }.coerceAtLeast(0),
                     { i -> onNoiseMode(modes[i].first, modes[i].second) },
                 )

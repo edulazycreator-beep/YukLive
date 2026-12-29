@@ -106,7 +106,7 @@ class SubtitleEngine @Inject constructor(
     init {
         scope.launch {
             var lastKey: Any? = null
-            // ElevenLabs dibayar per menit audio, jadi hanya mendengar selama Studio, siaran, atau layar subtitle dibuka.
+            // Subtitle AI dibayar per menit audio, jadi hanya mendengar selama Studio, siaran, atau layar subtitle dibuka.
             combine(repository.config, studioOn, screenOn, elevenLabs.access) { c, studio, screen, key ->
                 val used = c.engine != SpeechEngineType.ElevenLabs || studio || screen
                 Triple(c, used && c.enabled || studio && c.voiceCommands, key)
@@ -117,7 +117,8 @@ class SubtitleEngine @Inject constructor(
                 val key = listOf(listen, c.engine, c.language, c.voskModel, if (c.engine == SpeechEngineType.ElevenLabs) access else null)
                 if (key != lastKey) {
                     lastKey = key
-                    backup = null
+                    // Paket Gratis: subtitle tetap jalan, dengan mesin gratis.
+                    backup = if (c.engine == SpeechEngineType.ElevenLabs && !elevenLabs.allowed) "license" else null
                     if (listen) startRecognition() else stopRecognition()
                 }
             }
@@ -233,7 +234,7 @@ class SubtitleEngine @Inject constructor(
             SpeechEngineType.ElevenLabs -> {
                 val access = elevenLabs.current() ?: return // masih dibaca; dimulai lagi begitu siap
                 if (access.token.isEmpty()) {
-                    _recognizer.value = RecognizerState(RecognizerStatus.Error, errorCode = if (access.builtIn) "nolicense" else "nokey")
+                    _recognizer.value = RecognizerState(RecognizerStatus.Error, errorCode = "nokey")
                     return
                 }
                 ElevenLabsEngine(access, listener)

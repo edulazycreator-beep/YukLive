@@ -388,6 +388,7 @@ private fun StudioContent(
         collapsed = on // panel dikecilkan supaya kotaknya besar
         bigStage = false
     }
+    val openAi: () -> Unit = { license.need(ProFeature.Assistant) { aiOpen = true } }
     val setMultiview: (Boolean) -> Unit = { on -> if (on) license.need(ProFeature.Multiview) { showMultiview(true) } else showMultiview(false) }
     val noSignal by vm.noSignalScenes.collectAsStateWithLifecycle()
     val multiviewHost = remember(vm) {
@@ -559,7 +560,7 @@ private fun StudioContent(
         AudioPanel(
             mixer, vm::level, vm::setMasterMuted, vm::setChannelMuted, vm::setGain,
             onSelectMic = vm::selectMic, onRefreshMics = vm::refreshMics,
-            onNoiseMode = vm::setNoiseMode, noiseAiAvailable = vm.noiseAiAvailable, onLimiter = vm::setLimiter,
+            onNoiseMode = { native, on -> if (on) license.need(ProFeature.Assistant) { vm.setNoiseMode(native, true) } else vm.setNoiseMode(native, false) }, noiseAiAvailable = vm.noiseAiAvailable, onLimiter = vm::setLimiter,
             sounds = sounds,
             onPlaySound = vm.soundBoard::play,
             onRemoveSound = vm.soundBoard::remove,
@@ -601,7 +602,7 @@ private fun StudioContent(
             onScore = scenes::changeScore,
             onSaveProject = projectFiles.save,
             onOpenProject = projectFiles.open,
-            automation = { AutomationSection(vm, engine.settings, doc.scenes, onOpenAi = { aiOpen = true }) },
+            automation = { AutomationSection(vm, engine.settings, doc.scenes, onOpenAi = openAi) },
             modifier = m,
         )
     }
@@ -637,7 +638,7 @@ private fun StudioContent(
         val perf by vm.perf.collectAsStateWithLifecycle()
         StudioStatusBar(
             engine, stats, elapsed, onExit, markers.size, vm::addMarker, vm::saveReplay, multiview, setMultiview, cameraPanel, setCameraPanel,
-            undoState, scenes::undo, scenes::redo, vm::playReplay, aiOn, { aiOpen = true }, perf, bigStage, setBigStage,
+            undoState, scenes::undo, scenes::redo, vm::playReplay, aiOn, openAi, perf, bigStage, setBigStage,
         )
     }
     val toolRail: @Composable () -> Unit = {
@@ -645,7 +646,7 @@ private fun StudioContent(
         val elapsed by vm.elapsedMillis.collectAsStateWithLifecycle()
         val perf by vm.perf.collectAsStateWithLifecycle()
         ToolRail(
-            engine, stats, perf, elapsed, onExit, multiview, setMultiview, cameraPanel, setCameraPanel, aiOn, { aiOpen = true },
+            engine, stats, perf, elapsed, onExit, multiview, setMultiview, cameraPanel, setCameraPanel, aiOn, openAi,
             bigStage, setBigStage, undoState, scenes::undo, scenes::redo,
         )
     }

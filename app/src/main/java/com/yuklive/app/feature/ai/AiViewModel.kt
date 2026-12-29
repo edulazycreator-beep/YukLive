@@ -98,7 +98,7 @@ class AiViewModel @Inject constructor(
     }
 
     private fun explain(e: AiException): UiText = when (e.problem) {
-        AiProblem.NoLicense -> UiText.res(R.string.builtin_hint)
+        AiProblem.NoLicense -> UiText.res(R.string.builtin_need)
         AiProblem.NoKey -> UiText.res(R.string.ai_err_no_key)
         AiProblem.NoAddress -> UiText.res(R.string.ai_err_no_address)
         AiProblem.NotHttps -> UiText.res(R.string.ai_err_https)

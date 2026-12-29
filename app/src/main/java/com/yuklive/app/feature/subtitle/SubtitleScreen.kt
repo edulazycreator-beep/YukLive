@@ -110,6 +110,9 @@ fun SubtitleScreen(onBack: () -> Unit, viewModel: SubtitleViewModel = hiltViewMo
                 .padding(horizontal = Dimens.ScreenPadding),
         ) {
 
+            val plan by com.yuklive.app.feature.license.LocalLicense.current.state.collectAsStateWithLifecycle()
+            val aiAllowed = plan.pro || plan.open
+
             // ---------------- Mesin
             SectionHeader(stringResource(R.string.subtitle_section_engine))
             RowGroup {
@@ -122,12 +125,14 @@ fun SubtitleScreen(onBack: () -> Unit, viewModel: SubtitleViewModel = hiltViewMo
             }
             Spacer(Modifier.height(Dimens.S1))
             ScrollPills(
-                listOf(stringResource(R.string.engine_android), stringResource(R.string.engine_vosk), "ElevenLabs"),
+                listOf(stringResource(R.string.engine_android), stringResource(R.string.engine_vosk), com.yuklive.app.feature.license.proLabel(stringResource(R.string.engine_ai))),
                 config.engine.ordinal,
                 { viewModel.setEngine(SpeechEngineType.entries[it]) },
             )
             Spacer(Modifier.height(Dimens.S1))
-            if (config.engine == SpeechEngineType.ElevenLabs) {
+            if (config.engine == SpeechEngineType.ElevenLabs && !aiAllowed) {
+                com.yuklive.app.feature.ai.AiOffer()
+            } else if (config.engine == SpeechEngineType.ElevenLabs) {
                 ElevenLabsSection(viewModel, config.language)
             } else if (config.engine == SpeechEngineType.Android) {
                 ScrollPills(
@@ -283,7 +288,11 @@ fun SubtitleScreen(onBack: () -> Unit, viewModel: SubtitleViewModel = hiltViewMo
 
 @Composable
 private fun recognizerText(status: RecognizerStatus, error: String?, backup: String?): String = if (backup != null && status != RecognizerStatus.Error) {
-    stringResource(if (backup == "quota") R.string.builtin_backup_quota else R.string.builtin_backup)
+    stringResource(when (backup) {
+        "quota" -> R.string.builtin_backup_quota
+        "license" -> R.string.builtin_backup_license
+        else -> R.string.builtin_backup
+    })
 } else when (status) {
     RecognizerStatus.Off -> stringResource(R.string.rec_off)
     RecognizerStatus.Starting -> stringResource(R.string.rec_starting)
@@ -294,7 +303,6 @@ private fun recognizerText(status: RecognizerStatus, error: String?, backup: Str
         "network" -> stringResource(R.string.rec_err_network)
         "model" -> stringResource(R.string.rec_err_model)
         "unavailable" -> stringResource(R.string.rec_err_unavailable)
-        "nolicense" -> stringResource(R.string.builtin_hint)
         "nokey", "auth", "quota", "terms" -> stringResource(elevenLabsError(error))
         else -> stringResource(R.string.rec_err_generic)
     }

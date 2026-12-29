@@ -401,6 +401,11 @@ class StreamEngine @Inject constructor(
             combine(state, studioShown) { st, shown -> st.previewing && shown || st.isActive || st.recording }
                 .collect { subtitles.setStudioOn(it) }
         }
+        // Peredam bising AI termasuk PRO; di paket Gratis suaranya tetap dibersihkan oleh peredam bawaan HP.
+        scope.launch {
+            combine(license.state, mixer.state) { _, m -> m.noiseAi && !license.allows(ProFeature.Assistant) }
+                .collect { if (it) mixer.setNoiseMode(native = true, ai = false) }
+        }
         subtitles.voiceScenes = { overlayRepo.document.value.scenes.map { it.name } }
         scope.launch { subtitles.voiceCommands.collect { onVoiceCommand(it) } }
         // Studio Mode: scene Preview diedit → susun ulang panel PREVIEW (video langsung).

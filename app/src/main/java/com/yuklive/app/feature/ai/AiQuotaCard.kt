@@ -41,7 +41,17 @@ import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
 import java.text.NumberFormat
 
-/** Sisa jatah AI bawaan dan isi ulangnya, atau ajakan membeli lisensi. */
+/** Pengganti semua layar AI di paket Gratis. */
+@Composable
+fun AiOffer() {
+    val license = LocalLicense.current
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+        Text(stringResource(ProFeature.Assistant.description), style = YukType.Body, color = YukColors.TextPrimary)
+        PillButton(stringResource(R.string.pro_see_plans), onClick = { license.need(ProFeature.Assistant) {} }, height = 44.dp, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/** Sisa jatah AI OPhoneLive dan isi ulangnya. */
 @Composable
 fun AiQuotaCard(ai: BuiltInAi) {
     val license = LocalLicense.current
@@ -53,9 +63,7 @@ fun AiQuotaCard(ai: BuiltInAi) {
     LaunchedEffect(plan) { ai.refresh() }
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
         if (!plan.pro) {
-            Text(stringResource(R.string.builtin_hint), style = YukType.Body, color = YukColors.TextPrimary)
-            if (plan.open) Note(stringResource(R.string.builtin_not_open))
-            else PillButton(stringResource(R.string.pro_see_plans), onClick = { license.need(ProFeature.BuiltInAi) {} }, height = 44.dp, modifier = Modifier.fillMaxWidth())
+            AiOffer()
             return@Column
         }
         val q = state.quota

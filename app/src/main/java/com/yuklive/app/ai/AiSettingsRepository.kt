@@ -1,5 +1,6 @@
 package com.yuklive.app.ai
 
+import com.yuklive.app.core.license.ProFeature
 import com.yuklive.app.core.license.LicenseManager
 import android.content.Context
 import com.yuklive.app.core.security.CryptoManager
@@ -21,9 +22,11 @@ data class AiSettings(
     val loaded: Boolean = false,
     val active: AiProvider = AiProvider.DeepSeek,
     val profiles: Map<AiProvider, AiProfile> = emptyMap(),
+    /** Paket Gratis tidak mendapat AI. Pilihan dan API key yang tersimpan tidak dihapus, jadi kembali setelah lisensi aktif. */
+    val allowed: Boolean = false,
 ) {
     fun target(p: AiProvider = active) = AiTarget(p, profiles[p] ?: AiProfile())
-    val ready: Boolean get() = target().let { it.missing == null && it.model.isNotEmpty() }
+    val ready: Boolean get() = allowed && target().let { it.missing == null && it.model.isNotEmpty() }
 }
 
 /**
@@ -48,7 +51,7 @@ class AiSettingsRepository @Inject constructor(
             // AI bawaan memakai kode lisensi yang sedang aktif.
             license.state.collect {
                 val code = AiProfile(key = license.code().orEmpty())
-                _settings.update { now -> now.copy(profiles = now.profiles + (AiProvider.OPhoneLive to code)) }
+                _settings.update { now -> now.copy(profiles = now.profiles + (AiProvider.OPhoneLive to code), allowed = license.allows(ProFeature.Assistant)) }
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.yuklive.app.subtitle.engine
 
+import com.yuklive.app.core.license.ProFeature
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.Flow
@@ -36,11 +37,15 @@ class ElevenLabsKey @Inject constructor(@ApplicationContext context: Context, pr
     /** Memakai kuota AI bawaan, bukan API key sendiri. */
     val builtIn: StateFlow<Boolean> = _builtIn.asStateFlow()
 
+    /** Subtitle AI hanya untuk PRO, dengan kuota OPhoneLive maupun API key sendiri. */
+    val allowed: Boolean get() = license.allows(ProFeature.Assistant)
+
     /** null = belum dibaca; token kosong = belum bisa dipakai. */
     val access: Flow<ElevenAccess?> = combine(_key, _builtIn, license.state) { _, _, _ -> current() }.distinctUntilChanged()
 
     fun current(): ElevenAccess? =
-        if (_builtIn.value) ElevenAccess(AI_SERVER, license.code().orEmpty(), true)
+        if (!allowed) ElevenAccess("", "", false)
+        else if (_builtIn.value) ElevenAccess(AI_SERVER, license.code().orEmpty(), true)
         else _key.value?.let { ElevenAccess(ElevenLabsEngine.server, it, false) }
 
     fun setBuiltIn(on: Boolean) {

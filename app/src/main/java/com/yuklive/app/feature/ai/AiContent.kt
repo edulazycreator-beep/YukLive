@@ -69,7 +69,7 @@ fun AiStudioContent(vm: AiViewModel, ratio: Float, sceneName: String, current: L
             return@Column
         }
         if (settings.loaded && !settings.ready) {
-            if (settings.active != AiProvider.OPhoneLive) StatusBanner(stringResource(R.string.ai_setup_first), YukColors.Warning)
+            if (settings.allowed && settings.active != AiProvider.OPhoneLive) StatusBanner(stringResource(R.string.ai_setup_first), YukColors.Warning)
             AiProviderForm(vm)
             return@Column
         }
@@ -230,7 +230,7 @@ fun SessionContent(startedAt: Long, vm: AiViewModel) {
             return@Column
         }
         if (settings.loaded && !settings.ready) {
-            if (settings.active != AiProvider.OPhoneLive) StatusBanner(stringResource(R.string.ai_setup_first), YukColors.Warning)
+            if (settings.allowed && settings.active != AiProvider.OPhoneLive) StatusBanner(stringResource(R.string.ai_setup_first), YukColors.Warning)
             AiProviderForm(vm)
             return@Column
         }

@@ -13,7 +13,7 @@ enum class AiProvider(val label: String, val baseUrl: String, val defaultModel: 
     Custom("Custom", "", "");
 
     companion object {
-        /** Yang bisa dipilih pengguna. */
+        /** Yang bisa dipilih pemilik lisensi PRO; paket Gratis tidak mendapat AI. */
         val shown: List<AiProvider> = entries.filter { it != OPhoneLive || BuiltInAi.offered }
     }
 }

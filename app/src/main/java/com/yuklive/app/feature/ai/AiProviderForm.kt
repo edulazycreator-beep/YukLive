@@ -39,6 +39,10 @@ fun AiProviderForm(vm: AiViewModel) {
     val models by vm.models.collectAsStateWithLifecycle()
     val test by vm.test.collectAsStateWithLifecycle()
     if (!settings.loaded) return
+    if (!settings.allowed) {
+        AiOffer()
+        return
+    }
     val provider = settings.active
     val profile = settings.target().profile
     val custom = provider == AiProvider.Custom
