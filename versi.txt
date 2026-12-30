@@ -1,0 +1,40 @@
+== com/alphacephei/vosk-android
+0.3.34 0.3.37 0.3.38 0.3.45 0.3.46 0.3.47 0.3.70 0.3.75 
+== io/antmedia/rtmp-client
+3.2.0 
+== me/walkerknapp/devolay
+2.0.0 2.0.1 2.0.2 2.1.0 2.1.1 
+== net/java/dev/jna/jna
+5.14.0 5.15.0 5.16.0 5.17.0 5.18.0 5.18.1 5.19.0 5.19.1 
+== io/github/thibaultbee/srtdroid/srtdroid-core
+1.9.0 1.9.1 1.9.2 1.9.3 1.9.4 1.9.5 1.10.0 1.10.1 
+== com/herohan/UVCAndroid
+1.0.6 1.0.7 1.0.8 1.0.9 1.0.10 1.0.11 1.0.12 1.0.13 
+vosk-android-0.3.47.aar jni/x86_64/libvosk.so 0x1000 
+vosk-android-0.3.47.aar jni/arm64-v8a/libvosk.so 0x1000 
+vosk-android-0.3.75.aar jni/x86_64/libvosk.so 0x4000 
+vosk-android-0.3.75.aar jni/arm64-v8a/libvosk.so 0x4000 
+rtmp-client-3.2.0.aar jni/x86_64/librtmp-jni.so 0x1000 
+rtmp-client-3.2.0.aar jni/arm64-v8a/librtmp-jni.so 0x1000 
+devolay-2.1.1.aar jni/x86_64/libdevolay-natives.so 0x1000 
+devolay-2.1.1.aar jni/x86_64/libndi.so 0x1000 
+devolay-2.1.1.aar jni/arm64-v8a/libdevolay-natives.so 0x1000 
+devolay-2.1.1.aar jni/arm64-v8a/libndi.so 0x1000 
+jna-5.13.0.aar jni/x86_64/libjnidispatch.so 0x1000 
+jna-5.13.0.aar jni/arm64-v8a/libjnidispatch.so 0x10000 
+jna-5.17.0.aar jni/x86_64/libjnidispatch.so 0x4000 
+jna-5.17.0.aar jni/arm64-v8a/libjnidispatch.so 0x4000 
+jna-5.18.1.aar jni/x86_64/libjnidispatch.so 0x4000 
+jna-5.18.1.aar jni/arm64-v8a/libjnidispatch.so 0x4000 
+srtdroid-core-1.10.1.aar jni/x86_64/libsrtdroid.so 0x4000 
+srtdroid-core-1.10.1.aar jni/arm64-v8a/libsrtdroid.so 0x4000 
+UVCAndroid-1.0.13.aar jni/x86_64/libyuv.so 0x4000 
+UVCAndroid-1.0.13.aar jni/x86_64/libUVCCamera.so 0x4000 
+UVCAndroid-1.0.13.aar jni/x86_64/libjpeg-turbo212.so 0x4000 
+UVCAndroid-1.0.13.aar jni/x86_64/libusb1.0.so 0x4000 
+UVCAndroid-1.0.13.aar jni/x86_64/libuvc.so 0x4000 
+UVCAndroid-1.0.13.aar jni/arm64-v8a/libyuv.so 0x4000 
+UVCAndroid-1.0.13.aar jni/arm64-v8a/libUVCCamera.so 0x4000 
+UVCAndroid-1.0.13.aar jni/arm64-v8a/libjpeg-turbo212.so 0x4000 
+UVCAndroid-1.0.13.aar jni/arm64-v8a/libusb1.0.so 0x4000 
+UVCAndroid-1.0.13.aar jni/arm64-v8a/libuvc.so 0x4000 
