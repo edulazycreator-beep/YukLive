@@ -68,7 +68,7 @@ if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then ufw 
 systemctl daemon-reload && systemctl enable -q ophonelive-ai && systemctl restart ophonelive-ai
 sleep 2
 if systemctl is-active -q ophonelive-ai; then
-  H=$(grep -o '"domain": *"[^"]*"' $D/data.json | cut -d'"' -f4)
+  H=$(grep -o '"domain": *"[^"]*"' $D/data.json | head -1 | cut -d'"' -f4)
   echo; echo "Selesai. Buka di browser: https://$H/admin"
   echo "Pembukaan pertama bisa makan waktu sampai satu menit, karena sertifikat HTTPS-nya dibuat dulu."
 else
