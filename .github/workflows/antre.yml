@@ -1,14 +1,19 @@
-name: Cek antrean
+name: Cek pustaka
 on:
   push:
-    branches: [ cek-antre ]
+    branches: [ cek-so ]
+permissions: { contents: write }
 jobs:
   a:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, ubuntu-24.04, ubuntu-22.04, ubuntu-24.04-arm, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - run: echo ok
+      - run: |
+          mkdir k && cd k
+          M=https://repo1.maven.org/maven2
+          for a in com/alphacephei/vosk-android io/antmedia/rtmp-client me/walkerknapp/devolay net/java/dev/jna/jna io/github/thibaultbee/srtdroid/srtdroid-core com/herohan/UVCAndroid; do echo "== $a"; curl -s $M/$a/maven-metadata.xml | grep -oE "<version>[^<]+" | cut -c10- | tail -8 | tr '\n' ' '; echo; done > ../versi.txt
+          cek() { f=$(basename $1); curl -sfL -o $f $M/$1 || { echo "tidak ada $1"; return; }; rm -rf x; mkdir x; (cd x && unzip -qo ../$f); for so in $(find x -name '*.so' | grep -E 'arm64|x86_64'); do echo "$f ${so#x/} $(readelf -lW $so | awk '/LOAD/{print $NF}' | sort -u | tr '\n' ' ')"; done; }
+          V=$(curl -s $M/com/alphacephei/vosk-android/maven-metadata.xml | grep -oE "<release>[^<]+" | cut -c10-)
+          { cek com/alphacephei/vosk-android/0.3.47/vosk-android-0.3.47.aar; cek com/alphacephei/vosk-android/$V/vosk-android-$V.aar; cek io/antmedia/rtmp-client/3.2.0/rtmp-client-3.2.0.aar; cek me/walkerknapp/devolay/2.1.1/devolay-2.1.1.aar; for j in 5.13.0 5.17.0 5.18.1; do cek net/java/dev/jna/jna/$j/jna-$j.aar; done; cek io/github/thibaultbee/srtdroid/srtdroid-core/1.10.1/srtdroid-core-1.10.1.aar; cek com/herohan/UVCAndroid/1.0.13/UVCAndroid-1.0.13.aar; } >> ../versi.txt 2>&1
+          cat ../versi.txt
+          cd .. && git init -q -b o o && cp versi.txt o/ && cd o && git add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm versi && git push -q -f "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" HEAD:refs/heads/cek-so-out
