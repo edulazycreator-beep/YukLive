@@ -12,16 +12,56 @@ import android.os.SystemClock
 import com.pedro.encoder.input.gl.render.RenderMode
 import com.pedro.encoder.input.gl.render.filters.BaseFilterRender
 import com.pedro.encoder.utils.gl.GlUtil
+import com.yuklive.app.core.settings.TransitionType
 import com.yuklive.app.stream.vision.VisionInput
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Tekstur kamera HP: keluaran sumber utama pipeline (sudah tegak, seukuran frame). */
-class CameraTexture : SourceTexture {
+/** Tekstur 2D milik pipeline ini yang sudah seukuran frame dan tegak. */
+open class FrameTexture : SourceTexture {
     @Volatile var id: Int = -1
     override val isExternal = false
-    override fun ready() = id != -1
+    override fun ready() = id > 0
     override fun textureId() = id
     override fun copyMatrix(out: FloatArray) = Matrix.setIdentityM(out, 0)
+}
+
+/** Kamera HP: keluaran sumber utama pipeline. */
+class CameraTexture : FrameTexture() {
+    @Volatile private var fresh = true
+    @Volatile private var since = 0L
+    private var last = 0L
+    private var changes = 0
+
+    override fun ready() = fresh && super.ready()
+
+    /** Pipeline baru dinyalakan dengan kamera: gambar pertamanya pasti dari kamera. */
+    fun fromStart() {
+        fresh = true
+    }
+
+    /** Kamera baru menggantikan sumber lain: sampai gambar pertamanya tiba, isi tekstur ini masih milik sumber lama. */
+    fun expect() {
+        changes = 0
+        since = System.nanoTime()
+        fresh = false
+    }
+
+    /** Sumber utamanya bukan kamera lagi. */
+    fun lost() {
+        since = Long.MAX_VALUE
+        fresh = false
+    }
+
+    /** Gambar dengan waktu [stamp] sedang dipakai (thread GL). */
+    internal fun seen(stamp: Long) {
+        if (fresh || since == Long.MAX_VALUE) return
+        if (stamp != last) {
+            last = stamp
+            changes++
+        }
+        // Jam kamera di sebagian HP berbeda sendiri, jadi beberapa gambar baru berturut-turut juga cukup sebagai bukti.
+        if (stamp > since || changes > 3) fresh = true
+    }
 }
 
 /**
@@ -171,35 +211,68 @@ class SceneFilter(private val mark: FrameMark, private val camera: CameraTexture
     @Volatile var dropper: FrameDropper? = null
     val perf = PerfMeter()
 
-    private class Move(val from: List<DrawItem>, val start: Long, val duration: Long)
+    private class Moving(val mix: SceneMix, val from: List<DrawItem>)
 
     @Volatile private var items: List<DrawItem> = emptyList()
-    @Volatile private var move: Move? = null
+    @Volatile private var moving: Moving? = null
+
     /** Susunan yang terakhir digambar; titik awal transisi berikutnya. */
     @Volatile private var shown: List<DrawItem> = emptyList()
 
     /**
-     * Susunan yang tampil di Program, urut dari paling bawah. [moveMs] > 0 = bergerak dari susunan
-     * sekarang. Perubahan tanpa [moveMs] saat sedang bergerak hanya mengganti tujuannya.
+     * Susunan yang tampil di Program, urut dari paling bawah. Dengan [mix], susunan sekarang berganti ke [list]
+     * menurut gaya dan jamnya. Perubahan tanpa [mix] selama transisi hanya mengganti tujuannya.
      */
-    fun setItems(list: List<DrawItem>, moveMs: Long = 0) {
-        if (moveMs > 0) move = Move(shown, SystemClock.elapsedRealtime(), moveMs)
+    fun setItems(list: List<DrawItem>, mix: SceneMix? = null) {
+        if (mix != null) moving = Moving(mix, shown)
         items = list
     }
 
     /** Gambar Program yang terakhir jadi, untuk panggung 9:16 dan pencari wajahnya. */
-    val program = CameraTexture()
+    val program = FrameTexture()
 
+    private val frame = GlTarget()
+
+    /** Scene baru selama transisi pudar; hanya ada selama itu. */
+    private val incoming = GlTarget()
+    private val incomingTexture = FrameTexture()
+
+    // Rencana satu gambar, ditentukan [plan].
     private var pass = false
-    private var frameItems: List<DrawItem> = emptyList()
+    private var base: List<DrawItem> = emptyList()
+    private var next: List<DrawItem>? = null
+    private var style = TransitionType.Cut
+    private var progress = 0f
 
     /** Ditentukan sekali per gambar, sebelum filter dihubungkan, supaya filter berikutnya memakai tekstur yang tepat. */
     override fun getTexId(): Int {
-        if (!reuse.pending) {
-            frameItems = current()
-            pass = frameItems.singleOrNull()?.isPlainFrameOf(camera) == true
+        if (!reuse.pending) plan()
+        return if (pass) previousTexId else frame.texture
+    }
+
+    private fun plan() {
+        val now = SystemClock.elapsedRealtime()
+        val m = moving
+        m?.mix?.begin(now)
+        next = null
+        when {
+            m == null -> base = items
+            !m.mix.started -> base = m.from
+            m.mix.done(now) -> {
+                moving = null
+                base = items
+            }
+            m.mix.style == TransitionType.Move -> base = blendScenes(m.from, items, m.mix.progress, { it.key }, { it.placement }, { i, p -> i.at(p) })
+            else -> {
+                base = m.from
+                next = items
+                style = m.mix.style
+                progress = m.mix.progress
+            }
         }
-        return if (pass) previousTexId else super.getTexId()
+        fun List<DrawItem>.isCamera() = singleOrNull()?.isPlainFrameOf(camera) == true
+        pass = camera?.ready() == true && base.isCamera() && next?.isCamera() != false
+        shown = next ?: base
     }
 
     private val live = LinkedHashSet<VideoInput>()
@@ -211,23 +284,19 @@ class SceneFilter(private val mark: FrameMark, private val camera: CameraTexture
         painter.reset()
         live.clear()
         seeing.clear()
+        frame.forget()
+        incoming.forget()
     }
 
-    private fun current(): List<DrawItem> {
-        val m = move ?: return items
-        val t = (SystemClock.elapsedRealtime() - m.start) / m.duration.toFloat()
-        if (t >= 1f) {
-            move = null
-            return items
-        }
-        return blendScenes(m.from, items, t, { it.key }, { it.placement }, { i, p -> i.at(p) })
-    }
+    /** Teksturnya harus sudah ada sebelum gambar pertama, karena filter berikutnya dihubungkan lebih dulu. */
+    override fun initFBOLink() = frame.ensure(width, height)
 
     override fun draw() {
         if (reuse.skip()) return
         val lost = dropper?.drop() ?: 0
         perf.begin(System.nanoTime(), dropper?.behind == true, lost)
         camera?.id = previousTexId
+        dropper?.let { camera?.seen(it.stamp) }
         val wanted = inputs
         live.filter { it !in wanted }.forEach {
             live.remove(it)
@@ -247,25 +316,64 @@ class SceneFilter(private val mark: FrameMark, private val camera: CameraTexture
             }
         }
 
-        val list = frameItems
-        shown = list
-        program.id = if (pass) previousTexId else renderHandler.texId[0]
-        if (pass) {
-            painter.trim(list)
-            return
+        program.id = if (pass) previousTexId else frame.texture
+        val add = next
+        if (!pass) {
+            painter.begin()
+            if (add == null) paint(frame, base) else mixInto(base, add)
+            painter.end()
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         }
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, renderHandler.fboId[0])
-        GLES20.glViewport(0, 0, width, height)
+        // Satu input yang bermasalah tidak boleh menghentikan siaran.
+        clearGlErrors()
+        if (add == null) incoming.release()
+        painter.trim(if (add == null) base else base + add)
+    }
+
+    private fun paint(to: GlTarget, list: List<DrawItem>) {
+        to.bind(width, height)
+        clear()
+        list.forEach { painter.draw(it, width, height) }
+    }
+
+    private fun clear() {
         GLES20.glClearColor(0f, 0f, 0f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
-        painter.begin()
+    }
+
+    /** Campuran dua scene yang sama-sama utuh; tidak ada saat ketika gambarnya kosong. */
+    private fun mixInto(from: List<DrawItem>, to: List<DrawItem>) {
+        when (style) {
+            TransitionType.Slide -> {
+                val x = Math.round(width * ease(progress))
+                frame.bind(width, height)
+                clear()
+                part(-x, 0, 0, width - x, height, from)
+                part(width - x, width - x, 0, x, height, to)
+            }
+            TransitionType.Wipe -> {
+                val y = Math.round(height * ease(progress))
+                paint(frame, from)
+                part(0, 0, height - y, width, y, to)
+            }
+            else -> {
+                paint(incoming, to)
+                paint(frame, from)
+                incomingTexture.id = incoming.texture
+                painter.draw(DrawItem("mix", incomingTexture, VideoPlacement(alpha = progress)), width, height)
+            }
+        }
+    }
+
+    /** Satu scene digeser mendatar sejauh [x], digambar hanya di potongan [w] x [h] mulai ([l], [b]) (kiri bawah = 0). */
+    private fun part(x: Int, l: Int, b: Int, w: Int, h: Int, list: List<DrawItem>) {
+        if (w <= 0 || h <= 0) return
+        GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
+        GLES20.glScissor(l, b, w, h)
+        clear()
+        GLES20.glViewport(x, 0, width, height)
         list.forEach { painter.draw(it, width, height) }
-        painter.end()
-        painter.trim(list)
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
-        // Filter berikutnya melempar error kalau masih ada sisa galat GL. Satu input yang bermasalah
-        // tidak boleh menghentikan siaran.
-        repeat(8) { if (GLES20.glGetError() == GLES20.GL_NO_ERROR) return }
+        GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
     }
 
     override fun drawFilter() = Unit
@@ -277,12 +385,15 @@ class SceneFilter(private val mark: FrameMark, private val camera: CameraTexture
         seeing.forEach { it.releaseGl(forever = it !in visions) }
         seeing.clear()
         painter.release()
+        frame.release()
+        incoming.release()
         perf.reset()
         camera?.id = -1
         program.id = -1
         pass = false
-        frameItems = emptyList()
-        move = null
+        base = emptyList()
+        next = null
+        moving = null
         shown = emptyList()
     }
 }

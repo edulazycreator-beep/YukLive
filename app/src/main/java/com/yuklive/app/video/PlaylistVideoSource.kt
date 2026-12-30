@@ -25,6 +25,9 @@ import kotlin.math.max
 
 /** Input file yang bisa diputar, dijeda, dan digeser dari Studio. */
 interface MediaControl {
+    /** true = tampil di gambar pertamanya saja, tanpa diputar dan tanpa suara, sampai scene-nya tayang. */
+    var held: Boolean
+
     /** null = belum siap, atau bukan video. */
     fun status(): MediaStatus?
     fun togglePlay()
@@ -143,6 +146,13 @@ class PlaylistVideoSource(
     private var paused = false
     private var failures = 0
 
+    override var held: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            player?.playWhenReady = !paused && !value
+        }
+
     private fun play() {
         release(keepPlace = true)
         val tex = texture ?: return
@@ -157,7 +167,7 @@ class PlaylistVideoSource(
             setImageOutput(photos)
             setMediaItems(tracks.map { it.item() }, from.first, from.second)
             addListener(listener)
-            playWhenReady = !paused
+            playWhenReady = !paused && !held
             prepare()
         }
     }

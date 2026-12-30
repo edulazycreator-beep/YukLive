@@ -255,7 +255,6 @@ private fun StudioContent(
     val outputRatio = engine.settings.outputWidth.toFloat() / engine.settings.outputHeight
     val items = scenes.sourceItems(editingScene)
     // Penutup transisi dan putar ulang digambar di atas overlay milik layar, sama seperti di siaran.
-    val cover = remember(vm) { StageCover({ vm.covering }, vm::drawCover) }
     val lensLabel = lens?.let { stringResource(lensName(it.kind)) }
     val cropping by scenes.cropping.collectAsStateWithLifecycle()
     // Status singkat tiap source di daftar.
@@ -471,7 +470,7 @@ private fun StudioContent(
                 editor = stageEditor,
                 liveStartedAt = liveStartedAt,
                 isLive = isLive,
-                cover = cover,
+                feed = vm.programFeed,
                 hideOverlay = engine.replaying,
                 host = multiviewHost,
                 onSelectScene = scenes::selectScene,
@@ -512,7 +511,7 @@ private fun StudioContent(
                         onAddInput(target)
                     },
                     hideOverlay = engine.replaying,
-                    cover = cover,
+                    feed = vm.programFeed,
                     meter = { vertical, mm -> MasterMeter(vm::readMaster, vertical, mm) },
                     editing = if (dual) !verticalEdit else null,
                 )

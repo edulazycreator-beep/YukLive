@@ -66,6 +66,14 @@ class MediaVideoSource(
             player?.repeatMode = if (value) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         }
 
+    /** Disiapkan di gambar pertamanya tanpa suara, menunggu scene-nya tayang. */
+    override var held: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            player?.playWhenReady = !value
+        }
+
     /** Volume file ini (0..2). */
     var volume: Float = 1f
         set(value) {
@@ -223,7 +231,7 @@ class MediaVideoSource(
                 }
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) = onEnded()
             })
-            playWhenReady = true
+            playWhenReady = !held
             prepare()
         }
     }

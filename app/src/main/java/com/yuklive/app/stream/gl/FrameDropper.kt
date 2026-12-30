@@ -29,6 +29,9 @@ class FrameDropper(private val gl: GlStreamInterface) {
         return n
     }
 
+    /** Waktu gambar sumber utama yang sedang dipakai. */
+    val stamp: Long get() = runCatching { gl.surfaceTexture.timestamp }.getOrDefault(0L)
+
     /** Ada gambar lain yang sudah menunggu. */
     val behind: Boolean get() = queue?.isNotEmpty() == true
 }

@@ -7,6 +7,7 @@ import com.pedro.encoder.input.audio.GetMicrophoneData
 import com.pedro.encoder.input.sources.audio.AudioSource
 import com.yuklive.app.audio.AudioMixer
 import com.yuklive.app.core.settings.StreamSettings
+import com.yuklive.app.core.settings.TransitionType
 import com.yuklive.app.core.settings.VideoCodecOption
 import com.pedro.common.VideoCodec
 import com.yuklive.app.overlay.LayerType
@@ -15,6 +16,7 @@ import com.yuklive.app.overlay.OverlayRepository
 import com.yuklive.app.stream.gl.DrawItem
 import com.yuklive.app.stream.gl.FrameMark
 import com.yuklive.app.stream.gl.SceneFilter
+import com.yuklive.app.stream.gl.SceneMix
 import com.yuklive.app.stream.gl.VideoInput
 import com.yuklive.app.stream.gl.VideoPlacement
 import com.yuklive.app.stream.vision.VisionInput
@@ -202,6 +204,8 @@ class VerticalOutput @Inject constructor(
         val program = compositor.programOverride ?: doc.activeScene
         val l = program.verticalLayers.firstOrNull { it.type == LayerType.Video && it.visible }?.let { l -> dragged?.takeIf { it.id == l.id } ?: l }
         val vision = follow?.takeIf { l?.followFace == true }
+        val moving = mix?.takeIf { it.arrivedAt(program) }
+        if (moving != null) mix = null
         scene.setItems(
             if (l == null) emptyList() else listOf(
                 DrawItem(
@@ -215,7 +219,19 @@ class VerticalOutput @Inject constructor(
                     vision = vision, follow = vision != null,
                 ),
             ),
+            moving,
         )
+    }
+
+    private var mix: SceneMix? = null
+
+    /** Scene Program akan berganti. Gambar Program yang diterima di sini sudah bercampur, jadi yang dicampur hanya letak dan overlay-nya. */
+    fun move(main: SceneMix) {
+        if (stream?.isStreaming != true) return
+        val style = if (main.duration == 0L) TransitionType.Cut else TransitionType.Fade
+        val own = SceneMix(style, main.duration, main.from, main.to, waitOverlay = compositor.filter.busy)
+        mix = own
+        compositor.move(own)
     }
 
     fun startStream(routes: List<String>, st: StreamSettings, liveStartedAt: Long?) {

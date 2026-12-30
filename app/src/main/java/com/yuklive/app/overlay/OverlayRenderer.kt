@@ -109,8 +109,10 @@ class OverlayRenderer @Inject constructor(
         return nextDelayMs == 0L
     }
 
-    /** Lupakan apa yang sedang tampil: gambar berikutnya dimulai tanpa animasi. */
-    fun forget() = slots.clear()
+    /** Lupakan apa yang sedang tampil di [slot] (null = semua panel): gambar berikutnya dimulai tanpa animasi. */
+    fun forget(slot: String? = null) {
+        if (slot == null) slots.clear() else slots.remove(slot)
+    }
 
     /** Setelah [draw]: berapa lama lagi gambarnya berubah sendiri. 0 = tiap frame, MAX_VALUE = diam. */
     var nextDelayMs = Long.MAX_VALUE

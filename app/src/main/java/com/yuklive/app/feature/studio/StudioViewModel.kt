@@ -127,8 +127,8 @@ class StudioViewModel @Inject constructor(
 
     fun attachPreview(view: SurfaceView) = engine.attachPreview(view)
     fun detachPreview(view: SurfaceView) = engine.detachPreview(view)
-    fun drawCover(canvas: android.graphics.Canvas, w: Float, h: Float): Boolean = engine.drawCover(canvas, w, h)
-    val covering: Boolean get() = engine.covering
+    /** Yang terjadi di siaran dan ikut digambar di panel Program. */
+    val programFeed = ProgramFeed({ engine.sceneMix }, { engine.state.value.replaying }, engine::drawReplayLabel)
 
     fun focusAt(view: View, x: Float, y: Float) {
         if (engine.state.value.source == SourceKind.Camera) camera.focusAt(view, x, y)
