@@ -521,16 +521,38 @@ class AudioMixer @Inject constructor(
         var duckGain = 1f
         var duckHold = 0
 
-        val micDevice = _state.value.micDeviceId.takeIf { it != 0 }?.let { id ->
-            audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS).firstOrNull { it.id == id }
+        var mic: AudioRecord? = null
+        var ns: NoiseSuppressor? = null
+        /** Potongan 20 ms berturut-turut tanpa suara dari mic. */
+        var micMisses = 0
+
+        fun closeMic() {
+            runCatching { ns?.release() }
+            ns = null
+            mic?.let {
+                runCatching { it.stop() }
+                it.release()
+            }
+            mic = null
         }
-        val mic = createRecord(micDevice)
-        val ns = if (mic != null && _state.value.noiseSuppression && !_state.value.noiseAi && NoiseSuppressor.isAvailable()) {
-            runCatching { NoiseSuppressor.create(mic.audioSessionId)?.apply { enabled = true } }.getOrNull()
-        } else null
-        if (mic != null) runCatching { mic.startRecording() }
-        _state.update { it.copy(micError = mic == null) }
-        markActive(AudioChannel.Mic, mic != null)
+
+        fun openMic() {
+            closeMic()
+            micMisses = 0
+            val st = _state.value
+            val device = st.micDeviceId.takeIf { it != 0 }?.let { id -> audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS).firstOrNull { it.id == id } }
+            val record = createRecord(device)
+            if (record != null) {
+                if (st.noiseSuppression && !st.noiseAi && NoiseSuppressor.isAvailable()) {
+                    ns = runCatching { NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull()
+                }
+                runCatching { record.startRecording() }
+            }
+            mic = record
+            _state.update { it.copy(micError = record == null) }
+            markActive(AudioChannel.Mic, record != null)
+        }
+        openMic()
 
         // Efek per kanal: delay (sinkron A/V) & EQ; reverb khusus mic.
         val bufs = arrayOf(micBuf, usbBuf, netBuf, musicBuf, sfxBuf, screenBuf, callBuf)
@@ -554,22 +576,26 @@ class AudioMixer @Inject constructor(
 
         while (loopRunning) {
             // 1. Mic menjadi jam. Kalau mic gagal, pakai timer 20 ms.
-            if (mic != null) {
+            val record = mic
+            if (record != null) {
                 var read = 0
                 while (read < samples && loopRunning) {
-                    val n = mic.read(micBuf, read, samples - read)
+                    val n = record.read(micBuf, read, samples - read)
                     if (n <= 0) break
                     read += n
                 }
                 for (i in read until samples) micBuf[i] = 0
                 // Mic sedang dipakai aplikasi lain / error: jaga tempo 20 ms supaya tidak memutar CPU.
-                if (read == 0) Thread.sleep(20)
+                if (read == 0) Thread.sleep(20) else micMisses = 0
+                nextTick = SystemClock.elapsedRealtime()
             } else {
                 nextTick += 20
                 val sleep = nextTick - SystemClock.elapsedRealtime()
                 if (sleep > 0) Thread.sleep(sleep)
                 micBuf.fill(0)
             }
+            // Mic yang mati di tengah jalan (dicabut, direbut aplikasi lain, layanan suara HP mulai ulang) dibuka lagi.
+            if (++micMisses > MIC_RETRY) openMic()
             heard.fill(false)
             heard[AudioChannel.Mic.ordinal] = mic != null
             heard[AudioChannel.Usb.ordinal] = usbRing.read(usbBuf, samples) > 0
@@ -728,14 +754,10 @@ class AudioMixer @Inject constructor(
             }
         }
 
-        runCatching { ns?.release() }
         remover?.close()
         speaking = false
         monitorTrack?.let { runCatching { it.stop() }; it.release() }
-        mic?.let {
-            runCatching { it.stop() }
-            it.release()
-        }
+        closeMic()
         levels = FloatArray(peaks.size)
     }
 
@@ -797,6 +819,9 @@ class AudioMixer @Inject constructor(
         /** Potongan 20 ms sunyi sebelum satu kanal dilewati. */
         const val QUIET_TAIL = 10
         const val QUIET_MAX = 1_000
+
+        /** Potongan 20 ms tanpa mic sebelum mic dibuka lagi (3 detik). */
+        const val MIC_RETRY = 150
     }
 
     private fun typeName(type: Int): String = when (type) {
