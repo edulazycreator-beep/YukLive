@@ -127,6 +127,7 @@ type State struct {
 	Vouchers  map[string]*Voucher `json:"vouchers,omitempty"`
 	Promos    map[string]*Promo   `json:"promos,omitempty"`
 	App       *App                `json:"app,omitempty"`
+	Site      *Site               `json:"site,omitempty"`
 }
 
 type Store struct {

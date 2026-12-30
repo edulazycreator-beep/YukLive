@@ -67,7 +67,7 @@ Audio: Mic / USB / Wi-Fi ─> AudioMixer (gain, mute, VU) ─> AAC encoder
 | `core/` | Pengaturan (DataStore), tujuan stream + enkripsi Keystore, `device/` (baterai/suhu/termal/internet, tes HP, saran setelan), `project/` (file `.opl`), `license/` (paket, kode lisensi, kode promo, harga) |
 | `feature/` | Layar Compose: Beranda, Studio, Pengaturan, Subtitle, Tujuan Stream, Mode kamera, Tes HP, Asisten AI, Lisensi |
 | `assets/` | `remote/` (halaman web controller), `call/` (sisi aplikasi OPLCall), `deck/` (pengubah slide; sumbernya di `tools/deck`) |
-| `server/` (di akar repo) | Server lisensi, kode promo, harga, kuota AI, dan halaman unduh, ditulis dengan Go |
+| `server/` (di akar repo) | Server lisensi, kode promo, harga, kuota AI, halaman unduh, dan hosting website, ditulis dengan Go |
 
 ## Library
 

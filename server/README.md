@@ -10,6 +10,7 @@ Perantara antara aplikasi dan provider AI, sekaligus server lisensi dan tempat u
 - `GET /v1/speech-to-text/realtime`: WebSocket berbentuk sama dengan ElevenLabs Scribe Realtime. Dihitung dari lama suara yang dikirim.
 - `/` dan `/privasi`: beranda dan kebijakan privasi (Indonesia dan Inggris), dipakai juga untuk verifikasi Google.
 - `GET /v1/prices`: harga lisensi yang tampil di aplikasi, terbuka untuk umum.
+- **Website penjual** (`site.go`): domain kedua, mis. `ophonelive.web.id`, dilayani program yang sama karena port 80 dan 443 hanya bisa dipegang satu program. ZIP-nya diunggah di `/admin` > Website, disimpan di `/var/lib/ophonelive/situs/`, sertifikat HTTPS-nya dibuat sendiri, dan `www` dialihkan. Hanya halaman statis. `/pratinjau/` menampilkannya sebelum DNS dipindah, terkurung (CSP sandbox) supaya skripnya tidak bisa menyentuh `/admin`.
 - `/admin`: pembuat kode lisensi, satu atau banyak sekaligus (ditandatangani di browser penjual; kunci rahasianya tidak pernah dikirim ke server), kode promo (kode lisensinya disiapkan dan ditandatangani di browser, satu untuk tiap HP), unggahan APK, harga lisensi, kuota paket, kredit per fitur, isi ulang (pilihan tetap dan jumlah bebas), pembeli, provider, dan API key.
 
 Aturan kuota: jatah paket 1 Bulan dan 1 Tahun diperbarui tiap 30 hari sejak lisensi ditukarkan, Selamanya hanya sekali. Kenaikan berlaku untuk semua kode; penurunan hanya untuk kode yang dibuat setelahnya. Isi ulang menempel ke ID HP dan tidak hangus. Permintaan yang gagal mengembalikan kreditnya.

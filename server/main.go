@@ -56,12 +56,16 @@ func (s *Server) routes() http.Handler {
 	m.HandleFunc("POST /admin/api/promo", s.admin(s.promos))
 	m.HandleFunc("POST /admin/api/apk", s.admin(s.upload))
 	m.HandleFunc("POST /admin/api/apk/notes", s.admin(s.notes))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	m.HandleFunc("GET /pratinjau/", s.preview)
+	m.HandleFunc("POST /admin/api/site", s.admin(s.siteName))
+	m.HandleFunc("POST /admin/api/site/zip", s.admin(s.siteZip))
+	m.HandleFunc("GET /admin/api/site/check", s.admin(s.siteCheck))
+	return s.hosts(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.secure {
 			w.Header().Set("Strict-Transport-Security", "max-age=31536000")
 		}
 		m.ServeHTTP(w, r)
-	})
+	}))
 }
 
 //go:embed beranda.html
@@ -146,7 +150,7 @@ func main() {
 		run(&http.Server{Addr: *plainAt, Handler: h}, false)
 		log.Print("berjalan di ", *plainAt)
 	} else {
-		cert := autocert.Manager{Prompt: autocert.AcceptTOS, HostPolicy: autocert.HostWhitelist(st.s.Domain), Cache: autocert.DirCache(filepath.Join(filepath.Dir(*data), "cert"))}
+		cert := autocert.Manager{Prompt: autocert.AcceptTOS, HostPolicy: st.allowed, Cache: autocert.DirCache(filepath.Join(filepath.Dir(*data), "cert"))}
 		run(&http.Server{Addr: ":443", Handler: h, TLSConfig: cert.TLSConfig()}, true)
 		run(&http.Server{Addr: ":80", Handler: cert.HTTPHandler(nil)}, false)
 		log.Print("berjalan di https://", st.s.Domain)
