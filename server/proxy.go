@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -31,13 +32,19 @@ type Server struct {
 	fails    []time.Time
 	guesses  map[string][]time.Time // kode promo yang salah, per alamat
 	lastErr  map[string]string      // kesalahan terakhir dari provider, untuk ditampilkan di pengaturan
+	liveRaw  []byte                 // angka untuk website, dipakai bersama sebentar
+	liveAt   time.Time
+	salt     []byte // berganti tiap server dinyalakan
+	recent   map[[32]byte]time.Time
 }
 
 type talk struct{ stop context.CancelFunc }
 
 func newServer(st *Store, secure bool) *Server {
+	salt := make([]byte, 32)
+	rand.Read(salt)
 	return &Server{
-		st: st, secure: secure,
+		st: st, secure: secure, salt: salt, recent: map[[32]byte]time.Time{},
 		http: &http.Client{Timeout: 110 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse // jangan bawa API key ke alamat lain
 		}},

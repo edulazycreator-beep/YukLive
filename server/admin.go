@@ -135,7 +135,7 @@ func (s *Server) state(w http.ResponseWriter, _ *http.Request) {
 	}
 	promos := make([]promoRow, 0, len(s.st.s.Promos))
 	for _, p := range s.st.s.Promos {
-		x := promoRow{Name: p.Name, Max: len(p.IDs), Until: p.Until, At: p.At, Void: p.Void, Plan: p.Plan, Days: p.Days}
+		x := promoRow{Name: p.Name, Max: len(p.IDs), Until: p.Until, At: p.At, Void: p.Void, Web: s.st.s.WebPromo != nil && *s.st.s.WebPromo == promoKey(p.Name), Plan: p.Plan, Days: p.Days}
 		for _, id := range p.IDs {
 			if !s.st.s.Vouchers[id].free() {
 				x.Used++
@@ -146,6 +146,10 @@ func (s *Server) state(w http.ResponseWriter, _ *http.Request) {
 	sort.Slice(promos, func(i, j int) bool { return promos[i].At.After(promos[j].At) })
 	app := s.st.s.App
 	site := s.st.s.Site
+	downloads, now, pro := s.st.downloads(), 0, s.st.everPro()
+	if app != nil {
+		now = s.st.s.Downloads[app.Code]
+	}
 	for id, d := range s.st.s.Devices {
 		b := buyer{ID: id, Name: d.Name, Blocked: d.Blocked, Extra: d.ExtraCredits, ExtSec: d.ExtraSeconds, EverC: d.AllCredits, EverS: d.AllSeconds}
 		if !d.Last.IsZero() {
@@ -187,7 +191,7 @@ func (s *Server) state(w http.ResponseWriter, _ *http.Request) {
 	}
 	live := len(s.talking)
 	s.mu.Unlock()
-	reply(w, 200, map[string]any{"config": c, "plans": last, "hasAiKey": hasAi, "hasElevenKey": hasEleven, "buyers": list, "problems": problems, "live": live, "today": today, "sales": sales, "vouchers": vouchers, "promos": promos, "app": app, "site": site})
+	reply(w, 200, map[string]any{"config": c, "plans": last, "hasAiKey": hasAi, "hasElevenKey": hasEleven, "buyers": list, "problems": problems, "live": live, "today": today, "sales": sales, "vouchers": vouchers, "promos": promos, "app": app, "site": site, "downloads": downloads, "downloadsNow": now, "pro": pro})
 }
 
 func goodURL(v string, secure bool) bool {

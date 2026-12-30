@@ -128,6 +128,8 @@ type State struct {
 	Promos    map[string]*Promo   `json:"promos,omitempty"`
 	App       *App                `json:"app,omitempty"`
 	Site      *Site               `json:"site,omitempty"`
+	Downloads map[int]int         `json:"downloads,omitempty"` // unduhan APK per nomor versi
+	WebPromo  *string             `json:"webPromo,omitempty"`  // kode promo di website; kosong = disembunyikan, tidak ada = belum dipilih
 }
 
 type Store struct {

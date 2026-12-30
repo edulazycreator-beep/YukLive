@@ -252,7 +252,11 @@ func (s *Server) apk(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cache-Control", "no-cache")
 	h.Set("ETag", `"`+a.Sha[:16]+`"`) // unduhan yang terputus bisa dilanjutkan
 	h.Set("X-Content-Type-Options", "nosniff")
-	http.ServeContent(w, r, "", a.At, f)
+	c := &counted{ResponseWriter: w}
+	http.ServeContent(c, r, "", a.At, f)
+	if r.Method == http.MethodGet && c.finished(a.Size) {
+		s.downloaded(r, a.Code)
+	}
 }
 
 //go:embed unduh.html

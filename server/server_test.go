@@ -64,6 +64,7 @@ func makeAny(kind byte, plan, start, days int, dev string) string {
 type rig struct {
 	t     *testing.T
 	st    *Store
+	app   *Server
 	srv   *httptest.Server
 	c     *http.Client
 	now   time.Time
@@ -122,7 +123,8 @@ func newRig(t *testing.T) *rig {
 	hash, _ := bcrypt.GenerateFromPassword([]byte("kata-sandi-uji"), bcrypt.MinCost)
 	st.s.AdminHash = string(hash)
 	g.st = st
-	g.srv = httptest.NewServer(newServer(st, false).routes())
+	g.app = newServer(st, false)
+	g.srv = httptest.NewServer(g.app.routes())
 	t.Cleanup(g.srv.Close)
 	g.c = g.srv.Client()
 	return g

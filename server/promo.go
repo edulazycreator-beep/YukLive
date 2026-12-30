@@ -165,7 +165,7 @@ func (s *Server) promos(w http.ResponseWriter, r *http.Request) {
 		Name  string   `json:"name"`
 		Codes []string `json:"codes"`
 		Until int      `json:"until"`
-		Do    string   `json:"do"` // create, add, void, restore, delete
+		Do    string   `json:"do"` // create, add, void, restore, delete, show, hide
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&in) != nil {
 		fail(w, 400, "request", "Isiannya tidak terbaca.")
@@ -224,6 +224,11 @@ func (s *Server) promos(w http.ResponseWriter, r *http.Request) {
 		p.Void = true
 	case "restore":
 		p.Void = false
+	case "show": // tampil di website; hanya satu
+		st.s.WebPromo = &key
+	case "hide":
+		none := ""
+		st.s.WebPromo = &none
 	case "delete":
 		if len(p.Claims) > 0 {
 			bad("Sudah ada HP yang memakainya. Matikan saja.")
@@ -266,4 +271,5 @@ type promoRow struct {
 	Until int       `json:"until"`
 	At    time.Time `json:"at"`
 	Void  bool      `json:"void"`
+	Web   bool      `json:"web"` // tampil di website
 }
