@@ -92,9 +92,6 @@ class OverlayRepository @Inject constructor(
     fun scenesTo(scenes: List<Scene>) = JSONArray().apply { scenes.forEach { put(sceneTo(it)) } }
     fun scenesFrom(arr: JSONArray): List<Scene> = (0 until arr.length()).map { sceneFrom(arr.getJSONObject(it)) }
 
-    fun updateActiveLayers(transform: (List<OverlayLayer>) -> List<OverlayLayer>) =
-        updateSceneLayers(_doc.value.activeScene.id, transform)
-
     /** Editor sedang mengubah tata letak vertikal (9:16) — semua edit layer diarahkan ke sana. */
     @Volatile var editVertical = false
 
@@ -119,9 +116,6 @@ class OverlayRepository @Inject constructor(
         if (i < 0 || j !in doc.scenes.indices) doc
         else doc.copy(scenes = doc.scenes.toMutableList().apply { add(j, removeAt(i)) })
     }
-
-    fun updateLayer(id: String, transform: (OverlayLayer) -> OverlayLayer) =
-        updateActiveLayers { layers -> layers.map { if (it.id == id) transform(it) else it } }
 
     fun setActiveScene(id: String) = update(track = false) { it.copy(activeSceneId = id) }
 

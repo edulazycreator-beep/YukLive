@@ -20,9 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Cast
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -130,8 +128,6 @@ private const val DEVELOPER_SITE = "https://wartamimi.web.id"
 
 @Composable
 fun SettingsScreen(
-    onOpenSubtitle: () -> Unit,
-    onOpenDestinations: () -> Unit,
     onOpenLicense: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -375,21 +371,9 @@ fun SettingsScreen(
             Spacer(Modifier.height(Dimens.S2))
             SessionsCard(viewModel) { openSession = it }
 
-            // ---------------- Project
-            SettingsSection(stringResource(R.string.project_title))
-            ProjectCard()
-
             // ---------------- Bahasa
             SettingsSection(stringResource(R.string.settings_section_language))
             LanguagePicker()
-
-            // ---------------- Kelola
-            SettingsSection(stringResource(R.string.settings_section_manage))
-            RowGroup {
-                ListRow(stringResource(R.string.screen_subtitle), icon = Icons.Outlined.Subtitles, showChevron = true, onClick = onOpenSubtitle)
-                HairlineDivider()
-                ListRow(stringResource(R.string.screen_destinations), icon = Icons.Outlined.Cast, showChevron = true, onClick = onOpenDestinations)
-            }
 
             // ---------------- Tentang
             SettingsSection(stringResource(R.string.settings_section_about))
@@ -483,17 +467,6 @@ private fun Field(label: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun FieldDivider() = HairlineDivider()
-
-/** Simpan dan buka file project .opl. */
-@Composable
-private fun ProjectCard() {
-    val files = com.yuklive.app.feature.project.rememberProjectFiles()
-    SettingsCard {
-        ListRow(stringResource(R.string.project_save), subtitle = stringResource(R.string.project_save_hint), showChevron = true, onClick = files.save)
-        HairlineDivider()
-        ListRow(stringResource(R.string.project_open), showChevron = true, onClick = files.open)
-    }
-}
 
 /** Setelan teknis yang jarang perlu diubah: tertutup sampai dibuka pengguna. */
 @Composable

@@ -74,7 +74,7 @@ object EncoderSupport {
     /** Perkiraan kuota per jam, mis. "2,0 GB". */
     fun dataPerHour(videoKbps: Int, audioKbps: Int): String {
         val gb = (videoKbps + audioKbps) * 3600.0 / 8 / 1_000_000
-        return if (gb >= 1) String.format(java.util.Locale.forLanguageTag("id"), "%.1f GB", gb)
-        else String.format(java.util.Locale.forLanguageTag("id"), "%.0f MB", gb * 1000)
+        return if (gb >= 1) String.format(java.util.Locale.getDefault(), "%.1f GB", gb)
+        else String.format(java.util.Locale.getDefault(), "%.0f MB", gb * 1000)
     }
 }

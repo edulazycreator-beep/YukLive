@@ -35,11 +35,9 @@ import com.yuklive.app.video.network.NetworkInputHub
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -119,9 +117,6 @@ class StudioViewModel @Inject constructor(
             flowOf(0L)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
-
-    private val _overlayOn = MutableStateFlow(true)
-    val overlayOn: StateFlow<Boolean> = _overlayOn.asStateFlow()
 
     // ---------------------------------------------------------------- Preview
 
@@ -343,7 +338,6 @@ class StudioViewModel @Inject constructor(
         viewModelScope.launch { subtitleRepo.update { it.copy(enabled = !it.enabled) } }
     }
 
-    fun toggleMute() = engine.setMuted(!mixer.state.value.masterMuted)
     fun setMasterMuted(muted: Boolean) = engine.setMuted(muted)
     fun selectUvcFormat(format: UvcFormat?) = uvc.selectFormat(format)
     val uvcFrameRate: StateFlow<Int> = uvc.frameRate
@@ -353,18 +347,11 @@ class StudioViewModel @Inject constructor(
     fun askUvc() = uvc.askAgain()
     fun uvcReport(): String = uvc.report()
 
-    fun toggleOverlay() {
-        val next = !_overlayOn.value
-        _overlayOn.value = next
-        engine.setOverlayEnabled(next)
-    }
-
     fun updateSettings(transform: (StreamSettings) -> StreamSettings) {
         viewModelScope.launch { settingsRepo.update(transform) }
     }
 
     fun setLiveBitrate(kbps: Int) = engine.setLiveBitrate(kbps)
-    fun setRecordWithLive(on: Boolean) = engine.setRecordWithLive(on)
     fun toggleRecording() = engine.toggleRecording()
 
     // Kamera

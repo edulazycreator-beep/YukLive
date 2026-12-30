@@ -262,13 +262,3 @@ fun EmptyState(
         }
     }
 }
-
-/** Penanda fitur yang dibangun di tahap berikutnya. */
-@Composable
-fun StagePlaceholder(stage: Int, description: String, modifier: Modifier = Modifier) {
-    YukCard(modifier) {
-        YukLabel(stringResource(R.string.stage_coming, stage), color = YukColors.TextDisabled)
-        Spacer(Modifier.height(6.dp))
-        Text(description, style = YukType.BodySmall, color = YukColors.TextSecondary)
-    }
-}

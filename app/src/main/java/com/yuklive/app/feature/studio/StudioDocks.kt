@@ -82,7 +82,6 @@ import androidx.compose.material.icons.outlined.Slideshow
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.GraphicEq
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.BatteryStd
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Edit
@@ -939,12 +938,9 @@ fun ControlsPanel(
     onManageDestinations: () -> Unit,
     onUpdateSettings: ((StreamSettings) -> StreamSettings) -> Unit,
     onBitrate: (Int) -> Unit,
-    onRecordWithLive: (Boolean) -> Unit,
     onOpenSubtitle: () -> Unit,
     onOpenSettings: () -> Unit,
     onPickStinger: () -> Unit = {},
-    multiview: Boolean = false,
-    onMultiview: (Boolean) -> Unit = {},
     prompterOn: Boolean = false,
     onPrompter: (Boolean) -> Unit = {},
     onEditPrompter: () -> Unit = {},
@@ -987,8 +983,6 @@ fun ControlsPanel(
             Fold("show", R.string.fold_show, initial = true) {
             Group {
                 ToggleRow(stringResource(R.string.studio_mode), studioMode, onStudioMode, subtitle = stringResource(R.string.studio_mode_hint))
-                HairlineDivider()
-                ToggleRow(stringResource(R.string.multiview_title), multiview, onMultiview, subtitle = stringResource(R.string.multiview_hint))
             }
             SectionHeader(stringResource(R.string.quick_section_transition))
             ScrollPills(
@@ -1112,17 +1106,12 @@ fun ControlsPanel(
                     stringResource(R.string.settings_video_bitrate), value = com.yuklive.app.ui.components.bitrateLabel(s.videoBitrateKbps),
                     showChevron = true, onClick = { bitrateOpen = true },
                 )
-                HairlineDivider()
-                ToggleRow(stringResource(R.string.dock_record_with_live), s.recordLocally, onRecordWithLive,
-                    subtitle = stringResource(R.string.quick_record_hint))
             }
 
             }
             SectionHeader(stringResource(R.string.settings_section_manage))
             Group {
                 ListRow(stringResource(R.string.screen_subtitle), icon = Icons.Outlined.Subtitles, showChevron = true, onClick = onOpenSubtitle)
-                HairlineDivider()
-                ListRow(stringResource(R.string.screen_settings), icon = Icons.Outlined.Settings, showChevron = true, onClick = onOpenSettings)
             }
             SectionHeader(stringResource(R.string.project_title))
             Group {

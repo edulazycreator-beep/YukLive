@@ -654,13 +654,6 @@ class OverlayRenderer @Inject constructor(
         }
     }
 
-    /** Ukuran kotak picture-in-picture (16:9) dalam piksel, sebelum skala layer. */
-    private fun pipBox(w: Float, h: Float): Pair<Float, Float> {
-        val fw = if (w > 0f) w else h * 16 / 9
-        val bw = fw * PIP_WIDTH
-        return bw to bw * 9f / 16f
-    }
-
     private fun easeOut(t: Float) = 1f - (1f - t) * (1f - t) * (1f - t)
 
     private fun popScale(t: Float): Float = when {
@@ -678,7 +671,6 @@ class OverlayRenderer @Inject constructor(
         const val ANIM_MS = 350L
         const val SLIDE_FADE_MS = 500L
         const val BASE_IMAGE_WIDTH = 0.25f
-        const val PIP_WIDTH = 0.32f
         const val CHAT_WIDTH = 0.34f
 
         /** Overlay kecil yang tidak pernah sengaja dipotong tepi layar. */

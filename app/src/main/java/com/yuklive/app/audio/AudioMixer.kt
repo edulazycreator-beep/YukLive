@@ -41,9 +41,7 @@ data class ChannelState(
     val eqHigh: Float = 0f,
 )
 
-data class InputDevice(val id: Int, val name: String, val type: Int) {
-    val isUsb: Boolean get() = type == AudioDeviceInfo.TYPE_USB_DEVICE || type == AudioDeviceInfo.TYPE_USB_HEADSET
-}
+data class InputDevice(val id: Int, val name: String, val type: Int)
 
 data class MixerState(
     val channels: Map<AudioChannel, ChannelState> = AudioChannel.entries.associateWith { ChannelState() },

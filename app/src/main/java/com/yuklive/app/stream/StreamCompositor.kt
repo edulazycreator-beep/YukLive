@@ -67,7 +67,6 @@ class StreamCompositor @Inject constructor(
 
     @Volatile private var width = 1280
     @Volatile private var height = 720
-    @Volatile var overlayEnabled = true
     @Volatile var liveStartedAt: Long? = null
     /** Output vertikal: pakai tata letak 9:16 scene (verticalLayers). */
     @Volatile var vertical = false
@@ -200,12 +199,12 @@ class StreamCompositor @Inject constructor(
             val doc = overlayRepo.document.value
             val program = programOverride ?: doc.activeScene
             val replay = replayLabel
-            val stored = if (!overlayEnabled || replay != null) emptyList() else if (vertical) program.verticalLayers else program.layers
+            val stored = if (replay != null) emptyList() else if (vertical) program.verticalLayers else program.layers
             val layers = dragged?.let { d -> stored.map { if (it.id == d.id) d else it } } ?: stored
             val subtitle = subtitleEngine.frame()
             val move = mix?.takeIf { it.arrivedAt(program) }
             subtitleNow = subtitle
-            val docHash = layers.hashCode() + (if (overlayEnabled) 1 else 0) + replay.hashCode()
+            val docHash = layers.hashCode() + replay.hashCode()
             val w = width
             val h = height
 

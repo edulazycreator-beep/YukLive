@@ -21,7 +21,6 @@
     <!-- Status -->
     <string name="status_on_air">On-Air</string>
     <string name="status_offline">Offline</string>
-    <string name="stage_coming">Segera — Tahap %1$d</string>
 
     <!-- Beranda -->
     <string name="home_subtitle_idle">Siap siaran. Pilih sumber, atur tampilan, lalu tekan Mulai Live.</string>
@@ -33,7 +32,6 @@
     <string name="home_destinations_empty_body">Tambahkan YouTube, Facebook, TikTok, Twitch, Instagram, atau server RTMP/SRT sendiri.</string>
     <string name="home_destinations_add">Tambah Tujuan</string>
     <string name="home_section_scenes">Scene Terakhir</string>
-    <string name="home_scenes_open_overlay">Atur scene di Studio</string>
     <string name="home_section_tools">Alat</string>
     <string name="home_tools_subtitle_desc">Teks otomatis dari suara siaran</string>
 
@@ -123,7 +121,6 @@
     <string name="err_dest_scheme">Server URL harus diawali rtmp://, rtmps://, srt://, atau rtsp://.</string>
     <string name="err_dest_server">Server URL belum diisi.</string>
     <string name="home_manage_destinations">Kelola tujuan stream</string>
-    <string name="home_scene_layers">%1$d layer</string>
     <string name="layer_clock">Jam/Timer</string>
     <string name="layer_image">Gambar</string>
     <string name="layer_live_badge">Badge LIVE</string>
@@ -154,7 +151,6 @@
     <string name="msg_live_started">Kamu sedang live!</string>
     <string name="msg_network_back">Internet tersambung lagi.</string>
     <string name="msg_network_lost">Internet terputus. Mencoba menyambung ulang…</string>
-    <string name="msg_no_otg">HP ini tidak mendukung USB OTG, jadi capture card tidak bisa dipakai.</string>
     <string name="msg_prepare_failed">Encoder tidak bisa disiapkan. Coba resolusi atau fps yang lebih rendah.</string>
     <string name="msg_preview_failed">Preview tidak bisa dimulai.</string>
     <string name="msg_reconnected">Tersambung kembali.</string>
@@ -164,7 +160,6 @@
     <string name="msg_start_failed">Siaran gagal dimulai: %1$s</string>
     <string name="msg_switch_failed">Gagal mengganti sumber video.</string>
     <string name="msg_usb_attached">Capture card terdeteksi. Izinkan akses USB bila diminta.</string>
-    <string name="msg_usb_not_ready">Capture card belum siap. Colokkan lewat OTG dan izinkan akses USB.</string>
     <string name="msg_usb_permission">Akses USB ditolak. Tekan Minta izin lagi di properti capture card, lalu pilih OK.</string>
     <string name="net_latency">Latensi (ms)</string>
     <string name="net_listener_hint">HP ini menjadi penerima SRT. Di HP pengirim, stream ke alamat di bawah (atau pindai QR).</string>
@@ -323,7 +318,6 @@
     <string name="dock_audio">Mixer audio</string>
     <string name="dock_master_mute">Bisukan semua</string>
     <string name="dock_properties">Properti</string>
-    <string name="dock_record_with_live">Rekam otomatis saat live</string>
     <string name="dock_scenes">Scene %1$d/%2$d</string>
     <string name="dock_tab_audio">Audio</string>
     <string name="dock_tab_controls">Kontrol</string>
@@ -585,7 +579,6 @@
 
     <!-- Multiview -->
     <string name="multiview_title">Multiview</string>
-    <string name="multiview_hint">Lihat semua scene sekaligus. Di Studio Mode, tap untuk Preview dan tap dua kali untuk langsung tayang.</string>
     <string name="multiview_no_signal">Tidak ada sinyal</string>
     <string name="multiview_on_program">sedang di Program</string>
     <string name="multiview_on_preview">di Preview</string>

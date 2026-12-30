@@ -35,7 +35,6 @@ import com.yuklive.app.core.live.LiveSessionRepository
 import com.yuklive.app.overlay.OverlayDocument
 import com.yuklive.app.overlay.OverlayRepository
 import com.yuklive.app.ui.components.BlinkingDot
-import com.yuklive.app.ui.components.EmptyState
 import com.yuklive.app.ui.components.HairlineDivider
 import com.yuklive.app.ui.components.ListRow
 import com.yuklive.app.ui.components.PillButton
@@ -57,6 +56,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.graphics.Color
+import com.yuklive.app.stream.StreamEngine
 import com.yuklive.app.ui.theme.PillShape
 import com.yuklive.app.ui.theme.Dimens
 import com.yuklive.app.ui.theme.YukColors
@@ -73,7 +73,8 @@ import javax.inject.Inject
 class HomeViewModel @Inject constructor(
     liveSession: LiveSessionRepository,
     private val destinations: DestinationRepository,
-    private val overlay: OverlayRepository,
+    overlay: OverlayRepository,
+    private val engine: StreamEngine,
     device: DeviceStatusMonitor,
     camera: CameraController,
     uvc: UvcVideoSource,
@@ -98,7 +99,8 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { destinations.select(id) }
     }
 
-    fun activateScene(id: String) = overlay.setActiveScene(id)
+    /** Lewat mesin siaran: kalau sedang live di latar, pindahnya memakai transisi seperti dari Studio. */
+    fun activateScene(id: String) = engine.transitionToScene(id)
 }
 
 @Composable
@@ -106,7 +108,6 @@ fun HomeScreen(
     onOpenStudio: () -> Unit,
     onOpenDestinations: () -> Unit,
     onOpenSubtitle: () -> Unit,
-    onOpenOverlay: () -> Unit,
     onOpenCameraMode: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
@@ -241,31 +242,23 @@ fun HomeScreen(
             }
         }
 
-        item {
+        // Belum ada tujuan: tombol di atas sudah mengajak menambahkannya.
+        if (dests.destinations.isNotEmpty()) item {
             SectionHeader(stringResource(R.string.home_section_destinations))
-            if (dests.destinations.isEmpty()) {
-                EmptyState(
-                    title = stringResource(R.string.home_destinations_empty_title),
-                    body = stringResource(R.string.home_destinations_empty_body),
-                    actionText = stringResource(R.string.home_destinations_add),
-                    onAction = onOpenDestinations,
-                )
-            } else {
-                RowGroup {
-                    dests.destinations.forEachIndexed { i, d ->
-                        if (i > 0) HairlineDivider()
-                        ListRow(
-                            title = d.name,
-                            subtitle = "${d.platform.displayName} · ${d.platform.protocolLabel}",
-                            onClick = { viewModel.selectDestination(d.id) },
-                            trailing = {
-                                if (d.id == dests.selected?.id) YukLabel(stringResource(R.string.home_selected), color = YukColors.Success)
-                            },
-                        )
-                    }
-                    HairlineDivider()
-                    ListRow(title = stringResource(R.string.home_manage_destinations), showChevron = true, onClick = onOpenDestinations)
+            RowGroup {
+                dests.destinations.forEachIndexed { i, d ->
+                    if (i > 0) HairlineDivider()
+                    ListRow(
+                        title = d.name,
+                        subtitle = "${d.platform.displayName} · ${d.platform.protocolLabel}",
+                        onClick = { viewModel.selectDestination(d.id) },
+                        trailing = {
+                            if (d.id == dests.selected?.id) YukLabel(stringResource(R.string.home_selected), color = YukColors.Success)
+                        },
+                    )
                 }
+                HairlineDivider()
+                ListRow(title = stringResource(R.string.home_manage_destinations), showChevron = true, onClick = onOpenDestinations)
             }
         }
 
@@ -276,7 +269,7 @@ fun HomeScreen(
                     if (i > 0) HairlineDivider()
                     ListRow(
                         title = s.name,
-                        subtitle = stringResource(R.string.home_scene_layers, s.layers.size),
+                        subtitle = androidx.compose.ui.res.pluralStringResource(R.plurals.scene_layers, s.layers.size, s.layers.size),
                         icon = Icons.Outlined.Layers,
                         onClick = { viewModel.activateScene(s.id) },
                         trailing = {
@@ -284,8 +277,6 @@ fun HomeScreen(
                         },
                     )
                 }
-                HairlineDivider()
-                ListRow(title = stringResource(R.string.home_scenes_open_overlay), showChevron = true, onClick = onOpenOverlay)
             }
         }
 

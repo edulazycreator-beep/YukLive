@@ -47,10 +47,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuklive.app.R
-import com.yuklive.app.core.settings.SourceKind
 import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.SplitLayout
-import com.yuklive.app.overlay.VideoInputs
 import com.yuklive.app.ui.components.ColorSwatches
 import com.yuklive.app.ui.components.HairlineDivider
 import com.yuklive.app.ui.components.LabeledSlider

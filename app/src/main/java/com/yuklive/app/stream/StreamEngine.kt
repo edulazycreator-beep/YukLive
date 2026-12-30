@@ -186,7 +186,6 @@ class StreamEngine @Inject constructor(
     private val uvc: UvcVideoSource,
     private val network: NetworkInputHub,
     private val ndi: com.yuklive.app.video.ndi.NdiHub,
-    private val colorBar: com.yuklive.app.video.ColorBarSource,
     private val compositor: StreamCompositor,
     private val overlayRepo: OverlayRepository,
     private val subtitles: SubtitleEngine,
@@ -1116,11 +1115,6 @@ class StreamEngine @Inject constructor(
         if (stream?.isRecording == true) toggleRecording()
     }
 
-    /** Rekam otomatis setiap GO LIVE (pengaturan). */
-    fun setRecordWithLive(on: Boolean) {
-        scope.launch { settingsRepo.update { it.copy(recordLocally = on) } }
-    }
-
     /** Tombol REC: mulai/berhenti merekam, terlepas dari live (seperti OBS). */
     fun toggleRecording() {
         val s = ensureStream()
@@ -1629,11 +1623,6 @@ class StreamEngine @Inject constructor(
         fun fix(s: Scene) = s.copy(layers = s.layers.map(::fix), verticalLayers = s.verticalLayers.map(::fix))
         programSnapshot.update { it?.let(::fix) }
         overlayRepo.update(track = false) { doc -> doc.copy(scenes = doc.scenes.map(::fix)) }
-    }
-
-    fun setOverlayEnabled(enabled: Boolean) {
-        compositor.overlayEnabled = enabled
-        compositor.invalidate()
     }
 
     fun setMuted(muted: Boolean) = mixer.setMasterMuted(muted)
