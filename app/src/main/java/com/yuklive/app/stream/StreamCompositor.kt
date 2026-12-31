@@ -76,8 +76,13 @@ class StreamCompositor @Inject constructor(
     /** Layer yang sedang digeser di Studio; menggantikan layer tersimpan dengan id yang sama. */
     @Volatile var dragged: OverlayLayer? = null
 
-    /** Sedang menayangkan putar ulang: overlay diganti label kecil (rekamannya sudah berisi overlay). */
-    @Volatile var replayLabel: String? = null
+    /** Video layar penuh sedang menutupi scene: overlay-nya disembunyikan, diganti label kecil ini (kosong = tanpa label). */
+    @Volatile var cover: String? = null
+        set(value) {
+            field = value
+            wake()
+        }
+
     /** Kuas untuk label putar ulang. Thread siaran dan layar HP punya sendiri-sendiri. */
     private class Brushes {
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -90,7 +95,8 @@ class StreamCompositor @Inject constructor(
     private val brushes = Brushes()
     private val screenBrushes = Brushes()
 
-    private fun drawReplayBadge(canvas: Canvas, label: String, w: Float, h: Float, b: Brushes) {
+    private fun drawBadge(canvas: Canvas, label: String, w: Float, h: Float, b: Brushes) {
+        if (label.isEmpty()) return
         val m = min(w, h) * 0.05f
         b.text.textSize = min(w, h) * 0.045f
         val pad = b.text.textSize * 0.6f
@@ -161,9 +167,9 @@ class StreamCompositor @Inject constructor(
         wake()
     }
 
-    /** Label putar ulang, yang hanya ada di jalur siaran, untuk layar HP. */
-    fun drawReplayLabel(canvas: Canvas, w: Float, h: Float) {
-        replayLabel?.let { drawReplayBadge(canvas, it, w, h, screenBrushes) }
+    /** Label di atas [cover], yang hanya ada di jalur siaran, untuk layar HP. */
+    fun drawCoverLabel(canvas: Canvas, w: Float, h: Float) {
+        cover?.let { drawBadge(canvas, it, w, h, screenBrushes) }
     }
 
     private fun loop() {
@@ -173,7 +179,7 @@ class StreamCompositor @Inject constructor(
         // Kapan gambar berubah dengan sendirinya (jam, teks berjalan, animasi).
         var dueAt = 0L
         var lastFull = 0L
-        var lastReplay: String? = null
+        var lastCover: String? = null
         var shown = emptyList<OverlayRenderer.Extent>()
         var rested = true
 
@@ -198,13 +204,13 @@ class StreamCompositor @Inject constructor(
             }
             val doc = overlayRepo.document.value
             val program = programOverride ?: doc.activeScene
-            val replay = replayLabel
-            val stored = if (replay != null) emptyList() else if (vertical) program.verticalLayers else program.layers
+            val cover = cover
+            val stored = if (cover != null) emptyList() else if (vertical) program.verticalLayers else program.layers
             val layers = dragged?.let { d -> stored.map { if (it.id == d.id) d else it } } ?: stored
             val subtitle = subtitleEngine.frame()
             val move = mix?.takeIf { it.arrivedAt(program) }
             subtitleNow = subtitle
-            val docHash = layers.hashCode() + replay.hashCode()
+            val docHash = layers.hashCode() + cover.hashCode()
             val w = width
             val h = height
 
@@ -219,7 +225,7 @@ class StreamCompositor @Inject constructor(
                 if (move != null) overlayRenderer.forget()
                 val extents = overlayRenderer.extents(w.toFloat(), h.toFloat(), layers, liveStartedAt, now)
                 // Yang berubah = area lama dan area baru layer yang bergerak (atau semuanya kalau scene diedit).
-                val regions = if (force || replay != lastReplay || now - lastFull > REFRESH_MS && now >= dueAt) null
+                val regions = if (force || cover != lastCover || now - lastFull > REFRESH_MS && now >= dueAt) null
                 else DirtyRects.merge(
                     (shown + extents).filter { docChanged || it.moving }
                         .mapNotNull { DirtyRects.clip(it.rect.left, it.rect.top, it.rect.right, it.rect.bottom, w, h) },
@@ -227,8 +233,8 @@ class StreamCompositor @Inject constructor(
                 )
                 // Dimatikan sebelum menggambar: permintaan yang datang selama menggambar tidak boleh hilang.
                 if (force) forceRedraw = false
-                val blank = extents.isEmpty() && replay == null
-                if (render(w, h, regions ?: listOf(PatchRect(0, 0, w, h)), regions == null, layers, replay, now, blank, move)) {
+                val blank = extents.isEmpty() && cover.isNullOrEmpty()
+                if (render(w, h, regions ?: listOf(PatchRect(0, 0, w, h)), regions == null, layers, cover, now, blank, move)) {
                     if (move != null && mix === move) mix = null
                     if (regions == null) lastFull = now
                     val wait = overlayRenderer.nextDelayMs
@@ -236,7 +242,7 @@ class StreamCompositor @Inject constructor(
                     shown = extents
                     lastSubtitle = subtitle
                     lastDocHash = docHash
-                    lastReplay = replay
+                    lastCover = cover
                 } else if (force) forceRedraw = true
             }
 
@@ -249,7 +255,7 @@ class StreamCompositor @Inject constructor(
     /** Gambar [regions] ke bitmap dari pool dan kirim. @return false = pool sedang kosong, coba lagi nanti. */
     private fun render(
         w: Int, h: Int, regions: List<PatchRect>, full: Boolean, layers: List<OverlayLayer>,
-        replay: String?, now: Long, blank: Boolean, move: SceneMix?,
+        cover: String?, now: Long, blank: Boolean, move: SceneMix?,
     ): Boolean {
         val patches = ArrayList<OverlayFilterRender.Patch>(regions.size)
         // Tidak ada yang terlihat berubah: tetap jalankan draw supaya status animasi layer ikut maju.
@@ -272,7 +278,7 @@ class StreamCompositor @Inject constructor(
             val canvas = Canvas(bmp)
             canvas.translate(-r.l.toFloat(), -r.t.toFloat())
             overlayRenderer.draw(canvas, w.toFloat(), h.toFloat(), layers, liveStartedAt, now)
-            if (replay != null) drawReplayBadge(canvas, replay, w.toFloat(), h.toFloat(), brushes)
+            if (cover != null) drawBadge(canvas, cover, w.toFloat(), h.toFloat(), brushes)
             patches += OverlayFilterRender.Patch(bmp, r.l, r.t)
         }
         filter.submit(OverlayFilterRender.Update(w, h, full, patches, blank, move))

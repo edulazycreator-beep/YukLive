@@ -654,7 +654,7 @@ class StreamEngine @Inject constructor(
     }
 
     /** Label putar ulang di atas panel Program. */
-    fun drawReplayLabel(canvas: Canvas, w: Float, h: Float) = compositor.drawReplayLabel(canvas, w, h)
+    fun drawCoverLabel(canvas: Canvas, w: Float, h: Float) = compositor.drawCoverLabel(canvas, w, h)
 
     // Umpan gambar Program bersih (tanpa overlay) ke output vertikal & rekaman bersih.
     private val feeds = LinkedHashMap<String, Triple<Surface, Int, Int>>()
@@ -1305,6 +1305,7 @@ class StreamEngine @Inject constructor(
             if (overInput === input) {
                 overItem = DrawItem("over", input, VideoPlacement())
                 showItems()
+                cover("")
             }
             media.held = false
             val point = st.stingerPointMs.toLong().coerceIn(0L, duration)
@@ -1340,10 +1341,17 @@ class StreamEngine @Inject constructor(
         showItems(SceneMix(TransitionType.Move, REPLAY_FADE_MS, scene, scene))
     }
 
+    /** Sembunyikan overlay di bawah video layar penuh. [label] = tulisan kecil di atas videonya, null = overlay kembali. */
+    private fun cover(label: String?) {
+        compositor.cover = label
+        _state.update { it.copy(covered = label != null) }
+    }
+
     private fun hideOver(input: VideoInput) {
         if (overInput !== input) return
         overInput = null
         overItem = null
+        cover(null)
         applyVideoLayout()
     }
 
@@ -1393,12 +1401,12 @@ class StreamEngine @Inject constructor(
                 withTimeoutOrNull(2_000) { while (!i.ready()) delay(30) }
                 if (overInput !== i) return@launch // stinger keburu diputar
                 fadeOver(DrawItem("over", i, VideoPlacement()))
-                compositor.replayLabel = context.getString(R.string.replay_badge)
+                cover(context.getString(R.string.replay_badge))
                 withTimeoutOrNull((play / speed).toLong() + 3_000) { ended.await() }
             } finally {
-                compositor.replayLabel = null
                 input?.let { i ->
                     if (overInput === i && overItem != null) {
+                        cover(null)
                         fadeOver(null)
                         withContext(NonCancellable) { delay(REPLAY_FADE_MS + 60) }
                     }

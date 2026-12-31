@@ -133,7 +133,7 @@ private fun StageEditor.shown(scene: Scene): Scene {
 }
 
 /** Yang terjadi di jalur siaran dan harus terlihat juga di panggung: perpindahan scene dan label putar ulang. */
-class ProgramFeed(val mix: () -> SceneMix?, val replaying: () -> Boolean, val label: (android.graphics.Canvas, Float, Float) -> Unit)
+class ProgramFeed(val mix: () -> SceneMix?, val covered: () -> Boolean, val label: (android.graphics.Canvas, Float, Float) -> Unit)
 
 /**
  * Panggung Studio. Mode biasa: hanya PROGRAM (hasil pipeline asli).
@@ -330,7 +330,7 @@ internal class OverlayTicker(private val renderer: OverlayRenderer, private val 
             }
             delay(intervalMs)
             val now = SystemClock.elapsedRealtime()
-            if (now >= dueAt || renderer.subtitleFrame().version != subtitle || mix(now) != null || feed?.replaying?.invoke() == true) tick.longValue = now
+            if (now >= dueAt || renderer.subtitleFrame().version != subtitle || mix(now) != null || feed?.covered?.invoke() == true) tick.longValue = now
         }
     }
 }

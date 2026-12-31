@@ -491,7 +491,7 @@ private fun StudioContent(
                 liveStartedAt = liveStartedAt,
                 isLive = isLive,
                 feed = vm.programFeed,
-                hideOverlay = engine.replaying,
+                hideOverlay = engine.covered,
                 host = multiviewHost,
                 onSelectScene = scenes::selectScene,
                 onAttach = vm::attachPreview,
@@ -530,7 +530,7 @@ private fun StudioContent(
                         scenes.setVerticalEdit(false)
                         onAddInput(target)
                     },
-                    hideOverlay = engine.replaying,
+                    hideOverlay = engine.covered,
                     feed = vm.programFeed,
                     meter = { vertical, mm -> MasterMeter(vm::readMaster, vertical, mm) },
                     editing = if (dual) !verticalEdit else null,

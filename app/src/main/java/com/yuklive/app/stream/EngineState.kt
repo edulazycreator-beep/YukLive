@@ -69,6 +69,8 @@ data class EngineState(
     val cleanRecording: Boolean = false,
     /** Putar ulang sedang tayang. */
     val replaying: Boolean = false,
+    /** Video layar penuh (stinger, putar ulang) menutupi scene, jadi overlay-nya disembunyikan. */
+    val covered: Boolean = false,
 ) {
     val isActive: Boolean get() = phase != StreamPhase.Idle
 }

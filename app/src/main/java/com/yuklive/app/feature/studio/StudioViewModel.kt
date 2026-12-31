@@ -150,7 +150,7 @@ class StudioViewModel @Inject constructor(
     fun attachPreview(view: SurfaceView) = engine.attachPreview(view)
     fun detachPreview(view: SurfaceView) = engine.detachPreview(view)
     /** Yang terjadi di siaran dan ikut digambar di panel Program. */
-    val programFeed = ProgramFeed({ engine.sceneMix }, { engine.state.value.replaying }, engine::drawReplayLabel)
+    val programFeed = ProgramFeed({ engine.sceneMix }, { engine.state.value.covered }, engine::drawCoverLabel)
 
     fun focusAt(view: View, x: Float, y: Float) {
         if (engine.state.value.source == SourceKind.Camera) camera.focusAt(view, x, y)
