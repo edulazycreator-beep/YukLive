@@ -14,7 +14,7 @@
 -keep class org.vosk.** { *; }
 -keep class com.sun.jna.** { *; }
 -keep class * implements com.sun.jna.** { *; }
--keep class net.butterflytv.rtmp_client.** { *; }
+-keep class io.antmedia.rtmp_client.** { *; }
 -dontwarn java.awt.**
 -dontwarn com.sun.jna.**
 -dontwarn org.vosk.**

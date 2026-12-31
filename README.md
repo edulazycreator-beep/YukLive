@@ -77,7 +77,7 @@ Audio: Mic / USB / Wi-Fi ─> AudioMixer (gain, mute, VU) ─> AAC encoder
 | Capture card UVC | UVCAndroid 1.0.13 (libuvc) |
 | Input jaringan | Media3 ExoPlayer 1.11.0 (+ RTSP, RTMP) |
 | Input SRT | srtdroid 1.10.1 |
-| STT offline | Vosk 0.3.47 |
+| STT offline | Vosk 0.3.75 |
 | QR code | ZXing core 3.5.3 |
 | NDI | `libndi.so` dari Devolay 2.1.1 |
 | Hapus latar dan ikut wajah | ML Kit (selfie segmentation, face detection) |
@@ -90,7 +90,7 @@ Audio: Mic / USB / Wi-Fi ─> AudioMixer (gain, mute, VU) ─> AAC encoder
 
 - **Subtitle dari audio stream** memakai `RecognizerIntent.EXTRA_AUDIO_SOURCE`, hanya tersedia di Android 13+. Di Android 12 ke bawah, mesin Android hanya mendengar mic; pakai Vosk untuk menerjemahkan audio stream.
 - **Model Vosk Bahasa Indonesia** belum ada di daftar resmi Vosk. Aplikasi menyediakan model Inggris + kolom URL .zip untuk model lain.
-- **Ukuran halaman 16 KB** belum didukung semua pustaka native (antara lain `libndi`, `librtmp-jni`, dan `libvosk`). Direncanakan untuk build berikutnya. Android menampilkan peringatannya di APK debug.
+- **Ukuran halaman 16 KB** sudah didukung semua pustaka native kecuali `libndi` (pustaka tertutup dari NDI, belum ada versi barunya). Android menampilkan peringatannya di APK debug; versi release tetap jalan dalam mode kompatibilitas.
 - **Capture card dan webcam USB** memerlukan izin kamera sebelum izin USB. Di sebagian HP, OTG harus dinyalakan dulu di Pengaturan.
 - **NDI.** Yang dipakai dari Devolay hanya `libndi.so`. Jembatan JNI bawaannya (`libdevolay-natives.so`) tidak membawa pustaka standar C++, jadi tidak pernah bisa dimuat di Android; gantinya ada di `cpp/ndi_jni.c`.
 - **OPLCall** bergantung pada layanan gratis VDO.Ninja untuk mempertemukan kedua perangkat. Gambar dan suaranya dikirim langsung antar perangkat.

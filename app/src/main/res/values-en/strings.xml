@@ -249,7 +249,7 @@
     <string name="rec_starting">Starting…</string>
     <string name="settings_codec">Codec</string>
     <string name="settings_licenses">Licenses</string>
-    <string name="settings_licenses_desc">RootEncoder, UVCAndroid, Media3, srtdroid, Vosk, ZXing, OkHttp, pptx-renderer, ECharts (Apache 2.0) · VDO.Ninja SDK, mtx-decompressor (MPL 2.0) · RNNoise, ZRender (BSD) · JSZip (MIT) · Google ML Kit · Fonts: OFL 1.1\nNDI® is a registered trademark of Vizrt NDI AB. ndi.video</string>
+    <string name="settings_licenses_desc">RootEncoder, UVCAndroid, Media3, srtdroid, Vosk, ZXing, OkHttp, pptx-renderer, ECharts (Apache 2.0) · VDO.Ninja SDK, mtx-decompressor (MPL 2.0) · RNNoise, ZRender (BSD) · librtmp (LGPL 2.1) · JSZip (MIT) · Google ML Kit · Fonts: OFL 1.1\nNDI® is a registered trademark of Vizrt NDI AB. ndi.video</string>
     <string name="settings_locked_live">Some settings are locked while live.</string>
     <string name="settings_orientation">Orientation</string>
     <string name="settings_stereo">Stereo audio</string>
