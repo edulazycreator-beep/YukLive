@@ -1,11 +1,5 @@
 package com.yuklive.app.feature.studio
 
-import com.yuklive.app.video.SecondStatus
-import com.yuklive.app.overlay.isSound
-import com.yuklive.app.ui.components.rememberFitGroup
-import com.yuklive.app.ui.components.FitGroup
-import com.yuklive.app.overlay.OverlayImages
-import androidx.compose.material.icons.outlined.LockOpen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
@@ -17,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.SkipPrevious
@@ -37,13 +32,16 @@ import com.yuklive.app.core.settings.SourceKind
 import com.yuklive.app.overlay.ClockMode
 import com.yuklive.app.overlay.LayerAnim
 import com.yuklive.app.overlay.LayerType
+import com.yuklive.app.overlay.OverlayImages
 import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.PropTab
 import com.yuklive.app.overlay.bgAlpha
 import com.yuklive.app.overlay.canFrame
 import com.yuklive.app.overlay.canSeePeople
+import com.yuklive.app.overlay.chat.ChatStatus
 import com.yuklive.app.overlay.isBox
 import com.yuklive.app.overlay.isPattern
+import com.yuklive.app.overlay.isSound
 import com.yuklive.app.overlay.propTabs
 import com.yuklive.app.overlay.withBgAlpha
 import com.yuklive.app.overlay.withBgColor
@@ -51,6 +49,7 @@ import com.yuklive.app.overlay.withoutFilters
 import com.yuklive.app.stream.gl.Cutout
 import com.yuklive.app.stream.gl.LutPreset
 import com.yuklive.app.ui.components.ColorSwatches
+import com.yuklive.app.ui.components.FitGroup
 import com.yuklive.app.ui.components.HairlineDivider
 import com.yuklive.app.ui.components.LabeledSlider
 import com.yuklive.app.ui.components.PillButton
@@ -61,10 +60,13 @@ import com.yuklive.app.ui.components.StatusBanner
 import com.yuklive.app.ui.components.ToggleRow
 import com.yuklive.app.ui.components.YukLabel
 import com.yuklive.app.ui.components.YukTextField
+import com.yuklive.app.ui.components.rememberFitGroup
 import com.yuklive.app.ui.theme.Dimens
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
+import com.yuklive.app.video.SecondStatus
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private typealias Edit = ((OverlayLayer) -> OverlayLayer) -> Unit
@@ -348,9 +350,9 @@ private fun LayerInputTab(layer: OverlayLayer, upd: Edit, scenes: SceneEditorVie
             Text(
                 stringResource(chatStatusText(chat.status)), style = YukType.BodySmall,
                 color = when (chat.status) {
-                    com.yuklive.app.overlay.chat.ChatStatus.Connected -> YukColors.Success
-                    com.yuklive.app.overlay.chat.ChatStatus.Error, com.yuklive.app.overlay.chat.ChatStatus.NoKey,
-                    com.yuklive.app.overlay.chat.ChatStatus.NotLive -> YukColors.Warning
+                    ChatStatus.Connected -> YukColors.Success
+                    ChatStatus.Error, ChatStatus.NoKey,
+                    ChatStatus.NotLive -> YukColors.Warning
                     else -> YukColors.TextSecondary
                 },
             )
@@ -682,7 +684,7 @@ private fun TextLook(layer: OverlayLayer, upd: Edit, scenes: SceneEditorViewMode
 @Composable
 private fun VolumeSlider(value: Float, onChange: (Float) -> Unit) =
     // Menempel di 100% supaya mudah dikembalikan.
-    LabeledSlider(stringResource(R.string.prop_volume), percent(value), value, { v -> onChange(if (kotlin.math.abs(v - 1f) < 0.03f) 1f else v) }, valueRange = 0f..2f)
+    LabeledSlider(stringResource(R.string.prop_volume), percent(value), value, { v -> onChange(if (abs(v - 1f) < 0.03f) 1f else v) }, valueRange = 0f..2f)
 
 @Composable
 private fun AudioTab(layer: OverlayLayer, vm: StudioViewModel) {

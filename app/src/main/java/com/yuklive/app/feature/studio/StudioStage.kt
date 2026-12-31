@@ -1,50 +1,39 @@
 package com.yuklive.app.feature.studio
 
-import com.yuklive.app.overlay.isSound
-import com.yuklive.app.ui.util.VisibleEffect
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.gestures.detectTapGestures
-import kotlin.math.roundToInt
-import com.yuklive.app.ui.theme.PillShape
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.draw.clip
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.Icons
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.clickable
-import com.yuklive.app.overlay.isBox
-import androidx.compose.runtime.withFrameNanos
-import androidx.core.graphics.withClip
-import androidx.core.graphics.withTranslation
+import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
-import com.yuklive.app.core.settings.TransitionType
-import com.yuklive.app.stream.gl.SceneMix
-import com.yuklive.app.stream.gl.ease
+import android.graphics.RectF
 import android.os.SystemClock
+import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,8 +42,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -66,20 +57,33 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.withClip
+import androidx.core.graphics.withTranslation
 import com.yuklive.app.R
 import com.yuklive.app.core.settings.SourceKind
+import com.yuklive.app.core.settings.TransitionType
 import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.OverlayRenderer
 import com.yuklive.app.overlay.Scene
+import com.yuklive.app.overlay.isBox
+import com.yuklive.app.overlay.isSound
+import com.yuklive.app.stream.gl.SceneMix
+import com.yuklive.app.stream.gl.ease
 import com.yuklive.app.ui.components.PillButton
+import com.yuklive.app.ui.theme.PillShape
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
+import com.yuklive.app.ui.util.VisibleEffect
 import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /** Ukuran terbesar dengan rasio [ratio] yang muat di (maxW, maxH). */
 internal fun fit(maxW: Dp, maxH: Dp, ratio: Float): Pair<Dp, Dp> {
@@ -150,8 +154,8 @@ fun StudioStage(
     isLive: Boolean,
     onAttach: (SurfaceView) -> Unit,
     onDetach: (SurfaceView) -> Unit,
-    onAttachPvw: (android.view.Surface, Int, Int) -> Unit,
-    onDetachPvw: (android.view.Surface) -> Unit,
+    onAttachPvw: (Surface, Int, Int) -> Unit,
+    onDetachPvw: (Surface) -> Unit,
     onFocus: (SurfaceView, Float, Float) -> Unit,
     onZoom: (Float) -> Unit,
     onTransition: () -> Unit,
@@ -257,7 +261,7 @@ internal class OverlayTicker(private val renderer: OverlayRenderer, private val 
     private var dueAt = 0L
     private var subtitle = -1L
     @Volatile private var smooth = false
-    private val adding = android.graphics.Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
+    private val adding = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
 
     private fun mix(now: Long) = feed?.mix?.invoke()?.takeIf { !it.done(now) }
 
@@ -324,7 +328,7 @@ internal class OverlayTicker(private val renderer: OverlayRenderer, private val 
                 withFrameNanos { tick.longValue = SystemClock.elapsedRealtime() }
                 continue
             }
-            kotlinx.coroutines.delay(intervalMs)
+            delay(intervalMs)
             val now = SystemClock.elapsedRealtime()
             if (now >= dueAt || renderer.subtitleFrame().version != subtitle || mix(now) != null || feed?.replaying?.invoke() == true) tick.longValue = now
         }
@@ -357,7 +361,7 @@ internal fun DrawScope.drawSceneOverlay(
 
 private val HANDLES = listOf(-1 to -1, 0 to -1, 1 to -1, 1 to 0, 1 to 1, 0 to 1, -1 to 1, -1 to 0)
 
-private fun handlePoint(r: android.graphics.RectF, hx: Int, hy: Int) = Offset(
+private fun handlePoint(r: RectF, hx: Int, hy: Int) = Offset(
     when (hx) { -1 -> r.left; 1 -> r.right; else -> r.centerX() },
     when (hy) { -1 -> r.top; 1 -> r.bottom; else -> r.centerY() },
 )
@@ -606,8 +610,8 @@ internal fun PreviewPanel(
     renderer: OverlayRenderer,
     editor: StageEditor,
     liveStartedAt: Long?,
-    onAttachPvw: (android.view.Surface, Int, Int) -> Unit,
-    onDetachPvw: (android.view.Surface) -> Unit,
+    onAttachPvw: (Surface, Int, Int) -> Unit,
+    onDetachPvw: (Surface) -> Unit,
     modifier: Modifier,
     editable: Boolean = true,
     onAddInput: ((String?) -> Unit)? = null,

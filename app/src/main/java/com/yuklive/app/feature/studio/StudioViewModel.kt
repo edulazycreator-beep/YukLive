@@ -1,7 +1,11 @@
 package com.yuklive.app.feature.studio
 
-import kotlinx.coroutines.flow.first
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.SystemClock
+import android.view.Surface
 import android.view.SurfaceView
 import android.view.View
 import androidx.lifecycle.ViewModel
@@ -9,47 +13,70 @@ import androidx.lifecycle.viewModelScope
 import com.yuklive.app.audio.AudioChannel
 import com.yuklive.app.audio.AudioMixer
 import com.yuklive.app.audio.MixerState
+import com.yuklive.app.audio.MusicPlayer
+import com.yuklive.app.audio.SoundBoard
+import com.yuklive.app.audio.radio.RadioHub
 import com.yuklive.app.core.common.UiMessage
 import com.yuklive.app.core.destination.DestinationRepository
 import com.yuklive.app.core.destination.DestinationState
+import com.yuklive.app.core.device.NetworkUtils
 import com.yuklive.app.core.live.LiveSessionRepository
 import com.yuklive.app.core.settings.SettingsRepository
 import com.yuklive.app.core.settings.SourceKind
 import com.yuklive.app.core.settings.StreamSettings
 import com.yuklive.app.overlay.OverlayDocument
+import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.OverlayRepository
 import com.yuklive.app.stream.EngineState
+import com.yuklive.app.stream.HotkeyController
+import com.yuklive.app.stream.MultiviewSlot
+import com.yuklive.app.stream.RemoteControl
 import com.yuklive.app.stream.StreamEngine
 import com.yuklive.app.stream.StreamStats
 import com.yuklive.app.subtitle.SubtitleEngine
 import com.yuklive.app.subtitle.SubtitleRepository
 import com.yuklive.app.video.CameraController
 import com.yuklive.app.video.CameraLens
+import com.yuklive.app.video.CameraPreset
 import com.yuklive.app.video.CameraUiState
+import com.yuklive.app.video.ManualCamera
+import com.yuklive.app.video.MediaVideoSource
+import com.yuklive.app.video.ScreenCapture
 import com.yuklive.app.video.UvcFormat
+import com.yuklive.app.video.UvcOptions
 import com.yuklive.app.video.UvcState
 import com.yuklive.app.video.UvcVideoSource
 import com.yuklive.app.video.WhiteBalance
+import com.yuklive.app.video.ZoomSpeed
+import com.yuklive.app.video.call.CallHub
+import com.yuklive.app.video.deck.Deck
+import com.yuklive.app.video.deck.DeckException
+import com.yuklive.app.video.deck.DeckStore
+import com.yuklive.app.video.ndi.NdiHub
 import com.yuklive.app.video.network.NetworkInputConfig
 import com.yuklive.app.video.network.NetworkInputHub
+import com.yuklive.app.video.phone.PhoneCameraHub
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 @HiltViewModel
 class StudioViewModel @Inject constructor(
-    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: Context,
     private val engine: StreamEngine,
     private val camera: CameraController,
     private val mixer: AudioMixer,
@@ -61,16 +88,16 @@ class StudioViewModel @Inject constructor(
     private val network: NetworkInputHub,
     liveSession: LiveSessionRepository,
     private val subtitleEngine: SubtitleEngine,
-    val music: com.yuklive.app.audio.MusicPlayer,
-    val soundBoard: com.yuklive.app.audio.SoundBoard,
-    private val screen: com.yuklive.app.video.ScreenCapture,
-    private val remote: com.yuklive.app.stream.RemoteControl,
-    private val hotkeys: com.yuklive.app.stream.HotkeyController,
-    private val ndi: com.yuklive.app.video.ndi.NdiHub,
-    private val phones: com.yuklive.app.video.phone.PhoneCameraHub,
-    private val decks: com.yuklive.app.video.deck.DeckStore,
-    private val calls: com.yuklive.app.video.call.CallHub,
-    val radio: com.yuklive.app.audio.radio.RadioHub,
+    val music: MusicPlayer,
+    val soundBoard: SoundBoard,
+    private val screen: ScreenCapture,
+    private val remote: RemoteControl,
+    private val hotkeys: HotkeyController,
+    private val ndi: NdiHub,
+    private val phones: PhoneCameraHub,
+    private val decks: DeckStore,
+    private val calls: CallHub,
+    val radio: RadioHub,
 ) : ViewModel() {
 
     val engineState: StateFlow<EngineState> = engine.state
@@ -90,7 +117,7 @@ class StudioViewModel @Inject constructor(
     // Pengirim Wi-Fi
     val networkSenders = network.senders
     val networkStates = network.states
-    val localIp: String? get() = com.yuklive.app.core.device.NetworkUtils.localIpv4()
+    val localIp: String? get() = NetworkUtils.localIpv4()
     fun saveSender(id: String, config: NetworkInputConfig) = network.save(id, config)
     fun restartSender(id: String) = network.restart(id)
     fun createSender(): String = network.create()
@@ -182,9 +209,9 @@ class StudioViewModel @Inject constructor(
     fun browsePhones(on: Boolean) = if (on) phones.acquire() else phones.release()
     fun dismissSession() = engine.dismissSession()
 
-    fun setStinger(uri: android.net.Uri) {
+    fun setStinger(uri: Uri) {
         runCatching {
-            context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         updateSettings { it.copy(stingerUri = uri.toString()) }
     }
@@ -213,8 +240,8 @@ class StudioViewModel @Inject constructor(
     fun setMonitor(on: Boolean): Boolean = mixer.setMonitor(on)
 
     // Panggung 9:16 (output "Keduanya")
-    fun attachPortrait(surface: android.view.Surface, width: Int, height: Int) = engine.attachPortrait(surface, width, height)
-    fun detachPortrait(surface: android.view.Surface) = engine.detachPortrait(surface)
+    fun attachPortrait(surface: Surface, width: Int, height: Int) = engine.attachPortrait(surface, width, height)
+    fun detachPortrait(surface: Surface) = engine.detachPortrait(surface)
 
     /** Puncak suara keluar (kiri, kanan) sejak terakhir dibaca. */
     fun readMaster(into: FloatArray) = mixer.readMaster(into)
@@ -225,30 +252,30 @@ class StudioViewModel @Inject constructor(
 
     // Layar HP
     val screenProjection = screen.projection
-    private val _screenRequests = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val screenRequests: kotlinx.coroutines.flow.SharedFlow<Unit> = _screenRequests
+    private val _screenRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val screenRequests: SharedFlow<Unit> = _screenRequests
     fun requestScreen() {
         _screenRequests.tryEmit(Unit)
     }
-    fun onScreenPermission(resultCode: Int, data: android.content.Intent?) {
-        if (resultCode == android.app.Activity.RESULT_OK && data != null) engine.startScreenCapture(resultCode, data)
+    fun onScreenPermission(resultCode: Int, data: Intent?) {
+        if (resultCode == Activity.RESULT_OK && data != null) engine.startScreenCapture(resultCode, data)
     }
     fun screenIntent() = screen.permissionIntent()
     fun stopScreen() = screen.stop()
 
     // Kamera manual & preset
-    fun setManual(f: (com.yuklive.app.video.ManualCamera) -> com.yuklive.app.video.ManualCamera) = camera.setManual(f)
+    fun setManual(f: (ManualCamera) -> ManualCamera) = camera.setManual(f)
     fun resetManual() = camera.resetManual()
     val cameraPresets = camera.presets
     fun saveCameraPreset(name: String) = camera.savePreset(name)
     fun deleteCameraPreset(name: String) = camera.deletePreset(name)
-    fun applyCameraPreset(p: com.yuklive.app.video.CameraPreset) = camera.applyPreset(p)
-    fun setPan(ch: com.yuklive.app.audio.AudioChannel, pan: Float) = mixer.setPan(ch, pan)
+    fun applyCameraPreset(p: CameraPreset) = camera.applyPreset(p)
+    fun setPan(ch: AudioChannel, pan: Float) = mixer.setPan(ch, pan)
     fun setCompressor(on: Boolean) = mixer.setCompressor(on)
     fun setCompThreshold(db: Float) = mixer.setCompThreshold(db)
     fun setCompRatio(r: Float) = mixer.setCompRatio(r)
-    fun setDelay(ch: com.yuklive.app.audio.AudioChannel, ms: Int) = mixer.setDelay(ch, ms)
-    fun setEq(ch: com.yuklive.app.audio.AudioChannel, low: Float, mid: Float, high: Float) = mixer.setEq(ch, low, mid, high)
+    fun setDelay(ch: AudioChannel, ms: Int) = mixer.setDelay(ch, ms)
+    fun setEq(ch: AudioChannel, low: Float, mid: Float, high: Float) = mixer.setEq(ch, low, mid, high)
     fun setReverb(v: Float) = mixer.setMicReverb(v)
     fun setDucking(on: Boolean) = mixer.setDucking(on)
 
@@ -261,36 +288,36 @@ class StudioViewModel @Inject constructor(
     fun setNdiIp(ip: String) = ndi.setManualIp(ip)
 
     // Setelan per input: berlaku langsung, juga untuk scene yang sedang tayang
-    fun editInput(id: String, change: (com.yuklive.app.overlay.OverlayLayer) -> com.yuklive.app.overlay.OverlayLayer) =
+    fun editInput(id: String, change: (OverlayLayer) -> OverlayLayer) =
         engine.editInput(id, change)
     fun mediaStatus(id: String) = engine.mediaStatus(id)
     fun toggleMedia(id: String) = engine.toggleMedia(id)
     fun seekMedia(id: String, ms: Long) = engine.seekMedia(id, ms)
     /** Setelan layer suara (radio): berlaku juga untuk scene yang sedang tayang di Studio Mode. */
-    fun editLayer(id: String, change: (com.yuklive.app.overlay.OverlayLayer) -> com.yuklive.app.overlay.OverlayLayer) = engine.editLayer(id, change)
-    fun toggleRadio(l: com.yuklive.app.overlay.OverlayLayer) {
+    fun editLayer(id: String, change: (OverlayLayer) -> OverlayLayer) = engine.editLayer(id, change)
+    fun toggleRadio(l: OverlayLayer) {
         l.mediaUri?.let { radio.toggle(it, if (l.muted) 0f else l.volume) }
     }
     fun stepMedia(id: String, by: Int) = engine.stepMedia(id, by)
     fun jumpMedia(id: String, index: Int) = engine.jumpMedia(id, index)
-    fun isVideoFile(uri: String?) = uri != null && com.yuklive.app.video.MediaVideoSource.isVideo(context, uri)
+    fun isVideoFile(uri: String?) = uri != null && MediaVideoSource.isVideo(context, uri)
 
     /** Seperti [isVideoFile], tapi null kalau filenya belum bisa dibaca. Jangan dari main thread. */
-    fun mediaKind(uri: String): Boolean? = com.yuklive.app.video.MediaVideoSource.kindOf(context, uri)
+    fun mediaKind(uri: String): Boolean? = MediaVideoSource.kindOf(context, uri)
 
     // Presentasi (PowerPoint / PDF)
     val deckList = decks.decks
     val deckPlaces = decks.places
     val deckImporting = decks.importing
-    private var deckJob: kotlinx.coroutines.Job? = null
+    private var deckJob: Job? = null
 
     /** Siapkan slide dari file; [onDone] dipanggil setelah semua slide jadi. */
-    fun importDeck(uri: android.net.Uri, onDone: (com.yuklive.app.video.deck.Deck) -> Unit, onError: (Int) -> Unit) {
+    fun importDeck(uri: Uri, onDone: (Deck) -> Unit, onError: (Int) -> Unit) {
         deckJob?.cancel()
         deckJob = viewModelScope.launch {
             try {
                 onDone(decks.import(uri))
-            } catch (e: com.yuklive.app.video.deck.DeckException) {
+            } catch (e: DeckException) {
                 onError(e.reason)
             }
         }
@@ -311,18 +338,18 @@ class StudioViewModel @Inject constructor(
 
     // Kontrol halaman web
     fun webPage(id: String) = engine.webPage(id)
-    fun attachSolo(id: String, surface: android.view.Surface, width: Int, height: Int) = engine.attachSolo(id, surface, width, height)
-    fun detachSolo(surface: android.view.Surface) = engine.detachSolo(surface)
+    fun attachSolo(id: String, surface: Surface, width: Int, height: Int) = engine.attachSolo(id, surface, width, height)
+    fun detachSolo(surface: Surface) = engine.detachSolo(surface)
 
-    fun attachPvw(surface: android.view.Surface, width: Int, height: Int) = engine.attachPvw(surface, width, height)
-    fun detachPvw(surface: android.view.Surface) = engine.detachPvw(surface)
+    fun attachPvw(surface: Surface, width: Int, height: Int) = engine.attachPvw(surface, width, height)
+    fun detachPvw(surface: Surface) = engine.detachPvw(surface)
 
     // Multiview
     val noSignalScenes = engine.noSignalScenes
     fun setMultiview(on: Boolean) = engine.setMultiview(on)
-    fun setMultiviewSlots(slots: List<com.yuklive.app.stream.MultiviewSlot>) = engine.setMultiviewSlots(slots)
-    fun attachMultiview(surface: android.view.Surface, width: Int, height: Int) = engine.attachMultiview(surface, width, height)
-    fun detachMultiview(surface: android.view.Surface) = engine.detachMultiview(surface)
+    fun setMultiviewSlots(slots: List<MultiviewSlot>) = engine.setMultiviewSlots(slots)
+    fun attachMultiview(surface: Surface, width: Int, height: Int) = engine.attachMultiview(surface, width, height)
+    fun detachMultiview(surface: Surface) = engine.detachMultiview(surface)
 
     // Perintah suara (memakai pengenal suara yang sama dengan subtitle)
     val voice: StateFlow<Pair<Boolean, String>> = subtitleRepo.config.map { it.voiceCommands to it.voiceWake }
@@ -341,7 +368,7 @@ class StudioViewModel @Inject constructor(
     fun setMasterMuted(muted: Boolean) = engine.setMuted(muted)
     fun selectUvcFormat(format: UvcFormat?) = uvc.selectFormat(format)
     val uvcFrameRate: StateFlow<Int> = uvc.frameRate
-    fun setUvcOptions(options: com.yuklive.app.video.UvcOptions) = uvc.setOptions(options)
+    fun setUvcOptions(options: UvcOptions) = uvc.setOptions(options)
     fun useUvcDevice(id: Int) = uvc.useDevice(id)
     fun retryUvc() = uvc.retry()
     fun askUvc() = uvc.askAgain()
@@ -360,7 +387,7 @@ class StudioViewModel @Inject constructor(
     fun setZoom(z: Float) = camera.setZoom(z)
     fun zoomTo(z: Float) = camera.zoomTo(z)
     fun zoomHold(direction: Int) = camera.zoomHold(direction)
-    fun setZoomSpeed(s: com.yuklive.app.video.ZoomSpeed) = camera.setZoomSpeed(s)
+    fun setZoomSpeed(s: ZoomSpeed) = camera.setZoomSpeed(s)
     fun setExposure(e: Int) = camera.setExposure(e)
     fun setTorch(on: Boolean) = camera.setTorch(on)
     fun setFocusLocked(on: Boolean) = camera.setFocusLocked(on)

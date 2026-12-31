@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.studio
 
+import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -110,7 +112,7 @@ fun WifiProperties(layer: OverlayLayer, scenes: SceneEditorViewModel, vm: Studio
     }
     if (current == null) return
     Spacer(Modifier.height(Dimens.S2))
-    androidx.compose.runtime.key(current.id) { SenderForm(current.id, current.config, vm) }
+    key(current.id) { SenderForm(current.id, current.config, vm) }
 }
 
 /** Nama pendek pengirim untuk daftar. Nama pengguna & kata sandi di alamat tidak ikut ditampilkan. */
@@ -118,7 +120,7 @@ fun WifiProperties(layer: OverlayLayer, scenes: SceneEditorViewModel, vm: Studio
 fun senderName(c: NetworkInputConfig): String = when {
     c.type == NetworkInputType.SrtListener -> stringResource(R.string.net_sender_port, c.port)
     c.url.isBlank() -> stringResource(R.string.net_sender_empty)
-    else -> android.net.Uri.parse(c.url).host?.ifBlank { null } ?: stringResource(R.string.net_sender_empty)
+    else -> Uri.parse(c.url).host?.ifBlank { null } ?: stringResource(R.string.net_sender_empty)
 }
 
 @Composable

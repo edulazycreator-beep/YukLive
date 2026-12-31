@@ -1,5 +1,6 @@
 package com.yuklive.app.core.destination
 
+import java.net.URLEncoder
 import java.util.UUID
 
 /** Preset platform. Server default bisa diubah pengguna. */
@@ -35,7 +36,7 @@ data class Destination(
             val params = buildList {
                 if (key.isNotEmpty()) add("streamid=$key")
                 if (srtLatencyMs > 0) add("latency=$srtLatencyMs")
-                if (srtPassphrase.isNotBlank()) add("passphrase=" + java.net.URLEncoder.encode(srtPassphrase.trim(), "UTF-8"))
+                if (srtPassphrase.isNotBlank()) add("passphrase=" + URLEncoder.encode(srtPassphrase.trim(), "UTF-8"))
             }
             if (params.isEmpty()) return base
             val sep = if (base.contains('?')) "&" else "?"

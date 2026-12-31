@@ -1,9 +1,12 @@
 package com.yuklive.app.stream.gl
 
+import android.graphics.Bitmap
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
+import android.opengl.GLUtils
 import android.opengl.Matrix
 import com.pedro.encoder.utils.gl.GlUtil
+import com.yuklive.app.stream.vision.VisionInput
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -17,7 +20,7 @@ interface SourceTexture {
 }
 
 /** Gambar diam pengganti file video yang tidak sedang diputar (suaranya tidak boleh ikut tayang). */
-class StillFrame(val key: String, val bitmap: android.graphics.Bitmap)
+class StillFrame(val key: String, val bitmap: Bitmap)
 
 /** Satu kotak video di layar: input (atau gambar diam) + posisi & tampilannya. */
 class DrawItem(
@@ -29,7 +32,7 @@ class DrawItem(
     val lut: LutData? = null,
     val lutMix: Float = 1f,
     /** Hasil AI untuk input ini; dipakai [cutout] dan [follow]. */
-    val vision: com.yuklive.app.stream.vision.VisionInput? = null,
+    val vision: VisionInput? = null,
     val cutout: Cutout = Cutout.Off,
     /** Potongan gambar bergeser mengikuti wajah. */
     val follow: Boolean = false,
@@ -258,16 +261,16 @@ class ItemPainter(
     }
 
     private fun lutTexture(lut: LutData): Int = textures.getOrPut(lut.key) {
-        val bmp = android.graphics.Bitmap.createBitmap(lut.pixels, lut.size * lut.size, lut.size, android.graphics.Bitmap.Config.ARGB_8888)
+        val bmp = Bitmap.createBitmap(lut.pixels, lut.size * lut.size, lut.size, Bitmap.Config.ARGB_8888)
         upload(bmp).also { bmp.recycle() }
     }
 
-    private fun upload(bitmap: android.graphics.Bitmap): Int {
+    private fun upload(bitmap: Bitmap): Int {
         val id = IntArray(1)
         GLES20.glGenTextures(1, id, 0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, id[0])
         smoothTexture()
-        android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
         return id[0]
     }
 

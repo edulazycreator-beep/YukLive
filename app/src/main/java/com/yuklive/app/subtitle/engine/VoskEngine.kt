@@ -1,10 +1,11 @@
 package com.yuklive.app.subtitle.engine
 
+import com.yuklive.app.audio.PcmUtils
+import java.io.File
+import java.util.concurrent.LinkedBlockingQueue
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
-import java.io.File
-import java.util.concurrent.LinkedBlockingQueue
 
 /**
  * Speech-to-text offline dengan Vosk. Model diunduh lewat [VoskModelManager].
@@ -54,7 +55,7 @@ class VoskEngine(
         try {
             while (!Thread.currentThread().isInterrupted) {
                 val chunk = queue.take()
-                val bytes = com.yuklive.app.audio.PcmUtils.toBytes(chunk)
+                val bytes = PcmUtils.toBytes(chunk)
                 if (recognizer.acceptWaveForm(bytes, bytes.size)) {
                     val text = JSONObject(recognizer.result).optString("text")
                     if (text.isNotBlank()) listener.onFinal(text)

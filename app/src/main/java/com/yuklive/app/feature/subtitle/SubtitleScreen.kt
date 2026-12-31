@@ -1,7 +1,5 @@
 package com.yuklive.app.feature.subtitle
 
-import kotlinx.coroutines.delay
-import com.yuklive.app.ui.util.VisibleEffect
 import android.os.Build
 import android.os.SystemClock
 import android.widget.Toast
@@ -43,8 +41,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuklive.app.R
+import com.yuklive.app.feature.ai.AiOffer
+import com.yuklive.app.feature.ai.AiQuotaCard
+import com.yuklive.app.feature.license.LocalLicense
+import com.yuklive.app.feature.license.proLabel
+import com.yuklive.app.subtitle.DisplayWord
 import com.yuklive.app.subtitle.RecognizerStatus
 import com.yuklive.app.subtitle.SpeechEngineType
 import com.yuklive.app.subtitle.SubtitleAlign
@@ -70,7 +74,10 @@ import com.yuklive.app.ui.components.YukTextField
 import com.yuklive.app.ui.theme.Dimens
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
+import com.yuklive.app.ui.util.VisibleEffect
+import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 @Composable
 fun SubtitleScreen(onBack: () -> Unit, viewModel: SubtitleViewModel = hiltViewModel()) {
@@ -81,7 +88,7 @@ fun SubtitleScreen(onBack: () -> Unit, viewModel: SubtitleViewModel = hiltViewMo
     val transcriptCount by viewModel.transcriptCount.collectAsStateWithLifecycle()
     val style = config.style
     val context = LocalContext.current
-    androidx.lifecycle.compose.LifecycleStartEffect(viewModel) {
+    LifecycleStartEffect(viewModel) {
         viewModel.setShown(true)
         onStopOrDispose { viewModel.setShown(false) }
     }
@@ -110,7 +117,7 @@ fun SubtitleScreen(onBack: () -> Unit, viewModel: SubtitleViewModel = hiltViewMo
                 .padding(horizontal = Dimens.ScreenPadding),
         ) {
 
-            val plan by com.yuklive.app.feature.license.LocalLicense.current.state.collectAsStateWithLifecycle()
+            val plan by LocalLicense.current.state.collectAsStateWithLifecycle()
             val aiAllowed = plan.pro || plan.open
 
             // ---------------- Mesin
@@ -125,13 +132,13 @@ fun SubtitleScreen(onBack: () -> Unit, viewModel: SubtitleViewModel = hiltViewMo
             }
             Spacer(Modifier.height(Dimens.S1))
             ScrollPills(
-                listOf(stringResource(R.string.engine_android), stringResource(R.string.engine_vosk), com.yuklive.app.feature.license.proLabel(stringResource(R.string.engine_ai))),
+                listOf(stringResource(R.string.engine_android), stringResource(R.string.engine_vosk), proLabel(stringResource(R.string.engine_ai))),
                 config.engine.ordinal,
                 { viewModel.setEngine(SpeechEngineType.entries[it]) },
             )
             Spacer(Modifier.height(Dimens.S1))
             if (config.engine == SpeechEngineType.ElevenLabs && !aiAllowed) {
-                com.yuklive.app.feature.ai.AiOffer()
+                AiOffer()
             } else if (config.engine == SpeechEngineType.ElevenLabs) {
                 CloudSection(viewModel, config.language)
             } else if (config.engine == SpeechEngineType.Android) {
@@ -176,7 +183,7 @@ fun SubtitleScreen(onBack: () -> Unit, viewModel: SubtitleViewModel = hiltViewMo
                 style.maxWordsPerLine.toFloat(), { v -> viewModel.style { it.copy(maxWordsPerLine = v.roundToInt()) } }, valueRange = 1f..10f)
             LabeledSlider(stringResource(R.string.subtitle_lines), "${style.maxLines}",
                 style.maxLines.toFloat(), { v -> viewModel.style { it.copy(maxLines = v.roundToInt()) } }, valueRange = 1f..4f)
-            LabeledSlider(stringResource(R.string.subtitle_clear_after), String.format(java.util.Locale.US, "%.1f s", style.clearAfterSec),
+            LabeledSlider(stringResource(R.string.subtitle_clear_after), String.format(Locale.US, "%.1f s", style.clearAfterSec),
                 style.clearAfterSec, { v -> viewModel.style { it.copy(clearAfterSec = (v * 10).roundToInt() / 10f) } }, valueRange = 0.5f..5f)
 
             // ---------------- Animasi & gaya
@@ -331,7 +338,7 @@ private fun SubtitlePreview(viewModel: SubtitleViewModel, modifier: Modifier = M
             if (frame.words.isEmpty()) {
                 // Saat diam: tampilkan contoh samar supaya gaya tetap terlihat.
                 frame = frame.copy(
-                    words = placeholder.map { com.yuklive.app.subtitle.DisplayWord(it, 0L) },
+                    words = placeholder.map { DisplayWord(it, 0L) },
                     style = frame.style.copy(opacity = frame.style.opacity * 0.35f),
                 )
             }
@@ -344,7 +351,7 @@ private fun SubtitlePreview(viewModel: SubtitleViewModel, modifier: Modifier = M
 @Composable
 private fun CloudSection(viewModel: SubtitleViewModel, language: String) {
     Column {
-        com.yuklive.app.feature.ai.AiQuotaCard(viewModel.builtIn)
+        AiQuotaCard(viewModel.builtIn)
         Spacer(Modifier.height(Dimens.S1))
         Text(stringResource(R.string.builtin_subtitle_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
         Spacer(Modifier.height(Dimens.S2))

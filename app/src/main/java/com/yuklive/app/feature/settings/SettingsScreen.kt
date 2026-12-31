@@ -1,33 +1,39 @@
 package com.yuklive.app.feature.settings
 
-import androidx.compose.foundation.layout.size
-import com.yuklive.app.feature.license.proLabel
-import com.yuklive.app.feature.license.LocalLicense
-import com.yuklive.app.core.settings.Resolution
-import com.yuklive.app.core.license.ProFeature
-import kotlinx.coroutines.flow.combine
-import com.yuklive.app.ui.components.BitrateField
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material3.Icon
-import androidx.compose.foundation.clickable
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
@@ -37,55 +43,72 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.yuklive.app.BuildConfig
 import com.yuklive.app.R
+import com.yuklive.app.ai.BuiltInAi
+import com.yuklive.app.core.destination.DestinationRepository
+import com.yuklive.app.core.device.EncoderSupport
+import com.yuklive.app.core.diagnostics.CrashReporter
+import com.yuklive.app.core.license.LicenseManager
+import com.yuklive.app.core.license.ProFeature
+import com.yuklive.app.core.settings.Resolution
 import com.yuklive.app.core.settings.SettingsRepository
 import com.yuklive.app.core.settings.StreamOrientation
 import com.yuklive.app.core.settings.StreamSettings
 import com.yuklive.app.core.settings.VideoCodecOption
+import com.yuklive.app.core.youtube.YouTubeApi
+import com.yuklive.app.feature.ai.AiQuotaCard
+import com.yuklive.app.feature.ai.AiViewModel
+import com.yuklive.app.feature.ai.SessionContent
+import com.yuklive.app.feature.devicetest.DeviceTestSettings
+import com.yuklive.app.feature.license.LocalLicense
+import com.yuklive.app.feature.license.proLabel
+import com.yuklive.app.feature.studio.StudioSheet
+import com.yuklive.app.overlay.OverlayRepository
+import com.yuklive.app.stream.RecordingStore
+import com.yuklive.app.stream.SessionHistory
 import com.yuklive.app.stream.StreamEngine
-import com.yuklive.app.core.device.EncoderSupport
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.Alignment
-import com.yuklive.app.ui.components.PillButton
-import com.yuklive.app.ui.components.PillVariant
-import com.yuklive.app.ui.theme.SharpShape
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxWidth
+import com.yuklive.app.ui.components.AppLogo
+import com.yuklive.app.ui.components.BitrateField
 import com.yuklive.app.ui.components.HairlineDivider
 import com.yuklive.app.ui.components.ListRow
+import com.yuklive.app.ui.components.PillButton
+import com.yuklive.app.ui.components.PillVariant
 import com.yuklive.app.ui.components.RowGroup
 import com.yuklive.app.ui.components.ScreenHeader
 import com.yuklive.app.ui.components.ScrollPills
 import com.yuklive.app.ui.components.SegmentedPills
+import com.yuklive.app.ui.components.StatusBanner
 import com.yuklive.app.ui.components.ToggleRow
 import com.yuklive.app.ui.components.YukLabel
 import com.yuklive.app.ui.theme.Dimens
+import com.yuklive.app.ui.theme.SharpShape
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
+import com.yuklive.app.ui.util.formatDuration
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val repo: SettingsRepository,
     private val engine: StreamEngine,
-    private val history: com.yuklive.app.stream.SessionHistory,
-    private val destinationRepo: com.yuklive.app.core.destination.DestinationRepository,
-    private val overlay: com.yuklive.app.overlay.OverlayRepository,
-    private val license: com.yuklive.app.core.license.LicenseManager,
-    private val youtube: com.yuklive.app.core.youtube.YouTubeApi,
-    val recordings: com.yuklive.app.stream.RecordingStore,
+    private val history: SessionHistory,
+    private val destinationRepo: DestinationRepository,
+    private val overlay: OverlayRepository,
+    private val license: LicenseManager,
+    private val youtube: YouTubeApi,
+    val recordings: RecordingStore,
 ) : ViewModel() {
-    private val _keyCheck = kotlinx.coroutines.flow.MutableStateFlow(KeyCheck())
+    private val _keyCheck = MutableStateFlow(KeyCheck())
     val keyCheck: StateFlow<KeyCheck> = _keyCheck
 
     fun checkYouTubeKey(key: String) {
@@ -107,7 +130,7 @@ class SettingsViewModel @Inject constructor(
 
     val sessions = history.items
     val destinations = destinationRepo.state.map { it.destinations }
-        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     fun clearSessions() = history.clear()
 
     val settings: StateFlow<StreamSettings> = combine(repo.settings, license.state) { s, _ -> license.limit(s) }
@@ -135,11 +158,11 @@ fun SettingsScreen(
     val live by viewModel.live.collectAsStateWithLifecycle()
     val locked = live
     val license = LocalLicense.current
-    val ai: com.yuklive.app.feature.ai.AiViewModel = hiltViewModel()
+    val ai: AiViewModel = hiltViewModel()
     var openSession by remember { mutableStateOf<Long?>(null) }
     openSession?.let { startedAt ->
-        com.yuklive.app.feature.studio.StudioSheet(stringResource(R.string.ai_session_title), onDismiss = { openSession = null }) {
-            com.yuklive.app.feature.ai.SessionContent(startedAt, ai)
+        StudioSheet(stringResource(R.string.ai_session_title), onDismiss = { openSession = null }) {
+            SessionContent(startedAt, ai)
         }
     }
 
@@ -152,7 +175,7 @@ fun SettingsScreen(
                 .padding(horizontal = Dimens.ScreenPadding),
         ) {
             if (locked) {
-                com.yuklive.app.ui.components.StatusBanner(stringResource(R.string.settings_locked_live), YukColors.Warning)
+                StatusBanner(stringResource(R.string.settings_locked_live), YukColors.Warning)
             }
 
             // ---------------- Lisensi
@@ -241,7 +264,7 @@ fun SettingsScreen(
             }
             Spacer(Modifier.height(Dimens.S2))
             SettingsCard {
-                com.yuklive.app.feature.devicetest.DeviceTestSettings(hiltViewModel())
+                DeviceTestSettings(hiltViewModel())
                 Advanced {
                     Field(stringResource(R.string.settings_codec)) {
                         ScrollPills(VideoCodecOption.entries.map { it.label }, s.codec.ordinal, { i ->
@@ -379,7 +402,7 @@ fun SettingsScreen(
             SettingsSection(stringResource(R.string.settings_section_about))
             RowGroup {
                 Row(Modifier.fillMaxWidth().padding(Dimens.S2), verticalAlignment = Alignment.CenterVertically) {
-                    com.yuklive.app.ui.components.AppLogo(Modifier.size(40.dp))
+                    AppLogo(Modifier.size(40.dp))
                     Spacer(Modifier.width(Dimens.S2))
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.app_name), style = YukType.TitleSmall, color = YukColors.TextPrimary)
@@ -390,7 +413,7 @@ fun SettingsScreen(
                 HairlineDivider()
                 UpdateRow()
                 HairlineDivider()
-                val browser = androidx.compose.ui.platform.LocalUriHandler.current
+                val browser = LocalUriHandler.current
                 ListRow(
                     title = stringResource(R.string.settings_developer),
                     subtitle = DEVELOPER_SITE.removePrefix("https://"),
@@ -409,8 +432,8 @@ fun SettingsScreen(
 
 /** Sisa kredit untuk pemilik lisensi PRO, atau tawaran paketnya. */
 @Composable
-private fun CreditSettings(ai: com.yuklive.app.ai.BuiltInAi) {
-    com.yuklive.app.feature.ai.AiQuotaCard(ai)
+private fun CreditSettings(ai: BuiltInAi) {
+    AiQuotaCard(ai)
     Spacer(Modifier.height(Dimens.S1))
     Text(stringResource(R.string.builtin_privacy), style = YukType.BodySmall, color = YukColors.TextSecondary)
 }
@@ -471,7 +494,7 @@ private fun FieldDivider() = HairlineDivider()
 /** Setelan teknis yang jarang perlu diubah: tertutup sampai dibuka pengguna. */
 @Composable
 private fun Advanced(hint: Int = R.string.settings_advanced_hint, value: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(false) }
     Column {
         HairlineDivider()
         Row(
@@ -496,8 +519,8 @@ private fun Advanced(hint: Int = R.string.settings_advanced_hint, value: String?
 
 @Composable
 private fun CrashCard() {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var count by remember { mutableStateOf(com.yuklive.app.core.diagnostics.CrashReporter.reports(context).size) }
+    val context = LocalContext.current
+    var count by remember { mutableStateOf(CrashReporter.reports(context).size) }
     SettingsCard {
         Column(Modifier.padding(horizontal = Dimens.S2, vertical = 12.dp)) {
             Text(stringResource(R.string.crash_title), style = YukType.Body, color = YukColors.TextPrimary)
@@ -509,10 +532,10 @@ private fun CrashCard() {
                 Spacer(Modifier.height(Dimens.S1))
                 Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
                     PillButton(stringResource(R.string.crash_share), onClick = {
-                        com.yuklive.app.core.diagnostics.CrashReporter.share(context)
+                        CrashReporter.share(context)
                     }, variant = PillVariant.Secondary, height = 32.dp)
                     PillButton(stringResource(R.string.crash_clear), onClick = {
-                        com.yuklive.app.core.diagnostics.CrashReporter.clear(context)
+                        CrashReporter.clear(context)
                         count = 0
                     }, variant = PillVariant.Secondary, height = 32.dp)
                 }
@@ -524,7 +547,7 @@ private fun CrashCard() {
 @Composable
 private fun SessionsCard(viewModel: SettingsViewModel, onOpen: (Long) -> Unit) {
     val items by viewModel.sessions.collectAsStateWithLifecycle()
-    val fmt = remember { java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault()) }
+    val fmt = remember { SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()) }
     SettingsCard {
         Column(Modifier.padding(horizontal = Dimens.S2, vertical = 12.dp)) {
             Text(stringResource(R.string.session_history), style = YukType.Body, color = YukColors.TextPrimary)
@@ -534,7 +557,7 @@ private fun SessionsCard(viewModel: SettingsViewModel, onOpen: (Long) -> Unit) {
             items.forEach { s ->
                 HairlineDivider(Modifier.padding(vertical = 6.dp))
                 ListRow(
-                    title = "${fmt.format(java.util.Date(s.startedAt))} · ${com.yuklive.app.ui.util.formatDuration(s.durationMs)}",
+                    title = "${fmt.format(Date(s.startedAt))} · ${formatDuration(s.durationMs)}",
                     subtitle = s.destination + if (s.hasTranscript) " · " + stringResource(R.string.session_has_transcript) else "",
                     showChevron = true, onClick = { onOpen(s.startedAt) },
                 )

@@ -1,13 +1,22 @@
 package com.yuklive.app.overlay
 
-import com.yuklive.app.R
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.SystemClock
+import com.yuklive.app.R
 import com.yuklive.app.core.settings.SourceKind
 import com.yuklive.app.core.settings.enumOr
+import com.yuklive.app.stream.gl.Cutout
+import com.yuklive.app.video.network.NetworkInputHub
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.math.abs
+import kotlin.math.max
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -22,11 +31,6 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
-import java.util.UUID
-import javax.inject.Inject
-import javax.inject.Singleton
-import kotlin.math.max
 
 /** Menyimpan scene & layer di filesDir/overlay.json. Gambar disalin ke filesDir/overlay_images. */
 @OptIn(FlowPreview::class)
@@ -55,14 +59,14 @@ class OverlayRepository @Inject constructor(
         val before = _doc.value
         _doc.update(transform)
         if (track && _doc.value != before) synchronized(history) {
-            history.record(before, android.os.SystemClock.elapsedRealtime())
+            history.record(before, SystemClock.elapsedRealtime())
             _undoState.value = history.canUndo to history.canRedo
         }
     }
 
     /** Siaran berganti bentuk dari [from] ke [to] (lebar : tinggi): kotak di semua scene ikut menyesuaikan. */
     fun reshape(from: Float, to: Float) {
-        if (kotlin.math.abs(from - to) < 0.01f) return
+        if (abs(from - to) < 0.01f) return
         update { doc -> doc.copy(scenes = doc.scenes.map { s -> s.copy(layers = s.layers.map { it.reshaped(from, to) }) }) }
     }
 
@@ -224,7 +228,7 @@ class OverlayRepository @Inject constructor(
             l.copy(mediaUri = p.getString("source", null)?.ifBlank { null }, ndiLow = p.getBoolean("low", false))
         }
         l.videoSource == SourceKind.Wifi && l.mediaUri == null ->
-            l.copy(mediaUri = com.yuklive.app.video.network.NetworkInputHub.FIRST)
+            l.copy(mediaUri = NetworkInputHub.FIRST)
         else -> l
     }
 
@@ -334,7 +338,7 @@ class OverlayRepository @Inject constructor(
             keyOutside = o.optBoolean("keyOut", false), mediaRatio = o.optDouble("mediaRatio", 0.0).toFloat(),
             lut = o.optString("lut"),
             lutMix = o.optDouble("lutMix", 1.0).toFloat(),
-            cutout = enumOr(o.optString("cut"), com.yuklive.app.stream.gl.Cutout.Off),
+            cutout = enumOr(o.optString("cut"), Cutout.Off),
             followFace = o.optBoolean("follow", false),
             cropL = o.optDouble("cl", 0.0).toFloat(),
             cropT = o.optDouble("ct", 0.0).toFloat(),

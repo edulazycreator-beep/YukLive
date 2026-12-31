@@ -8,6 +8,7 @@ import android.graphics.SurfaceTexture
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import android.view.Surface
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -21,6 +22,7 @@ import com.pedro.encoder.input.sources.video.VideoSource
 import com.yuklive.app.audio.AudioMixer
 import com.yuklive.app.audio.MixerPlayer
 import com.yuklive.app.overlay.MediaTrack
+import kotlin.math.abs
 import kotlin.math.max
 
 /** Input file yang bisa diputar, dijeda, dan digeser dari Studio. */
@@ -208,7 +210,7 @@ class PlaylistVideoSource(
     }
 
     private fun setRatio(r: Float) {
-        if (kotlin.math.abs(r - ratio) < 0.005f) return
+        if (abs(r - ratio) < 0.005f) return
         ratio = r.coerceIn(0.1f, 10f)
         onRatio()
     }
@@ -315,7 +317,7 @@ class PlaylistVideoSource(
 
         /** Nama file seperti yang dikenal pengguna. */
         fun nameOf(context: Context, uri: Uri): String = runCatching {
-            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                 if (c.moveToFirst()) c.getString(0) else null
             }
         }.getOrNull()?.substringBeforeLast('.') ?: uri.lastPathSegment.orEmpty().substringAfterLast('/').substringBeforeLast('.')

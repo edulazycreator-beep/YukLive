@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.util.LruCache
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -60,7 +61,7 @@ object OverlayImages {
             (0xFF shl 24) or (mean(16) shl 16) or (mean(8) shl 8) or mean(0)
         }
         // Pojok yang paling mirip dengan pojok lain = latarnya.
-        fun gap(a: Int, c: Int) = listOf(16, 8, 0).sumOf { kotlin.math.abs((a ushr it and 0xFF) - (c ushr it and 0xFF)) }
+        fun gap(a: Int, c: Int) = listOf(16, 8, 0).sumOf { abs((a ushr it and 0xFF) - (c ushr it and 0xFF)) }
         return corners.minByOrNull { c -> corners.sumOf { gap(it, c) } }
     }
 

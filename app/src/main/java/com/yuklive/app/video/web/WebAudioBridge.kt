@@ -1,6 +1,7 @@
 package com.yuklive.app.video.web
 
 import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
@@ -17,6 +18,7 @@ import com.yuklive.app.audio.AudioMixer
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Memasukkan suara halaman web ke mixer siaran. WebView tidak menyediakan jalan resmi untuk itu, jadi
@@ -66,7 +68,7 @@ class WebAudioBridge(private val context: Context, private val mixer: AudioMixer
                 file.delete()
                 return@post
             }
-            start(id, android.net.Uri.fromFile(file).toString(), positionSec, volume, loop)
+            start(id, Uri.fromFile(file).toString(), positionSec, volume, loop)
             files[id] = file
         }
     }
@@ -93,7 +95,7 @@ class WebAudioBridge(private val context: Context, private val mixer: AudioMixer
 
     // ---- main thread
 
-    private val gains = java.util.concurrent.ConcurrentHashMap<String, Float>()
+    private val gains = ConcurrentHashMap<String, Float>()
 
     private fun start(id: String, url: String, positionSec: Double, volume: Double, loop: Boolean) {
         stop(id)

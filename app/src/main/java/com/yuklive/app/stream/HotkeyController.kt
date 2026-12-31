@@ -1,18 +1,19 @@
 package com.yuklive.app.stream
 
-import com.yuklive.app.overlay.LayerType
-import com.yuklive.app.core.settings.SourceKind
 import android.view.KeyEvent
 import com.yuklive.app.core.settings.SettingsRepository
+import com.yuklive.app.core.settings.SourceKind
+import com.yuklive.app.overlay.LayerType
+import com.yuklive.app.overlay.OverlayRepository
+import com.yuklive.app.video.deck.DeckStore
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import com.yuklive.app.overlay.OverlayRepository
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /**
  * Ganti scene tanpa menyentuh layar: tombol volume HP, remote Bluetooth
@@ -24,7 +25,7 @@ class HotkeyController @Inject constructor(
     settings: SettingsRepository,
     private val engine: StreamEngine,
     private val overlayRepo: OverlayRepository,
-    private val decks: com.yuklive.app.video.deck.DeckStore,
+    private val decks: DeckStore,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val enabled = settings.settings.map { it.hotkeys }.stateIn(scope, SharingStarted.Eagerly, false)

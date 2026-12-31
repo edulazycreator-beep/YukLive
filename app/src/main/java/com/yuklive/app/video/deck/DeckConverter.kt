@@ -17,6 +17,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import android.view.Display
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -28,17 +29,17 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
 import com.yuklive.app.R
+import java.io.File
+import java.util.zip.ZipFile
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import java.io.File
-import java.util.zip.ZipFile
-import kotlin.math.abs
-import kotlin.math.min
-import kotlin.math.roundToInt
 
 /**
  * Mengubah PowerPoint (.pptx) dan PDF menjadi satu gambar per slide.
@@ -223,7 +224,7 @@ internal class DeckConverter(private val context: Context) {
                 opened.complete(Opened(pages, width.coerceIn(2, WIDTH), height.coerceIn(2, HEIGHT)))
             }
             @JavascriptInterface fun failed(reason: String) {
-                android.util.Log.w("Deck", reason)
+                Log.w("Deck", reason)
                 opened.completeExceptionally(DeckException(R.string.deck_failed))
             }
         }

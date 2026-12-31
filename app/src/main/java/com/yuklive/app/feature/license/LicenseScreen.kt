@@ -1,9 +1,5 @@
 package com.yuklive.app.feature.license
 
-import androidx.compose.material.icons.outlined.LocalOffer
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
-import com.yuklive.app.core.license.Price
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -29,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.LocalOffer
 import androidx.compose.material.icons.outlined.Redeem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -37,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuklive.app.BuildConfig
@@ -51,6 +50,7 @@ import com.yuklive.app.R
 import com.yuklive.app.core.license.LicenseManager
 import com.yuklive.app.core.license.LicenseState
 import com.yuklive.app.core.license.Plan
+import com.yuklive.app.core.license.Price
 import com.yuklive.app.core.license.ProFeature
 import com.yuklive.app.core.license.RedeemResult
 import com.yuklive.app.feature.studio.StudioSheet
@@ -71,6 +71,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.launch
 
 /** 29000 → "Rp29.000" */
 internal fun rupiah(v: Int) = "Rp" + NumberFormat.getIntegerInstance(Locale.forLanguageTag("id")).format(v)
@@ -187,7 +188,7 @@ private fun PlanRow(p: Plan, prices: Map<Plan, Price>, on: Boolean, onPick: () -
         Spacer(Modifier.width(Dimens.S1))
         Column(horizontalAlignment = Alignment.End) {
             price.was?.let {
-                Text(rupiah(it), style = YukType.BodySmall.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough), color = YukColors.TextSecondary)
+                Text(rupiah(it), style = YukType.BodySmall.copy(textDecoration = TextDecoration.LineThrough), color = YukColors.TextSecondary)
             }
             Text(rupiah(price.rupiah), style = YukType.TitleSmall, color = YukColors.TextPrimary)
             Text(usd(price.dollars), style = YukType.BodySmall, color = YukColors.TextSecondary)

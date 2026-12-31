@@ -1,5 +1,6 @@
 package com.yuklive.app.video
 
+import kotlin.math.abs
 import kotlin.math.min
 
 data class UvcFormat(val width: Int, val height: Int, val fps: Int, val mjpeg: Boolean) {
@@ -49,7 +50,7 @@ fun uvcPlan(formats: List<UvcFormat>, first: UvcTry, fixes: Boolean): List<UvcTr
     val fix = first.fix
     fun best(mjpeg: Boolean, side: Int) = formats.filter { it.mjpeg == mjpeg && min(it.width, it.height) <= side && it.fps >= 10 }
         // Dari yang cukup kecil: yang terbesar, lalu yang fps-nya paling dekat dengan 30.
-        .minWithOrNull(compareByDescending<UvcFormat> { it.width * it.height }.thenBy { kotlin.math.abs(it.fps - 30) })
+        .minWithOrNull(compareByDescending<UvcFormat> { it.width * it.height }.thenBy { abs(it.fps - 30) })
     return buildList {
         add(first)
         // Hanya berpengaruh di gambar tanpa kompresi.

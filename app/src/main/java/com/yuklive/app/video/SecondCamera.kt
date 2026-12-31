@@ -15,6 +15,7 @@ import android.os.SystemClock
 import android.util.Size
 import android.view.Surface
 import com.pedro.encoder.input.sources.video.VideoSource
+import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -296,7 +297,7 @@ class SecondCamera(context: Context, private val mainLens: () -> CameraLens?, pr
 
         /** 16:9 terbesar yang sisi pendeknya tidak melebihi [side]; kalau tidak ada, yang terkecil. */
         fun pickSize(sizes: List<Size>, side: Int): Size? {
-            val wide = sizes.filter { kotlin.math.abs(it.width * 9 - it.height * 16) <= it.height / 10 }.ifEmpty { sizes }
+            val wide = sizes.filter { abs(it.width * 9 - it.height * 16) <= it.height / 10 }.ifEmpty { sizes }
             return wide.filter { it.height <= side }.maxByOrNull { it.width * it.height } ?: wide.minByOrNull { it.width * it.height }
         }
     }

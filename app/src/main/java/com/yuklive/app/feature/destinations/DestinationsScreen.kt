@@ -1,16 +1,5 @@
 package com.yuklive.app.feature.destinations
 
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import com.yuklive.app.core.youtube.YouTubePrivacy
-import com.yuklive.app.core.youtube.YouTubeError
-import com.yuklive.app.core.youtube.YouTubeApi
-import com.yuklive.app.core.diagnostics.RouteResult
-import com.yuklive.app.core.diagnostics.ConnectionTest
-import com.yuklive.app.core.destination.Ingest
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,16 +17,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -50,7 +42,13 @@ import com.yuklive.app.core.destination.Destination
 import com.yuklive.app.core.destination.DestinationError
 import com.yuklive.app.core.destination.DestinationRepository
 import com.yuklive.app.core.destination.DestinationState
+import com.yuklive.app.core.destination.Ingest
 import com.yuklive.app.core.destination.Platform
+import com.yuklive.app.core.diagnostics.ConnectionTest
+import com.yuklive.app.core.diagnostics.RouteResult
+import com.yuklive.app.core.youtube.YouTubeApi
+import com.yuklive.app.core.youtube.YouTubeError
+import com.yuklive.app.core.youtube.YouTubePrivacy
 import com.yuklive.app.ui.components.EmptyState
 import com.yuklive.app.ui.components.HairlineDivider
 import com.yuklive.app.ui.components.ListRow
@@ -67,11 +65,15 @@ import com.yuklive.app.ui.theme.SharpShape
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.IOException
+import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 @HiltViewModel
 class DestinationsViewModel @Inject constructor(
@@ -118,7 +120,7 @@ class DestinationsViewModel @Inject constructor(
 
     private fun codeOf(e: Throwable): String = when (e) {
         is YouTubeError -> e.reason
-        is java.io.IOException -> "network"
+        is IOException -> "network"
         else -> e.javaClass.simpleName
     }
 
@@ -231,7 +233,7 @@ fun DestinationsScreen(onBack: () -> Unit, viewModel: DestinationsViewModel = hi
 }
 
 @Composable
-private fun IconAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+private fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(
         Modifier.size(40.dp).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,

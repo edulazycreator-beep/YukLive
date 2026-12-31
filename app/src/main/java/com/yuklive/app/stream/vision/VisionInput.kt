@@ -14,6 +14,8 @@ import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.google.mlkit.vision.segmentation.Segmentation
 import com.google.mlkit.vision.segmentation.Segmenter
 import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
+import com.yuklive.app.stream.gl.GlTarget
+import com.yuklive.app.stream.gl.smoothTexture
 import com.yuklive.app.stream.gl.DrawItem
 import com.yuklive.app.stream.gl.ItemPainter
 import com.yuklive.app.stream.gl.SourceTexture
@@ -59,8 +61,8 @@ class VisionInput(private val source: SourceTexture, portrait: Boolean, private 
     private var errors = 0
 
     // ---- Milik thread GL
-    private var small = Target()
-    private var blur = Target()
+    private val small = GlTarget()
+    private val blur = GlTarget()
     private var maskTex = 0
     private var maskW = 0
     private var maskH = 0
@@ -69,36 +71,12 @@ class VisionInput(private val source: SourceTexture, portrait: Boolean, private 
 
     /** 0 = belum ada hasil (kotaknya belum digambar, supaya latar asli tidak sempat terlihat). */
     val maskTexture: Int get() = maskTex
-    val blurTexture: Int get() = blur.tex
-
-    private class Target {
-        var fbo = 0
-        var tex = 0
-        fun ensure(w: Int, h: Int) {
-            if (fbo != 0) return
-            val id = IntArray(1)
-            GLES20.glGenTextures(1, id, 0)
-            tex = id[0]
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex)
-            linear()
-            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
-            GLES20.glGenFramebuffers(1, id, 0)
-            fbo = id[0]
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo)
-            GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, tex, 0)
-        }
-        fun release() {
-            if (fbo != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(fbo), 0)
-            if (tex != 0) GLES20.glDeleteTextures(1, intArrayOf(tex), 0)
-            fbo = 0
-            tex = 0
-        }
-    }
+    val blurTexture: Int get() = blur.texture
 
     /** Konteks GL baru: id lama sudah tidak berlaku. */
     internal fun createGl() {
-        small = Target()
-        blur = Target()
+        small.forget()
+        blur.forget()
         maskTex = 0
         maskW = 0
         maskH = 0
@@ -119,7 +97,7 @@ class VisionInput(private val source: SourceTexture, portrait: Boolean, private 
         if (captured) {
             // Gambar yang diminta di frame sebelumnya sudah selesai digambar, jadi tidak perlu menunggu GPU.
             captured = false
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, small.fbo)
+            small.bind(w, h)
             pixels.position(0)
             GLES20.glReadPixels(0, 0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
             worker.post(::analyze)
@@ -133,10 +111,8 @@ class VisionInput(private val source: SourceTexture, portrait: Boolean, private 
         }
     }
 
-    private fun paint(painter: ItemPainter, what: DrawItem, to: Target, tw: Int, th: Int) {
-        to.ensure(tw, th)
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, to.fbo)
-        GLES20.glViewport(0, 0, tw, th)
+    private fun paint(painter: ItemPainter, what: DrawItem, to: GlTarget, tw: Int, th: Int) {
+        to.bind(tw, th)
         painter.draw(what, tw, th)
     }
 
@@ -151,7 +127,7 @@ class VisionInput(private val source: SourceTexture, portrait: Boolean, private 
         GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
         m.data.position(0)
         if (m.w != maskW || m.h != maskH) {
-            linear()
+            smoothTexture()
             GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE, m.w, m.h, 0, GLES20.GL_LUMINANCE, GLES20.GL_UNSIGNED_BYTE, m.data)
             maskW = m.w
             maskH = m.h
@@ -251,13 +227,6 @@ class VisionInput(private val source: SourceTexture, portrait: Boolean, private 
 
         private val worker by lazy {
             Handler(HandlerThread("Vision", Process.THREAD_PRIORITY_DEFAULT).also { it.start() }.looper)
-        }
-
-        private fun linear() {
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
         }
     }
 }

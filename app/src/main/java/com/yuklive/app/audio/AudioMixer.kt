@@ -2,13 +2,19 @@ package com.yuklive.app.audio
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
-import android.os.Build
-import android.media.audiofx.NoiseSuppressor
+import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.media.audiofx.NoiseSuppressor
+import android.media.projection.MediaProjection
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import com.pedro.common.TimeUtils
@@ -16,14 +22,17 @@ import com.pedro.encoder.Frame
 import com.pedro.encoder.input.audio.GetMicrophoneData
 import com.pedro.encoder.input.sources.audio.AudioSource
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.CopyOnWriteArrayList
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.math.abs
+import kotlin.math.log10
+import kotlin.math.max
+import kotlin.math.sqrt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import java.util.concurrent.CopyOnWriteArrayList
-import javax.inject.Inject
-import javax.inject.Singleton
-import kotlin.math.max
 
 enum class AudioChannel { Mic, Usb, Network, Music, Sfx, Screen, Call }
 
@@ -95,7 +104,7 @@ class AudioMixer @Inject constructor(
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
     private val prefs = context.getSharedPreferences("mixer", Context.MODE_PRIVATE)
-    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val main = Handler(Looper.getMainLooper())
 
     private val _state = MutableStateFlow(MixerPrefs.load(prefs))
     val state: StateFlow<MixerState> = _state.asStateFlow()
@@ -296,14 +305,14 @@ class AudioMixer @Inject constructor(
     }
 
     /** Suara internal HP (game, video) lewat izin rekam layar — Android 10+. */
-    @android.annotation.SuppressLint("MissingPermission")
-    fun startPlaybackCapture(projection: android.media.projection.MediaProjection) {
+    @SuppressLint("MissingPermission")
+    fun startPlaybackCapture(projection: MediaProjection) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || captureThread != null) return
         val t = Thread({
-            val config = android.media.AudioPlaybackCaptureConfiguration.Builder(projection)
-                .addMatchingUsage(android.media.AudioAttributes.USAGE_MEDIA)
-                .addMatchingUsage(android.media.AudioAttributes.USAGE_GAME)
-                .addMatchingUsage(android.media.AudioAttributes.USAGE_UNKNOWN)
+            val config = AudioPlaybackCaptureConfiguration.Builder(projection)
+                .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+                .addMatchingUsage(AudioAttributes.USAGE_GAME)
+                .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
                 // Suara aplikasi ini sendiri (monitor headset) jangan ikut terekam: jadi gema.
                 .excludeUid(Process.myUid())
                 .build()
@@ -464,19 +473,19 @@ class AudioMixer @Inject constructor(
         }.getOrNull()
     }
 
-    private fun createMonitorTrack(): android.media.AudioTrack? = runCatching {
+    private fun createMonitorTrack(): AudioTrack? = runCatching {
         val mask = if (workChannels == 2) AudioFormat.CHANNEL_OUT_STEREO else AudioFormat.CHANNEL_OUT_MONO
-        val min = android.media.AudioTrack.getMinBufferSize(workRate, mask, AudioFormat.ENCODING_PCM_16BIT)
-        android.media.AudioTrack.Builder()
+        val min = AudioTrack.getMinBufferSize(workRate, mask, AudioFormat.ENCODING_PCM_16BIT)
+        AudioTrack.Builder()
             .setAudioAttributes(
-                android.media.AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
-                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                     .build(),
             )
             .setAudioFormat(AudioFormat.Builder().setSampleRate(workRate).setChannelMask(mask).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
             .setBufferSizeInBytes(max(min, frameSamples() * 2 * 6))
-            .setTransferMode(android.media.AudioTrack.MODE_STREAM)
+            .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
             .also { it.play() }
     }.getOrNull()
@@ -512,7 +521,7 @@ class AudioMixer @Inject constructor(
         val mediaBuf = ShortArray(samples)
         val screenBuf = ShortArray(samples)
         val callBuf = ShortArray(samples)
-        var monitorTrack: android.media.AudioTrack? = null
+        var monitorTrack: AudioTrack? = null
         val out = ShortArray(samples)
         val mixed = FloatArray(samples)
         var limiterGain = 1f
@@ -664,14 +673,14 @@ class AudioMixer @Inject constructor(
             if (s.compressor) {
                 var sum = 0.0
                 for (i in 0 until samples) { val v = micBuf[i] * gMic; sum += v * v }
-                val rms = kotlin.math.sqrt(sum / samples).toFloat()
-                val levelDb = if (rms > 1f) 20f * kotlin.math.log10(rms / 32768f) else -96f
+                val rms = sqrt(sum / samples).toFloat()
+                val levelDb = if (rms > 1f) 20f * log10(rms / 32768f) else -96f
                 val over = levelDb - s.compThresholdDb
                 val targetDb = if (over > 0f) -over * (1f - 1f / s.compRatio) else 0f
                 compGainDb += (targetDb - compGainDb) * (if (targetDb < compGainDb) 0.6f else 0.08f)
                 val makeup = (-s.compThresholdDb) * (1f - 1f / s.compRatio) * 0.5f
                 micComp = Math.pow(10.0, ((compGainDb + makeup) / 20f).toDouble()).toFloat()
-                if (kotlin.math.abs(compGainDb - lastReduction) > 0.5f) {
+                if (abs(compGainDb - lastReduction) > 0.5f) {
                     lastReduction = compGainDb
                     _state.update { it.copy(compReductionDb = compGainDb) }
                 }
@@ -700,7 +709,7 @@ class AudioMixer @Inject constructor(
             }
             var framePeak = 0f
             for (v in mixed) {
-                val a = kotlin.math.abs(v)
+                val a = abs(v)
                 if (a > framePeak) framePeak = a
             }
             // Limiter: batasi puncak di -1 dBFS (attack instan, release ~200 ms).
@@ -733,7 +742,7 @@ class AudioMixer @Inject constructor(
             // Monitor headset (non-blocking supaya tidak mengganggu tempo mixer).
             if (s.monitor) {
                 if (monitorTrack == null) monitorTrack = createMonitorTrack()
-                monitorTrack?.write(out, 0, samples, android.media.AudioTrack.WRITE_NON_BLOCKING)
+                monitorTrack?.write(out, 0, samples, AudioTrack.WRITE_NON_BLOCKING)
             } else if (monitorTrack != null) {
                 runCatching { monitorTrack?.stop() }
                 monitorTrack?.release()
@@ -778,10 +787,10 @@ class AudioMixer @Inject constructor(
         var r = 0
         var i = 0
         while (i < samples) {
-            val a = kotlin.math.abs(out[i].toInt())
+            val a = abs(out[i].toInt())
             if (a > l) l = a
             if (stereo) {
-                val b = kotlin.math.abs(out[i + 1].toInt())
+                val b = abs(out[i + 1].toInt())
                 if (b > r) r = b
                 i += 2
             } else i++

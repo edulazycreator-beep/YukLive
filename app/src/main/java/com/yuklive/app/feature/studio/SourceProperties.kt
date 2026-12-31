@@ -1,16 +1,6 @@
 package com.yuklive.app.feature.studio
 
 import androidx.compose.foundation.background
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.SkipNext
-import androidx.compose.material.icons.outlined.SkipPrevious
-import androidx.compose.ui.Alignment
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,18 +11,34 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuklive.app.R
+import com.yuklive.app.audio.MixerState
+import com.yuklive.app.audio.MusicState
+import com.yuklive.app.overlay.OverlayTemplate
+import com.yuklive.app.overlay.chat.ChatStatus
+import com.yuklive.app.stream.gl.LutPreset
 import com.yuklive.app.ui.components.HairlineDivider
 import com.yuklive.app.ui.components.ListRow
 import com.yuklive.app.ui.components.PillButton
@@ -74,20 +80,20 @@ fun StudioSheet(title: String, onDismiss: () -> Unit, content: @Composable () ->
     }
 }
 
-fun chatStatusText(status: com.yuklive.app.overlay.chat.ChatStatus): Int = when (status) {
-    com.yuklive.app.overlay.chat.ChatStatus.Idle -> R.string.chat_idle
-    com.yuklive.app.overlay.chat.ChatStatus.NoKey -> R.string.chat_no_key
-    com.yuklive.app.overlay.chat.ChatStatus.Connecting -> R.string.chat_connecting
-    com.yuklive.app.overlay.chat.ChatStatus.Connected -> R.string.chat_connected
-    com.yuklive.app.overlay.chat.ChatStatus.NotLive -> R.string.chat_not_live
-    com.yuklive.app.overlay.chat.ChatStatus.Error -> R.string.chat_error
+fun chatStatusText(status: ChatStatus): Int = when (status) {
+    ChatStatus.Idle -> R.string.chat_idle
+    ChatStatus.NoKey -> R.string.chat_no_key
+    ChatStatus.Connecting -> R.string.chat_connecting
+    ChatStatus.Connected -> R.string.chat_connected
+    ChatStatus.NotLive -> R.string.chat_not_live
+    ChatStatus.Error -> R.string.chat_error
 }
 
 /** Properti source Musik: playlist & kontrol. Musik berbunyi selama scene-nya tayang. */
 @Composable
 fun MusicProperties(
-    music: com.yuklive.app.audio.MusicState,
-    mixer: com.yuklive.app.audio.MixerState,
+    music: MusicState,
+    mixer: MixerState,
     onToggle: () -> Unit,
     onNext: () -> Unit,
     onPrev: () -> Unit,
@@ -107,12 +113,12 @@ fun MusicProperties(
                 style = YukType.BodySmall, color = if (mixer.ducked) YukColors.Warning else YukColors.Success,
             )
         }
-        DockIcon(androidx.compose.material.icons.Icons.Outlined.SkipPrevious, stringResource(R.string.music_prev), enabled = music.tracks.isNotEmpty(), onClick = onPrev)
+        DockIcon(Icons.Outlined.SkipPrevious, stringResource(R.string.music_prev), enabled = music.tracks.isNotEmpty(), onClick = onPrev)
         DockIcon(
-            if (music.playing) androidx.compose.material.icons.Icons.Outlined.Pause else androidx.compose.material.icons.Icons.Outlined.PlayArrow,
+            if (music.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
             stringResource(R.string.music_play), enabled = music.tracks.isNotEmpty(), onClick = onToggle,
         )
-        DockIcon(androidx.compose.material.icons.Icons.Outlined.SkipNext, stringResource(R.string.music_next), enabled = music.tracks.isNotEmpty(), onClick = onNext)
+        DockIcon(Icons.Outlined.SkipNext, stringResource(R.string.music_next), enabled = music.tracks.isNotEmpty(), onClick = onNext)
     }
     Spacer(Modifier.height(Dimens.S1))
     RowGroup {
@@ -124,22 +130,22 @@ fun MusicProperties(
                     color = if (i == music.index) YukColors.TextPrimary else YukColors.TextSecondary,
                     modifier = Modifier.weight(1f),
                 )
-                DockIcon(androidx.compose.material.icons.Icons.Outlined.Close, stringResource(R.string.action_delete)) { onRemove(i) }
+                DockIcon(Icons.Outlined.Close, stringResource(R.string.action_delete)) { onRemove(i) }
             }
         }
         if (music.tracks.isNotEmpty()) HairlineDivider()
-        ListRow(title = stringResource(R.string.music_add), icon = androidx.compose.material.icons.Icons.Outlined.Add, onClick = onAdd)
+        ListRow(title = stringResource(R.string.music_add), icon = Icons.Outlined.Add, onClick = onAdd)
     }
 }
 
-fun templateName(t: com.yuklive.app.overlay.OverlayTemplate): Int = when (t) {
-    com.yuklive.app.overlay.OverlayTemplate.Title -> R.string.tpl_title
-    com.yuklive.app.overlay.OverlayTemplate.NameTitle -> R.string.tpl_name
-    com.yuklive.app.overlay.OverlayTemplate.Promo -> R.string.tpl_promo
-    com.yuklive.app.overlay.OverlayTemplate.LiveClock -> R.string.tpl_live_clock
-    com.yuklive.app.overlay.OverlayTemplate.StartingSoon -> R.string.tpl_starting
-    com.yuklive.app.overlay.OverlayTemplate.BeRightBack -> R.string.tpl_brb
-    com.yuklive.app.overlay.OverlayTemplate.ThankYou -> R.string.tpl_thanks
+fun templateName(t: OverlayTemplate): Int = when (t) {
+    OverlayTemplate.Title -> R.string.tpl_title
+    OverlayTemplate.NameTitle -> R.string.tpl_name
+    OverlayTemplate.Promo -> R.string.tpl_promo
+    OverlayTemplate.LiveClock -> R.string.tpl_live_clock
+    OverlayTemplate.StartingSoon -> R.string.tpl_starting
+    OverlayTemplate.BeRightBack -> R.string.tpl_brb
+    OverlayTemplate.ThankYou -> R.string.tpl_thanks
 }
 
 /** Simpan & panggil preset kamera. */
@@ -159,7 +165,7 @@ fun CameraPresetSection(viewModel: StudioViewModel) {
                 title = p.name,
                 onClick = { viewModel.applyCameraPreset(p) },
                 trailing = {
-                    DockIcon(androidx.compose.material.icons.Icons.Outlined.Close, stringResource(R.string.action_delete)) {
+                    DockIcon(Icons.Outlined.Close, stringResource(R.string.action_delete)) {
                         viewModel.deleteCameraPreset(p.name)
                     }
                 },
@@ -177,17 +183,17 @@ fun CameraPresetSection(viewModel: StudioViewModel) {
                 }, height = 32.dp)
             }
         } else {
-            ListRow(title = stringResource(R.string.cam_preset_save), icon = androidx.compose.material.icons.Icons.Outlined.Add,
+            ListRow(title = stringResource(R.string.cam_preset_save), icon = Icons.Outlined.Add,
                 onClick = { naming = true })
         }
     }
 }
 
-fun lutName(p: com.yuklive.app.stream.gl.LutPreset): Int = when (p) {
-    com.yuklive.app.stream.gl.LutPreset.Warm -> R.string.lut_warm
-    com.yuklive.app.stream.gl.LutPreset.Cool -> R.string.lut_cool
-    com.yuklive.app.stream.gl.LutPreset.Mono -> R.string.lut_bw
-    com.yuklive.app.stream.gl.LutPreset.Vintage -> R.string.lut_vintage
-    com.yuklive.app.stream.gl.LutPreset.Cinematic -> R.string.lut_cinematic
-    com.yuklive.app.stream.gl.LutPreset.Vivid -> R.string.lut_vivid
+fun lutName(p: LutPreset): Int = when (p) {
+    LutPreset.Warm -> R.string.lut_warm
+    LutPreset.Cool -> R.string.lut_cool
+    LutPreset.Mono -> R.string.lut_bw
+    LutPreset.Vintage -> R.string.lut_vintage
+    LutPreset.Cinematic -> R.string.lut_cinematic
+    LutPreset.Vivid -> R.string.lut_vivid
 }

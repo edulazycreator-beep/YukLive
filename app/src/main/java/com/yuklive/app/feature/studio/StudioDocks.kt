@@ -1,41 +1,17 @@
 package com.yuklive.app.feature.studio
 
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
-import androidx.compose.material.icons.outlined.Radio
-import com.yuklive.app.overlay.isSound
-import androidx.compose.material.icons.outlined.FullscreenExit
-import androidx.compose.material.icons.outlined.Fullscreen
-import androidx.compose.material.icons.outlined.Videocam
-import androidx.compose.material.icons.outlined.Movie
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.VideoCall
-import androidx.compose.material.icons.outlined.CoPresent
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -43,112 +19,161 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ScreenShare
-import androidx.compose.material.icons.outlined.Cameraswitch
-import androidx.compose.material.icons.outlined.BookmarkAdd
-import androidx.compose.material.icons.outlined.Replay
-import com.yuklive.app.overlay.OverlayLayer
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.PictureInPicture
-import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.outlined.PermMedia
-import androidx.compose.material.icons.outlined.ViewWeek
-import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.AddBox
-import androidx.compose.material.icons.outlined.Lan
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.PhoneAndroid
-import androidx.compose.material.icons.outlined.SlowMotionVideo
+import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.automirrored.outlined.Redo
+import androidx.compose.material.icons.automirrored.outlined.ShortText
 import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material.icons.outlined.QrCode2
-import androidx.compose.material.icons.outlined.Scoreboard
-import androidx.compose.material.icons.outlined.Slideshow
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AddBox
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BatteryStd
+import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.Cameraswitch
+import androidx.compose.material.icons.outlined.CoPresent
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FiberManualRecord
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Fullscreen
+import androidx.compose.material.icons.outlined.FullscreenExit
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Lan
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PermMedia
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.PictureInPicture
+import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.Radio
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Scoreboard
+import androidx.compose.material.icons.outlined.ScreenShare
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.automirrored.outlined.ShortText
+import androidx.compose.material.icons.outlined.Slideshow
+import androidx.compose.material.icons.outlined.SlowMotionVideo
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Thermostat
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Usb
+import androidx.compose.material.icons.outlined.VideoCall
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.ViewDay
+import androidx.compose.material.icons.outlined.ViewWeek
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.outlined.ViewDay
 import androidx.compose.material.icons.outlined.Wifi
-import androidx.compose.material.icons.outlined.FiberManualRecord
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.yuklive.app.R
 import com.yuklive.app.audio.AudioChannel
 import com.yuklive.app.audio.MixerState
+import com.yuklive.app.audio.SoundBoardState
 import com.yuklive.app.core.destination.DestinationState
+import com.yuklive.app.core.device.NetworkUtils
 import com.yuklive.app.core.settings.SourceKind
 import com.yuklive.app.core.settings.StreamOrientation
 import com.yuklive.app.core.settings.StreamSettings
 import com.yuklive.app.core.settings.TransitionType
 import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.OverlayDocument
+import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.Scene
+import com.yuklive.app.overlay.isSound
 import com.yuklive.app.stream.EngineState
 import com.yuklive.app.stream.NetworkQuality
+import com.yuklive.app.stream.RemoteState
 import com.yuklive.app.stream.StreamPhase
 import com.yuklive.app.stream.StreamStats
+import com.yuklive.app.stream.gl.PreviewPerf
+import com.yuklive.app.ui.components.BitrateField
 import com.yuklive.app.ui.components.BlinkingDot
+import com.yuklive.app.ui.components.FitText
 import com.yuklive.app.ui.components.HairlineDivider
 import com.yuklive.app.ui.components.LabeledSlider
 import com.yuklive.app.ui.components.ListRow
 import com.yuklive.app.ui.components.PillButton
 import com.yuklive.app.ui.components.PillToggle
 import com.yuklive.app.ui.components.PillVariant
+import com.yuklive.app.ui.components.RecordLiveButtons
 import com.yuklive.app.ui.components.ScrollPills
 import com.yuklive.app.ui.components.SectionHeader
 import com.yuklive.app.ui.components.StatusBadge
 import com.yuklive.app.ui.components.StatusBanner
 import com.yuklive.app.ui.components.ToggleRow
 import com.yuklive.app.ui.components.YukLabel
+import com.yuklive.app.ui.components.YukSlider
+import com.yuklive.app.ui.components.bitrateLabel
 import com.yuklive.app.ui.theme.Dimens
 import com.yuklive.app.ui.theme.PillShape
+import com.yuklive.app.ui.theme.SharpShape
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
 import com.yuklive.app.ui.util.formatDuration
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.log10
 import kotlin.math.roundToInt
 
 enum class DockTab { Scenes, Overlay, Audio, Controls }
@@ -235,7 +260,7 @@ fun StudioStatusBar(
     /** Mode AI: [aiOn] = ada fitur AI yang sedang menyala. */
     aiOn: Boolean = false,
     onAi: (() -> Unit)? = null,
-    perf: com.yuklive.app.stream.gl.PreviewPerf = com.yuklive.app.stream.gl.PreviewPerf(),
+    perf: PreviewPerf = PreviewPerf(),
     /** Panggung besar: panel dan kontrol di bawah panggung ditutup. */
     big: Boolean = false,
     onBig: (Boolean) -> Unit = {},
@@ -358,12 +383,12 @@ fun StudioStatusBar(
 }
 
 @Composable
-private fun Stat(text: String, color: androidx.compose.ui.graphics.Color = YukColors.TextSecondary) {
+private fun Stat(text: String, color: Color = YukColors.TextSecondary) {
     Text(text, style = YukType.Mono, color = color)
 }
 
 @Composable
-private fun IconStat(icon: ImageVector, text: String, color: androidx.compose.ui.graphics.Color) {
+private fun IconStat(icon: ImageVector, text: String, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = color, modifier = Modifier.size(15.dp))
         Text(text, style = YukType.Mono, color = color)
@@ -392,7 +417,7 @@ internal fun DockTabs(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                com.yuklive.app.ui.components.FitText(
+                FitText(
                     labels.getValue(t).uppercase(), if (small) YukType.LabelSmall else YukType.Label,
                     if (sel) YukColors.TextPrimary else YukColors.TextSecondary,
                 )
@@ -423,7 +448,7 @@ fun DockHeader(title: String, actions: @Composable () -> Unit = {}) {
 }
 
 @Composable
-fun DockIcon(icon: ImageVector, label: String, enabled: Boolean = true, size: androidx.compose.ui.unit.Dp = 48.dp, onClick: () -> Unit) {
+fun DockIcon(icon: ImageVector, label: String, enabled: Boolean = true, size: Dp = 48.dp, onClick: () -> Unit) {
     Box(
         Modifier.size(size).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -462,7 +487,7 @@ fun ScenesPanel(
                     if (doc.scenes.size > 1) {
                         StudioMenuItem(stringResource(R.string.action_move_up)) { menu = false; onMove(editing.id, true) }
                         StudioMenuItem(stringResource(R.string.action_move_down)) { menu = false; onMove(editing.id, false) }
-                        androidx.compose.material3.HorizontalDivider(color = YukColors.Border)
+                        HorizontalDivider(color = YukColors.Border)
                         StudioMenuItem(stringResource(R.string.action_delete), danger = true) { menu = false; onDelete(editing.id) }
                     }
                 }
@@ -494,26 +519,26 @@ fun ScenesPanel(
 /** Menu kecil bersudut tajam di Studio. */
 @Composable
 internal fun StudioMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    androidx.compose.material3.DropdownMenu(
+    DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         containerColor = YukColors.Surface,
-        shape = com.yuklive.app.ui.theme.SharpShape,
-        border = androidx.compose.foundation.BorderStroke(1.dp, YukColors.BorderStrong),
+        shape = SharpShape,
+        border = BorderStroke(1.dp, YukColors.BorderStrong),
         content = content,
     )
 }
 
 @Composable
 internal fun StudioMenuItem(text: String, danger: Boolean = false, onClick: () -> Unit) {
-    androidx.compose.material3.DropdownMenuItem(
+    DropdownMenuItem(
         text = { Text(text, style = YukType.Body, color = if (danger) YukColors.Live else YukColors.TextPrimary) },
         onClick = onClick,
     )
 }
 
 @Composable
-private fun SceneTag(text: String, color: androidx.compose.ui.graphics.Color) {
+private fun SceneTag(text: String, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 6.dp)) {
         Box(Modifier.size(6.dp).background(color, PillShape))
         Spacer(Modifier.width(4.dp))
@@ -529,7 +554,7 @@ enum class SourceAction {
     ToTop, Up, Down, ToBottom, ToggleVisible, ToggleLock, MoveToScene, CopyToScene, Delete,
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SourcesPanel(
     title: String,
@@ -585,11 +610,11 @@ fun SourcesPanel(
             Column(Modifier.fillMaxWidth().padding(Dimens.S2), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(stringResource(R.string.dock_empty), style = YukType.BodySmall, color = YukColors.TextSecondary)
                 Spacer(Modifier.height(Dimens.S1))
-                com.yuklive.app.ui.components.PillButton(stringResource(R.string.add_input), onClick = onAdd, icon = Icons.Outlined.Add, height = 40.dp)
+                PillButton(stringResource(R.string.add_input), onClick = onAdd, icon = Icons.Outlined.Add, height = 40.dp)
             }
         }
         // Menekan bagian kosong di bawah daftar melepas pilihan; tekanan di barisnya sudah ditangani baris itu sendiri.
-        val clear by androidx.compose.runtime.rememberUpdatedState(onSelect)
+        val clear by rememberUpdatedState(onSelect)
         LazyColumn(Modifier.fillMaxWidth().weight(1f).pointerInput(Unit) { detectTapGestures { clear(null) } }) {
             items(items, key = { it.key }) { item ->
                 val sel = item.key == selectedKey
@@ -713,7 +738,7 @@ private fun SourceMenu(
             entry(R.string.action_move_down, SourceAction.Down)
             entry(R.string.menu_to_bottom, SourceAction.ToBottom)
         }
-        androidx.compose.material3.HorizontalDivider(color = YukColors.Border)
+        HorizontalDivider(color = YukColors.Border)
         entry(R.string.dock_toggle_visible, SourceAction.ToggleVisible)
         if (visual) entry(R.string.dock_toggle_lock, SourceAction.ToggleLock)
         if (layer != null && !locked) entry(R.string.action_delete, SourceAction.Delete, danger = true)
@@ -770,7 +795,7 @@ fun AudioPanel(
     onNoiseMode: (Boolean, Boolean) -> Unit,
     noiseAiAvailable: Boolean,
     onLimiter: (Boolean) -> Unit,
-    sounds: com.yuklive.app.audio.SoundBoardState,
+    sounds: SoundBoardState,
     onPlaySound: (Int) -> Unit,
     onRemoveSound: (Int) -> Unit,
     onAddSound: () -> Unit,
@@ -810,11 +835,11 @@ fun AudioPanel(
                     }
                     Spacer(Modifier.height(6.dp))
                     ChannelMeter({ if (mixer.masterMuted) 0f else level(ch) })
-                    com.yuklive.app.ui.components.YukSlider(value = cs.gain, onValueChange = { onGain(ch, it) }, valueRange = 0f..2f)
+                    YukSlider(value = cs.gain, onValueChange = { onGain(ch, it) }, valueRange = 0f..2f)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.mixer_pan), style = YukType.LabelSmall, color = YukColors.TextSecondary)
-                        com.yuklive.app.ui.components.YukSlider(
-                            value = cs.pan, onValueChange = { v -> onPan(ch, if (kotlin.math.abs(v) < 0.06f) 0f else v) },
+                        YukSlider(
+                            value = cs.pan, onValueChange = { v -> onPan(ch, if (abs(v) < 0.06f) 0f else v) },
                             valueRange = -1f..1f, modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                         )
                         Text(panLabel(cs.pan), style = YukType.Mono, color = YukColors.TextSecondary,
@@ -918,7 +943,7 @@ fun AudioPanel(
                 Column(Modifier.padding(horizontal = Dimens.S2)) {
                     LabeledSlider(stringResource(R.string.audio_comp_threshold), "${mixer.compThresholdDb.roundToInt()} dB",
                         mixer.compThresholdDb, onCompThreshold, valueRange = -40f..0f)
-                    LabeledSlider(stringResource(R.string.audio_comp_ratio), String.format(java.util.Locale.US, "%.1f:1", mixer.compRatio),
+                    LabeledSlider(stringResource(R.string.audio_comp_ratio), String.format(Locale.US, "%.1f:1", mixer.compRatio),
                         mixer.compRatio, onCompRatio, valueRange = 1f..10f)
                 }
             }
@@ -944,7 +969,7 @@ fun ControlsPanel(
     prompterOn: Boolean = false,
     onPrompter: (Boolean) -> Unit = {},
     onEditPrompter: () -> Unit = {},
-    remote: com.yuklive.app.stream.RemoteState = com.yuklive.app.stream.RemoteState(),
+    remote: RemoteState = RemoteState(),
     onRemote: (Boolean) -> Unit = {},
     scenes: List<Scene> = emptyList(),
     /** Papan skor yang bisa diubah langsung dari sini. */
@@ -961,7 +986,7 @@ fun ControlsPanel(
     var bitrateOpen by remember { mutableStateOf(false) }
     if (bitrateOpen) StudioSheet(stringResource(R.string.settings_video_bitrate), { bitrateOpen = false }) {
         // Bisa diganti kapan saja, juga saat sedang live.
-        com.yuklive.app.ui.components.BitrateField(
+        BitrateField(
             s.videoBitrateKbps, onBitrate, StreamSettings.BitrateOptions, StreamSettings.MinVideoBitrate..StreamSettings.MaxVideoBitrate,
             StreamSettings.recommendedBitrate(s.resolution, s.fps),
         )
@@ -1026,7 +1051,7 @@ fun ControlsPanel(
                         if (remote.url == null) {
                             Text(stringResource(R.string.remote_no_wifi), style = YukType.BodySmall, color = YukColors.Warning)
                         } else {
-                            val qr = remember(remote.url) { com.yuklive.app.core.device.NetworkUtils.qrBitmap(remote.url, 360) }
+                            val qr = remember(remote.url) { NetworkUtils.qrBitmap(remote.url, 360) }
                             qr?.let {
                                 androidx.compose.foundation.Image(it.asImageBitmap(), null, Modifier.size(150.dp))
                                 Spacer(Modifier.height(Dimens.S1))
@@ -1103,7 +1128,7 @@ fun ControlsPanel(
             Spacer(Modifier.height(Dimens.S1))
             Group {
                 ListRow(
-                    stringResource(R.string.settings_video_bitrate), value = com.yuklive.app.ui.components.bitrateLabel(s.videoBitrateKbps),
+                    stringResource(R.string.settings_video_bitrate), value = bitrateLabel(s.videoBitrateKbps),
                     showChevron = true, onClick = { bitrateOpen = true },
                 )
             }
@@ -1125,7 +1150,7 @@ fun ControlsPanel(
 }
 
 /** Bagian yang dibuka-tutup di tab Kontrol tetap seperti terakhir selama aplikasi hidup. */
-private val openFolds = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+private val openFolds = mutableStateMapOf<String, Boolean>()
 
 @Composable
 private fun Fold(key: String, title: Int, initial: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
@@ -1166,7 +1191,7 @@ fun StudioFooter(
 ) {
     Column(modifier.background(YukColors.Black)) {
         HairlineDivider()
-        com.yuklive.app.ui.components.RecordLiveButtons(
+        RecordLiveButtons(
             recording = engine.recording,
             recordText = if (engine.recording) formatDuration(recordElapsed) else stringResource(R.string.action_record),
             onRecord = onRecord,
@@ -1193,10 +1218,10 @@ fun SceneChips(
 ) {
     // Tombol scene yang dipilih digeser ke bagian yang terlihat, juga kalau dipilih dari tempat lain.
     val active = if (studioMode) editingId else programId
-    val shown = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    val shown = remember { BringIntoViewRequester() }
     val scroll = rememberScrollState()
     // Lebar barisnya baru diketahui setelah tersusun, dan berubah saat panel atau tombol live muncul.
-    androidx.compose.runtime.LaunchedEffect(active, scenes.size, scroll.maxValue) { shown.bringIntoView() }
+    LaunchedEffect(active, scenes.size, scroll.maxValue) { shown.bringIntoView() }
     Row(
         modifier.fadingEnd(scroll).horizontalScroll(scroll).padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1256,23 +1281,23 @@ fun BitrateSparkline(stats: StreamStats, modifier: Modifier = Modifier) {
         val pts = stats.history
         val top = maxOf(stats.targetBitrateKbps, pts.maxOrNull() ?: 0, 1).toFloat() * 1.1f
         val ty = size.height * (1f - stats.targetBitrateKbps / top)
-        drawLine(YukColors.BorderStrong, androidx.compose.ui.geometry.Offset(0f, ty), androidx.compose.ui.geometry.Offset(size.width, ty),
-            strokeWidth = 1f, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4f, 4f)))
+        drawLine(YukColors.BorderStrong, Offset(0f, ty), Offset(size.width, ty),
+            strokeWidth = 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)))
         if (pts.size < 2) return@Canvas
         val step = size.width / 59f
         val start = size.width - step * (pts.size - 1)
-        val path = androidx.compose.ui.graphics.Path()
+        val path = Path()
         pts.forEachIndexed { i, v ->
             val x = start + i * step
             val y = size.height * (1f - v / top)
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
-        drawPath(path, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
+        drawPath(path, color, style = Stroke(width = 1.5.dp.toPx()))
     }
 }
 
 /** Tombol efek suara: tap = putar/berhenti, tekan lama = hapus. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SoundPadButton(title: String, playing: Boolean, onPlay: () -> Unit, onRemove: () -> Unit, modifier: Modifier) {
     Box(
@@ -1291,15 +1316,15 @@ private fun SoundPadButton(title: String, playing: Boolean, onPlay: () -> Unit, 
 }
 
 private fun gainDb(g: Float): String =
-    if (g <= 0.001f) "-∞ dB" else String.format(java.util.Locale.US, "%+.1f dB", 20f * kotlin.math.log10(g))
+    if (g <= 0.001f) "-∞ dB" else String.format(Locale.US, "%+.1f dB", 20f * log10(g))
 
 private fun panLabel(p: Float): String = when {
-    kotlin.math.abs(p) < 0.05f -> "C"
+    abs(p) < 0.05f -> "C"
     p < 0 -> "L${(-p * 100).roundToInt()}"
     else -> "R${(p * 100).roundToInt()}"
 }
 
-private fun snapEq(v: Float): Float = if (kotlin.math.abs(v) < 0.6f) 0f else (v * 2).roundToInt() / 2f
+private fun snapEq(v: Float): Float = if (abs(v) < 0.6f) 0f else (v * 2).roundToInt() / 2f
 
 private fun eqLabel(db: Float): String =
-    if (db == 0f) "0 dB" else String.format(java.util.Locale.US, "%+.1f dB", db)
+    if (db == 0f) "0 dB" else String.format(Locale.US, "%+.1f dB", db)

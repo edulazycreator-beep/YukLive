@@ -10,11 +10,12 @@ import android.graphics.RectF
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import com.yuklive.app.stream.gl.StillFrame
+import com.yuklive.app.video.MediaVideoSource
+import kotlin.math.max
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.max
 
 /**
  * Gambar diam untuk source "Gambar / Video" yang tidak sedang tayang. File video tidak diputar di
@@ -44,7 +45,7 @@ class MediaStills(
 
     private fun load(u: String): Bitmap? {
         val uri = Uri.parse(u)
-        val video = com.yuklive.app.video.MediaVideoSource.isVideo(context, u)
+        val video = MediaVideoSource.isVideo(context, u)
         val src = (if (video) videoFrame(uri) else image(uri)) ?: return null
         val out = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)

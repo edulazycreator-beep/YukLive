@@ -26,6 +26,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -99,7 +100,7 @@ fun MultiviewStage(
         onDispose { host.onActive(false) }
     }
     var lastTap by remember { mutableLongStateOf(0L) }
-    var lastTapId by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var lastTapId by remember { mutableStateOf<String?>(null) }
     val onTile: (String) -> Unit = { id ->
         val t = SystemClock.elapsedRealtime()
         if (studioMode && id == lastTapId && t - lastTap < DOUBLE_TAP_MS) {

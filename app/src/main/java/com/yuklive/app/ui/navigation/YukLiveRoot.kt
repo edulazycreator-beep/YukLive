@@ -1,9 +1,5 @@
 package com.yuklive.app.ui.navigation
 
-import com.yuklive.app.feature.license.ProHost
-import com.yuklive.app.feature.license.LocalLicense
-import com.yuklive.app.core.license.LicenseManager
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -12,6 +8,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -24,20 +21,26 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.yuklive.app.stream.StreamEngine
+import com.yuklive.app.core.license.LicenseManager
+import com.yuklive.app.feature.camera.CameraModeScreen
 import com.yuklive.app.feature.destinations.DestinationsScreen
 import com.yuklive.app.feature.home.HomeScreen
+import com.yuklive.app.feature.license.LicenseScreen
+import com.yuklive.app.feature.license.LocalLicense
+import com.yuklive.app.feature.license.ProHost
+import com.yuklive.app.feature.project.ProjectHost
 import com.yuklive.app.feature.settings.SettingsScreen
 import com.yuklive.app.feature.studio.StudioScreen
 import com.yuklive.app.feature.subtitle.SubtitleScreen
+import com.yuklive.app.stream.StreamEngine
 import com.yuklive.app.ui.theme.Motion
 import com.yuklive.app.ui.theme.YukColors
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import javax.inject.Inject
 
 @HiltViewModel
 class RootViewModel @Inject constructor(
@@ -76,7 +79,7 @@ fun YukLiveRoot(viewModel: RootViewModel = hiltViewModel()) {
         },
     ) { padding ->
         YukNavHost(navController, Modifier.padding(padding))
-        com.yuklive.app.feature.project.ProjectHost()
+        ProjectHost()
         ProHost(onOpenPlans = { navController.navigate(Routes.LICENSE) { launchSingleTop = true } })
     }
     }
@@ -122,8 +125,8 @@ private fun YukNavHost(navController: NavHostController, modifier: Modifier) {
             SettingsScreen(onOpenLicense = { navController.navigate(Routes.LICENSE) })
         }
         composable(Routes.SUBTITLE) { SubtitleScreen(onBack = back) }
-        composable(Routes.CAMERA_MODE) { com.yuklive.app.feature.camera.CameraModeScreen(onBack = back) }
+        composable(Routes.CAMERA_MODE) { CameraModeScreen(onBack = back) }
         composable(Routes.DESTINATIONS) { DestinationsScreen(onBack = back) }
-        composable(Routes.LICENSE) { com.yuklive.app.feature.license.LicenseScreen(onBack = back) }
+        composable(Routes.LICENSE) { LicenseScreen(onBack = back) }
     }
 }

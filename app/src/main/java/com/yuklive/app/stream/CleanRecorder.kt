@@ -1,6 +1,7 @@
 package com.yuklive.app.stream
 
 import android.content.Context
+import android.view.Surface
 import com.pedro.common.ConnectChecker
 import com.pedro.common.VideoCodec
 import com.pedro.encoder.input.audio.GetMicrophoneData
@@ -8,11 +9,14 @@ import com.pedro.encoder.input.sources.audio.AudioSource
 import com.pedro.library.base.recording.RecordController
 import com.pedro.library.generic.GenericStream
 import com.yuklive.app.audio.AudioMixer
+import com.yuklive.app.core.device.EncoderSupport
 import com.yuklive.app.core.settings.StreamOrientation
 import com.yuklive.app.core.settings.StreamSettings
 import com.yuklive.app.core.settings.VideoCodecOption
 import com.yuklive.app.stream.gl.DrawItem
+import com.yuklive.app.stream.gl.FrameDropper
 import com.yuklive.app.stream.gl.FrameMark
+import com.yuklive.app.stream.gl.PipelineGate
 import com.yuklive.app.stream.gl.SceneFilter
 import com.yuklive.app.stream.gl.VideoInput
 import com.yuklive.app.stream.gl.VideoPlacement
@@ -34,14 +38,14 @@ class CleanRecorder @Inject constructor(
     private val store: RecordingStore,
 ) {
     /** Dihubungkan oleh StreamEngine: daftarkan/lepaskan permukaan umpan di pipeline utama. */
-    var onFeedSurface: ((android.view.Surface?, Int, Int) -> Unit)? = null
+    var onFeedSurface: ((Surface?, Int, Int) -> Unit)? = null
 
     private var feedSize = 1920 to 1080
-    private var feedSurface: android.view.Surface? = null
+    private var feedSurface: Surface? = null
     private val feed = VideoInput { tex ->
         tex.setDefaultBufferSize(feedSize.first, feedSize.second)
         feedSurface?.release()
-        val s = android.view.Surface(tex)
+        val s = Surface(tex)
         feedSurface = s
         onFeedSurface?.invoke(s, feedSize.first, feedSize.second)
     }
@@ -78,7 +82,7 @@ class CleanRecorder @Inject constructor(
     }
 
     private var stream: GenericStream? = null
-    private val gate = com.yuklive.app.stream.gl.PipelineGate { stream }
+    private val gate = PipelineGate { stream }
     private var file: File? = null
     private var target: RecordingStore.Target? = null
     private val direct = DirectRecordController()
@@ -102,7 +106,7 @@ class CleanRecorder @Inject constructor(
         feedSize = st.outputWidth to st.outputHeight
         s.setVideoCodec(if (st.codec == VideoCodecOption.H265) VideoCodec.H265 else VideoCodec.H264)
         val ok = runCatching {
-            val high = if (st.codec == VideoCodecOption.H264) com.yuklive.app.core.device.EncoderSupport.highProfile else -1
+            val high = if (st.codec == VideoCodecOption.H264) EncoderSupport.highProfile else -1
             listOf(high, -1).distinct().any { profile ->
                 s.prepareVideo(
                     width = st.resolution.width, height = st.resolution.height,
@@ -118,7 +122,7 @@ class CleanRecorder @Inject constructor(
             gl.clearFilters()
             gl.addFilter(mark)
             gl.addFilter(scene)
-            scene.dropper = com.yuklive.app.stream.gl.FrameDropper(gl)
+            scene.dropper = FrameDropper(gl)
             scene.setItems(listOf(DrawItem("feed", feed, VideoPlacement())))
             direct.target = to?.file?.fileDescriptor
             s.startRecord(fallback.absolutePath) { _: RecordController.Status -> }

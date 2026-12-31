@@ -1,9 +1,12 @@
 package com.yuklive.app.feature.studio
 
-import com.yuklive.app.overlay.isSound
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,8 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -26,12 +27,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yuklive.app.R
+import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.OverlayRenderer
-import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.Scene
 import com.yuklive.app.overlay.isEmpty
 import com.yuklive.app.overlay.isEmptySlot
+import com.yuklive.app.overlay.isSound
 import com.yuklive.app.ui.components.PillButton
 import com.yuklive.app.ui.theme.PillShape
 import com.yuklive.app.ui.theme.YukColors
@@ -74,7 +76,7 @@ internal fun DrawScope.drawNoInput(scene: Scene, renderer: OverlayRenderer, with
     }
 }
 
-private fun DrawScope.drawSlot(canvas: android.graphics.Canvas, r: RectF, radius: Float, withButton: Boolean) {
+private fun DrawScope.drawSlot(canvas: Canvas, r: RectF, radius: Float, withButton: Boolean) {
     slotPaint.style = Paint.Style.FILL
     slotPaint.color = YukColors.Surface.toArgb()
     canvas.drawRoundRect(r, radius, radius, slotPaint)
@@ -176,7 +178,7 @@ internal fun DrawScope.drawMeasure(r: RectF, output: Pair<Int, Int>) {
     val parts = listOf("← $l" to "↑ $t", "$rt →" to "↑ $t", "← $l" to "↓ $b", "$rt →" to "↓ $b")
     val widths = FloatArray(4) { measureText.measureText(parts[it].first) + space + measureText.measureText(parts[it].second) + padIn * 2 }
     val pos = placeCornerLabels(r.left, r.top, r.right, r.bottom, widths, lineH, 6.dp.toPx(), size.width, size.height)
-    val white = android.graphics.Color.WHITE
+    val white = Color.WHITE
     val even = 0xFF34C759.toInt()
     drawIntoCanvas { c ->
         val canvas = c.nativeCanvas

@@ -1,11 +1,11 @@
 package com.yuklive.app.feature.studio
 
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.compose.rememberLauncherForActivityResult
-import android.provider.Settings
-import android.net.Uri
-import android.content.Intent
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -80,7 +81,7 @@ internal fun UsbProperties(vm: StudioViewModel) {
 }
 
 @Composable
-private fun status(uvc: UvcState): Pair<String, androidx.compose.ui.graphics.Color> {
+private fun status(uvc: UvcState): Pair<String, Color> {
     val name = uvc.deviceName.orEmpty()
     return when {
         uvc.problem == UvcProblem.Denied -> stringResource(R.string.msg_usb_permission) to YukColors.Live

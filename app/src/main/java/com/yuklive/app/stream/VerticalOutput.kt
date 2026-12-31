@@ -1,20 +1,26 @@
 package com.yuklive.app.stream
 
-import com.yuklive.app.core.destination.RoutePlan
 import android.content.Context
+import android.view.Surface
 import com.pedro.common.ConnectChecker
+import com.pedro.common.VideoCodec
 import com.pedro.encoder.input.audio.GetMicrophoneData
+import com.pedro.encoder.input.gl.render.RenderMode
 import com.pedro.encoder.input.sources.audio.AudioSource
 import com.yuklive.app.audio.AudioMixer
+import com.yuklive.app.core.destination.RoutePlan
+import com.yuklive.app.core.device.EncoderSupport
 import com.yuklive.app.core.settings.StreamSettings
 import com.yuklive.app.core.settings.TransitionType
 import com.yuklive.app.core.settings.VideoCodecOption
-import com.pedro.common.VideoCodec
 import com.yuklive.app.overlay.LayerType
+import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.OverlayRenderer
 import com.yuklive.app.overlay.OverlayRepository
 import com.yuklive.app.stream.gl.DrawItem
+import com.yuklive.app.stream.gl.FrameDropper
 import com.yuklive.app.stream.gl.FrameMark
+import com.yuklive.app.stream.gl.PipelineGate
 import com.yuklive.app.stream.gl.SceneFilter
 import com.yuklive.app.stream.gl.SceneMix
 import com.yuklive.app.stream.gl.VideoInput
@@ -24,6 +30,9 @@ import com.yuklive.app.subtitle.SubtitleEngine
 import com.yuklive.app.subtitle.SubtitleRenderer
 import com.yuklive.app.video.ClockSource
 import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Provider
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,9 +41,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
-import javax.inject.Provider
-import javax.inject.Singleton
 
 enum class VerticalPhase { Idle, Connecting, Live, Failed }
 
@@ -62,14 +68,14 @@ class VerticalOutput @Inject constructor(
     val compositor = StreamCompositor(overlayRepo, rendererProvider.get(), subtitleEngine, subtitleRendererProvider.get())
         .apply { vertical = true }.also {
             // Sama seperti pipeline utama: overlay di layar HP digambar langsung oleh Studio.
-            it.filter.renderMode = com.pedro.encoder.input.gl.render.RenderMode.OUTPUT
+            it.filter.renderMode = RenderMode.OUTPUT
             it.filter.reuse = mark.Reuse()
         }
 
     /** Dihubungkan oleh StreamEngine: daftarkan/lepaskan permukaan umpan di pipeline utama. */
-    var onFeedSurface: ((android.view.Surface?, Int, Int) -> Unit)? = null
+    var onFeedSurface: ((Surface?, Int, Int) -> Unit)? = null
 
-    private var feedSurface: android.view.Surface? = null
+    private var feedSurface: Surface? = null
 
     /** Sebesar gambar Program (maks 1080p): 9:16 hanya memakai sebagian lebarnya, jadi jangan dikecilkan dulu. */
     private var feedSize = 1280 to 720
@@ -77,7 +83,7 @@ class VerticalOutput @Inject constructor(
         val (w, h) = feedSize
         tex.setDefaultBufferSize(w, h)
         feedSurface?.release()
-        val s = android.view.Surface(tex)
+        val s = Surface(tex)
         feedSurface = s
         onFeedSurface?.invoke(s, w, h)
     }
@@ -112,7 +118,7 @@ class VerticalOutput @Inject constructor(
     }
 
     private var stream: LiveStream? = null
-    private val gate = com.yuklive.app.stream.gl.PipelineGate { stream }
+    private val gate = PipelineGate { stream }
     private var prepared: StreamSettings? = null
     private var plan: RoutePlan? = null
     private var retries = 0
@@ -163,7 +169,7 @@ class VerticalOutput @Inject constructor(
         prepared = null
         s.setVideoCodec(if (st.codec == VideoCodecOption.H265) VideoCodec.H265 else VideoCodec.H264)
         val ok = runCatching {
-            val high = if (st.codec == VideoCodecOption.H264) com.yuklive.app.core.device.EncoderSupport.highProfile else -1
+            val high = if (st.codec == VideoCodecOption.H264) EncoderSupport.highProfile else -1
             listOf(high, -1).distinct().any { profile ->
                 s.prepareVideo(
                     width = st.resolution.width, height = st.resolution.height,
@@ -182,16 +188,16 @@ class VerticalOutput @Inject constructor(
         gl.clearFilters()
         gl.addFilter(mark)
         gl.addFilter(scene)
-        scene.dropper = com.yuklive.app.stream.gl.FrameDropper(gl)
+        scene.dropper = FrameDropper(gl)
         gl.addFilter(compositor.filter)
         compositor.invalidate()
         applyLayout()
     }
 
-    private var dragged: com.yuklive.app.overlay.OverlayLayer? = null
+    private var dragged: OverlayLayer? = null
 
     /** Layer yang sedang digeser di tab 9:16; null = selesai. */
-    fun drag(l: com.yuklive.app.overlay.OverlayLayer?) {
+    fun drag(l: OverlayLayer?) {
         val before = dragged
         dragged = l
         compositor.dragged = l

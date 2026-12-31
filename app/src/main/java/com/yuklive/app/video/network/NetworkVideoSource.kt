@@ -12,6 +12,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.rtmp.RtmpDataSource
@@ -264,7 +265,7 @@ class NetworkVideoSource internal constructor(
             scheduleReconnect()
         }
 
-        override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
             report { it.copy(videoWidth = videoSize.width, videoHeight = videoSize.height) }
         }
     }

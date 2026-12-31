@@ -1,8 +1,11 @@
 package com.yuklive.app.core.device
 
+import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
+import android.os.Build
 import com.yuklive.app.core.settings.Resolution
+import java.util.Locale
 
 /** Cek kemampuan encoder hardware HP (untuk menyembunyikan opsi yang tidak didukung). */
 object EncoderSupport {
@@ -33,7 +36,7 @@ object EncoderSupport {
         }
     }
 
-    private fun fits(caps: android.media.MediaCodecInfo.VideoCapabilities, w: Int, h: Int): Boolean {
+    private fun fits(caps: MediaCodecInfo.VideoCapabilities, w: Int, h: Int): Boolean {
         val aw = align(w, caps.widthAlignment)
         val ah = align(h, caps.heightAlignment)
         return caps.supportedWidths.contains(aw) && caps.supportedHeights.contains(ah) &&
@@ -44,11 +47,11 @@ object EncoderSupport {
 
     private fun encoders(mime: String) = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
         .filter { info -> info.isEncoder && info.supportedTypes.any { it.equals(mime, true) } }
-        .filter { android.os.Build.VERSION.SDK_INT < 29 || it.isHardwareAccelerated }
+        .filter { Build.VERSION.SDK_INT < 29 || it.isHardwareAccelerated }
 
     /** Profil H.264 High: gambar lebih tajam di bitrate yang sama. -1 = biarkan HP memilih. */
     val highProfile: Int by lazy {
-        val high = android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh
+        val high = MediaCodecInfo.CodecProfileLevel.AVCProfileHigh
         val ok = runCatching {
             encoders(MediaFormat.MIMETYPE_VIDEO_AVC).any { info ->
                 info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).profileLevels.any { it.profile == high }
@@ -74,7 +77,7 @@ object EncoderSupport {
     /** Perkiraan kuota per jam, mis. "2,0 GB". */
     fun dataPerHour(videoKbps: Int, audioKbps: Int): String {
         val gb = (videoKbps + audioKbps) * 3600.0 / 8 / 1_000_000
-        return if (gb >= 1) String.format(java.util.Locale.getDefault(), "%.1f GB", gb)
-        else String.format(java.util.Locale.getDefault(), "%.0f MB", gb * 1000)
+        return if (gb >= 1) String.format(Locale.getDefault(), "%.1f GB", gb)
+        else String.format(Locale.getDefault(), "%.0f MB", gb * 1000)
     }
 }
