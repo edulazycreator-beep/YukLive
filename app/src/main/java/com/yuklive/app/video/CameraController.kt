@@ -80,6 +80,17 @@ data class CameraUiState(
 internal fun pickFpsRange(ranges: List<Pair<Int, Int>>, target: Int): Pair<Int, Int>? =
     ranges.filter { it.second <= target }.maxWithOrNull(compareBy({ it.second }, { it.first })) ?: ranges.minWithOrNull(compareBy({ it.second }, { -it.first }))
 
+/** Perkiraan gain RGB untuk suhu warna (Kelvin): makin rendah = kompensasi lampu kuning. */
+internal fun kelvinGains(k: Int): FloatArray {
+    val t = k.coerceIn(2000, 10000) / 100.0
+    val r = if (t <= 66) 255.0 else (329.698727446 * Math.pow(t - 60, -0.1332047592)).coerceIn(0.0, 255.0)
+    val g = if (t <= 66) (99.4708025861 * Math.log(t) - 161.1195681661).coerceIn(0.0, 255.0)
+    else (288.1221695283 * Math.pow(t - 60, -0.0755148492)).coerceIn(0.0, 255.0)
+    val b = if (t >= 66) 255.0 else if (t <= 19) 0.0 else (138.5177312231 * Math.log(t - 10) - 305.0447927307).coerceIn(1.0, 255.0)
+    // Gain = kebalikan warna sumber cahaya, dinormalisasi ke hijau.
+    return floatArrayOf((g / r).toFloat().coerceIn(0.5f, 4f), 1f, (g / b).toFloat().coerceIn(0.5f, 4f))
+}
+
 /** Kecepatan zoom halus dalam kelipatan dua per detik (1 = dari 1x ke 2x dalam sekitar satu detik). */
 enum class ZoomSpeed(val octavesPerSecond: Float) { Slow(0.22f), Medium(0.6f), Fast(1.6f) }
 
@@ -475,17 +486,6 @@ class CameraController @Inject constructor(
         val most = if (shortest > 0) ((1_000_000_000L + shortest / 2) / shortest).toInt() else Int.MAX_VALUE
         pickFpsRange(ranges.map { it.lower to it.upper }, minOf(targetFps, most))?.let { (lower, upper) -> Range(lower, upper) }
     }.getOrNull()
-
-    /** Perkiraan gain RGB untuk suhu warna (Kelvin): makin rendah = kompensasi lampu kuning. */
-    private fun kelvinGains(k: Int): FloatArray {
-        val t = k.coerceIn(2000, 10000) / 100.0
-        val r = if (t <= 66) 255.0 else (329.698727446 * Math.pow(t - 60, -0.1332047592)).coerceIn(0.0, 255.0)
-        val g = if (t <= 66) (99.4708025861 * Math.log(t) - 161.1195681661).coerceIn(0.0, 255.0)
-        else (288.1221695283 * Math.pow(t - 60, -0.0755148492)).coerceIn(0.0, 255.0)
-        val b = if (t >= 66) 255.0 else if (t <= 19) 0.0 else (138.5177312231 * Math.log(t - 10) - 305.0447927307).coerceIn(1.0, 255.0)
-        // Gain = kebalikan warna sumber cahaya, dinormalisasi ke hijau.
-        return floatArrayOf((g / r).toFloat().coerceIn(0.5f, 4f), 1f, (g / b).toFloat().coerceIn(0.5f, 4f))
-    }
 
     // ---------------------------------------------------------------- Preset
 

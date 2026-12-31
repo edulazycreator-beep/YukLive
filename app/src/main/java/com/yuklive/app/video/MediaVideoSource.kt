@@ -49,7 +49,7 @@ class MediaVideoSource(
     loop: Boolean = true,
     /** Putar ulang gerak lambat: kecepatan, posisi awal, dan tanpa suara. */
     private val speed: Float = 1f,
-    private val startMs: Long = 0L,
+    private var startMs: Long = 0L,
     private val silent: Boolean = false,
     private val onEnded: () -> Unit = {},
 ) : VideoSource(), MediaControl {
@@ -68,6 +68,12 @@ class MediaVideoSource(
             field = value
             player?.repeatMode = if (value) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         }
+
+    /** Dilanjutkan dari posisi terakhir kalau dinyalakan lagi. */
+    var resume = false
+
+    /** Posisi putar sekarang; 0 kalau sudah selesai atau bukan video. */
+    val place: Long get() = player?.takeIf { it.playbackState == Player.STATE_READY || it.playbackState == Player.STATE_BUFFERING }?.currentPosition?.coerceAtLeast(0L) ?: 0L
 
     /** Disiapkan di gambar pertamanya tanpa suara, menunggu scene-nya tayang. */
     override var held: Boolean = false
@@ -99,6 +105,8 @@ class MediaVideoSource(
     /** Ganti file yang diputar (boleh saat berjalan). */
     fun setUri(value: String?) {
         if (value == uri) return
+        // File lain mulai dari awal.
+        if (uri != null) startMs = 0L
         uri = value
         if (running) main.post { restartContent() }
     }
@@ -257,6 +265,7 @@ class MediaVideoSource(
         main.runHere {
             main.removeCallbacks(drawImage)
             if (running) return@runHere // sudah dinyalakan lagi sebelum sempat berhenti
+            if (resume) startMs = place
             releasePlayer()
             audio?.close()
             audio = null

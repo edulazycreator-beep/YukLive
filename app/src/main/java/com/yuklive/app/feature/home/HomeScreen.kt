@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Videocam
@@ -32,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -46,9 +44,6 @@ import com.yuklive.app.core.device.DeviceStatus
 import com.yuklive.app.core.device.DeviceStatusMonitor
 import com.yuklive.app.core.diagnostics.CrashReporter
 import com.yuklive.app.core.live.LiveSessionRepository
-import com.yuklive.app.overlay.OverlayDocument
-import com.yuklive.app.overlay.OverlayRepository
-import com.yuklive.app.stream.StreamEngine
 import com.yuklive.app.ui.components.AppLogo
 import com.yuklive.app.ui.components.BlinkingDot
 import com.yuklive.app.ui.components.HairlineDivider
@@ -77,8 +72,6 @@ import kotlinx.coroutines.launch
 class HomeViewModel @Inject constructor(
     liveSession: LiveSessionRepository,
     private val destinations: DestinationRepository,
-    overlay: OverlayRepository,
-    private val engine: StreamEngine,
     device: DeviceStatusMonitor,
     camera: CameraController,
     uvc: UvcHub,
@@ -97,14 +90,10 @@ class HomeViewModel @Inject constructor(
     val destinationState: StateFlow<DestinationState> = destinations.state
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DestinationState())
 
-    val document: StateFlow<OverlayDocument> = overlay.document
-
     fun selectDestination(id: String) {
         viewModelScope.launch { destinations.select(id) }
     }
 
-    /** Lewat mesin siaran: kalau sedang live di latar, pindahnya memakai transisi seperti dari Studio. */
-    fun activateScene(id: String) = engine.transitionToScene(id)
 }
 
 @Composable
@@ -117,7 +106,6 @@ fun HomeScreen(
 ) {
     val isLive by viewModel.isLive.collectAsStateWithLifecycle()
     val dests by viewModel.destinationState.collectAsStateWithLifecycle()
-    val doc by viewModel.document.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var crashed by rememberSaveable {
         mutableStateOf(CrashReporter.hasUnseen(context))
@@ -263,24 +251,6 @@ fun HomeScreen(
                 }
                 HairlineDivider()
                 ListRow(title = stringResource(R.string.home_manage_destinations), showChevron = true, onClick = onOpenDestinations)
-            }
-        }
-
-        item {
-            SectionHeader(stringResource(R.string.home_section_scenes))
-            RowGroup {
-                doc.scenes.take(4).forEachIndexed { i, s ->
-                    if (i > 0) HairlineDivider()
-                    ListRow(
-                        title = s.name,
-                        subtitle = pluralStringResource(R.plurals.scene_layers, s.layers.size, s.layers.size),
-                        icon = Icons.Outlined.Layers,
-                        onClick = { viewModel.activateScene(s.id) },
-                        trailing = {
-                            if (s.id == doc.activeScene.id) YukLabel(stringResource(R.string.home_active), color = YukColors.TextPrimary)
-                        },
-                    )
-                }
             }
         }
 

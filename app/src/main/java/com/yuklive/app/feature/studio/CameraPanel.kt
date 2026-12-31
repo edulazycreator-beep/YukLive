@@ -2,6 +2,7 @@ package com.yuklive.app.feature.studio
 
 import com.yuklive.app.ui.components.HoldButton
 import com.yuklive.app.video.CameraController
+import com.yuklive.app.video.CameraKnobs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -87,7 +88,7 @@ fun CameraPanel(viewModel: StudioViewModel, onClose: () -> Unit, modifier: Modif
             verticalArrangement = Arrangement.spacedBy(Dimens.S3),
         ) {
             if (!cam.isOpen) StatusBanner(stringResource(R.string.cam_panel_closed), YukColors.Warning)
-            if (cam.lenses.size > 1) Part(R.string.cam_lens) {
+            if (cam.lenses.size > 1) CameraPart(R.string.cam_lens) {
                 ScrollPills(
                     cam.lenses.map { stringResource(lensName(it.kind)) }, cam.lenses.indexOf(cam.selected).coerceAtLeast(0),
                     { viewModel.selectLens(cam.lenses[it]) },
@@ -109,7 +110,7 @@ fun CameraPanel(viewModel: StudioViewModel, onClose: () -> Unit, modifier: Modif
 }
 
 @Composable
-private fun Part(title: Int, value: String? = null, content: @Composable () -> Unit) {
+fun CameraPart(title: Int, value: String? = null, content: @Composable () -> Unit) {
     Column {
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(title), style = YukType.TitleSmall, color = YukColors.TextPrimary, modifier = Modifier.weight(1f))
@@ -135,7 +136,7 @@ private fun EndsSlider(from: Int, to: Int, value: Float, onChange: (Float) -> Un
 private fun ZoomPart(cam: CameraUiState, vm: StudioViewModel) {
     val z = cam.zoomRange
     if (z.endInclusive <= z.start) return
-    Part(R.string.cam_zoom, zoomLabel(cam.zoom)) {
+    CameraPart(R.string.cam_zoom, zoomLabel(cam.zoom)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
             HoldButton("−", stringResource(R.string.cam_zoom_out)) { on -> vm.zoomHold(if (on) -1 else 0) }
             // Skala perkalian, supaya jarak 1x ke 2x sama dengan 2x ke 4x.
@@ -163,11 +164,11 @@ private fun ZoomPart(cam: CameraUiState, vm: StudioViewModel) {
 // =============================================================== Terang, fokus, warna
 
 @Composable
-private fun BrightnessPart(cam: CameraUiState, vm: StudioViewModel) {
+fun BrightnessPart(cam: CameraUiState, vm: CameraKnobs) {
     val r = cam.exposureRange
     if (r.last <= r.first) return
     val v = cam.exposure
-    Part(R.string.cam_brightness, if (cam.manual.exposureManual) null else if (v > 0) "+$v" else "$v") {
+    CameraPart(R.string.cam_brightness, if (cam.manual.exposureManual) null else if (v > 0) "+$v" else "$v") {
         if (cam.manual.exposureManual) {
             Text(stringResource(R.string.cam_brightness_manual), style = YukType.BodySmall, color = YukColors.TextSecondary)
         } else {
@@ -180,12 +181,12 @@ private fun BrightnessPart(cam: CameraUiState, vm: StudioViewModel) {
 }
 
 @Composable
-private fun FocusPart(cam: CameraUiState, vm: StudioViewModel) {
+fun FocusPart(cam: CameraUiState, vm: CameraKnobs) {
     val max = cam.minFocusDiopter
     val manual = cam.manual.focus
     val modes = listOfNotNull(R.string.cam_mode_auto, R.string.cam_focus_lock, if (max > 0f) R.string.cam_mode_manual else null)
     val now = if (manual != null) 2 else if (cam.focusLocked) 1 else 0
-    Part(R.string.cam_focus, manual?.let { focusLabel(it) }) {
+    CameraPart(R.string.cam_focus, manual?.let { focusLabel(it) }) {
         ScrollPills(modes.map { stringResource(it) }, now, { i ->
             when (i) {
                 0 -> {
@@ -206,12 +207,12 @@ private fun FocusPart(cam: CameraUiState, vm: StudioViewModel) {
 }
 
 @Composable
-private fun WhitePart(cam: CameraUiState, vm: StudioViewModel) {
+fun WhitePart(cam: CameraUiState, vm: CameraKnobs) {
     val kelvin = cam.manual.kelvin
     val names = listOf(
         R.string.cam_mode_auto, R.string.wb_daylight, R.string.wb_cloudy, R.string.wb_indoor, R.string.wb_fluorescent, R.string.cam_focus_lock, R.string.cam_mode_manual,
     )
-    Part(R.string.cam_white, kelvin?.let { "${it}K" }) {
+    CameraPart(R.string.cam_white, kelvin?.let { "${it}K" }) {
         ScrollPills(names.map { stringResource(it) }, if (kelvin != null) names.lastIndex else WhiteBalance.entries.indexOf(cam.whiteBalance), { i ->
             if (i == names.lastIndex) vm.setManual { it.copy(kelvin = it.kelvin ?: DEFAULT_KELVIN) }
             else {
@@ -232,12 +233,12 @@ private fun WhitePart(cam: CameraUiState, vm: StudioViewModel) {
 // =============================================================== Lanjutan
 
 @Composable
-private fun ExposurePart(cam: CameraUiState, vm: StudioViewModel) {
+fun ExposurePart(cam: CameraUiState, vm: CameraKnobs) {
     val m = cam.manual
     var open by rememberSaveable { mutableStateOf(m.exposureManual) }
     val iso = remember(cam.isoRange) { ISO_STEPS.filter { it in cam.isoRange }.ifEmpty { listOf(cam.isoRange.first) } }
     val shutter = remember(cam.shutterRange) { SHUTTER_STEPS.filter { nsOf(it) in cam.shutterRange }.ifEmpty { listOf(DEFAULT_SHUTTER) } }
-    Part(R.string.cam_advanced) {
+    CameraPart(R.string.cam_advanced) {
         RowGroup {
             ToggleRow(stringResource(R.string.cam_exposure_manual), m.exposureManual, { on ->
                 open = on

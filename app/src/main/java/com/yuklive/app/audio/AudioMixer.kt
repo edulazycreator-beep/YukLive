@@ -3,6 +3,7 @@ package com.yuklive.app.audio
 import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -134,6 +135,24 @@ class AudioMixer @Inject constructor(
 
     init {
         refreshDevices()
+        // Colokan soundcard, headset, dan capture card langsung terlihat, juga saat dicabut.
+        audioManager.registerAudioDeviceCallback(object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = devicesChanged()
+            override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = devicesChanged()
+        }, Handler(Looper.getMainLooper()))
+    }
+
+    /** Nama mikrofon pilihan pengguna. Id-nya berganti setiap kali dicolok, jadi dikenali lagi dari namanya. */
+    private var micName: String? = null
+    @Volatile private var micChanged = false
+
+    private fun devicesChanged() {
+        val before = _state.value.micDeviceId
+        refreshDevices()
+        val back = micName?.let { name -> _state.value.inputDevices.firstOrNull { it.name == name } }
+        if (_state.value.micDeviceId == 0 && back != null) _state.update { it.copy(micDeviceId = back.id) }
+        if (_state.value.micDeviceId != before) micChanged = true
+        syncUsbReader()
     }
 
     // ---------------------------------------------------------------- AudioSource
@@ -267,8 +286,10 @@ class AudioMixer @Inject constructor(
     }
 
     fun selectMicDevice(id: Int) {
+        micName = _state.value.inputDevices.firstOrNull { it.id == id }?.name
         _state.update { it.copy(micDeviceId = id) }
-        restartIfRunning()
+        micChanged = true
+        syncUsbReader()
     }
 
     fun refreshDevices() {
@@ -492,21 +513,36 @@ class AudioMixer @Inject constructor(
 
     private fun frameSamples(): Int = workRate / 50 * workChannels // 20 ms
 
+    /** Perangkat yang sedang dibaca [usbThread]; 0 = tidak ada. */
+    @Volatile private var usbReading = 0
+
+    /** Suara USB mengikuti yang tercolok sekarang, tanpa menghentikan mixer. */
+    @Synchronized
+    private fun syncUsbReader() {
+        if (!loopRunning) return
+        val id = usbInputDevice()?.id ?: 0
+        if (id == usbReading && (id == 0 || usbThread?.isAlive == true)) return
+        usbReading = 0
+        startUsbReader()
+    }
+
     private fun startUsbReader() {
+        usbReading = 0
         val device = usbInputDevice() ?: return
+        usbReading = device.id
         usbThread = Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
             val record = createRecord(device) ?: return@Thread
             val buf = ShortArray(frameSamples())
             runCatching { record.startRecording() }
             markActive(AudioChannel.Usb, true)
-            while (loopRunning) {
+            while (loopRunning && usbReading == device.id) {
                 val n = record.read(buf, 0, buf.size)
                 if (n > 0) usbRing.write(buf, n) else if (n < 0) break
             }
             runCatching { record.stop() }
             record.release()
-            markActive(AudioChannel.Usb, false)
+            if (usbReading == 0 || usbReading == device.id) markActive(AudioChannel.Usb, false)
         }, "YukLive-UsbAudio").apply { start() }
     }
 
@@ -604,7 +640,10 @@ class AudioMixer @Inject constructor(
                 micBuf.fill(0)
             }
             // Mic yang mati di tengah jalan (dicabut, direbut aplikasi lain, layanan suara HP mulai ulang) dibuka lagi.
-            if (++micMisses > MIC_RETRY) openMic()
+            if (micChanged || ++micMisses > MIC_RETRY) {
+                micChanged = false
+                openMic()
+            }
             heard.fill(false)
             heard[AudioChannel.Mic.ordinal] = mic != null
             heard[AudioChannel.Usb.ordinal] = usbRing.read(usbBuf, samples) > 0

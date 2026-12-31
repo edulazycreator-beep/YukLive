@@ -271,7 +271,7 @@ class OverlayRepository @Inject constructor(
         .put("tPaused", l.timerPaused).put("tAccum", l.timerAccumMs).put("tEnd", l.timerEndText)
         .put("vsrc", l.videoSource.name).put("vmedia", l.mediaUri ?: "")
         .put("w", l.w.toDouble()).put("h", l.h.toDouble())
-        .put("vol", l.volume.toDouble()).put("muted", l.muted).put("loop", l.loop).put("ndiLow", l.ndiLow)
+        .put("vol", l.volume.toDouble()).put("muted", l.muted).put("loop", l.loop).put("resume", l.resume).put("ndiLow", l.ndiLow)
         .put("fb", l.brightness.toDouble()).put("fc", l.contrast.toDouble()).put("fs", l.saturation.toDouble())
         .put("mirror", l.mirror).put("key", l.chromaKey).put("keyColor", l.keyColor)
         .put("lut", l.lut).put("lutMix", l.lutMix.toDouble())
@@ -325,7 +325,7 @@ class OverlayRepository @Inject constructor(
             h = o.optDouble("h", 1.0).toFloat(),
             volume = o.optDouble("vol", 1.0).toFloat().coerceIn(0f, 2f),
             muted = o.optBoolean("muted", false),
-            loop = o.optBoolean("loop", true),
+            loop = o.optBoolean("loop", true), resume = o.optBoolean("resume"),
             ndiLow = o.optBoolean("ndiLow", false),
             brightness = o.optDouble("fb", 0.0).toFloat(),
             contrast = o.optDouble("fc", 1.0).toFloat(),

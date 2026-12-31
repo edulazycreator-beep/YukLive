@@ -31,7 +31,6 @@
     <string name="home_destinations_empty_title">Belum ada tujuan stream</string>
     <string name="home_destinations_empty_body">Tambahkan YouTube, Facebook, TikTok, Twitch, Instagram, atau server RTMP/SRT sendiri.</string>
     <string name="home_destinations_add">Tambah Tujuan</string>
-    <string name="home_section_scenes">Scene Terakhir</string>
     <string name="home_section_tools">Alat</string>
     <string name="home_tools_subtitle_desc">Teks otomatis dari suara siaran</string>
 
@@ -336,7 +335,6 @@
     <string name="tag_program">Program</string>
 
     <!-- Rapikan UI -->
-    <string name="home_active">Aktif</string>
     <string name="home_open_studio">Buka Studio</string>
     <string name="home_ready_battery">Baterai</string>
     <string name="home_ready_camera">Kamera</string>
@@ -1127,7 +1125,7 @@
     <string name="pro_uhd">Resolusi 4K</string>
     <string name="pro_uhd_desc">Siaran dan rekaman 3840 × 2160 di HP yang mendukung.</string>
     <string name="pro_ndi">Input NDI</string>
-    <string name="pro_ndi_desc">Terima gambar dari vMix, OBS, dan kamera NDI lewat jaringan yang sama.</string>
+    <string name="pro_ndi_desc">Terima gambar dari vMix, OBS, dan kamera NDI lewat jaringan yang sama, atau kirim kamera HP ini ke sana.</string>
     <string name="pro_replay">Putar ulang gerak lambat</string>
     <string name="pro_replay_desc">Tayangkan lagi beberapa detik terakhir dengan gerak lambat di tengah siaran.</string>
     <string name="pro_clean">Rekaman bersih</string>
@@ -1272,4 +1270,36 @@
     <string name="usb_dimmed">Pilihan yang redup tidak dikirim oleh capture card ini lewat USB. Banyak capture card menerima HDMI 4K, tapi mengirim paling tinggi 1080p.</string>
     <string name="usb_picture">Format gambar</string>
     <string name="usb_picture_hint">MJPEG dikompresi, jadi bisa 1080p 60 fps. YUY2 tidak dikompresi: warnanya lebih utuh, tapi di resolusi besar biasanya hanya 5 sampai 10 fps.</string>
+    <string name="media_resume">Lanjutkan dari posisi terakhir</string>
+    <string name="media_resume_hint">Saat scene-nya dibuka lagi, video tidak mengulang dari awal.</string>
+    <string name="camera_mode_format">Ukuran dan fps</string>
+    <string name="camera_mode_format_locked">Terkunci selama RTMP menyala.</string>
+    <string name="camera_mode_quality">Kualitas kiriman</string>
+    <string name="camera_mode_quality_hint">Untuk studio dan RTMP. Makin besar makin tajam, tapi butuh jaringan lebih kencang. Turun sendiri kalau jaringannya lemah.</string>
+    <string name="camera_mode_lock_exposure">Kunci kecerahan</string>
+    <string name="camera_mode_lock_exposure_hint">Terangnya tidak ikut berubah saat ada cahaya masuk.</string>
+    <string name="camera_mode_grid">Garis bantu</string>
+    <string name="camera_out_title">Kirim output</string>
+    <string name="camera_out_rtmp">RTMP</string>
+    <string name="camera_out_ndi">NDI</string>
+    <string name="camera_out_start">Kirim</string>
+    <string name="camera_out_stop">Hentikan</string>
+    <string name="camera_out_add">Tambah alamat RTMP</string>
+    <string name="camera_out_server">Alamat server</string>
+    <string name="camera_out_key">Stream key</string>
+    <string name="camera_out_connecting">Menyambung ke %1$s…</string>
+    <string name="camera_out_live">Sedang dikirim ke %1$s</string>
+    <string name="camera_out_retry">Terputus dari %1$s, menyambung lagi…</string>
+    <string name="camera_out_failed">Gagal ke %1$s: %2$s</string>
+    <string name="camera_out_ndi_send">Kirim lewat NDI</string>
+    <string name="camera_out_ndi_off">Untuk vMix, OBS, dan aplikasi NDI lain di Wi-Fi yang sama.</string>
+    <string name="camera_out_ndi_ready">Siap dengan nama %1$s</string>
+    <string name="camera_out_ndi_viewers">%1$s, dipakai %2$d penerima</string>
+    <string name="camera_out_ndi_refused">Kamera HP ini tidak sanggup mengirim NDI dengan susunan sekarang. Coba 720p, atau matikan RTMP dulu.</string>
+    <string name="camera_out_ndi_hint">Butuh Wi-Fi 5 GHz yang kencang: sekitar 100 Mbps untuk 1080p.</string>
+    <string name="camera_out_mic">Mikrofon HP ini</string>
+    <string name="camera_out_mic_hint">Ikut terkirim lewat RTMP dan NDI.</string>
+    <string name="camera_out_hint">Biarkan layar ini terbuka. Kiriman berhenti kalau aplikasinya ditinggalkan.</string>
+    <string name="camera_out_leave">Hentikan kiriman?</string>
+    <string name="camera_out_leave_body">Kamera ini sedang mengirim gambar. Keluar akan menghentikannya.</string>
 </resources>

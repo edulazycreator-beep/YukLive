@@ -83,6 +83,8 @@ data class OverlayLayer(
     val muted: Boolean = false,
     /** File video diputar berulang. */
     val loop: Boolean = true,
+    /** File video dilanjutkan dari posisi terakhirnya saat scene-nya tayang lagi. */
+    val resume: Boolean = false,
     /** NDI: minta versi gambar kecil dari pengirim. */
     val ndiLow: Boolean = false,
     /** Potongan tepi sumber video (pecahan 0..0,45). */
