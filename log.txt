@@ -44,3 +44,12 @@
 12-31 02:02:28.708 E/CEKHP   ( 4655): TUKAR mendatar perbesar: LANJUT mulai=7087 lewat=4778 seharusnya=11865 sekarang=11794 dur=12000 lompat=[] mati=0
 12-31 02:02:34.865 E/CEKHP   ( 4655): TUKAR mendatar kecilkan: LANJUT mulai=790 lewat=5113 seharusnya=5903 sekarang=5826 dur=12000 lompat=[] mati=0
 12-31 02:02:42.852 E/CEKHP   ( 4655): TUKAR mendatar multiview bolak-balik: LANJUT mulai=5826 lewat=7979 seharusnya=1805 sekarang=1550 dur=12000 lompat=[] mati=0
+12-31 02:02:53.945 E/CEKHP   ( 4655): TUKAR mendatar tab Scene: LANJUT mulai=1550 lewat=11030 seharusnya=580 sekarang=508 dur=12000 lompat=[] mati=0
+12-31 02:02:59.921 E/CEKHP   ( 4655): TUKAR mendatar keluar sebentar: LANJUT mulai=508 lewat=5975 seharusnya=6483 sekarang=6420 dur=12000 lompat=[] mati=0
+12-31 02:03:17.634 E/CEKHP   ( 4655): TUKAR tegak tutup panel: LANJUT mulai=10316 lewat=2868 seharusnya=1184 sekarang=1266 dur=12000 lompat=[] mati=0
+12-31 02:03:25.711 E/CEKHP   ( 4655): TUKAR tegak buka tab Audio: LANJUT mulai=2034 lewat=6918 seharusnya=8952 sekarang=8803 dur=12000 lompat=[] mati=0
+12-31 02:03:37.791 E/CEKHP   ( 4655): TUKAR tegak tarik panel: LANJUT mulai=8827 lewat=12063 seharusnya=8890 sekarang=8843 dur=12000 lompat=[] mati=0
+12-31 02:03:44.064 E/CEKHP   ( 4655): TUKAR tegak tarik sampai tertutup: LANJUT mulai=9906 lewat=5212 seharusnya=3118 sekarang=3117 dur=12000 lompat=[] mati=0
+12-31 02:03:48.641 E/CEKHP   ( 4655): TUKAR tegak ketuk pegangan: LANJUT mulai=4402 lewat=3287 seharusnya=7689 sekarang=7686 dur=12000 lompat=[] mati=0
+12-31 02:03:52.696 E/CEKHP   ( 4655): TUKAR tegak perbesar: LANJUT mulai=7710 lewat=4014 seharusnya=11724 sekarang=11746 dur=12000 lompat=[] mati=0
+12-31 02:03:59.061 E/CEKHP   ( 4655): TUKAR tegak kecilkan: LANJUT mulai=462 lewat=5312 seharusnya=5774 sekarang=5609 dur=12000 lompat=[] mati=0
