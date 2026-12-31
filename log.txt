@@ -1,0 +1,18 @@
+12-31 01:57:41.480 D/AndroidRuntime( 4602): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-31 01:57:41.490 I/AndroidRuntime( 4602): Using default boot image
+12-31 01:57:41.490 I/AndroidRuntime( 4602): Leaving lock profiling enabled
+12-31 01:57:41.663 D/nativeloader( 4602): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-31 01:57:41.725 D/AndroidRuntime( 4602): Calling main entry com.android.commands.am.Am
+12-31 01:57:43.395 W/SemanticLocation( 1525): java.util.concurrent.TimeoutException: Waited 5000 milliseconds (plus 2 milliseconds, 645486 nanoseconds delay) for dlnx@6940dcd[status=PENDING, info=[function=[bzrs@2cc8682]]]
+12-31 01:57:44.849 W/ActivityManager(  544): Foreground service started from background can not have location/camera/microphone access: service com.google.android.apps.messaging/com.google.apps.tiktok.concurrent.InternalForegroundService
+12-31 01:57:49.740 W/A       ( 1955): com.google.common.util.concurrent.dv: Timed out (timeout delayed by 19 ms after scheduled time): SettableFuture@e7167b8[status=PENDING]
+12-31 01:57:58.891 W/ActivityManager(  544): Foreground service started from background can not have location/camera/microphone access: service com.google.android.inputmethod.latin/com.google.android.apps.inputmethod.libs.dataservice.superpacks.SuperpacksForegroundTaskService
+12-31 01:58:06.735 I/BugleRcsEngine( 5120): [64] bsgz.b: EngineBroadcaster: Broadcasting provisioning intent rcs.intent.action.rcsSystemBinding to Bugle with extras redacted-pii:[null] from source SYSTEM_BINDING_SERVICE
+12-31 01:58:07.138 I/cr_CronetUrlRequestContext( 4705): destroyNativeStreamLocked org.chromium.net.impl.CronetBidirectionalStream@a6c7629
+12-31 01:58:08.055 E/CEKHP   ( 4655): LANGKAH studio selesai 9135 ms
+12-31 01:58:13.682 E/CEKHP   ( 4655): LANGKAH potret selesai 5626 ms
+12-31 01:58:22.666 I/BugleRcsEngine( 4705): [119] brle.i: RcsProvisioningManager: Receive onRcsAvailabilityUpdate, SIM = redacted-pii:sim_id[chars:20,last3:897], availability = RcsAvailability{mAvailability=CARRIER_SETUP_PENDING (Carrier RCS is not set up)}
+12-31 01:58:22.682 I/BugleTransport( 4705): isChatAvailable: RcsAvailability is CARRIER_SETUP_PENDING (Carrier RCS is not set up)
+12-31 01:58:23.184 I/BugleRcsEngine( 4705): [130] brjv.b: RcsAvailabilityManager: Updating Rcs Availability to CARRIER_SETUP_PENDING (Carrier RCS is not set up), sim id changed: true
+12-31 01:58:27.527 I/BugleTransport( 4705): isChatAvailable: RcsAvailability is CARRIER_SETUP_PENDING (Carrier RCS is not set up)
+12-31 01:58:28.751 I/BugleRcsEngine( 4705): [130] brjv.b: RcsAvailabilityManager: Rcs Availability still CARRIER_SETUP_PENDING (Carrier RCS is not set up)
