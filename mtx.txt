@@ -12,3 +12,11 @@
 2026/12/31 02:00:14 WAR [path live2/ubah] [recorder] sample of track 1 received too late, discarding
 2026/12/31 02:00:14 INF [path live2/ubah] [recorder] recording stopped
 2026/12/31 02:00:14 INF [RTMP] [conn 127.0.0.1:54756] closed: stream unpublished
+2026/12/31 02:04:53 INF [RTMP] [conn 127.0.0.1:53764] opened
+2026/12/31 02:04:53 INF [RTMP] [conn 127.0.0.1:53764] closed: EOF
+2026/12/31 02:05:00 INF [RTMP] [conn 127.0.0.1:54312] opened
+2026/12/31 02:05:01 INF [RTMP] [conn 127.0.0.1:54312] closed: EOF
+2026/12/31 02:05:06 INF [RTMP] [conn 127.0.0.1:54316] opened
+2026/12/31 02:05:09 INF [path live2/abcd-1234-efgh-5678-ijkl] [recorder] recording 2 tracks (H264, MPEG-4 Audio)
+2026/12/31 02:05:09 INF [path live2/abcd-1234-efgh-5678-ijkl] stream is available and online, 2 tracks (H264, MPEG-4 Audio)
+2026/12/31 02:05:09 INF [RTMP] [conn 127.0.0.1:54316] is publishing to path 'live2/abcd-1234-efgh-5678-ijkl'
