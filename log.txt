@@ -66,3 +66,12 @@
 12-31 02:04:57.112 E/CEKHP   ( 4655): SIARAN masalah=YouTube memutus siaran. Periksa stream key, dan pastikan fitur live di kanal sudah aktif (aktivasi pertama bisa sampai 24 jam).
 12-31 02:05:07.353 E/CEKHP   ( 4655): SIARAN tersambung=true setelah 14997 ms StreamStats(bitrateKbps=0, targetBitrateKbps=8000, fps=4, droppedFrames=0, quality=Fair, history=[0], weak=false)
 12-31 02:05:16.428 E/CEKHP   ( 4655): SIARAN StreamStats(bitrateKbps=368, targetBitrateKbps=1308, fps=5, droppedFrames=0, quality=Fair, history=[], weak=false)
+12-31 02:05:26.459 E/CEKHP   ( 4655): SIARAN di luar Studio Live
+12-31 02:05:47.857 E/CEKHP   ( 4655): SIARAN mode dasar tersambung=true
+12-31 02:05:54.887 E/CEKHP   ( 4655): SIARAN dasar StreamStats(bitrateKbps=671, targetBitrateKbps=1503, fps=5, droppedFrames=0, quality=Good, history=[], weak=false)
+12-31 02:05:57.276 E/CEKHP   ( 4655): SIARAN akhiri lalu langsung live tersambung=true
+12-31 02:06:12.227 E/CEKHP   ( 4655): LANGKAH siaran selesai 92277 ms
+12-31 02:06:26.225 E/CEKHP   ( 4655): TRANSISI Cut ke Biru 0 ms
+12-31 02:06:29.921 E/CEKHP   ( 4655): TRANSISI Cut ke Merah 3696 ms
+12-31 02:06:32.542 E/CEKHP   ( 4655): TRANSISI Cut ke Kamera 6317 ms
+12-31 02:06:36.350 E/CEKHP   ( 4655): TRANSISI Cut ke Merah 10125 ms
