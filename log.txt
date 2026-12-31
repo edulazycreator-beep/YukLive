@@ -99,3 +99,44 @@
 12-31 03:50:11.716 E/CEKHP   ( 4042): MEMORI setelah rekam utas: pool-12-thread-=60.3, C2OMXNode=3.0, klive.app.debug=2.3, YukLive-AudioMi=1.7, roidJUnitRunner=1.1, DefaultExecutor=1.1, binder:4042_5=0.6, YukLive-Composi=0.5, binder:4042_9=0.4, Camera2ApiManag=0.3, Jit thread pool=0.2, binder:4042_1=0.2, binder:4042_4=0.2, USBMonitor=0.2
 12-31 03:50:33.054 E/CEKHP   ( 4042): MEMORI multiview cpu=77.1% Java Heap: 26124 54960 | Native Heap: 55036 58172 | Graphics: 0 0 | TOTAL PSS: 310770 TOTAL RSS: 442792 TOTAL SWAP (KB): 0 perf=PreviewPerf(fps=8, frameMs=104, dropped=0)
 12-31 03:50:33.054 E/CEKHP   ( 4042): MEMORI multiview utas: pool-12-thread-=59.2, ColorBar=8.4, klive.app.debug=1.9, roidJUnitRunner=1.9, C2OMXNode=1.6, YukLive-AudioMi=1.6, DefaultExecutor=1.0, Jit thread pool=0.5, binder:4042_2=0.5, YukLive-Composi=0.5, binder:4042_3=0.4, binder:4042_4=0.4, USBMonitor=0.3, GlStreamHandler=0.2
+12-31 03:50:39.688 E/CEKHP   ( 4042): PETA multiview 196224 kB (tanpa nama)
+12-31 03:50:39.688 E/CEKHP   ( 4042): PETA multiview 96243 kB [anon:scudo:primary]
+12-31 03:50:39.688 E/CEKHP   ( 4042): PETA multiview 34095 kB [anon:scudo:secondary]
+12-31 03:50:39.688 E/CEKHP   ( 4042): PETA multiview 8072 kB [anon:dalvik-main space (region space)]
+12-31 03:50:39.688 E/CEKHP   ( 4042): PETA multiview 7823 kB [anon:dalvik-LinearAlloc]
+12-31 03:50:39.688 E/CEKHP   ( 4042): PETA multiview 4817 kB /memfd:child (deleted)
+12-31 03:50:39.688 E/CEKHP   ( 4042): PETA multiview 4210 kB [anon:dalvik-large object space allocation]
+12-31 03:50:39.688 E/CEKHP   ( 4042): PETA multiview 4002 kB [anon:dalvik-/system/framework/boot-framework.art]
+12-31 03:50:39.688 E/CEKHP   ( 4042): PETA multiview 3278 kB /memfd:jit-cache (deleted)
+12-31 03:50:39.688 E/CEKHP   ( 4042): PETA multiview 1891 kB /system/framework/framework.jar
+12-31 03:50:39.688 E/CEKHP   ( 4042): PETA multiview 1138 kB /system/lib64/libndk_translation.so
+12-31 03:50:39.688 E/CEKHP   ( 4042): PETA multiview 1044 kB [anon:dalvik-/system/framework/boot.art]
+12-31 03:50:39.688 E/CEKHP   ( 4042): PETA multiview 775 kB /system/lib64/libhwui.so
+12-31 03:50:39.688 E/CEKHP   ( 4042): PETA multiview 770 kB /data/app/~~qQOCPzo-IjPdRQmZoHbpKA==/com.yuklive.app.debug-b5_nkkMi2Yu91DMEZhHKnw==/base.apk
+12-31 03:50:39.688 E/CEKHP   ( 4042): BESAR multiview 90396 kB 773d22fb9000-773d28800000 r--p (tanpa nama) ukuran=90396
+12-31 03:50:39.688 E/CEKHP   ( 4042): BESAR multiview 46852 kB 773d1b63f000-773d1e400000 r--p (tanpa nama) ukuran=46852
+12-31 03:50:39.689 E/CEKHP   ( 4042): BESAR multiview 44536 kB 773d2887d000-773d2b3fb000 r--p (tanpa nama) ukuran=44536
+12-31 03:50:39.689 E/CEKHP   ( 4042): BESAR multiview 32764 kB 773e88d25000-773e8c165000 rw-p [anon:scudo:primary] ukuran=53504
+12-31 03:50:39.689 E/CEKHP   ( 4042): BESAR multiview 13512 kB 773e78ca0000-773e7a260000 rw-p [anon:scudo:primary] ukuran=22272
+12-31 03:50:39.689 E/CEKHP   ( 4042): BESAR multiview 8192 kB 773de8ca2000-773de99a2000 rw-p [anon:scudo:primary] ukuran=13312
+12-31 03:50:39.689 E/CEKHP   ( 4042): BESAR multiview 8104 kB 773d13aa0000-773d1428a000 rw-p [anon:scudo:secondary] ukuran=8104
+12-31 03:50:39.689 E/CEKHP   ( 4042): BESAR multiview 8104 kB 773d15684000-773d15e6e000 rw-p [anon:scudo:secondary] ukuran=8104
+12-31 03:50:39.689 E/CEKHP   ( 4042): BESAR multiview 8072 kB 12c00000-5ac00000 rw-p [anon:dalvik-main space (region space)] ukuran=1179648
+12-31 03:50:39.689 E/CEKHP   ( 4042): BESAR multiview 5408 kB 773f48c66000-773f49526000 rw-p [anon:scudo:primary] ukuran=8960
+12-31 03:50:39.689 E/CEKHP   ( 4042): BESAR multiview 4768 kB 773ef8c6e000-773ef93ee000 rw-p [anon:scudo:primary] ukuran=7680
+12-31 03:50:39.689 E/CEKHP   ( 4042): BESAR multiview 4724 kB 773f28cab000-773f2942b000 rw-p [anon:scudo:primary] ukuran=7680
+12-31 03:50:39.689 E/CEKHP   ( 4042): BESAR multiview 4380 kB 773df8c65000-773df9365000 rw-p [anon:scudo:primary] ukuran=7168
+12-31 03:50:39.689 E/CEKHP   ( 4042): BESAR multiview 4100 kB 773d12049000-773d124ca000 rw-p [anon:scudo:secondary] ukuran=4612
+12-31 03:50:39.689 E/CEKHP   ( 4042): BESAR multiview 4100 kB 773d1aa9f000-773d1af20000 rw-p [anon:scudo:secondary] ukuran=4612
+12-31 03:50:39.689 E/CEKHP   ( 4042): BESAR multiview 4100 kB 773d1e8d4000-773d1ed55000 rw-p [anon:scudo:secondary] ukuran=4612
+12-31 03:50:39.689 E/CEKHP   ( 4042): BESAR multiview 4100 kB 773d1f15a000-773d1f5db000 rw-p [anon:scudo:secondary] ukuran=4612
+12-31 03:50:39.689 E/CEKHP   ( 4042): BESAR multiview 4002 kB 6ffd1000-70ca1000 rw-p [anon:dalvik-/system/framework/boot-framework.art] ukuran=13120
+12-31 03:50:39.689 E/CEKHP   ( 4042): BESAR multiview 3800 kB 773ed8c6c000-773ed926c000 rw-p [anon:scudo:primary] ukuran=6144
+12-31 03:50:39.689 E/CEKHP   ( 4042): BESAR multiview 2952 kB 773e58c69000-773e58f69000 rw-p [anon:scudo:primary] ukuran=3072
+12-31 03:50:39.689 E/CEKHP   ( 4042): BESAR multiview 2413 kB 773358a86000-773359a86000 rw-p /memfd:child (deleted) ukuran=16384
+12-31 03:50:39.689 E/CEKHP   ( 4042): BESAR multiview 1948 kB 773d32686000-773d32a86000 rwxp (tanpa nama) ukuran=4096
+12-31 03:50:39.690 E/CEKHP   ( 4042): BESAR multiview 1908 kB 773f98c64000-773f98ee4000 rw-p [anon:scudo:primary] ukuran=2560
+12-31 03:50:39.690 E/CEKHP   ( 4042): BESAR multiview 1780 kB 773e28c6d000-773e28f2d000 rw-p [anon:scudo:primary] ukuran=2816
+12-31 03:50:48.888 E/CEKHP   ( 4042): LANGKAH memori selesai 112097 ms
+12-31 03:50:48.888 E/CEKHP   ( 4042): SELESAI
+12-31 03:50:52.420 I/AndroidRuntime( 3966): VM exiting with result code 0.

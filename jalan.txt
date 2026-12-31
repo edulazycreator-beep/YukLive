@@ -8,3 +8,12 @@ Thu Dec 31 03:45:31 UTC 2026
 com.yuklive.app.CekHp:s_glBindAttribLocation: bind attrib 0 name position
 s_glBindAttribLocation: bind attrib 1 name color
 s_glBindAttribLocation: bind attrib 2 name localCoord
+.
+
+Time: 313,398
+
+OK (1 test)
+
+
+Thu Dec 31 03:50:52 UTC 2026
+uji selesai
