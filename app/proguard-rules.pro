@@ -28,3 +28,8 @@
 
 # Input NDI: nama fungsinya dipanggil dari kode C
 -keep class com.yuklive.app.video.ndi.Ndi { *; }
+
+# ML Kit (hapus latar, ikut wajah) membuat komponennya lewat nama. Sejak AGP 9, konstruktor kelas yang dipertahankan ikut
+# dibuang kalau tidak disebut, jadi di versi rilis kedua fitur itu gagal dimuat.
+-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }
+-keep class com.google.mlkit.vision.face.bundled.internal.** { <init>(...); }
