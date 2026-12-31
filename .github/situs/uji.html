@@ -1,0 +1,4 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Uji halaman</title>
+<style>body{margin:0;font:32px sans-serif;background:#0b2545;color:#fff;height:2400px}h1{font-size:64px;margin:0;padding:40px}button{font-size:48px;padding:40px 80px;margin:40px;border:0;background:#ffb703}input{font-size:40px;margin:40px;padding:20px;width:700px}</style></head>
+<body><h1>Klik: <span id="n">0</span></h1><button id="b">TAMBAH</button><br><input id="i" placeholder="ketik di sini"><p id="s" style="padding:40px">gulir 0</p>
+<script>let n=0;b.onclick=()=>{n++;document.getElementById('n').textContent=n;fetch('/klik-'+n)};i.oninput=()=>fetch('/ketik-'+encodeURIComponent(i.value));onscroll=()=>{s.textContent='gulir '+Math.round(scrollY)}</script></body></html>

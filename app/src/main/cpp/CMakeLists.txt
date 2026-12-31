@@ -13,7 +13,7 @@ target_link_options(ophone_denoise PRIVATE -Wl,-z,max-page-size=16384)
 # Input NDI: memanggil libndi.so langsung.
 add_library(ophone_ndi SHARED ndi_jni.c)
 target_compile_options(ophone_ndi PRIVATE -O3 -Wall)
-target_link_libraries(ophone_ndi android dl)
+target_link_libraries(ophone_ndi android dl m)
 target_link_options(ophone_ndi PRIVATE -Wl,-z,max-page-size=16384)
 
 # Input RTMP: librtmp (LGPL 2.1, lihat licenses/librtmp-NOTICE.txt). Pustaka jadinya di Maven belum mendukung halaman 16 KB.

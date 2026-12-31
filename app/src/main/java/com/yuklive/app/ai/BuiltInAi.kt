@@ -19,7 +19,7 @@ import org.json.JSONObject
  * Alamat server AI milik pengembang (folder server/ di repo ini), mis. https://ai.namadomain.com.
  * Kosong = AI bawaan belum dibuka dan tidak tampil di mana pun. API key-nya hanya ada di server, tidak pernah di sini.
  */
-const val AI_SERVER = "https://ai.wartamimi.web.id"
+const val AI_SERVER = "http://10.0.2.2:8088"
 
 /** Isi ulang yang dijual; pilihannya diatur di server. */
 data class AiPack(val credits: Int, val minutes: Int, val rupiah: Int, val dollars: Double = 0.0)
