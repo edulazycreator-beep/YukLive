@@ -619,6 +619,7 @@ private fun StudioContent(
             onEditPrompter = { editingScript = true },
             remote = remoteState,
             onRemote = { on -> if (on) withLocalNetwork { vm.setRemote(true) } else vm.setRemote(false) },
+            online = { RemoteOnlineSection(vm) },
             scenes = doc.scenes,
             // Papan dengan nama tim yang sama berubah bersamaan, jadi cukup ditampilkan sekali.
             scoreboards = (editingScene.layers + programScene.layers + doc.scenes.flatMap { it.layers })

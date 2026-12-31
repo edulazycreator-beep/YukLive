@@ -24,6 +24,7 @@ type Server struct {
 	st     *Store
 	http   *http.Client
 	secure bool
+	remote *hub
 
 	mu       sync.Mutex
 	asking   map[string]int       // permintaan AI yang sedang berjalan per HP
@@ -44,7 +45,7 @@ func newServer(st *Store, secure bool) *Server {
 	salt := make([]byte, 32)
 	rand.Read(salt)
 	return &Server{
-		st: st, secure: secure, salt: salt, recent: map[[32]byte]time.Time{},
+		st: st, secure: secure, remote: newHub(), salt: salt, recent: map[[32]byte]time.Time{},
 		http: &http.Client{Timeout: 110 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse // jangan bawa API key ke alamat lain
 		}},

@@ -30,6 +30,8 @@ enum class ProFeature(val label: Int, val description: Int) {
     Call(R.string.pro_call, R.string.pro_call_desc),
     Replay(R.string.pro_replay, R.string.pro_replay_desc),
     CleanRecord(R.string.pro_clean, R.string.pro_clean_desc),
+    /** Remote control lewat server OPhoneLive. Yang lewat Wi-Fi tetap gratis. */
+    RemoteOnline(R.string.pro_remote, R.string.pro_remote_desc),
     /** AI yang memakai internet: asisten dan subtitle AI. AI yang jalan di HP tetap gratis. */
     Assistant(R.string.pro_ai, R.string.pro_ai_desc),
 }

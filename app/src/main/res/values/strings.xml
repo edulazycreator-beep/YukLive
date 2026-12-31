@@ -1316,4 +1316,17 @@
     <string name="msg_relay_failed">%1$s berhenti: %2$s</string>
     <string name="price_loading">Memuat harga…</string>
     <string name="price_offline">Harga tampil setelah HP tersambung ke internet.</string>
+    <string name="pro_remote">Remote online</string>
+    <string name="pro_remote_desc">Kendalikan siaran dari browser mana saja lewat internet, tanpa harus satu Wi-Fi.</string>
+    <string name="online_title">Remote online</string>
+    <string name="online_hint">Kendalikan dari mana saja lewat internet, juga saat HP memakai data seluler.</string>
+    <string name="online_connecting">Menyambung ke server…</string>
+    <string name="online_none">Siap. Belum ada remote yang tersambung.</string>
+    <string name="online_viewers">%1$d remote tersambung</string>
+    <string name="online_refused">Lisensi PRO tidak bisa dipastikan. Cek di Pengaturan › Lisensi, lalu nyalakan lagi.</string>
+    <string name="online_old_server">Server belum mendukung remote online. Pasang pembaruan servernya dulu.</string>
+    <string name="online_share">Bagikan</string>
+    <string name="online_renew">Putuskan semua</string>
+    <string name="online_renew_hint">Siapa pun yang punya tautan dan PIN ini bisa mengendalikan siaran. Putuskan semua mengganti keduanya.</string>
+    <string name="online_message">Remote OPhoneLive: %1$s\nPIN: %2$s</string>
 </resources>

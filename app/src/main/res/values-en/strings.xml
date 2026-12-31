@@ -1313,4 +1313,17 @@
     <string name="msg_relay_failed">%1$s stopped: %2$s</string>
     <string name="price_loading">Loading prices…</string>
     <string name="price_offline">Prices appear once your phone is online.</string>
+    <string name="pro_remote">Online remote</string>
+    <string name="pro_remote_desc">Control the stream from any browser over the internet, without sharing the same Wi-Fi.</string>
+    <string name="online_title">Online remote</string>
+    <string name="online_hint">Control from anywhere over the internet, even when this phone uses mobile data.</string>
+    <string name="online_connecting">Connecting to the server…</string>
+    <string name="online_none">Ready. No remote connected yet.</string>
+    <string name="online_viewers">%1$d remotes connected</string>
+    <string name="online_refused">The PRO license could not be confirmed. Check Settings › License, then turn it on again.</string>
+    <string name="online_old_server">The server does not support the online remote yet. Update the server first.</string>
+    <string name="online_share">Share</string>
+    <string name="online_renew">Disconnect all</string>
+    <string name="online_renew_hint">Anyone with this link and PIN can control the stream. Disconnect all replaces both.</string>
+    <string name="online_message">OPhoneLive remote: %1$s\nPIN: %2$s</string>
 </resources>

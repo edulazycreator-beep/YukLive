@@ -137,23 +137,38 @@ class RemoteControl @Inject constructor(
             return@use json("403 Forbidden", JSONObject().put("error", "PIN"))
         }
         if (path == "/api/slide") {
-            val deck = decks.deck(query["id"])
-            val page = query["page"]?.toIntOrNull() ?: 0
-            if (deck == null || page !in 0 until deck.pages) return@use respond("404 Not Found", "text/plain", ByteArray(0))
-            return@use respond("200 OK", "image/webp", decks.image(deck.id, page).readBytes(), "private, max-age=3600")
+            val image = slide(query) ?: return@use respond("404 Not Found", "text/plain", ByteArray(0))
+            return@use respond("200 OK", "image/webp", image, "private, max-age=3600")
         }
-        json("200 OK", runCatching { onMain { api(path, query) } }.getOrElse { JSONObject().put("error", it.message) })
+        json("200 OK", run(path, query))
+    }
+
+    /** Jalankan satu perintah dan jawab dengan keadaan terbaru. Dipakai remote Wi-Fi dan online. */
+    fun run(path: String, query: Map<String, String>): JSONObject =
+        runCatching { onMain { api(path, query) } }.getOrElse { JSONObject().put("error", it.message) }
+
+    /** Gambar satu halaman presentasi; null = tidak ada. */
+    fun slide(query: Map<String, String>): ByteArray? {
+        val deck = decks.deck(query["id"]) ?: return null
+        val page = query["page"]?.toIntOrNull() ?: 0
+        return if (page in 0 until deck.pages) runCatching { decks.image(deck.id, page).readBytes() }.getOrNull() else null
+    }
+
+    /** Warna tema dan bahasa aplikasi untuk halaman remote. */
+    fun look(): Pair<Map<String, String>, String> {
+        val p = YukColors.palette
+        fun hex(c: Color) = String.format(Locale.US, "#%06X", c.toArgb() and 0xFFFFFF)
+        return mapOf(
+            "bg" to hex(p.background), "card" to hex(p.surface), "line" to hex(p.border), "line2" to hex(p.borderStrong),
+            "text" to hex(p.textPrimary), "dim" to hex(p.textSecondary), "accent" to hex(p.accent), "onAccent" to hex(p.onAccent),
+            "live" to hex(p.live), "ok" to hex(p.success), "warn" to hex(p.warning),
+        ) to strings().getString(R.string.language_code)
     }
 
     /** Halaman remote dengan warna tema dan bahasa aplikasi. */
     private fun page(): String {
-        val p = YukColors.palette
-        fun hex(c: Color) = String.format(Locale.US, "#%06X", c.toArgb() and 0xFFFFFF)
-        val values = mapOf(
-            "bg" to hex(p.background), "card" to hex(p.surface), "line" to hex(p.border), "line2" to hex(p.borderStrong),
-            "text" to hex(p.textPrimary), "dim" to hex(p.textSecondary), "accent" to hex(p.accent), "onAccent" to hex(p.onAccent),
-            "live" to hex(p.live), "ok" to hex(p.success), "warn" to hex(p.warning), "lang" to strings().getString(R.string.language_code),
-        )
+        val (theme, lang) = look()
+        val values = theme + mapOf("lang" to lang, "base" to "", "digits" to "4", "font" to "/font.ttf")
         val html = context.assets.open("remote/index.html").use { it.readBytes().decodeToString() }
         return values.entries.fold(html) { t, (k, v) -> t.replace("{{$k}}", v) }
     }

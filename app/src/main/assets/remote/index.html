@@ -7,7 +7,7 @@
 <title>OPhoneLive Remote</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23140710'/><path fill='%23fff' fill-rule='evenodd' d='M26,14H50A12,12 0,0 1,62,26V50A12,12 0,0 1,50,62H26A12,12 0,0 1,14,50V26A12,12 0,0 1,26,14ZM38,26H62A12,12 0,0 1,74,38V62A12,12 0,0 1,62,74H38A12,12 0,0 1,26,62V38A12,12 0,0 1,38,26ZM50,38H74A12,12 0,0 1,86,50V74A12,12 0,0 1,74,86H50A12,12 0,0 1,38,74V50A12,12 0,0 1,50,38ZM50,38H62V50A12,12 0,0 1,50,62H38V50A12,12 0,0 1,50,38Z'/><path fill='%23549F4A' d='M50,38H62V50A12,12 0,0 1,50,62H38V50A12,12 0,0 1,50,38Z'/></svg>">
 <style>
-@font-face { font-family: "Host Grotesk"; src: url(/font.ttf); font-weight: 300 800; }
+@font-face { font-family: "Host Grotesk"; src: url({{font}}); font-weight: 300 800; }
 :root {
   --bg: {{bg}}; --card: {{card}}; --line: {{line}}; --line2: {{line2}}; --text: {{text}}; --dim: {{dim}};
   --accent: {{accent}}; --on-accent: {{onAccent}}; --live: {{live}}; --ok: {{ok}}; --warn: {{warn}};
@@ -127,7 +127,7 @@ footer .pill { min-height: 52px; font-size: 16px; width: 100%; display: flex; al
   <form id="login" hidden>
     <h1 data-t="login"></h1>
     <p data-t="loginHint"></p>
-    <input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-label="PIN">
+    <input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="{{digits}}" autocomplete="off" aria-label="PIN">
     <button class="pill main" data-t="enter"></button>
     <div id="error" role="alert"></div>
   </form>
@@ -153,19 +153,25 @@ footer .pill { min-height: 52px; font-size: 16px; width: 100%; display: flex; al
 <script>
 const LANG = '{{lang}}' === 'id' ? 'id' : 'en';
 const T = {
-  id: { login: 'Remote OPhoneLive', loginHint: 'Masukkan PIN yang tampil di aplikasi, di Studio › Kontrol › Remote control.', enter: 'Masuk', wrong: 'PIN salah. Cek lagi di aplikasi.',
+  id: { login: 'Remote OPhoneLive', loginHint: 'Masukkan PIN yang tampil di aplikasi, di Studio › Kontrol › Remote control.', enter: 'Masuk', wrong: 'PIN salah. Cek lagi di aplikasi.', wait: 'Terlalu banyak PIN salah. Coba lagi 5 menit lagi.',
     scenes: 'Scene', onAir: 'Tayang', program: 'Program', media: 'Media', score: 'Skor', overlays: 'Overlay', audio: 'Suara', zoom: 'Zoom kamera', moments: 'Momen',
     marker: 'Tandai momen', replay: 'Putar ulang', stopReplay: 'Hentikan putar ulang', rec: 'Rekam', stopRec: 'Berhenti rekam', live: 'Go Live', end: 'Akhiri live', sure: 'Tekan lagi untuk akhiri',
     all: 'Semua suara', offline: 'OFFLINE', connecting: 'MENYAMBUNG', recording: 'REKAM', lost: 'Tidak tersambung ke HP. Mencoba lagi…', prev: 'Sebelumnya', next: 'Berikutnya', now: 'Tampil', then: 'Berikutnya', last: 'Slide terakhir', play: 'Putar', pause: 'Jeda', restart: 'Dari awal', team: 'Tim', noDest: 'Pilih tujuan siaran dulu di aplikasi.', Good: 'Koneksi baik', Fair: 'Koneksi cukup', Poor: 'Koneksi lemah' },
-  en: { login: 'OPhoneLive remote', loginHint: 'Enter the PIN shown in the app, in Studio › Controls › Remote control.', enter: 'Enter', wrong: 'Wrong PIN. Check the app again.',
+  en: { login: 'OPhoneLive remote', loginHint: 'Enter the PIN shown in the app, in Studio › Controls › Remote control.', enter: 'Enter', wrong: 'Wrong PIN. Check the app again.', wait: 'Too many wrong PINs. Try again in 5 minutes.',
     scenes: 'Scenes', onAir: 'On air', program: 'Program', media: 'Media', score: 'Score', overlays: 'Overlays', audio: 'Sound', zoom: 'Camera zoom', moments: 'Moments',
     marker: 'Mark moment', replay: 'Replay', stopReplay: 'Stop replay', rec: 'Record', stopRec: 'Stop recording', live: 'Go Live', end: 'End live', sure: 'Press again to end',
     all: 'All sound', offline: 'OFFLINE', connecting: 'CONNECTING', recording: 'REC', lost: 'Not connected to the phone. Trying again…', prev: 'Previous', next: 'Next', now: 'Showing', then: 'Next', last: 'Last slide', play: 'Play', pause: 'Pause', restart: 'From the start', team: 'Team', noDest: 'Pick a stream destination in the app first.', Good: 'Good connection', Fair: 'Fair connection', Poor: 'Weak connection' },
 }[LANG];
 document.documentElement.lang = LANG;
 document.querySelectorAll('[data-t]').forEach((e) => { e.textContent = T[e.dataset.t]; });
+// Kosong = lewat Wi-Fi, langsung ke HP. Terisi = lewat server, dan PIN-nya dikirim di header.
+const BASE = '{{base}}', KEY = 'pin' + BASE;
+const me = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => (b % 36).toString(36)).join('');
 const $ = (id) => document.getElementById(id);
-const store = { get: () => { try { return localStorage.getItem('pin') || ''; } catch (e) { return ''; } }, set: (v) => { try { localStorage.setItem('pin', v); } catch (e) {} } };
+const store = { get: () => { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }, set: (v) => { try { Object.keys(localStorage).forEach((k) => { if (k.startsWith('pin/') && k !== KEY) localStorage.removeItem(k); }); localStorage.setItem(KEY, v); } catch (e) {} } };
+// Dari kode QR: PIN ada di belakang tanda #, yang tidak pernah dikirim ke server bersama alamatnya.
+const scanned = (/^#(\d+)$/.exec(location.hash) || [])[1];
+if (scanned) { store.set(scanned); history.replaceState(null, '', location.pathname); }
 let pin = store.get(), misses = 0, busy = 0, armed = 0, seeking = null, last = '';
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -179,13 +185,29 @@ function icon(shape, label, onClick, cls) {
 }
 const clock = (ms) => { const s = Math.floor(ms / 1000), p = (n) => String(n).padStart(2, '0'); return s >= 3600 ? `${Math.floor(s / 3600)}:${p(Math.floor(s % 3600 / 60))}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`; };
 
+function ask(path, args, cache) {
+  const q = new URLSearchParams(BASE ? args : Object.assign({ pin }, args));
+  return fetch(BASE + '/api/' + path + '?' + q, { cache, headers: BASE ? { 'X-Pin': pin, 'X-Viewer': me } : {} });
+}
+/** Gambar slide. Lewat server diambil dengan fetch, karena PIN-nya di header. */
+const pictures = new Map();
+function picture(img, args) {
+  if (!BASE) { img.src = '/api/slide?' + new URLSearchParams(Object.assign({ pin }, args)); return; }
+  const key = args.id + '/' + args.page;
+  if (!pictures.has(key)) {
+    pictures.set(key, ask('slide', args, 'default').then((r) => { if (!r.ok) throw r.status; return r.blob(); }).then(URL.createObjectURL));
+    pictures.get(key).catch(() => pictures.delete(key));
+    if (pictures.size > 12) { const [k, old] = pictures.entries().next().value; pictures.delete(k); old.then(URL.revokeObjectURL, () => {}); }
+  }
+  pictures.get(key).then((u) => { img.src = u; }, () => {});
+}
 async function call(path, args) {
   const action = path !== 'state';
   if (action) busy++;
   try {
-    const q = new URLSearchParams(Object.assign({ pin }, args));
-    const r = await fetch('/api/' + path + '?' + q, { cache: 'no-store' });
-    if (r.status === 403) { $('error').textContent = pin ? T.wrong : ''; pin = ''; store.set(''); show(false); return; }
+    const r = await ask(path, args, 'no-store');
+    if (r.status === 403 || r.status === 429) { $('error').textContent = r.status === 429 ? T.wait : pin ? T.wrong : ''; pin = ''; store.set(''); show(false); return; }
+    if (!r.ok) throw r.status;
     const s = await r.json();
     if (!s.scenes) return;
     misses = 0;
@@ -241,7 +263,7 @@ function render(s) {
   if (s.deck) part('deckBox', s.deck, (d) => {
     const pic = (page, cap) => {
       const f = el('figure');
-      if (page < d.pages) { const i = el('img'); i.alt = ''; i.src = '/api/slide?' + new URLSearchParams({ pin, id: d.id, page }); f.append(i); }
+      if (page < d.pages) { const i = el('img'); i.alt = ''; picture(i, { id: d.id, page }); f.append(i); }
       f.append(el('figcaption', '', page < d.pages ? cap : T.last));
       return f;
     };

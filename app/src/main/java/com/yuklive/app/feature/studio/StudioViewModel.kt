@@ -90,6 +90,7 @@ class StudioViewModel @Inject constructor(
     val soundBoard: SoundBoard,
     private val screen: ScreenCapture,
     private val remote: RemoteControl,
+    private val online: com.yuklive.app.stream.RemoteOnline,
     private val hotkeys: HotkeyController,
     private val ndi: NdiHub,
     private val phones: PhoneCameraHub,
@@ -253,6 +254,11 @@ class StudioViewModel @Inject constructor(
     // Remote control lewat Wi-Fi
     val remoteState = remote.state
     fun setRemote(on: Boolean) = if (on) remote.start() else remote.stop()
+
+    // Remote control lewat internet
+    val remoteOnline = online.state
+    fun setRemoteOnline(on: Boolean) = if (on) online.start() else online.stop()
+    fun renewRemoteOnline() = online.renew()
 
     // Layar HP
     val screenProjection = screen.projection

@@ -974,6 +974,8 @@ fun ControlsPanel(
     onEditPrompter: () -> Unit = {},
     remote: RemoteState = RemoteState(),
     onRemote: (Boolean) -> Unit = {},
+    /** Remote control lewat internet, diletakkan di bawah remote Wi-Fi. */
+    online: @Composable () -> Unit = {},
     scenes: List<Scene> = emptyList(),
     /** Papan skor yang bisa diubah langsung dari sini. */
     scoreboards: List<OverlayLayer> = emptyList(),
@@ -1064,6 +1066,8 @@ fun ControlsPanel(
                         }
                     }
                 }
+                HairlineDivider()
+                online()
             }
 
             }
