@@ -34,3 +34,13 @@
 12-31 02:01:13.835 E/CEKHP   ( 4655): UBAH putaran 5
 12-31 02:01:20.160 E/CEKHP   ( 4655): UBAH putaran 6
 12-31 02:01:26.707 E/CEKHP   ( 4655): UBAH putaran 7
+12-31 02:01:34.223 E/CEKHP   ( 4655): UBAH rekam bersih: gambar ADA galat=0
+12-31 02:01:35.410 E/CEKHP   ( 4655): LANGKAH ubah selesai 145550 ms
+12-31 02:01:52.791 E/CEKHP   ( 4655): TUKAR mendatar tutup panel: LANJUT mulai=11077 lewat=2692 seharusnya=1769 sekarang=1765 dur=12000 lompat=[] mati=0
+12-31 02:02:00.600 E/CEKHP   ( 4655): TUKAR mendatar buka tab Audio: LANJUT mulai=2804 lewat=6727 seharusnya=9531 sekarang=8895 dur=12000 lompat=[] mati=0
+12-31 02:02:10.186 E/CEKHP   ( 4655): TUKAR mendatar tarik panel: LANJUT mulai=8895 lewat=9507 seharusnya=6402 sekarang=6167 dur=12000 lompat=[] mati=0
+12-31 02:02:19.065 E/CEKHP   ( 4655): TUKAR mendatar tarik sampai tertutup: LANJUT mulai=7233 lewat=7726 seharusnya=2959 sekarang=2763 dur=12000 lompat=[] mati=0
+12-31 02:02:23.929 E/CEKHP   ( 4655): TUKAR mendatar ketuk pegangan: LANJUT mulai=4078 lewat=3414 seharusnya=7492 sekarang=7087 dur=12000 lompat=[] mati=0
+12-31 02:02:28.708 E/CEKHP   ( 4655): TUKAR mendatar perbesar: LANJUT mulai=7087 lewat=4778 seharusnya=11865 sekarang=11794 dur=12000 lompat=[] mati=0
+12-31 02:02:34.865 E/CEKHP   ( 4655): TUKAR mendatar kecilkan: LANJUT mulai=790 lewat=5113 seharusnya=5903 sekarang=5826 dur=12000 lompat=[] mati=0
+12-31 02:02:42.852 E/CEKHP   ( 4655): TUKAR mendatar multiview bolak-balik: LANJUT mulai=5826 lewat=7979 seharusnya=1805 sekarang=1550 dur=12000 lompat=[] mati=0
