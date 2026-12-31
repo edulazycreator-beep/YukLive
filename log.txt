@@ -39,3 +39,17 @@
 12-31 03:47:44.263 E/CEKHP   ( 4042): TRANSISI Slide ke Biru 15098 ms
 12-31 03:47:59.157 E/CEKHP   ( 4042): TRANSISI Wipe ke Biru 0 ms
 12-31 03:48:02.975 E/CEKHP   ( 4042): TRANSISI Wipe ke Merah 3818 ms
+12-31 03:48:05.596 E/CEKHP   ( 4042): TRANSISI Wipe ke Kamera 6440 ms
+12-31 03:48:08.720 E/CEKHP   ( 4042): TRANSISI Wipe ke Merah 9563 ms
+12-31 03:48:11.330 E/CEKHP   ( 4042): TRANSISI Wipe ke Video 12168 ms
+12-31 03:48:14.071 E/CEKHP   ( 4042): TRANSISI Wipe ke Biru 14915 ms
+12-31 03:48:29.209 E/CEKHP   ( 4042): TRANSISI Move ke Biru 0 ms
+12-31 03:48:32.935 E/CEKHP   ( 4042): TRANSISI Move ke Merah 3726 ms
+12-31 03:48:35.545 E/CEKHP   ( 4042): TRANSISI Move ke Kamera 6335 ms
+12-31 03:48:38.684 E/CEKHP   ( 4042): TRANSISI Move ke Merah 9474 ms
+12-31 03:48:41.304 E/CEKHP   ( 4042): TRANSISI Move ke Video 12094 ms
+12-31 03:48:43.909 E/CEKHP   ( 4042): TRANSISI Move ke Biru 14699 ms
+12-31 03:48:52.216 E/CEKHP   ( 4042): TRANSISI galat=0
+12-31 03:48:56.789 E/CEKHP   ( 4042): LANGKAH transisi selesai 166881 ms
+12-31 03:49:04.961 I/BugleTransport( 4628): isChatAvailable: RcsAvailability is CARRIER_SETUP_PENDING (Carrier RCS is not set up)
+12-31 03:49:09.926 W/NetworkScheduler( 6364): Immediate task was not started com.google.android.gms/.tapandpay.gcmtask.TapAndPayGcmTaskService{u=0 tag="hce.dynamic_aid_registration.oneoff" trigger=window{start=0s,end=1s,earliest=-1s,latest=0s} requirements=[NET_ANY,PREFERRED_CHARGING] attributes=[] scheduled=-1s last_run=N/A exec_window_multiplier=1.0000 jid=N/A status=PENDING retries=0 client_lib=GMS_TASK_SCHEDULER-231818000}. Rescheduling immediate tasks can cause excessive battery drain.
