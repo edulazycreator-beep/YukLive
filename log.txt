@@ -75,3 +75,21 @@
 12-31 02:06:29.921 E/CEKHP   ( 4655): TRANSISI Cut ke Merah 3696 ms
 12-31 02:06:32.542 E/CEKHP   ( 4655): TRANSISI Cut ke Kamera 6317 ms
 12-31 02:06:36.350 E/CEKHP   ( 4655): TRANSISI Cut ke Merah 10125 ms
+12-31 02:06:38.958 E/CEKHP   ( 4655): TRANSISI Cut ke Video 12733 ms
+12-31 02:06:41.564 E/CEKHP   ( 4655): TRANSISI Cut ke Biru 15339 ms
+12-31 02:06:54.941 E/CEKHP   ( 4655): TRANSISI Fade ke Biru 1 ms
+12-31 02:06:58.815 E/CEKHP   ( 4655): TRANSISI Fade ke Merah 3875 ms
+12-31 02:07:01.423 E/CEKHP   ( 4655): TRANSISI Fade ke Kamera 6483 ms
+12-31 02:07:04.201 E/CEKHP   ( 4655): TRANSISI Fade ke Merah 9261 ms
+12-31 02:07:06.802 E/CEKHP   ( 4655): TRANSISI Fade ke Video 11862 ms
+12-31 02:07:09.408 E/CEKHP   ( 4655): TRANSISI Fade ke Biru 14466 ms
+12-31 02:07:20.084 W/ActivityManager(  544): Scheduling restart of crashed service com.android.chrome/org.chromium.chrome.browser.customtabs.CustomTabsConnectionService in 1000ms for connection
+12-31 02:07:21.099 I/ActivityManager(  544): Start proc 11214:com.android.chrome/u0a150 for service {com.android.chrome/org.chromium.chrome.browser.customtabs.CustomTabsConnectionService}
+12-31 02:07:22.819 E/CEKHP   ( 4655): TRANSISI Slide ke Biru 0 ms
+12-31 02:07:26.635 E/CEKHP   ( 4655): TRANSISI Slide ke Merah 3816 ms
+12-31 02:07:29.247 E/CEKHP   ( 4655): TRANSISI Slide ke Kamera 6428 ms
+12-31 02:07:31.966 E/CEKHP   ( 4655): TRANSISI Slide ke Merah 9147 ms
+12-31 02:07:34.584 E/CEKHP   ( 4655): TRANSISI Slide ke Video 11765 ms
+12-31 02:07:37.190 E/CEKHP   ( 4655): TRANSISI Slide ke Biru 14368 ms
+12-31 02:07:50.561 E/CEKHP   ( 4655): TRANSISI Wipe ke Biru 0 ms
+12-31 02:07:54.528 E/CEKHP   ( 4655): TRANSISI Wipe ke Merah 3967 ms
