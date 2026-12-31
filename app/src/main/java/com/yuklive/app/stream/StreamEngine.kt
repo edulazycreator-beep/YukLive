@@ -1,5 +1,6 @@
 package com.yuklive.app.stream
 
+import android.graphics.SurfaceTexture
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
@@ -80,6 +81,7 @@ import com.yuklive.app.subtitle.VoiceCommand
 import com.yuklive.app.video.CameraController
 import com.yuklive.app.video.CameraEvent
 import com.yuklive.app.video.ClockSource
+import com.yuklive.app.video.FramePacer
 import com.yuklive.app.video.ColorBarSource
 import com.yuklive.app.video.MediaControl
 import com.yuklive.app.video.MediaStatus
@@ -182,6 +184,16 @@ class StreamEngine @Inject constructor(
 
     /** Latar hitam + detak gambar: sumber utama pipeline kalau scene tidak memakai kamera HP. */
     private val blank = ClockSource()
+
+    /**
+     * Irama siaran selagi kamera HP menyala bersama input lain. Tanpa ini siaran hanya bergambar saat kamera mengirim
+     * gambar: capture card 60 fps ikut turun ke kecepatan kamera, walau kameranya cuma ada di Preview.
+     */
+    private val pacer = FramePacer(::paceFrame)
+    @Volatile private var pacedTexture: SurfaceTexture? = null
+    @Volatile private var cameraLeads = false
+    /** Kamera HP sedang dipakai bersama input bergerak lain. */
+    private var mixed = false
 
     private val _state = MutableStateFlow(EngineState())
     val state: StateFlow<EngineState> = _state.asStateFlow()
@@ -379,7 +391,10 @@ class StreamEngine @Inject constructor(
                 .distinctUntilChanged().collect(uvc::want)
         }
         scope.launch {
-            state.map { it.previewing || it.isActive || it.recording }.distinctUntilChanged().collect { if (it) uvc.wake() else uvc.rest() }
+            state.map { it.previewing || it.isActive || it.recording }.distinctUntilChanged().collect {
+                if (it) uvc.wake() else uvc.rest()
+                updatePace()
+            }
         }
         // Scene Program menentukan sumber video & overlay yang tayang.
         scope.launch {
@@ -1166,7 +1181,47 @@ class StreamEngine @Inject constructor(
     private fun limitFps(s: LiveStream, fps: Int) {
         rate = fps
         blank.setRate(fps)
-        runCatching { s.getGlInterface().forceFpsLimit(if (_state.value.source == SourceKind.Camera) fps else fps * 2) }
+        pacer.setRate(fps)
+        val cameraOnly = _state.value.source == SourceKind.Camera && !pacer.isRunning
+        runCatching { s.getGlInterface().forceFpsLimit(if (cameraOnly) fps else fps * 2) }
+    }
+
+    /** Pilih siapa yang menentukan irama siaran: kamera HP sendirian, atau [pacer]. */
+    private fun updatePace() {
+        val st = _state.value
+        val on = mixed && st.source == SourceKind.Camera && (st.previewing || st.isActive || st.recording)
+        if (on == pacer.isRunning) return
+        val s = stream
+        if (on) pacer.start(rate) else {
+            pacer.stop()
+            val texture = pacedTexture
+            pacedTexture = null
+            val gl = s?.getGlInterface()
+            if (gl != null && gl.isRunning) runCatching {
+                if (gl.surfaceTexture === texture) texture.setOnFrameAvailableListener(gl, VideoInput.frames)
+                // Gambar yang terlanjur menunggu harus diambil, kalau tidak yang berikutnya datang tanpa kabar.
+                gl.onFrameAvailable(null)
+            }
+        }
+        if (s != null) limitFps(s, rate)
+    }
+
+    /** Satu gambar siaran atas permintaan [pacer]. Pustaka membuat tekstur kamera baru tiap kali pipeline dinyalakan. */
+    private fun paceFrame() {
+        val gl = stream?.getGlInterface()?.takeIf { it.isRunning } ?: return
+        runCatching {
+            val texture = gl.surfaceTexture
+            if (texture !== pacedTexture) {
+                pacedTexture = texture
+                texture.setOnFrameAvailableListener({
+                    if (pacedTexture === it) {
+                        sceneFilter.dropper?.arrived?.incrementAndGet()
+                        if (cameraLeads) pacer.frameArrived()
+                    }
+                }, VideoInput.frames)
+            }
+        }
+        runCatching { gl.onFrameAvailable(null) }
     }
 
     private var drawing: Job? = null
@@ -1781,9 +1836,13 @@ class StreamEngine @Inject constructor(
 
         sceneFilter.inputs = videoItems.values.mapNotNull { it.texture as? VideoInput } + listOfNotNull(overInput)
         updateVisions(videos)
-        // Tanpa kamera HP, siaran mengikuti irama input bergerak yang paling besar.
+        // Siaran mengikuti irama input bergerak yang paling besar di Program.
         val lead = programVideos.filter { !it.videoSource.isPattern }.maxByOrNull { it.w * it.h }?.let { videoItems[it.videoKey]?.texture }
-        videoItems.values.forEach { (it.texture as? VideoInput)?.apply { onFrame = if (this === lead) blank::frameArrived else null } }
+        mixed = hasCam && active.any { it.videoSource != SourceKind.Camera && !it.videoSource.isPattern }
+        cameraLeads = lead === cameraTexture
+        updatePace()
+        val beat = if (pacer.isRunning) pacer::frameArrived else blank::frameArrived
+        videoItems.values.forEach { (it.texture as? VideoInput)?.apply { onFrame = if (this === lead) beat else null } }
         // Campurannya dimulai begitu scene tujuan benar-benar menjadi Program.
         val mix = newMix?.takeIf { it.arrivedAt(scene) }
         if (mix != null) newMix = null
@@ -2049,6 +2108,7 @@ class StreamEngine @Inject constructor(
     private fun prepareWith(s: LiveStream, st: StreamSettings): Boolean {
         preparedSettings = st
         camera.targetFps = st.fps
+        camera.targetSize = st.resolution.width to st.resolution.height
         s.setVideoCodec(if (st.codec == VideoCodecOption.H265) VideoCodec.H265 else VideoCodec.H264)
         val rotation = if (st.orientation == StreamOrientation.Portrait) 90 else 0
         // Rekaman dipisah kalau mutunya memang lebih tinggi dan encoder HP masih sanggup.

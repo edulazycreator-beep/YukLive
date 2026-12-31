@@ -125,9 +125,11 @@ class VideoInput(private val keep: Int = 0, private val onSurfaceReady: (Surface
         hasFrame = false
     }
 
-    private companion object {
-        const val MAX_CATCH_UP = 4
-        val main = Handler(Looper.getMainLooper())
+    companion object {
+        private const val MAX_CATCH_UP = 4
+        private val main = Handler(Looper.getMainLooper())
+
+        /** Thread untuk kabar gambar baru dari semua input. */
         val frames by lazy { Handler(HandlerThread("InputFrames", Process.THREAD_PRIORITY_DISPLAY).also { it.start() }.looper) }
     }
 }

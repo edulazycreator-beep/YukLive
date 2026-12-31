@@ -1,6 +1,7 @@
 package com.yuklive.app.video
 
 import android.content.Context
+import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
@@ -10,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Range
+import android.util.Size
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
@@ -72,6 +74,10 @@ data class CameraUiState(
     val manual: ManualCamera = ManualCamera(),
     val zoomSpeed: ZoomSpeed = ZoomSpeed.Medium,
 )
+
+/** Rentang fps kamera yang paling dekat dengan [target] tanpa melebihinya, dan paling tetap. Kalau semuanya melebihi, yang paling lambat. */
+internal fun pickFpsRange(ranges: List<Pair<Int, Int>>, target: Int): Pair<Int, Int>? =
+    ranges.filter { it.second <= target }.maxWithOrNull(compareBy({ it.second }, { it.first })) ?: ranges.minWithOrNull(compareBy({ it.second }, { -it.first }))
 
 /** Kecepatan zoom halus dalam kelipatan dua per detik (1 = dari 1x ke 2x dalam sekitar satu detik). */
 enum class ZoomSpeed(val octavesPerSecond: Float) { Slow(0.22f), Medium(0.6f), Fast(1.6f) }
@@ -180,6 +186,8 @@ class CameraController @Inject constructor(
 
     /** Fps stream: menentukan durasi frame (dan batas shutter) saat exposure manual. */
     @Volatile var targetFps: Int = 30
+    /** Ukuran gambar yang diminta dari kamera. Sebagian kamera hanya bisa 60 fps di ukuran kecil. */
+    @Volatile var targetSize = 1920 to 1080
     private val frameNs: Long get() = 1_000_000_000L / targetFps.coerceIn(15, 120)
 
     private val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
@@ -417,6 +425,7 @@ class CameraController @Inject constructor(
             } else {
                 b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
             }
+            fpsRange()?.let { b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
             if (m.focus != null && st.minFocusDiopter > 0f) {
                 b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
                 b.set(CaptureRequest.LENS_FOCUS_DISTANCE, m.focus.coerceIn(0f, st.minFocusDiopter))
@@ -433,6 +442,20 @@ class CameraController @Inject constructor(
             }
         }
     }
+
+    /**
+     * Kecepatan kamera. Kalau kameranya tidak punya fps siaran (mis. 60), pustaka memakai pilihan pertama di daftar HP,
+     * yang di sebagian HP hanya belasan fps atau kurang.
+     */
+    private fun fpsRange(): Range<Int>? = runCatching {
+        val chars = manager.getCameraCharacteristics(source.getCurrentCameraId())
+        val ranges = chars.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES).orEmpty()
+        val shortest = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+            ?.getOutputMinFrameDuration(SurfaceTexture::class.java, Size(targetSize.first, targetSize.second)) ?: 0L
+        // 33.333.333 ns = 30 fps; dibulatkan supaya tidak menjadi 29.
+        val most = if (shortest > 0) ((1_000_000_000L + shortest / 2) / shortest).toInt() else Int.MAX_VALUE
+        pickFpsRange(ranges.map { it.lower to it.upper }, minOf(targetFps, most))?.let { (lower, upper) -> Range(lower, upper) }
+    }.getOrNull()
 
     /** Perkiraan gain RGB untuk suhu warna (Kelvin): makin rendah = kompensasi lampu kuning. */
     private fun kelvinGains(k: Int): FloatArray {

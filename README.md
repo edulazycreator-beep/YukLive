@@ -4,11 +4,18 @@ Sebelumnya bernama YukLive. Package `com.yuklive.app` sengaja dipertahankan supa
 
 Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukuran HP: scene, overlay, mixer audio, dan subtitle live.
 
-**Versi 0.2.0 (build 98, 31 Desember 2026)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
+**Versi 0.2.0 (build 99, 31 Desember 2026)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
 
 - Package: `com.yuklive.app` (build debug: `com.yuklive.app.debug`, supaya bisa terpasang berdampingan)
 - minSdk 26 · targetSdk/compileSdk 37 · ABI: arm64-v8a, armeabi-v7a
 - Kotlin 2.4 · AGP 9.5 (Kotlin bawaan) · Gradle 9.6 · Compose BOM 2026.09 · Hilt 2.60.1 · KSP 2.3.10
+
+## Yang baru di build 99
+
+- **Kamera HP bersama capture card:** siaran tidak lagi ikut turun ke kecepatan kamera. Program punya iramanya sendiri, dan kamera hanya salah satu input.
+- **Kamera HP saat siaran 60 fps:** kalau kameranya tidak punya 60 fps, dipakai 30 fps, bukan pilihan pertama di daftar HP yang bisa hanya beberapa fps.
+
+Build 99 belum diuji di emulator.
 
 ## Yang baru di build 98
 
@@ -16,8 +23,6 @@ Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukur
 - **Multiview:** panel Program dan Preview tidak lagi menyisakan bagian hitam di bawah.
 - **Garis safe area** lebih tipis dan tembus pandang.
 - **Format gambar MJPEG atau YUY2** bisa dipilih untuk setiap resolusi capture card.
-
-Build 98 belum diuji di emulator. Perhitungan jam siarannya punya tes otomatis.
 
 ## Yang baru di build 97
 

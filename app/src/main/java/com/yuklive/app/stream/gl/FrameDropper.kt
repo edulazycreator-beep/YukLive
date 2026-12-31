@@ -3,6 +3,7 @@ package com.yuklive.app.stream.gl
 import com.pedro.library.view.GlStreamInterface
 import java.util.concurrent.Future
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Membuang gambar yang sudah telat. Pustaka siaran mengantrekan satu tugas gambar per gambar masuk tanpa
@@ -17,8 +18,13 @@ class FrameDropper(private val gl: GlStreamInterface) {
         f.get(gl) as LinkedBlockingQueue<*>
     }.getOrNull()
 
+    /** Gambar kamera yang datang sejak gambar siaran terakhir. Diisi hanya selama irama siarannya bukan dari kamera. */
+    val arrived = AtomicInteger()
+
     /** Panggil di thread GL dengan konteks utama aktif. @return jumlah gambar yang dibuang. */
     fun drop(): Int {
+        // Pustaka mengambil satu gambar kamera per gambar siaran. Sisanya dihabiskan supaya kamera tidak makin telat.
+        repeat((arrived.getAndSet(0) - 1).coerceIn(0, 3)) { runCatching { gl.surfaceTexture.updateTexImage() } }
         val q = queue ?: return 0
         if (q.size < 2) return 0
         // Tugas lain (pasang encoder, filter, preview) berbentuk Future dan tidak boleh hilang.
