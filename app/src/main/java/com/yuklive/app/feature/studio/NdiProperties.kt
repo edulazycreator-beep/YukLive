@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.studio
 
+import com.yuklive.app.core.Edition
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -37,6 +38,7 @@ import com.yuklive.app.video.ndi.NdiStatus
 /** Pilih source NDI untuk satu input, kualitasnya, dan IP manual (berlaku untuk semua input NDI). */
 @Composable
 fun NdiProperties(layer: OverlayLayer, scenes: SceneEditorViewModel, viewModel: StudioViewModel) {
+    if (!Edition.PRO) return StatusBanner(stringResource(R.string.pro_needed), YukColors.Warning)
     val ndi by viewModel.ndiState.collectAsStateWithLifecycle()
     val links by viewModel.ndiLinks.collectAsStateWithLifecycle()
     var denied by remember { mutableStateOf(false) }

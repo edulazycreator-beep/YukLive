@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.license
 
+import com.yuklive.app.core.Edition
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -108,6 +109,7 @@ fun planDetail(s: LicenseState): String {
 /** Paket, harga, beli lewat WhatsApp atau Telegram, dan menukarkan kode. */
 @Composable
 fun LicenseScreen(onBack: () -> Unit) {
+    if (!Edition.PRO) return
     val license = LocalLicense.current
     val state by license.state.collectAsStateWithLifecycle()
     val prices by license.prices.prices.collectAsStateWithLifecycle()

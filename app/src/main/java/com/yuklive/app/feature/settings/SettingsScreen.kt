@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.settings
 
+import com.yuklive.app.core.Edition
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -179,8 +181,10 @@ fun SettingsScreen(
             }
 
             // ---------------- Lisensi
-            Spacer(Modifier.height(Dimens.S1))
-            LicenseRow(onOpenLicense)
+            if (Edition.PRO) {
+                Spacer(Modifier.height(Dimens.S1))
+                LicenseRow(onOpenLicense)
+            }
 
             // ---------------- Tema
             SettingsSection(stringResource(R.string.settings_section_look))
@@ -189,7 +193,7 @@ fun SettingsScreen(
             // ---------------- Video
             SettingsSection(stringResource(R.string.settings_section_video))
             SettingsCard {
-                val resolutions = EncoderSupport.supportedResolutions()
+                val resolutions = EncoderSupport.supportedResolutions().filter { Edition.PRO || it != Resolution.UHD4K }
                 Field(stringResource(R.string.settings_resolution)) {
                     ScrollPills(
                         resolutions.map { if (it == Resolution.UHD4K) proLabel(it.label) else it.label }, resolutions.indexOf(s.resolution).coerceAtLeast(0),
@@ -205,9 +209,9 @@ fun SettingsScreen(
                 Field(stringResource(R.string.settings_orientation)) {
                     // Horizontal saja, Vertikal saja, atau Keduanya (16:9 + 9:16 sekaligus).
                     SegmentedPills(
-                        listOf(
+                        listOfNotNull(
                             stringResource(R.string.orientation_landscape), stringResource(R.string.orientation_portrait),
-                            proLabel(stringResource(R.string.orientation_both)),
+                            if (Edition.PRO) proLabel(stringResource(R.string.orientation_both)) else null,
                         ),
                         if (s.dualOutput) 2 else s.orientation.ordinal,
                         { i -> if (i == 2) license.need(ProFeature.Both) { viewModel.setOrientation(s, i) } else viewModel.setOrientation(s, i) },
@@ -338,8 +342,8 @@ fun SettingsScreen(
                         style = YukType.BodySmall, color = YukColors.TextSecondary,
                     )
                 }
-                HairlineDivider()
-                ToggleRow(proLabel(stringResource(R.string.settings_clean_record)), s.cleanRecord,
+                if (Edition.PRO) HairlineDivider()
+                if (Edition.PRO) ToggleRow(proLabel(stringResource(R.string.settings_clean_record)), s.cleanRecord,
                     { on -> if (on) license.need(ProFeature.CleanRecord) { viewModel.update { it.copy(cleanRecord = true) } } else viewModel.update { it.copy(cleanRecord = false) } },
                     subtitle = stringResource(R.string.settings_clean_record_hint), enabled = !locked)
                 if (s.cleanRecord) {
@@ -376,9 +380,11 @@ fun SettingsScreen(
             }
 
             // ---------------- AI
-            SettingsSection(stringResource(R.string.builtin_credits))
-            SettingsCard {
-                Column(Modifier.padding(horizontal = Dimens.S2, vertical = 12.dp)) { CreditSettings(ai.builtIn) }
+            if (Edition.PRO) {
+                SettingsSection(stringResource(R.string.builtin_credits))
+                SettingsCard {
+                    Column(Modifier.padding(horizontal = Dimens.S2, vertical = 12.dp)) { CreditSettings(ai.builtIn) }
+                }
             }
 
             // ---------------- Integrasi
@@ -411,16 +417,23 @@ fun SettingsScreen(
                     Text("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = YukType.BodySmall, color = YukColors.TextSecondary)
                 }
                 HairlineDivider()
-                UpdateRow()
-                HairlineDivider()
+                if (Edition.PRO) {
+                    UpdateRow()
+                    HairlineDivider()
+                }
                 val browser = LocalUriHandler.current
+                ListRow(
+                    title = stringResource(R.string.settings_privacy), icon = Icons.Outlined.PrivacyTip, showChevron = true,
+                    onClick = { runCatching { browser.openUri(Edition.PRIVACY) } },
+                )
+                HairlineDivider()
                 ListRow(
                     title = stringResource(R.string.settings_developer),
                     subtitle = DEVELOPER_SITE.removePrefix("https://"),
                     value = stringResource(R.string.settings_developer_name),
                     icon = Icons.Outlined.Person,
-                    showChevron = true,
-                    onClick = { runCatching { browser.openUri(DEVELOPER_SITE) } },
+                    showChevron = Edition.PRO,
+                    onClick = if (Edition.PRO) { { runCatching { browser.openUri(DEVELOPER_SITE) } } } else null,
                 )
                 HairlineDivider()
                 ListRow(title = stringResource(R.string.settings_licenses), subtitle = stringResource(R.string.settings_licenses_desc))
@@ -440,11 +453,9 @@ private fun CreditSettings(ai: BuiltInAi) {
 
 @Composable
 private fun LanguagePicker() {
-    val initial = remember {
-        val current = AppCompatDelegate.getApplicationLocales().toLanguageTags()
-        if (current.startsWith("en")) 1 else 0
-    }
-    var selected by remember { mutableIntStateOf(initial) }
+    // Bahasa yang benar-benar tampil, juga saat mengikuti bahasa HP.
+    val initial = if (stringResource(R.string.language_code) == "id") 0 else 1
+    var selected by remember(initial) { mutableIntStateOf(initial) }
     SegmentedPills(
         options = listOf(stringResource(R.string.language_indonesian), stringResource(R.string.language_english)),
         selectedIndex = selected,

@@ -1,5 +1,6 @@
 package com.yuklive.app.stream
 
+import com.yuklive.app.core.Edition
 import android.util.Log
 import com.yuklive.app.ai.AI_SERVER
 import com.yuklive.app.core.device.DeviceStatusMonitor
@@ -66,7 +67,7 @@ class RemoteOnline @Inject constructor(
     private var failures = 0
 
     init {
-        scope.launch {
+        if (Edition.PRO) scope.launch {
             device.online.drop(1).collect { on -> if (on && socket == null && _state.value.running) connect() }
         }
     }
@@ -98,6 +99,7 @@ class RemoteOnline @Inject constructor(
     }
 
     private fun connect() {
+        if (!Edition.PRO) return
         retry?.cancel()
         val code = license.code() ?: return end(OnlineStatus.Refused)
         val request = Request.Builder().url("$AI_SERVER/v1/remote?room=$room")

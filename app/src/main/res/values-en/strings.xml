@@ -1326,4 +1326,5 @@
     <string name="online_renew">Disconnect all</string>
     <string name="online_renew_hint">Anyone with this link and PIN can control the stream. Disconnect all replaces both.</string>
     <string name="online_message">OPhoneLive remote: %1$s\nPIN: %2$s</string>
+    <string name="settings_privacy">Privacy policy</string>
 </resources>

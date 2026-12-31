@@ -47,6 +47,23 @@ android {
         cmake { path = file("src/main/cpp/CMakeLists.txt") }
     }
 
+    // Dua edisi dari kode yang sama; bedanya diatur lewat core/Edition.kt dan src/play.
+    flavorDimensions += "toko"
+    productFlavors {
+        // Dibagikan sendiri: lisensi PRO, NDI, dan cek pembaruan lewat server.
+        create("web") {
+            dimension = "toko"
+            buildConfigField("boolean", "PRO", "true")
+        }
+        // Google Play. Nama paketnya sendiri supaya Play tidak pernah mengganti edisi web yang sudah berlisensi.
+        create("play") {
+            dimension = "toko"
+            applicationId = "com.wartamimi.ophonelive"
+            versionName = "1.0.0"
+            buildConfigField("boolean", "PRO", "false")
+        }
+    }
+
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {
@@ -97,6 +114,13 @@ android {
     }
 }
 
+androidComponents {
+    onVariants(selector().withFlavor("toko" to "play")) { v ->
+        // libndi belum mendukung halaman memori 16 KB, syarat Google Play. Tanpa itu jembatannya juga tidak berguna.
+        v.packaging.jniLibs.excludes.add("**/libophone_ndi.so")
+    }
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
@@ -144,7 +168,7 @@ dependencies {
     // WebSocket untuk subtitle ElevenLabs
     implementation(libs.okhttp)
     // Input NDI (sudah membawa pustaka NDI untuk ARM; lihat ketentuan lisensi di README)
-    implementation("me.walkerknapp:devolay:${libs.versions.devolay.get()}@aar")
+    "webImplementation"("me.walkerknapp:devolay:${libs.versions.devolay.get()}@aar")
     // AI di HP: memisahkan orang dari latar dan mencari wajah (modelnya ikut di dalam aplikasi)
     implementation(libs.mlkit.segmentation)
     implementation(libs.mlkit.face)

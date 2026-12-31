@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_licenses_desc">RootEncoder, UVCAndroid, Media3, srtdroid, Vosk, ZXing, OkHttp, pptx-renderer, ECharts (Apache 2.0) · mtx-decompressor (MPL 2.0) · RNNoise, ZRender (BSD) · librtmp (LGPL 2.1) · JSZip (MIT) · Google ML Kit · Font: OFL 1.1</string>
+    <string name="pro_needed">Input ini tidak tersedia di versi Google Play</string>
+    <string name="camera_out_mic_hint">Ikut terkirim lewat RTMP.</string>
+    <string name="fold_safety">Scene darurat</string>
+    <string name="voice_examples">Contoh: “%1$s scene dua”, “%1$s %2$s”, “%1$s scene berikutnya”, “%1$s mulai rekam”, “%1$s stop rekam”, “%1$s tandai”, “%1$s mute”, “%1$s unmute”.</string>
+</resources>

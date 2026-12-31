@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.destinations
 
+import com.yuklive.app.core.Edition
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -19,7 +20,7 @@ import com.yuklive.app.ui.theme.YukType
 /** Sakelar live ke beberapa platform sekaligus. @param uploadMbps upload yang dibutuhkan; null = tidak ditampilkan. */
 @Composable
 fun MultiLive(state: DestinationState, onMulti: (Boolean) -> Unit, enabled: Boolean = true, uploadMbps: Int? = null) {
-    if (state.destinations.size < 2) return
+    if (!Edition.PRO || state.destinations.size < 2) return
     val license = LocalLicense.current
     Column {
         RowGroup {

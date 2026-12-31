@@ -316,6 +316,7 @@ function render(s) {
   $('marker').disabled = !(s.live || s.recording);
   $('replay').textContent = s.replaying ? T.stopReplay : T.replay;
   $('replay').className = 'pill' + (s.replaying ? ' red' : '');
+  $('replay').hidden = s.canReplay === false;
   $('replay').disabled = !(s.live || s.recording);
 
   const rec = $('rec'), live = $('live');

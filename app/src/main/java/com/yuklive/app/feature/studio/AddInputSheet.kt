@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.studio
 
+import com.yuklive.app.core.Edition
 import com.yuklive.app.core.license.proFeatureOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuklive.app.feature.license.LocalLicense
@@ -132,7 +133,7 @@ fun VideoInputList(used: (SourceKind) -> Boolean, onPick: (SourceKind) -> Unit) 
 @Composable
 private fun videoItems(used: (SourceKind) -> Boolean, onPick: (SourceKind) -> Unit): List<AddItem> {
     val license by LocalLicense.current.state.collectAsStateWithLifecycle()
-    return VideoInputs.map { k ->
+    return VideoInputs.filter { Edition.PRO || proFeatureOf(it) == null }.map { k ->
         AddItem(
             videoIcon(k), stringResource(SceneEditorViewModel.sourceName(k)),
             note = when {

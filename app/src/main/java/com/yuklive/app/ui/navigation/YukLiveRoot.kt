@@ -1,5 +1,6 @@
 package com.yuklive.app.ui.navigation
 
+import com.yuklive.app.core.Edition
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -127,6 +128,6 @@ private fun YukNavHost(navController: NavHostController, modifier: Modifier) {
         composable(Routes.SUBTITLE) { SubtitleScreen(onBack = back) }
         composable(Routes.CAMERA_MODE) { CameraModeScreen(onBack = back) }
         composable(Routes.DESTINATIONS) { DestinationsScreen(onBack = back) }
-        composable(Routes.LICENSE) { LicenseScreen(onBack = back) }
+        if (Edition.PRO) composable(Routes.LICENSE) { LicenseScreen(onBack = back) }
     }
 }

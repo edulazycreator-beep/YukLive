@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.studio
 
+import com.yuklive.app.core.Edition
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
@@ -307,7 +308,7 @@ fun StudioStatusBar(
                     Text(stringResource(R.string.replay_short, engine.settings.replaySeconds), style = YukType.Mono, color = YukColors.TextPrimary)
                 }
             }
-            if (onPlayReplay != null && engine.settings.replaySeconds > 0 && (engine.isActive || engine.recording)) {
+            if (Edition.PRO && onPlayReplay != null && engine.settings.replaySeconds > 0 && (engine.isActive || engine.recording)) {
                 // Tayangkan putar ulang gerak lambat; merah = sedang tayang, tekan lagi untuk berhenti.
                 val on = engine.replaying
                 Row(
@@ -1066,8 +1067,10 @@ fun ControlsPanel(
                         }
                     }
                 }
-                HairlineDivider()
-                online()
+                if (Edition.PRO) {
+                    HairlineDivider()
+                    online()
+                }
             }
 
             }
@@ -1083,8 +1086,9 @@ fun ControlsPanel(
                 { i -> onUpdateSettings { it.copy(fallbackSceneId = backupIds[i]) } },
             )
 
-            SectionHeader(stringResource(R.string.replay_play_title))
-            if (s.replaySeconds <= 0) {
+            if (Edition.PRO) SectionHeader(stringResource(R.string.replay_play_title))
+            if (!Edition.PRO) Unit
+            else if (s.replaySeconds <= 0) {
                 Text(stringResource(R.string.msg_replay_off), style = YukType.BodySmall, color = YukColors.TextSecondary)
             } else {
                 Text(stringResource(R.string.replay_play_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)

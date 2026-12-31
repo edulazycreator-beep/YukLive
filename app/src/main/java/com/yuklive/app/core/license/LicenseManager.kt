@@ -1,5 +1,6 @@
 package com.yuklive.app.core.license
 
+import com.yuklive.app.core.Edition
 import android.annotation.SuppressLint
 import android.content.Context
 import android.provider.Settings
@@ -70,11 +71,11 @@ class LicenseManager @Inject constructor(@ApplicationContext private val context
         }
 
     @Suppress("UNUSED_PARAMETER")
-    fun allows(f: ProFeature): Boolean = _state.value.let { it.open || it.pro }
+    fun allows(f: ProFeature): Boolean = Edition.PRO && _state.value.let { it.open || it.pro }
 
     /** Jalankan [then] kalau fiturnya terbuka; kalau tidak, tawarkan lisensi. */
     fun need(f: ProFeature, then: () -> Unit) {
-        if (allows(f)) then() else _asked.value = f
+        if (allows(f)) then() else if (Edition.PRO) _asked.value = f
     }
 
     fun dismissAsk() {
@@ -89,7 +90,7 @@ class LicenseManager @Inject constructor(@ApplicationContext private val context
 
     /** Periksa lagi masa berlakunya; dipanggil saat aplikasi dibuka dan setelah live selesai. */
     fun refresh() {
-        if (busy) return
+        if (busy || !Edition.PRO) return
         _state.value = read()
         verify()
     }
@@ -105,6 +106,7 @@ class LicenseManager @Inject constructor(@ApplicationContext private val context
      * @param now true = tidak menunggu, karena server baru saja menolak kodenya.
      */
     fun verify(now: Boolean = false) {
+        if (!Edition.PRO) return
         val message = prefs.getString("code", null) ?: return
         if (busy || prefs.getString("bound", null) == null) return
         val last = prefs.getLong("checked", 0L)

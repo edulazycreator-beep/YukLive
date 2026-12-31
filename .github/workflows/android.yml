@@ -58,15 +58,15 @@ jobs:
       - name: Build debug & release
         run: |
           chmod +x ./gradlew
-          ./gradlew testDebugUnitTest assembleDebug assembleRelease --stacktrace
+          ./gradlew testWebDebugUnitTest assembleWebDebug assembleWebRelease assemblePlayRelease bundlePlayRelease --stacktrace
 
       # Pustaka AI dan JNI yang hilang baru ketahuan saat aplikasi dijalankan, jadi diperiksa di sini.
       - name: Periksa isi APK
         run: |
-          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          APK=$(ls app/build/outputs/apk/web/release/*.apk | head -1)
           unzip -l "$APK" | grep -E "ophone_denoise|mlkit|tflite|face" || true
           unzip -l "$APK" > isi.txt
-          MAP=app/build/outputs/mapping/release/mapping.txt
+          MAP=app/build/outputs/mapping/webRelease/mapping.txt
           ada() { grep -qE "$1" "$2" || { echo "::error::Tidak ada di APK: $1"; exit 1; }; }
           for ABI in arm64-v8a armeabi-v7a; do
             for LIB in ophone_denoise ophone_ndi ndi rtmp-jni vosk; do ada "lib/$ABI/lib$LIB.so" isi.txt; done
@@ -87,18 +87,47 @@ jobs:
           echo "Versi menurut server: $VERSI"
           [ "${VERSI%% *}" = "$GITHUB_RUN_NUMBER" ] || { echo "::error::Nomor versinya tidak terbaca"; exit 1; }
 
+      # Edisi Google Play: yang membuat ditolak dicari sebelum diunggah.
+      - name: Periksa edisi Google Play
+        run: |
+          AAB=$(ls app/build/outputs/bundle/playRelease/*.aab); APK=$(ls app/build/outputs/apk/play/release/*.apk)
+          gagal() { echo "::error::Edisi Play: $1"; exit 1; }
+          rm -rf p && mkdir p && unzip -q "$AAB" -d p
+          ls p/base/lib/arm64-v8a
+          for S in p/base/lib/arm64-v8a/*.so; do
+            readelf -lW "$S" | awk '/LOAD/{ if (strtonum($NF) < 16384) x=1 } END{ exit x }' || gagal "$(basename $S) belum mendukung halaman 16 KB"
+          done
+          for K in "wa.me/" "t.me/ophonelive" "/v1/redeem" "/v1/promo" "/unduh" "/v1/remote" "NDIlib"; do
+            if grep -rla -- "$K" p/base/dex p/base/lib; then echo "::error::Edisi Play masih memuat $K"; SISA=1; fi
+          done
+          [ -z "$SISA" ] || exit 1
+          A=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/aapt2
+          $A dump badging "$APK" | grep -E "^package|targetSdk"; $A dump permissions "$APK"
+          $A dump badging "$APK" | grep -q "name='com.wartamimi.ophonelive'" || gagal "nama paket"
+          $A dump permissions "$APK" | grep -E "REQUEST_IGNORE|REQUEST_INSTALL|MANAGE_EXTERNAL|QUERY_ALL|AD_ID|SYSTEM_ALERT" && gagal "izin yang dibatasi" || true
+          jarsigner -verify "$AAB" | head -3
+
+      - name: Upload edisi Google Play
+        uses: actions/upload-artifact@v4
+        with:
+          name: OPhoneLive-play-${{ github.run_number }}
+          path: |
+            app/build/outputs/bundle/playRelease/*.aab
+            app/build/outputs/apk/play/release/*.apk
+          if-no-files-found: error
+
       - name: Upload APK debug
         uses: actions/upload-artifact@v4
         with:
           name: OPhoneLive-debug-${{ github.run_number }}
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/web/debug/*.apk
           if-no-files-found: error
 
       - name: Upload APK release
         uses: actions/upload-artifact@v4
         with:
           name: OPhoneLive-release-${{ github.run_number }}
-          path: app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/web/release/*.apk
           if-no-files-found: error
 
       - name: Hapus keystore

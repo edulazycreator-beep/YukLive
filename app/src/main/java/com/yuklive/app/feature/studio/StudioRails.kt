@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.studio
 
+import com.yuklive.app.core.Edition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -329,7 +330,7 @@ private fun Actions(a: LiveActions) {
         }
         if (a.replaySeconds > 0) {
             DockIcon(Icons.Outlined.Replay, stringResource(R.string.replay_save), size = 44.dp, onClick = a.onReplay)
-            Box(Modifier.size(44.dp).clickable(role = Role.Button, onClick = a.onPlayReplay), contentAlignment = Alignment.Center) {
+            if (Edition.PRO) Box(Modifier.size(44.dp).clickable(role = Role.Button, onClick = a.onPlayReplay), contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.SlowMotionVideo, stringResource(if (a.replaying) R.string.replay_stop else R.string.replay_play),
                     tint = if (a.replaying) YukColors.Live else YukColors.TextPrimary, modifier = Modifier.size(20.dp))
             }

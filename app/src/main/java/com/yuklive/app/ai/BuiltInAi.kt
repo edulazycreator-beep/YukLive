@@ -1,5 +1,6 @@
 package com.yuklive.app.ai
 
+import com.yuklive.app.core.Edition
 import com.yuklive.app.BuildConfig
 import com.yuklive.app.core.license.LicenseManager
 import javax.inject.Inject
@@ -109,6 +110,6 @@ class BuiltInAi @Inject constructor(private val license: LicenseManager, private
 
     companion object {
         /** Server uji di jaringan sendiri boleh tanpa https, tapi hanya di versi debug. */
-        val offered: Boolean = AI_SERVER.startsWith("https://") || BuildConfig.DEBUG && AI_SERVER.isNotEmpty()
+        val offered: Boolean = Edition.PRO && (AI_SERVER.startsWith("https://") || BuildConfig.DEBUG && AI_SERVER.isNotEmpty())
     }
 }

@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.subtitle
 
+import com.yuklive.app.core.Edition
 import android.os.Build
 import android.os.SystemClock
 import android.widget.Toast
@@ -132,14 +133,14 @@ fun SubtitleScreen(onBack: () -> Unit, viewModel: SubtitleViewModel = hiltViewMo
             }
             Spacer(Modifier.height(Dimens.S1))
             ScrollPills(
-                listOf(stringResource(R.string.engine_android), stringResource(R.string.engine_vosk), proLabel(stringResource(R.string.engine_ai))),
+                listOfNotNull(stringResource(R.string.engine_android), stringResource(R.string.engine_vosk), if (Edition.PRO) proLabel(stringResource(R.string.engine_ai)) else null),
                 config.engine.ordinal,
                 { viewModel.setEngine(SpeechEngineType.entries[it]) },
             )
             Spacer(Modifier.height(Dimens.S1))
-            if (config.engine == SpeechEngineType.ElevenLabs && !aiAllowed) {
+            if (Edition.PRO && config.engine == SpeechEngineType.ElevenLabs && !aiAllowed) {
                 AiOffer()
-            } else if (config.engine == SpeechEngineType.ElevenLabs) {
+            } else if (Edition.PRO && config.engine == SpeechEngineType.ElevenLabs) {
                 CloudSection(viewModel, config.language)
             } else if (config.engine == SpeechEngineType.Android) {
                 ScrollPills(

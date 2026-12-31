@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.license
 
+import com.yuklive.app.core.Edition
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
@@ -24,6 +25,7 @@ val LocalLicense = staticCompositionLocalOf<LicenseManager> { error("LocalLicens
 /** Tawaran lisensi saat fitur PRO disentuh di paket Gratis. Dipasang sekali di akar aplikasi. */
 @Composable
 fun ProHost(onOpenPlans: () -> Unit) {
+    if (!Edition.PRO) return
     val license = LocalLicense.current
     LifecycleResumeEffect(license) {
         license.refresh()

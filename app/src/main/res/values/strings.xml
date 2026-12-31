@@ -1329,4 +1329,5 @@
     <string name="online_renew">Putuskan semua</string>
     <string name="online_renew_hint">Siapa pun yang punya tautan dan PIN ini bisa mengendalikan siaran. Putuskan semua mengganti keduanya.</string>
     <string name="online_message">Remote OPhoneLive: %1$s\nPIN: %2$s</string>
+    <string name="settings_privacy">Kebijakan privasi</string>
 </resources>

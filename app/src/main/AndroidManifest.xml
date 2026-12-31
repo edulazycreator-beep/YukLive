@@ -27,6 +27,12 @@
     <!-- Meminta izin bekerja di layar belakang tanpa dibatasi penghemat baterai -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- Dibawa pustaka, tidak dipakai: rekaman disimpan lewat MediaStore atau folder pilihan pengguna. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
+    <!-- Android 9 ke bawah: menulis rekaman ke folder Movies -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" tools:replace="android:maxSdkVersion" />
+
     <!-- Fitur opsional: aplikasi tetap bisa dipasang di HP tanpa OTG/kamera tertentu -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />

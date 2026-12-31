@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.ai
 
+import com.yuklive.app.core.Edition
 import com.yuklive.app.ui.components.YukTextField
 import com.yuklive.app.ai.AiQuota
 import androidx.compose.ui.text.input.KeyboardType
@@ -74,6 +75,7 @@ fun AiOffer() {
 /** Sisa jatah AI OPhoneLive dan isi ulangnya. */
 @Composable
 fun AiQuotaCard(ai: BuiltInAi) {
+    if (!Edition.PRO) return
     val license = LocalLicense.current
     val plan by license.state.collectAsStateWithLifecycle()
     val state by ai.state.collectAsStateWithLifecycle()

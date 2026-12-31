@@ -4,17 +4,24 @@ Sebelumnya bernama YukLive. Package `com.yuklive.app` sengaja dipertahankan supa
 
 Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukuran HP: scene, overlay, mixer audio, dan subtitle live.
 
-**Versi 0.2.0 (build 103, 31 Desember 2026)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
+**Versi 0.2.0 (build 104, 31 Desember 2026)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
 
 - Package: `com.yuklive.app` (build debug: `com.yuklive.app.debug`, supaya bisa terpasang berdampingan)
 - minSdk 26 · targetSdk/compileSdk 37 · ABI: arm64-v8a, armeabi-v7a
 - Kotlin 2.4 · AGP 9.5 (Kotlin bawaan) · Gradle 9.6 · Compose BOM 2026.09 · Hilt 2.60.1 · KSP 2.3.10
 
+## Yang baru di build 104
+
+- **Edisi Google Play** (`com.wartamimi.ophonelive`), dibangun bersama edisi web dari kode yang sama. Tidak menjual apa pun: lisensi, fitur PRO, NDI, kredit AI, dan cek pembaruan sendiri tidak ada di sana. Hasilnya AAB yang bertanda tangan, dan isinya diperiksa otomatis di setiap build (halaman 16 KB, izin, sisa kode penjualan). Bedanya diatur di `core/Edition.kt` dan `app/src/play`.
+- **Izin akses semua file** yang dibawa pustaka capture card dibuang dari kedua edisi. Aplikasi tidak pernah memakainya.
+- **Kebijakan privasi** bisa dibuka dari Pengaturan > Tentang.
+- Pilihan bahasa di Pengaturan menunjuk bahasa yang benar-benar tampil.
+
+Edisi Play sudah diuji di emulator Android 14. Edisi web build ini dan capture card di edisi Play belum.
+
 ## Yang baru di build 103
 
 - **Remote online** (PRO): kendalikan siaran dari browser mana saja lewat internet, juga saat HP memakai data seluler. Tautan acak dan PIN 6 angka dibuat baru setiap kali dinyalakan. Memerlukan server versi terbaru (`server/remote.go`); siarannya sendiri tidak lewat server. Remote Wi-Fi tetap gratis.
-
-Build 103 belum diuji di emulator. Server dan halaman remotenya sudah diuji dengan HP tiruan.
 
 ## Yang baru di build 102
 

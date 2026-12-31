@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.camera
 
+import com.yuklive.app.core.Edition
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -135,7 +136,7 @@ internal fun OutputsPanel(
                 NewAddress(onAdd)
             }
         }
-        CameraPart(R.string.camera_out_ndi) {
+        if (Edition.PRO) CameraPart(R.string.camera_out_ndi) {
             RowGroup {
                 ToggleRow(
                     stringResource(R.string.camera_out_ndi_send), st.ndi.active,
