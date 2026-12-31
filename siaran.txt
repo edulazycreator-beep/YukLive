@@ -1,0 +1,21 @@
+== /tmp/mtx/rec/live2/abcd-1234-efgh-5678-ijkl/2026-12-31_02-05-09-621363.mp4
+stream|codec_name=h264|profile=unknown|width=1920|height=1080|avg_frame_rate=2500/409|nb_read_packets=55
+stream|codec_name=aac|profile=LC|sample_rate=48000|avg_frame_rate=0/0|nb_read_packets=949
+format|duration=26.079000|bit_rate=242447
+== /tmp/mtx/rec/live2/abcd-1234-efgh-5678-ijkl/2026-12-31_02-05-48-116585.mp4
+stream|codec_name=h264|profile=Constrained Baseline|width=1920|height=1080|avg_frame_rate=4800/1309|nb_read_packets=24
+stream|codec_name=aac|profile=LC|sample_rate=48000|avg_frame_rate=0/0|nb_read_packets=299
+format|duration=12.333000|bit_rate=487423
+== /tmp/mtx/rec/live2/ubah/2026-12-31_02-00-14-769695.mp4
+stream|codec_name=h264|profile=Constrained Baseline|width=1920|height=1080|avg_frame_rate=7000/1671|nb_read_packets=7
+stream|codec_name=aac|profile=LC|sample_rate=48000|avg_frame_rate=0/0|nb_read_packets=68
+format|duration=2.645000|bit_rate=240601
+[mjpeg @ 0x558ab10ec540] Non full-range YUV is non-standard, set strict_std_compliance to at most unofficial to use it.
+[vost#0:0/mjpeg @ 0x558ab10ed880] [enc:mjpeg @ 0x558ab0fb9c40] Error while opening encoder - maybe incorrect parameters such as bit_rate, rate, width or height.
+[vf#0:0 @ 0x558ab0f4a300] Error sending frames to consumers: Invalid argument
+[vf#0:0 @ 0x558ab0f4a300] Task finished with error code: -22 (Invalid argument)
+[vf#0:0 @ 0x558ab0f4a300] Terminating thread with return code -22 (Invalid argument)
+[vost#0:0/mjpeg @ 0x558ab10ed880] [enc:mjpeg @ 0x558ab0fb9c40] Could not open encoder before EOF
+[vost#0:0/mjpeg @ 0x558ab10ed880] Task finished with error code: -22 (Invalid argument)
+[vost#0:0/mjpeg @ 0x558ab10ed880] Terminating thread with return code -22 (Invalid argument)
+[out#0/image2 @ 0x558ab0fbf300] Nothing was written into output file, because at least one of its streams received no packets.

@@ -38,3 +38,6 @@
 2026/12/31 02:06:00 INF [RTMP] [conn 127.0.0.1:44760] is publishing to path 'live2/ulang'
 2026/12/31 02:06:00 INF [path live2/ulang] [recorder] recording stopped
 2026/12/31 02:06:00 INF [RTMP] [conn 127.0.0.1:44760] closed: received a packet for audio track 0, but track is not set up
+2026/12/31 02:09:34 INF shutting down gracefully
+2026/12/31 02:09:34 INF [RTMP] closing
+2026/12/31 02:09:34 INF waiting for running hooks

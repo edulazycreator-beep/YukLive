@@ -109,3 +109,8 @@
 12-31 02:09:05.528 E/CEKHP   ( 4655): TIRAI ke Merah 7866
 12-31 02:09:11.632 E/CEKHP   ( 4655): TIRAI program=Merah
 12-31 02:09:11.632 E/CEKHP   ( 4655): TIRAI putar ulang 13970
+12-31 02:09:20.813 E/CEKHP   ( 4655): TIRAI putar ulang selesai 23151
+12-31 02:09:26.157 E/CEKHP   ( 4655): TIRAI galat=0
+12-31 02:09:30.720 E/CEKHP   ( 4655): LANGKAH tirai selesai 44612 ms
+12-31 02:09:30.722 E/CEKHP   ( 4655): SELESAI
+12-31 02:09:33.143 I/AndroidRuntime( 4602): VM exiting with result code 0.
