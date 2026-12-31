@@ -1,0 +1,10 @@
+Thu Dec 31 03:45:15 UTC 2026
+mulai
+x86_64,arm64-v8a
+Success
+Success
+Thu Dec 31 03:45:31 UTC 2026
+
+com.yuklive.app.CekHp:s_glBindAttribLocation: bind attrib 0 name position
+s_glBindAttribLocation: bind attrib 1 name color
+s_glBindAttribLocation: bind attrib 2 name localCoord

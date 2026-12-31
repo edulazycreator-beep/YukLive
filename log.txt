@@ -1,0 +1,21 @@
+12-31 03:45:31.719 D/AndroidRuntime( 3966): >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-31 03:45:31.724 I/AndroidRuntime( 3966): Using default boot image
+12-31 03:45:31.724 I/AndroidRuntime( 3966): Leaving lock profiling enabled
+12-31 03:45:32.050 D/nativeloader( 3966): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-31 03:45:32.208 D/AndroidRuntime( 3966): Calling main entry com.android.commands.am.Am
+12-31 03:45:34.548 W/WellbeingSettingsProvid( 1711): java.util.concurrent.TimeoutException: Waited 5000 milliseconds (plus 2 milliseconds, 139907 nanoseconds delay) for lki@69fddd[status=PENDING, info=[inputFuture=[lkh@e689d52[status=PENDING, setFuture=[ljp@1e62823[status=PENDING, info=[inputFuture=[lki@d4bf120[status=PENDING, info=[inputFuture=[lki@b8d9ad9[status=PENDING, info=[inputFuture=[lld@d4f3c9e[status=PENDING, info=[futures=[lki@f69237f[status=PENDING, info=[inputFuture=[lki@bceff4c[status=PENDING, info=[inputFuture=[lmb@9b40b95[status=PENDING, info=[delegate=[lng@76e84aa[status=PENDING, setFuture=[lki@bf6789b[status=PENDING, info=[inputFuture=[lkh@392c438[status=PENDING, info=[inputFuture=[lmb@896cc11[status=PENDING, info=[delegate=[lng@884176[status=PENDING, setFuture=[lkh@53a0377[status=PENDING, info=[function=[propagating=[cac@bcbebe4]]]]]]]]]], function=[propagating=[bwd@e0b184d]]]]], function=[propagating=[bwc@4aeff02]]]]]]]]]], function=[propagating=[bvr@dc16013]]]]], function=[propagating=[cur@84de250]]]]]]]], function=[propagating=[dce@dfdec49]]]]], function=[propagating=[bvq@c92094e]]]]], exceptionType=[class java.lang.Throwable], fallback=[propagating=[bwc@957ea6f]]]]]]], function=[propagating=[bvq@4b6d37c]]]]
+12-31 03:45:38.161 E/SuggestionsProvider( 4373): java.util.concurrent.TimeoutException: Waited 100 milliseconds (plus 4 milliseconds, 261077 nanoseconds delay) for esy@ecca8ad[status=PENDING, info=[inputFuture=[gnz@b56b7e2[status=SUCCESS, result=[[]]]], function=[ceu@abf5773]]]
+12-31 03:45:40.382 W/SemanticLocation( 1502): java.util.concurrent.TimeoutException: Waited 5000 milliseconds (plus 379239 nanoseconds delay) for dlnx@6a0772e[status=PENDING, info=[function=[bzrs@236f2cf]]]
+12-31 03:45:46.425 W/ActivityManager(  544): Foreground service started from background can not have location/camera/microphone access: service com.google.android.apps.messaging/com.google.apps.tiktok.concurrent.InternalForegroundService
+12-31 03:46:04.252 E/CEKHP   ( 4042): LANGKAH studio selesai 9836 ms
+12-31 03:46:05.980 I/cr_CronetUrlRequestContext( 4628): destroyNativeStreamLocked org.chromium.net.impl.CronetBidirectionalStream@fa935a3
+12-31 03:46:09.907 E/CEKHP   ( 4042): LANGKAH potret selesai 5655 ms
+12-31 03:46:10.081 W/ActivityManager(  544): Foreground service started from background can not have location/camera/microphone access: service com.google.android.inputmethod.latin/com.google.android.apps.inputmethod.libs.dataservice.superpacks.SuperpacksForegroundTaskService
+12-31 03:46:11.298 I/BugleRcsEngine( 5224): [62] bsgz.b: EngineBroadcaster: Broadcasting provisioning intent rcs.intent.action.rcsSystemBinding to Bugle with extras redacted-pii:[null] from source SYSTEM_BINDING_SERVICE
+12-31 03:46:14.149 I/BugleRcsEngine( 5224): [62] bsgz.b: EngineBroadcaster: Broadcasting provisioning intent rcs.intent.action.rcsSystemBinding to Bugle with extras redacted-pii:[null] from source SYSTEM_BINDING_SERVICE
+12-31 03:46:25.598 E/CEKHP   ( 4042): TRANSISI Cut ke Biru 0 ms
+12-31 03:46:29.554 E/CEKHP   ( 4042): TRANSISI Cut ke Merah 3957 ms
+12-31 03:46:32.160 E/CEKHP   ( 4042): TRANSISI Cut ke Kamera 6563 ms
+12-31 03:46:35.740 E/CEKHP   ( 4042): TRANSISI Cut ke Merah 10142 ms
+12-31 03:46:38.366 E/CEKHP   ( 4042): TRANSISI Cut ke Video 12769 ms
+12-31 03:46:41.220 E/CEKHP   ( 4042): TRANSISI Cut ke Biru 15617 ms
