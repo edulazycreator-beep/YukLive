@@ -7,16 +7,17 @@ import kotlin.math.min
 
 data class MvRect(val x: Float, val y: Float, val w: Float, val h: Float)
 
-/** [big] = Preview & Program (atau Program saja), [scenes] = kotak scene, semuanya dalam piksel. */
+/** [big] = Preview & Program (atau Program saja), [scenes] = gambar tiap scene (namanya di bawahnya), semuanya dalam piksel. */
 data class MultiviewLayout(val big: List<MvRect>, val scenes: List<MvRect>)
 
 private val BIG_SCALES = floatArrayOf(1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
 
 /**
  * Susunan multiview yang paling mengisi ruang: kotak besar di atas atau di kiri, kotak scene di
- * sisanya. Semua kotak berasio [ratio] dan kotak besar selalu lebih besar daripada kotak scene.
+ * sisanya. Semua gambar berasio [ratio] dan utuh: nama scene mendapat tempat sendiri setinggi [label] di bawah
+ * gambarnya. Kotak besar selalu lebih besar daripada kotak scene.
  */
-fun multiviewLayout(width: Float, height: Float, ratio: Float, bigCount: Int, sceneCount: Int, gap: Float): MultiviewLayout {
+fun multiviewLayout(width: Float, height: Float, ratio: Float, bigCount: Int, sceneCount: Int, gap: Float, label: Float = 0f): MultiviewLayout {
     if (width <= 0f || height <= 0f || sceneCount <= 0) return MultiviewLayout(emptyList(), emptyList())
     var bestScore = Float.NEGATIVE_INFINITY
     var onTop = true
@@ -26,9 +27,9 @@ fun multiviewLayout(width: Float, height: Float, ratio: Float, bigCount: Int, sc
     for (top in listOf(true, false)) for (c in 1..sceneCount) for (k in BIG_SCALES) {
         val r = ceil(sceneCount / c.toFloat())
         val s = if (top) {
-            minOf((width - (bigCount - 1) * gap) / (bigCount * k), (width - (c - 1) * gap) / c, (height - r * gap) * ratio / (k + r))
+            minOf((width - (bigCount - 1) * gap) / (bigCount * k), (width - (c - 1) * gap) / c, (height - r * (gap + label)) * ratio / (k + r))
         } else {
-            minOf((width - c * gap) / (k + c), (height - (bigCount - 1) * gap) * ratio / (bigCount * k), (height - (r - 1) * gap) * ratio / r)
+            minOf((width - c * gap) / (k + c), (height - (bigCount - 1) * gap) * ratio / (bigCount * k), (height - (r - 1) * gap - r * label) * ratio / r)
         }
         if (s <= 0f) continue
         // Kotak scene yang terbaca sedikit lebih penting daripada Program yang besar.
@@ -47,7 +48,7 @@ fun multiviewLayout(width: Float, height: Float, ratio: Float, bigCount: Int, sc
     val bh = bw / ratio
     val rows = ceil(sceneCount / cols.toFloat()).toInt()
     val gridW = cols * sw + (cols - 1) * gap
-    val gridH = rows * sh + (rows - 1) * gap
+    val gridH = rows * (sh + label) + (rows - 1) * gap
     val bigW = if (onTop) bigCount * bw + (bigCount - 1) * gap else bw
     val bigH = if (onTop) bh else bigCount * bh + (bigCount - 1) * gap
     val totalW = if (onTop) max(bigW, gridW) else bigW + gap + gridW
@@ -67,7 +68,7 @@ fun multiviewLayout(width: Float, height: Float, ratio: Float, bigCount: Int, sc
             // Baris terakhir yang tidak penuh ditaruh di tengah.
             val inRow = min(cols, sceneCount - row * cols)
             val shift = (cols - inRow) * (sw + gap) / 2
-            MvRect(gridX + shift + (i % cols) * (sw + gap), gridY + row * (sh + gap), sw, sh)
+            MvRect(gridX + shift + (i % cols) * (sw + gap), gridY + row * (sh + label + gap), sw, sh)
         },
     )
 }

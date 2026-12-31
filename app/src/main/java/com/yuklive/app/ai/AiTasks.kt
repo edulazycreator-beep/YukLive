@@ -7,6 +7,7 @@ import com.yuklive.app.overlay.LayerDefaults
 import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.subtitle.TranscriptEntry
+import kotlin.math.abs
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -89,11 +90,11 @@ object AiTasks {
             val s = seconds(c.opt("start")) ?: continue
             val e = seconds(c.opt("end")) ?: continue
             if (e <= s) continue
-            val first = transcript.minByOrNull { kotlin.math.abs(it.startMs - s * 1000) } ?: continue
-            val last = transcript.filter { it.endMs > first.startMs }.minByOrNull { kotlin.math.abs(it.endMs - e * 1000) } ?: continue
+            val first = transcript.minByOrNull { abs(it.startMs - s * 1000) } ?: continue
+            val last = transcript.filter { it.endMs > first.startMs }.minByOrNull { abs(it.endMs - e * 1000) } ?: continue
             val clip = ClipIdea(first.startMs, last.endMs, text(c, "title").take(100), text(c, "reason").take(200))
             // Waktu yang jauh dari ucapan mana pun berarti AI mengarang.
-            if (kotlin.math.abs(first.startMs - s * 1000) > 20_000 || kotlin.math.abs(last.endMs - e * 1000) > 20_000) continue
+            if (abs(first.startMs - s * 1000) > 20_000 || abs(last.endMs - e * 1000) > 20_000) continue
             if (clip.endMs - clip.startMs !in 5_000..180_000) continue
             if (out.any { clip.startMs < it.endMs && it.startMs < clip.endMs }) continue
             out += clip

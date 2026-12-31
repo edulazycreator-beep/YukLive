@@ -1,18 +1,15 @@
 package com.yuklive.app.feature.studio
 
-import com.yuklive.app.core.license.ProFeature
-import androidx.compose.foundation.layout.fillMaxSize
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
-import androidx.compose.runtime.produceState
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,17 +19,22 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuklive.app.R
 import com.yuklive.app.core.device.NetworkUtils
+import com.yuklive.app.core.license.ProFeature
+import com.yuklive.app.feature.license.LocalLicense
 import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.ui.components.PillButton
 import com.yuklive.app.ui.components.PillVariant
@@ -42,6 +44,8 @@ import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
 import com.yuklive.app.video.call.CallState
 import com.yuklive.app.video.call.CallStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun callStatusText(state: CallState?): String = when (state?.status) {
@@ -77,7 +81,7 @@ internal fun shareText(context: Context, text: String, title: String) {
 /** Undang tamu OPLCall: tautan dan kode QR yang tetap sama selama input ini ada. */
 @Composable
 internal fun CallProperties(layer: OverlayLayer, vm: StudioViewModel) {
-    val license = com.yuklive.app.feature.license.LocalLicense.current
+    val license = LocalLicense.current
     val plan by license.state.collectAsStateWithLifecycle()
     if (!plan.pro && !plan.open) {
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
@@ -91,9 +95,9 @@ internal fun CallProperties(layer: OverlayLayer, vm: StudioViewModel) {
     val states by vm.callStates.collectAsStateWithLifecycle()
     val state = states[id]
     val link = remember(id) { vm.callLink(id) }
-    val qr by produceState<android.graphics.Bitmap?>(null, link) { value = withContext(Dispatchers.Default) { NetworkUtils.qrBitmap(link, 480) } }
+    val qr by produceState<Bitmap?>(null, link) { value = withContext(Dispatchers.Default) { NetworkUtils.qrBitmap(link, 480) } }
     val context = LocalContext.current
-    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val clipboard = LocalClipboardManager.current
     val invite = stringResource(R.string.call_invite_text, link)
     val inviteTitle = stringResource(R.string.call_invite)
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
@@ -101,7 +105,7 @@ internal fun CallProperties(layer: OverlayLayer, vm: StudioViewModel) {
         Text(stringResource(R.string.call_how), style = YukType.Body, color = YukColors.TextPrimary)
         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
             PillButton(inviteTitle, onClick = { shareText(context, invite, inviteTitle) }, icon = Icons.Outlined.Share, modifier = Modifier.weight(1f))
-            PillButton(stringResource(R.string.call_copy), onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(link)) },
+            PillButton(stringResource(R.string.call_copy), onClick = { clipboard.setText(AnnotatedString(link)) },
                 icon = Icons.Outlined.ContentCopy, variant = PillVariant.Secondary, modifier = Modifier.weight(1f))
         }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {

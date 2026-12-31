@@ -1,15 +1,12 @@
 package com.yuklive.app.feature.license
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -52,14 +49,6 @@ fun ProHost(onOpenPlans: () -> Unit) {
         },
         dismissButton = { PillButton(stringResource(R.string.pro_later), onClick = license::dismissAsk, variant = PillVariant.Secondary, height = 40.dp) },
     )
-}
-
-/** Tanda kecil PRO di samping fitur berlisensi; hilang setelah lisensinya aktif. */
-@Composable
-fun ProBadge(modifier: Modifier = Modifier) {
-    val state by LocalLicense.current.state.collectAsStateWithLifecycle()
-    if (state.pro) return
-    Text("PRO", style = YukType.LabelSmall, color = YukColors.AccentSoft, modifier = modifier.border(1.dp, YukColors.AccentSoft).padding(horizontal = 4.dp))
 }
 
 /** Nama pilihan dengan tanda PRO, untuk tombol pill yang hanya berisi teks. */

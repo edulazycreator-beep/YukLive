@@ -1,5 +1,6 @@
 package com.yuklive.app.stream.gl
 
+import android.graphics.Color
 import android.opengl.GLES20
 
 /**
@@ -42,7 +43,7 @@ internal inline fun VideoPlacement.frameUniforms(w: Int, h: Int, u: (String) -> 
     GLES20.glUniform1f(u("uRadius"), corner.coerceIn(0f, 0.5f) * minOf(bw, bh))
     GLES20.glUniform1f(u("uBorder"), if (borderWidth > 0f) maxOf(1f, borderWidth * h) else 0f)
     GLES20.glUniform3f(
-        u("uBorderColor"), android.graphics.Color.red(borderColor) / 255f,
-        android.graphics.Color.green(borderColor) / 255f, android.graphics.Color.blue(borderColor) / 255f,
+        u("uBorderColor"), Color.red(borderColor) / 255f,
+        Color.green(borderColor) / 255f, Color.blue(borderColor) / 255f,
     )
 }

@@ -2,6 +2,9 @@ package com.yuklive.app.ai
 
 import com.yuklive.app.BuildConfig
 import com.yuklive.app.core.license.LicenseManager
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.math.ceil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -11,8 +14,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /**
  * Alamat server AI milik pengembang (folder server/ di repo ini), mis. https://ai.namadomain.com.
@@ -28,7 +29,7 @@ data class AiCustom(val creditRupiah: Int, val creditDollars: Double, val hourRu
     /** Dibulatkan ke atas ke Rp500 dan 1 sen; halaman penjual menghitung dengan cara yang sama. */
     fun pack(credits: Int, hours: Int): AiPack {
         val rupiah = (credits.toLong() * creditRupiah + hours * 100L * hourRupiah + 49_999) / 50_000 * 500
-        val dollars = kotlin.math.ceil(credits * creditDollars + hours * 100 * hourDollars - 1e-6) / 100
+        val dollars = ceil(credits * creditDollars + hours * 100 * hourDollars - 1e-6) / 100
         return AiPack(credits, hours * 60, rupiah.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), dollars)
     }
 }

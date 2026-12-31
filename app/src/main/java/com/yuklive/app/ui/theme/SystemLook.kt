@@ -1,19 +1,20 @@
 package com.yuklive.app.ui.theme
 
-import androidx.compose.ui.graphics.toArgb
-import android.graphics.drawable.ColorDrawable
 import android.app.Activity
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.view.View
 import android.view.ViewTreeObserver
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.yuklive.app.R
 import com.yuklive.app.ui.util.findActivity
+import kotlinx.coroutines.delay
 
 /** Bagian layar yang digambar sistem: ikon jam dan baterai, serta splash saat aplikasi dibuka. */
 object SystemLook {
@@ -58,7 +59,7 @@ object SystemLook {
         LaunchedEffect(turned) {
             put()
             // Putaran layar baru selesai beberapa saat kemudian.
-            kotlinx.coroutines.delay(400)
+            delay(400)
             put()
         }
     }

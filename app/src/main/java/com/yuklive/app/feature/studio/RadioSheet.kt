@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.studio
 
+import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,11 +47,14 @@ import com.yuklive.app.ui.components.PillVariant
 import com.yuklive.app.ui.components.RowGroup
 import com.yuklive.app.ui.components.ScrollPills
 import com.yuklive.app.ui.components.StatusBanner
+import com.yuklive.app.ui.components.YukLabel
 import com.yuklive.app.ui.components.YukTextField
 import com.yuklive.app.ui.theme.Dimens
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.Locale
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -58,8 +63,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.Locale
-import javax.inject.Inject
 
 fun radioStatusText(s: RadioStatus?): Int = when (s) {
     RadioStatus.Connecting -> R.string.radio_connecting
@@ -106,7 +109,7 @@ class RadioViewModel @Inject constructor(
             // Stasiun yang tidak ada di direktori: alamat siarannya ditempel langsung.
             val address = u.query.trim().takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
             if (address != null) {
-                _ui.update { it.copy(loading = false, failed = false, list = listOf(RadioStation("", android.net.Uri.parse(address).host ?: address, address))) }
+                _ui.update { it.copy(loading = false, failed = false, list = listOf(RadioStation("", Uri.parse(address).host ?: address, address))) }
                 return@launch
             }
             _ui.update { it.copy(loading = true, failed = false) }
@@ -154,7 +157,7 @@ fun RadioPicker(current: String?, onPick: (RadioStation) -> Unit) {
     Spacer(Modifier.height(Dimens.S1))
     ScrollPills(Genres.map { stringResource(it.second) }, Genres.indexOfFirst { it.first == ui.tag }, { i -> vm.set { it.copy(tag = Genres[i].first) } })
     Spacer(Modifier.height(6.dp))
-    val language = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val language = LocalConfiguration.current.locales[0]
     ScrollPills(
         listOf(stringResource(R.string.radio_all_countries)) + vm.countries.map { Locale.Builder().setRegion(it).build().getDisplayCountry(language) },
         vm.countries.indexOf(ui.country) + 1, { i -> vm.set { it.copy(country = if (i == 0) "" else vm.countries[i - 1]) } },
@@ -163,11 +166,11 @@ fun RadioPicker(current: String?, onPick: (RadioStation) -> Unit) {
 
     val plain = ui.query.isBlank() && ui.tag.isEmpty() && ui.country.isEmpty()
     if (plain && favorites.isNotEmpty()) {
-        com.yuklive.app.ui.components.YukLabel(stringResource(R.string.radio_favorites))
+        YukLabel(stringResource(R.string.radio_favorites))
         Spacer(Modifier.height(6.dp))
         Stations(favorites, current, favorites, trying, vm, pick)
         Spacer(Modifier.height(Dimens.S2))
-        com.yuklive.app.ui.components.YukLabel(stringResource(R.string.radio_tag_popular))
+        YukLabel(stringResource(R.string.radio_tag_popular))
         Spacer(Modifier.height(6.dp))
     }
     when {

@@ -1,11 +1,12 @@
 package com.yuklive.app.core.license
 
 import com.yuklive.app.ai.AI_SERVER
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 /** Percakapan dengan server pengembang yang tidak memerlukan kuota: menukarkan kode dan menanyakan versi terbaru. */
 object LicenseServer {
@@ -38,7 +39,7 @@ object LicenseServer {
 
     /** @return versi di server; [Result.failure] = tidak bisa ditanyakan, null = belum ada yang diunggah. */
     suspend fun release(): Result<Release?> {
-        val (status, text) = call("/v1/app", null) ?: return Result.failure(java.io.IOException())
+        val (status, text) = call("/v1/app", null) ?: return Result.failure(IOException())
         if (status == 404) return Result.success(null)
         return runCatching { JSONObject(text).run { Release(getInt("code"), getString("name"), optString("notes"), optLong("size")) } }
     }

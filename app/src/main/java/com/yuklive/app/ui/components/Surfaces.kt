@@ -1,11 +1,7 @@
 package com.yuklive.app.ui.components
 
-import com.yuklive.app.ui.util.VisibleEffect
-import kotlinx.coroutines.delay
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,12 +24,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yuklive.app.R
@@ -42,12 +43,14 @@ import com.yuklive.app.ui.theme.PillShape
 import com.yuklive.app.ui.theme.SharpShape
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
+import com.yuklive.app.ui.util.VisibleEffect
+import kotlinx.coroutines.delay
 
 /** Logo OPhoneLive: versi putih untuk tema gelap, versi gelap untuk tema terang. */
 @Composable
 fun AppLogo(modifier: Modifier = Modifier) {
-    androidx.compose.foundation.Image(
-        androidx.compose.ui.res.painterResource(if (YukColors.palette.light) R.drawable.ic_logo_light else R.drawable.ic_logo),
+    Image(
+        painterResource(if (YukColors.palette.light) R.drawable.ic_logo_light else R.drawable.ic_logo),
         contentDescription = null, modifier = modifier,
     )
 }
@@ -81,7 +84,7 @@ fun YukLabel(
 ) {
     Text(
         text = text.uppercase(), style = YukType.Label, color = color, modifier = modifier,
-        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }
 
@@ -260,15 +263,5 @@ fun EmptyState(
             Spacer(Modifier.height(Dimens.S2))
             PillButton(text = actionText, onClick = onAction, variant = PillVariant.Secondary, height = 40.dp)
         }
-    }
-}
-
-/** Penanda fitur yang dibangun di tahap berikutnya. */
-@Composable
-fun StagePlaceholder(stage: Int, description: String, modifier: Modifier = Modifier) {
-    YukCard(modifier) {
-        YukLabel(stringResource(R.string.stage_coming, stage), color = YukColors.TextDisabled)
-        Spacer(Modifier.height(6.dp))
-        Text(description, style = YukType.BodySmall, color = YukColors.TextSecondary)
     }
 }

@@ -1,11 +1,7 @@
 package com.yuklive.app.core.diagnostics
 
 import android.os.SystemClock
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.withContext
+import java.io.EOFException
 import java.io.InputStream
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -13,6 +9,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 
 /** Hasil satu jalur: [ms] terisi kalau server menjawab salam RTMP, selain itu [problem]. */
 data class RouteResult(val server: String, val ms: Int?, val problem: String?)
@@ -62,7 +63,7 @@ class ConnectionTest @Inject constructor() {
         var at = 0
         while (at < size) {
             val n = input.read(b, at, size - at)
-            if (n < 0) throw java.io.EOFException("closed")
+            if (n < 0) throw EOFException("closed")
             at += n
         }
         return b

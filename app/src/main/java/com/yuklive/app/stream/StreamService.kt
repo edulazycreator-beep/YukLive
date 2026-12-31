@@ -1,11 +1,6 @@
 package com.yuklive.app.stream
 
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.delay
-import com.yuklive.app.core.live.LiveSessionRepository
-import android.os.SystemClock
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -13,22 +8,30 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.yuklive.app.MainActivity
 import com.yuklive.app.R
+import com.yuklive.app.core.live.LiveSessionRepository
+import com.yuklive.app.video.ScreenCapture
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 /**
  * Foreground service selama live: siaran tetap jalan saat layar mati / aplikasi di
@@ -39,7 +42,7 @@ class StreamService : Service() {
 
     @Inject lateinit var engine: StreamEngine
     @Inject lateinit var session: LiveSessionRepository
-    @Inject lateinit var screen: com.yuklive.app.video.ScreenCapture
+    @Inject lateinit var screen: ScreenCapture
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var wakeLock: PowerManager.WakeLock? = null
@@ -106,10 +109,10 @@ class StreamService : Service() {
     /** Hanya tipe yang izinnya sudah diberikan; meminta yang lain membuat service ditolak sistem. */
     private fun captureTypes(): Int {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return 0
-        fun granted(p: String) = checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        fun granted(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
         var types = 0
-        if (granted(android.Manifest.permission.CAMERA)) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
-        if (granted(android.Manifest.permission.RECORD_AUDIO)) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        if (granted(Manifest.permission.CAMERA)) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+        if (granted(Manifest.permission.RECORD_AUDIO)) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
         return types
     }
 

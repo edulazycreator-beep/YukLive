@@ -1,23 +1,26 @@
 package com.yuklive.app.core.license
 
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.CoroutineScope
 import android.annotation.SuppressLint
 import android.content.Context
 import android.provider.Settings
 import com.yuklive.app.core.settings.Resolution
 import com.yuklive.app.core.settings.StreamSettings
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class LicenseState(
     /** Penanda HP ini di server; di aplikasi ditulis sebagai nomor pelanggan. */
@@ -216,7 +219,7 @@ class LicenseManager @Inject constructor(@ApplicationContext private val context
         return maxOf(now, seen)
     }
 
-    private fun dayOf(ms: Long) = TimeUnit.MILLISECONDS.toDays(ms + java.util.TimeZone.getDefault().getOffset(ms))
+    private fun dayOf(ms: Long) = TimeUnit.MILLISECONDS.toDays(ms + TimeZone.getDefault().getOffset(ms))
 
     private var clockChecked = false
 
@@ -229,7 +232,7 @@ class LicenseManager @Inject constructor(@ApplicationContext private val context
         clockChecked = true
         Thread({
             val real = runCatching {
-                val c = java.net.URL("https://www.google.com/generate_204").openConnection() as java.net.HttpURLConnection
+                val c = URL("https://www.google.com/generate_204").openConnection() as HttpURLConnection
                 c.connectTimeout = 8_000
                 c.readTimeout = 8_000
                 try {

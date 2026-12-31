@@ -1,6 +1,5 @@
 package com.yuklive.app.feature.studio
 
-import androidx.compose.material.icons.outlined.TouchApp
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -25,6 +24,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,20 +47,18 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuklive.app.R
-import com.yuklive.app.core.settings.SourceKind
 import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.SplitLayout
-import com.yuklive.app.overlay.VideoInputs
 import com.yuklive.app.ui.components.ColorSwatches
 import com.yuklive.app.ui.components.HairlineDivider
 import com.yuklive.app.ui.components.LabeledSlider
 import com.yuklive.app.ui.components.ListRow
 import com.yuklive.app.ui.components.PillButton
-import com.yuklive.app.ui.components.PillVariant
 import com.yuklive.app.ui.components.PillToggle
+import com.yuklive.app.ui.components.PillVariant
 import com.yuklive.app.ui.components.RowGroup
-import com.yuklive.app.ui.components.StatusBanner
 import com.yuklive.app.ui.components.ScrollPills
+import com.yuklive.app.ui.components.StatusBanner
 import com.yuklive.app.ui.components.ToggleRow
 import com.yuklive.app.ui.components.YukLabel
 import com.yuklive.app.ui.components.YukTextField
@@ -73,6 +71,7 @@ import com.yuklive.app.ui.util.rememberLocalNetworkAccess
 import com.yuklive.app.video.phone.PhoneCameraHub
 import com.yuklive.app.video.phone.PhoneLink
 import com.yuklive.app.video.phone.PhoneStatus
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /** Template split 1 sampai 9 kamera dengan gambar kecil susunannya. */
@@ -282,7 +281,7 @@ fun phoneStatusText(link: PhoneLink?): String = when (link?.status) {
 fun ZoomProperties(layer: OverlayLayer, viewModel: SceneEditorViewModel) {
     val z = viewModel.zoomOf(layer)
     YukLabel(stringResource(R.string.zoom_title))
-    LabeledSlider(stringResource(R.string.zoom_amount), String.format(java.util.Locale.US, "%.1fx", z.zoom), z.zoom,
+    LabeledSlider(stringResource(R.string.zoom_amount), String.format(Locale.US, "%.1fx", z.zoom), z.zoom,
         { v -> viewModel.setZoom(layer.id) { it.copy(zoom = v) } }, valueRange = 1f..com.yuklive.app.overlay.ImageZoom.MAX)
     // Posisinya ditentukan wajah.
     if (layer.followFace) return

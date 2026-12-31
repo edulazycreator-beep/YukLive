@@ -1,31 +1,34 @@
 package com.yuklive.app.subtitle
 
-import com.yuklive.app.subtitle.engine.SubtitleAccess
-import com.yuklive.app.subtitle.engine.ElevenLabsEngine
 import android.content.Context
 import android.os.SystemClock
 import com.yuklive.app.audio.AudioMixer
 import com.yuklive.app.audio.PcmListener
 import com.yuklive.app.audio.PcmUtils
 import com.yuklive.app.subtitle.engine.AndroidSpeechEngine
+import com.yuklive.app.subtitle.engine.ElevenLabsEngine
+import com.yuklive.app.subtitle.engine.SubtitleAccess
 import com.yuklive.app.subtitle.engine.TranscriptionEngine
 import com.yuklive.app.subtitle.engine.TranscriptionListener
 import com.yuklive.app.subtitle.engine.VoskEngine
 import com.yuklive.app.subtitle.engine.VoskModelManager
 import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /**
  * Otak subtitle live:
@@ -69,8 +72,8 @@ class SubtitleEngine @Inject constructor(
 
     // ---- Perintah suara
     private val detector = VoiceCommandDetector()
-    private val _voiceCommands = kotlinx.coroutines.flow.MutableSharedFlow<VoiceCommand>(extraBufferCapacity = 4)
-    val voiceCommands: kotlinx.coroutines.flow.SharedFlow<VoiceCommand> = _voiceCommands
+    private val _voiceCommands = MutableSharedFlow<VoiceCommand>(extraBufferCapacity = 4)
+    val voiceCommands: SharedFlow<VoiceCommand> = _voiceCommands
 
     /** Studio sedang dibuka, live, atau merekam. Di luar itu perintah suara tidak menyalakan mikrofon. */
     private val studioOn = MutableStateFlow(false)
@@ -94,7 +97,7 @@ class SubtitleEngine @Inject constructor(
     private var monitoring = false
     /** Kuota atau server AI bawaan habis di tengah jalan: alasannya, dan mesin gratis yang dipakai sampai subtitle dinyalakan lagi. */
     private var backup: String? = null
-    private var testJob: kotlinx.coroutines.Job? = null
+    private var testJob: Job? = null
 
     private val pcmListener = PcmListener { samples, length, rate, channels ->
         val e = engine ?: return@PcmListener

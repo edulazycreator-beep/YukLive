@@ -12,6 +12,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.rtmp.RtmpDataSource
@@ -31,6 +32,7 @@ import com.pedro.encoder.input.sources.OrientationForced
 import com.pedro.encoder.input.sources.video.VideoSource
 import com.yuklive.app.audio.AudioChannel
 import com.yuklive.app.audio.AudioMixer
+import com.yuklive.app.core.common.runHere
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.min
@@ -143,8 +145,8 @@ class NetworkVideoSource internal constructor(
      */
     override fun stop() {
         running = false
-        main.post {
-            if (running) return@post
+        main.runHere {
+            if (running) return@runHere
             main.removeCallbacks(reconnectRunnable)
             releasePlayer()
             audio?.close()
@@ -264,7 +266,7 @@ class NetworkVideoSource internal constructor(
             scheduleReconnect()
         }
 
-        override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
             report { it.copy(videoWidth = videoSize.width, videoHeight = videoSize.height) }
         }
     }

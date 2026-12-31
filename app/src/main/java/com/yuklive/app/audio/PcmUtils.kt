@@ -1,5 +1,7 @@
 package com.yuklive.app.audio
 
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -112,7 +114,7 @@ object PcmUtils {
 
     fun toBytes(samples: ShortArray, length: Int = samples.size): ByteArray {
         val out = ByteArray(length * 2)
-        java.nio.ByteBuffer.wrap(out).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(samples, 0, length)
+        ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(samples, 0, length)
         return out
     }
 

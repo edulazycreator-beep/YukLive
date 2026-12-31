@@ -23,7 +23,6 @@ internal object Ndi {
         problem == null
     }
 
-    const val NONE = 0
     const val VIDEO = 1
     const val AUDIO = 2
 

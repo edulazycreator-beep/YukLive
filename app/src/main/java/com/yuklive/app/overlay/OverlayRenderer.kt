@@ -5,13 +5,22 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.os.SystemClock
 import android.util.LruCache
+import com.yuklive.app.core.device.NetworkUtils
+import com.yuklive.app.core.settings.SourceKind
+import com.yuklive.app.overlay.chat.YouTubeChat
+import com.yuklive.app.subtitle.SubtitleFrame
+import com.yuklive.app.subtitle.SubtitleRenderer
+import com.yuklive.app.subtitle.SubtitleStyle
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -24,7 +33,7 @@ import kotlin.math.sin
  */
 class OverlayRenderer @Inject constructor(
     private val fonts: FontRegistry,
-    private val chat: com.yuklive.app.overlay.chat.YouTubeChat,
+    private val chat: YouTubeChat,
 ) {
     /**
      * Video picture-in-picture digambar oleh pipeline GL (filter), bukan di sini.
@@ -33,8 +42,8 @@ class OverlayRenderer @Inject constructor(
     var drawVideoPlaceholders = false
 
     /** Penggambar & isi subtitle live, diisi oleh pemakai (compositor / UI). */
-    var subtitles: com.yuklive.app.subtitle.SubtitleRenderer? = null
-    var subtitleFrame: () -> com.yuklive.app.subtitle.SubtitleFrame = { com.yuklive.app.subtitle.SubtitleFrame() }
+    var subtitles: SubtitleRenderer? = null
+    var subtitleFrame: () -> SubtitleFrame = { SubtitleFrame() }
     private var subtitleAnimating = false
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -109,8 +118,10 @@ class OverlayRenderer @Inject constructor(
         return nextDelayMs == 0L
     }
 
-    /** Lupakan apa yang sedang tampil: gambar berikutnya dimulai tanpa animasi. */
-    fun forget() = slots.clear()
+    /** Lupakan apa yang sedang tampil di [slot] (null = semua panel): gambar berikutnya dimulai tanpa animasi. */
+    fun forget(slot: String? = null) {
+        if (slot == null) slots.clear() else slots.remove(slot)
+    }
 
     /** Setelah [draw]: berapa lama lagi gambarnya berubah sendiri. 0 = tiap frame, MAX_VALUE = diam. */
     var nextDelayMs = Long.MAX_VALUE
@@ -170,8 +181,8 @@ class OverlayRenderer @Inject constructor(
             val hw = cw * l.scale * 0.58f + margin
             val hh = ch * l.scale * 0.58f + margin
             val a = Math.toRadians(l.rotation.toDouble())
-            val c = kotlin.math.abs(kotlin.math.cos(a)).toFloat()
-            val s = kotlin.math.abs(sin(a)).toFloat()
+            val c = abs(cos(a)).toFloat()
+            val s = abs(sin(a)).toFloat()
             val rw = hw * c + hh * s
             val rh = hw * s + hh * c
             val cx = centerX(l, width, height)
@@ -212,7 +223,7 @@ class OverlayRenderer @Inject constructor(
     }
 
     /** Gaya subtitle global + posisi, ukuran, dan opacity layer ini. */
-    private fun subtitleStyle(layer: OverlayLayer, alpha: Float, s: com.yuklive.app.subtitle.SubtitleStyle) = s.copy(
+    private fun subtitleStyle(layer: OverlayLayer, alpha: Float, s: SubtitleStyle) = s.copy(
         offsetX = s.offsetX + layer.x - 0.5f,
         offsetY = s.offsetY + layer.y - 0.5f,
         size = s.size * layer.scale,
@@ -358,7 +369,7 @@ class OverlayRenderer @Inject constructor(
         val dark = layer.textColor or 0xFF000000.toInt()
         val light = layer.bgColor or 0xFF000000.toInt()
         val key = "qr|$dark|$light|${layer.text}"
-        val bmp = images.get(key) ?: com.yuklive.app.core.device.NetworkUtils
+        val bmp = images.get(key) ?: NetworkUtils
             .qrBitmap(layer.text, 512, dark, light, margin = 2)?.also { images.put(key, it) } ?: return
         val half = w * BASE_IMAGE_WIDTH / 2
         drawBitmapBox(canvas, layer, bmp, RectF(-half, -half, half, half), h, alpha)
@@ -388,7 +399,7 @@ class OverlayRenderer @Inject constructor(
     /** Gambar memenuhi kotak; bagian yang lebih dipotong rata. */
     private fun cover(canvas: Canvas, bmp: Bitmap, box: RectF, alpha: Int) {
         val (cx, cy) = cropToFill(bmp.width.toFloat() / bmp.height, box.width() / box.height())
-        val src = android.graphics.Rect(
+        val src = Rect(
             (cx * bmp.width).toInt(), (cy * bmp.height).toInt(), ((1 - cx) * bmp.width).toInt(), ((1 - cy) * bmp.height).toInt(),
         )
         paint.reset()
@@ -584,7 +595,7 @@ class OverlayRenderer @Inject constructor(
         bgPaint.color = 0xFF1F1F1F.toInt()
         bgPaint.alpha = alpha
         canvas.drawRect(-bw / 2, -bh / 2, bw / 2, bh / 2, bgPaint)
-        if (layer.videoSource == com.yuklive.app.core.settings.SourceKind.ColorBar) {
+        if (layer.videoSource == SourceKind.ColorBar) {
             val bars = intArrayOf(0xFFBFBFBF.toInt(), 0xFFBFBF00.toInt(), 0xFF00BFBF.toInt(), 0xFF00BF00.toInt(),
                 0xFFBF00BF.toInt(), 0xFFBF0000.toInt(), 0xFF0000BF.toInt())
             val step = bw / bars.size
@@ -652,13 +663,6 @@ class OverlayRenderer @Inject constructor(
         }
     }
 
-    /** Ukuran kotak picture-in-picture (16:9) dalam piksel, sebelum skala layer. */
-    private fun pipBox(w: Float, h: Float): Pair<Float, Float> {
-        val fw = if (w > 0f) w else h * 16 / 9
-        val bw = fw * PIP_WIDTH
-        return bw to bw * 9f / 16f
-    }
-
     private fun easeOut(t: Float) = 1f - (1f - t) * (1f - t) * (1f - t)
 
     private fun popScale(t: Float): Float = when {
@@ -676,7 +680,6 @@ class OverlayRenderer @Inject constructor(
         const val ANIM_MS = 350L
         const val SLIDE_FADE_MS = 500L
         const val BASE_IMAGE_WIDTH = 0.25f
-        const val PIP_WIDTH = 0.32f
         const val CHAT_WIDTH = 0.34f
 
         /** Overlay kecil yang tidak pernah sengaja dipotong tepi layar. */

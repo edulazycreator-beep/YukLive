@@ -1,24 +1,28 @@
 package com.yuklive.app.video
 
-import kotlin.math.pow
-import kotlin.math.log2
-import kotlin.math.exp
-import kotlin.math.abs
-import android.view.Choreographer
 import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.params.RggbChannelVector
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Range
+import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
 import com.pedro.encoder.input.sources.video.Camera2Source
 import com.pedro.encoder.input.video.CameraCallbacks
 import com.pedro.encoder.input.video.CameraHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.log2
+import kotlin.math.pow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -26,8 +30,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import javax.inject.Inject
-import javax.inject.Singleton
 
 enum class LensKind { Back, UltraWide, Tele, Front }
 
@@ -344,7 +346,7 @@ class CameraController @Inject constructor(
 
     /** Fokus di titik (x, y) pada [view] preview. */
     fun focusAt(view: View, x: Float, y: Float) {
-        val now = android.os.SystemClock.uptimeMillis()
+        val now = SystemClock.uptimeMillis()
         val ev = MotionEvent.obtain(now, now, MotionEvent.ACTION_UP, x, y, 0)
         tapToFocus(view, ev)
         ev.recycle()
@@ -425,7 +427,7 @@ class CameraController @Inject constructor(
                 val g = kelvinGains(m.kelvin)
                 b.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_OFF)
                 b.set(CaptureRequest.COLOR_CORRECTION_MODE, CaptureRequest.COLOR_CORRECTION_MODE_FAST)
-                b.set(CaptureRequest.COLOR_CORRECTION_GAINS, android.hardware.camera2.params.RggbChannelVector(g[0], g[1], g[1], g[2]))
+                b.set(CaptureRequest.COLOR_CORRECTION_GAINS, RggbChannelVector(g[0], g[1], g[1], g[2]))
             } else if (st.whiteBalance != WhiteBalance.Locked) {
                 b.set(CaptureRequest.CONTROL_AWB_MODE, st.whiteBalance.awbMode ?: CaptureRequest.CONTROL_AWB_MODE_AUTO)
             }

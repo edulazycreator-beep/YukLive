@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -82,8 +83,10 @@ private fun RailTool(icon: ImageVector, name: String, height: Dp, on: Boolean? =
     ) {
         if (on == true) Box(Modifier.align(Alignment.CenterStart).width(3.dp).height(24.dp).background(YukColors.Accent, PillShape))
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
-            Text(name, style = small, color = tint, maxLines = 1)
+            // Kalau tempatnya tidak cukup untuk namanya, ikonnya saja: lebih baik daripada terpotong.
+            val named = height >= 36.dp
+            Icon(icon, if (named) null else name, tint = tint, modifier = Modifier.size(20.dp))
+            if (named) Text(name, style = small, color = tint, maxLines = 1)
         }
     }
 }
@@ -116,7 +119,8 @@ internal fun ToolRail(
         DockIcon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back), size = 40.dp, onClick = onExit)
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val count = if (cameraPanel != null) 4 else 3
-            val step = ((maxHeight - 36.dp) / count).coerceIn(42.dp, 52.dp)
+            // Layar yang pendek: tombolnya dirapatkan supaya tombol urungkan di bawahnya tidak terpotong.
+            val step = ((maxHeight - 36.dp) / count).coerceIn(30.dp, 52.dp)
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 RailTool(Icons.Outlined.GridView, stringResource(R.string.multiview_title), step, multiview) { onMultiview(!multiview) }
                 if (cameraPanel != null) RailTool(Icons.Outlined.Videocam, stringResource(R.string.bar_camera), step, cameraPanel) { onCameraPanel(!cameraPanel) }
@@ -245,7 +249,7 @@ internal fun DockRail(
     }
 }
 
-private val RailShape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+private val RailShape = RoundedCornerShape(14.dp)
 
 @Composable
 private fun RailButton(text: String, ink: Color, look: Modifier, label: String, onClick: () -> Unit, icon: @Composable () -> Unit) {

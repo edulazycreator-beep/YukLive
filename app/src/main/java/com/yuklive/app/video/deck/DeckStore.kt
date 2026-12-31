@@ -5,10 +5,15 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import com.yuklive.app.R
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,10 +24,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.io.File
-import java.util.UUID
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /** Satu presentasi yang sudah menjadi gambar, satu file per slide. */
 data class Deck(val id: String, val name: String, val pages: Int, val width: Int, val height: Int)
@@ -126,7 +127,7 @@ class DeckStore @Inject constructor(@ApplicationContext private val context: Con
             _decks.update { it + (id to deck) }
             return deck
         } catch (e: Throwable) {
-            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { dir.deleteRecursively() }
+            withContext(NonCancellable + Dispatchers.IO) { dir.deleteRecursively() }
             if (e is CancellationException || e is DeckException) throw e
             throw DeckException(R.string.deck_failed)
         } finally {

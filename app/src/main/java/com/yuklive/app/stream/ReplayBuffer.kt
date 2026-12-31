@@ -122,8 +122,8 @@ class ReplayRecordController(
             samples.addLast(Sample(arr, info.presentationTimeUs, info.flags, video))
             bytes += arr.size
             val cutoff = info.presentationTimeUs - limitS * 1_000_000L
-            // Buang yang lebih tua dari batas, juga batasi memori (~120 MB).
-            while (samples.isNotEmpty() && (samples.first().ptsUs < cutoff || bytes > MAX_BYTES)) {
+            // Buang yang lebih tua dari batas, juga batasi memorinya.
+            while (samples.isNotEmpty() && (samples.first().ptsUs < cutoff || bytes > maxBytes)) {
                 bytes -= samples.removeFirst().data.size
             }
         }
@@ -166,6 +166,7 @@ class ReplayRecordController(
     }
 
     private companion object {
-        const val MAX_BYTES = 120L * 1024 * 1024
+        /** Seperempat jatah memori aplikasi. Di HP kecil jatahnya sedikit, dan kehabisan memori menghentikan siaran. */
+        val maxBytes = minOf(120L * 1024 * 1024, Runtime.getRuntime().maxMemory() / 4)
     }
 }

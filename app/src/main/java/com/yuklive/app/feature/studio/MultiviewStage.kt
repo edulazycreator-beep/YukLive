@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,6 +26,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -36,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -78,7 +81,7 @@ fun MultiviewStage(
     editor: StageEditor,
     liveStartedAt: Long?,
     isLive: Boolean,
-    cover: StageCover?,
+    feed: ProgramFeed?,
     hideOverlay: Boolean,
     host: MultiviewHost,
     onSelectScene: (String) -> Unit,
@@ -97,7 +100,7 @@ fun MultiviewStage(
         onDispose { host.onActive(false) }
     }
     var lastTap by remember { mutableLongStateOf(0L) }
-    var lastTapId by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var lastTapId by remember { mutableStateOf<String?>(null) }
     val onTile: (String) -> Unit = { id ->
         val t = SystemClock.elapsedRealtime()
         if (studioMode && id == lastTapId && t - lastTap < DOUBLE_TAP_MS) {
@@ -117,8 +120,9 @@ fun MultiviewStage(
             val wPx = constraints.maxWidth.toFloat()
             val hPx = constraints.maxHeight.toFloat()
             val gap = with(density) { 6.dp.toPx() }
-            val layout = remember(wPx, hPx, outputRatio, studioMode, scenes.size, gap) {
-                multiviewLayout(wPx, hPx, outputRatio, if (studioMode) 2 else 1, scenes.size, gap)
+            val label = with(density) { TILE_LABEL.toPx() }
+            val layout = remember(wPx, hPx, outputRatio, studioMode, scenes.size, gap, label) {
+                multiviewLayout(wPx, hPx, outputRatio, if (studioMode) 2 else 1, scenes.size, gap, label)
             }
             if (layout.scenes.isEmpty()) return@BoxWithConstraints
 
@@ -151,7 +155,7 @@ fun MultiviewStage(
                 outputRatio, programScene, null, null, renderer, editor, liveStartedAt,
                 editable = false, drawOverlay = !hideOverlay,
                 label = stringResource(R.string.studio_program_short), isLive = isLive,
-                onAttach, onDetach, onFocus, onZoom, layout.big.last().place(), cover = cover,
+                onAttach, onDetach, onFocus, onZoom, layout.big.last().place(), feed = feed,
             )
             scenes.zip(layout.scenes).forEachIndexed { i, (scene, rect) ->
                 val onAir = scene.id == programScene.id
@@ -164,7 +168,9 @@ fun MultiviewStage(
                     noSignal = scene.id in noSignal,
                     renderer = renderer, liveStartedAt = liveStartedAt,
                     onClick = { onTile(scene.id) },
-                    modifier = rect.place(),
+                    // Bingkainya di sela antar kotak, jadi tepi gambarnya tidak tertutup.
+                    modifier = with(density) { TILE_FRAME.toPx() }.let { f -> MvRect(rect.x - f, rect.y - f, rect.w + 2 * f, rect.h + label + 2 * f).place() },
+                    picture = with(density) { rect.h.toDp() },
                 )
             }
         }
@@ -207,6 +213,8 @@ private fun SceneTile(
     liveStartedAt: Long?,
     onClick: () -> Unit,
     modifier: Modifier,
+    /** Tinggi gambarnya; nama scene di bawahnya. */
+    picture: Dp,
 ) {
     val tally = when {
         onAir && isLive -> YukColors.Live
@@ -222,38 +230,37 @@ private fun SceneTile(
     val description = listOfNotNull(scene.name, state).joinToString(", ")
     // Overlay di kotak kecil cukup diperbarui 10 kali per detik.
     val ticker = rememberOverlayTicker(renderer, intervalMs = 100L)
-    Box(
+    Column(
         modifier
-            .clipToBounds()
             .clickable(onClick = onClick)
-            .semantics { contentDescription = description },
+            .semantics { contentDescription = description }
+            .border(if (onAir || inPreview) TILE_FRAME else 1.dp, tally)
+            .padding(TILE_FRAME),
     ) {
-        Canvas(Modifier.fillMaxSize()) {
-            with(ticker) { draw(scene, liveStartedAt, slot = null) }
-        }
-        if (!scene.hasInput) {
-            Text(
-                "NO INPUT", style = YukType.LabelSmall, color = YukColors.TextSecondary,
-                modifier = Modifier.align(Alignment.Center).padding(bottom = 12.dp),
-            )
-        } else if (noSignal) {
-            Text(
-                stringResource(R.string.multiview_no_signal), style = YukType.LabelSmall, color = YukColors.TextSecondary,
-                modifier = Modifier.align(Alignment.Center).padding(bottom = 12.dp),
-            )
+        Box(Modifier.fillMaxWidth().height(picture).clipToBounds(), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                with(ticker) { draw(scene, liveStartedAt, slot = null) }
+            }
+            val empty = when {
+                !scene.hasInput -> "NO INPUT"
+                noSignal -> stringResource(R.string.multiview_no_signal)
+                else -> null
+            }
+            if (empty != null) Text(empty, style = YukType.LabelSmall, color = YukColors.TextSecondary)
         }
         Row(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().background(YukColors.Overlay).padding(horizontal = 8.dp, vertical = 3.dp),
+            Modifier.fillMaxWidth().weight(1f).background(if (onAir) tally else YukColors.Surface).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("$number", style = YukType.LabelSmall, color = if (onAir || inPreview) tally else YukColors.TextSecondary)
+            val ink = if (!onAir) YukColors.TextPrimary else if (isLive) YukColors.OnLive else YukColors.Black
+            Text("$number", style = YukType.LabelSmall, color = if (onAir) ink else if (inPreview) tally else YukColors.TextSecondary, maxLines = 1)
             Spacer(Modifier.width(6.dp))
-            Text(
-                scene.name, style = YukType.LabelSmall, color = YukColors.TextPrimary,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-            )
-            if (onAir && isLive) BlinkingDot(YukColors.Live, 6.dp)
+            Text(scene.name, style = YukType.LabelSmall, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (onAir && isLive) BlinkingDot(ink, 6.dp)
         }
-        Box(Modifier.fillMaxSize().border(if (onAir || inPreview) 2.dp else 1.dp, tally))
     }
 }
+
+/** Tempat nama scene di bawah gambarnya, dan tebal bingkai kotak yang tayang atau di Preview. */
+private val TILE_LABEL = 18.dp
+private val TILE_FRAME = 2.dp

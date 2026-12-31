@@ -1,9 +1,9 @@
 package com.yuklive.app
 
-import com.yuklive.app.ui.theme.SystemLook
-import com.yuklive.app.ui.theme.YukColors
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -13,11 +13,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.yuklive.app.core.project.ProjectManager
 import com.yuklive.app.feature.intro.LogoIntro
 import com.yuklive.app.feature.intro.LogoIntroOverlay
+import com.yuklive.app.stream.HotkeyController
 import com.yuklive.app.ui.navigation.YukLiveRoot
+import com.yuklive.app.ui.theme.SystemLook
+import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukLiveTheme
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 /**
  * Activity tunggal. Pakai AppCompatActivity supaya ganti bahasa aplikasi
@@ -25,20 +30,20 @@ import dagger.hilt.android.AndroidEntryPoint
  */
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
-    @javax.inject.Inject lateinit var hotkeys: com.yuklive.app.stream.HotkeyController
-    @javax.inject.Inject lateinit var projects: com.yuklive.app.core.project.ProjectManager
+    @Inject lateinit var hotkeys: HotkeyController
+    @Inject lateinit var projects: ProjectManager
 
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
         hotkeys.onKey(event) || super.dispatchKeyEvent(event)
 
-    override fun onNewIntent(intent: android.content.Intent) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openProject(intent)
     }
 
     /** File .opl yang dibuka dari pengelola file. */
-    private fun openProject(intent: android.content.Intent?) {
-        if (intent?.action == android.content.Intent.ACTION_VIEW) intent.data?.let(projects::open)
+    private fun openProject(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_VIEW) intent.data?.let(projects::open)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

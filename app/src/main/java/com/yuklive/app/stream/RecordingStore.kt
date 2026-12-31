@@ -9,16 +9,18 @@ import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.MediaStore
+import android.system.Os
+import android.system.OsConstants
+import com.pedro.library.base.recording.RecordController
+import com.pedro.library.util.AndroidMuxerRecordController
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.io.FileDescriptor
 import javax.inject.Inject
 import javax.inject.Singleton
-import com.pedro.library.base.recording.RecordController
-import com.pedro.library.util.AndroidMuxerRecordController
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** Perekam pustaka hanya menerima alamat file. [target] diisi untuk menulis langsung ke file yang sudah dibuka. */
 class DirectRecordController(private val inner: RecordController = AndroidMuxerRecordController()) : RecordController by inner {
@@ -55,7 +57,7 @@ class RecordingStore @Inject constructor(@ApplicationContext private val context
             resolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             // Dicoba betulan: sebagian folder (mis. penyimpanan cloud) tidak bisa dipakai merekam.
             val test = create(tree, "OPhoneLive_tes.mp4") ?: return@runCatching false
-            val works = runCatching { resolver.openFileDescriptor(test, "rw")!!.use { android.system.Os.lseek(it.fileDescriptor, 0, android.system.OsConstants.SEEK_SET) } }.isSuccess
+            val works = runCatching { resolver.openFileDescriptor(test, "rw")!!.use { Os.lseek(it.fileDescriptor, 0, OsConstants.SEEK_SET) } }.isSuccess
             runCatching { DocumentsContract.deleteDocument(resolver, test) }
             works
         }.getOrDefault(false)

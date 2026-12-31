@@ -1,6 +1,14 @@
 package com.yuklive.app.core.youtube
 
 import com.yuklive.app.core.destination.Ingest
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -10,13 +18,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
-import java.util.concurrent.TimeUnit
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /** Yang diperlukan untuk siaran ke kanal ini. [key] rahasia: jangan pernah ditulis ke log. */
 class YouTubeStream(val channel: String, val streamId: String, val server: String, val key: String)
@@ -86,7 +87,7 @@ class YouTubeApi @Inject constructor() {
         try {
             val url = "$base/videos".toHttpUrl().newBuilder().addQueryParameter("part", "id").addQueryParameter("id", "jNQXAC9IVRw").addQueryParameter("key", key).build()
             http.newCall(Request.Builder().url(url).build()).execute().use { r -> if (r.isSuccessful) null else errorOf(r.code, r.body?.string().orEmpty()).reason }
-        } catch (_: java.io.IOException) {
+        } catch (_: IOException) {
             "network"
         }
     }

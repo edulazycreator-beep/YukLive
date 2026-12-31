@@ -1,32 +1,35 @@
 package com.yuklive.app.video
 
-import java.util.concurrent.ConcurrentHashMap
-import com.yuklive.app.audio.MixerPlayer
-import kotlin.math.roundToInt
-import kotlin.math.abs
-import android.graphics.Matrix
-import android.media.ExifInterface
-import android.media.MediaMetadataRetriever
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.SurfaceTexture
+import android.media.ExifInterface
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import android.view.Surface
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.pedro.encoder.input.sources.OrientationConfig
 import com.pedro.encoder.input.sources.OrientationForced
 import com.pedro.encoder.input.sources.video.VideoSource
 import com.yuklive.app.audio.AudioMixer
+import com.yuklive.app.audio.MixerPlayer
+import com.yuklive.app.core.common.runHere
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /** Keadaan pemutar file video, untuk tombol putar di properti. [index] dan [title] hanya berguna untuk playlist. */
 data class MediaStatus(
@@ -64,6 +67,14 @@ class MediaVideoSource(
         set(value) {
             field = value
             player?.repeatMode = if (value) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        }
+
+    /** Disiapkan di gambar pertamanya tanpa suara, menunggu scene-nya tayang. */
+    override var held: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            player?.playWhenReady = !value
         }
 
     /** Volume file ini (0..2). */
@@ -207,7 +218,11 @@ class MediaVideoSource(
         }
     }.getOrNull()
 
+    override var failed = false
+        private set
+
     private fun playVideo(u: String) {
+        failed = false
         player = MixerPlayer.build(context) { shorts, count, rate, channels -> audio?.push(shorts, count, rate, channels) }.apply {
             repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             setVideoSurface(surface)
@@ -221,9 +236,12 @@ class MediaVideoSource(
                 override fun onPlaybackStateChanged(state: Int) {
                     if (state == Player.STATE_ENDED) onEnded()
                 }
-                override fun onPlayerError(error: androidx.media3.common.PlaybackException) = onEnded()
+                override fun onPlayerError(error: PlaybackException) {
+                    failed = true
+                    onEnded()
+                }
             })
-            playWhenReady = true
+            playWhenReady = !held
             prepare()
         }
     }
@@ -236,9 +254,9 @@ class MediaVideoSource(
 
     override fun stop() {
         running = false
-        main.post {
+        main.runHere {
             main.removeCallbacks(drawImage)
-            if (running) return@post // sudah dinyalakan lagi sebelum sempat berhenti
+            if (running) return@runHere // sudah dinyalakan lagi sebelum sempat berhenti
             releasePlayer()
             audio?.close()
             audio = null
@@ -317,7 +335,7 @@ class MediaVideoSource(
             }
             byName(uri.lastPathSegment)?.let { return it }
             val name = runCatching {
-                context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                     ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
             }.getOrNull()
             byName(name)?.let { return it }

@@ -4,16 +4,17 @@ import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Environment
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.ByteBuffer
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Memotong satu bagian rekaman menjadi file baru tanpa mengompres ulang: cepat dan mutunya sama.
@@ -27,10 +28,10 @@ class ClipCutter @Inject constructor(
     /** Panjang rekaman (ms), atau null kalau filenya sudah tidak ada. */
     suspend fun length(uri: String): Long? = withContext(Dispatchers.IO) {
         runCatching {
-            val r = android.media.MediaMetadataRetriever()
+            val r = MediaMetadataRetriever()
             try {
                 r.setDataSource(context, Uri.parse(uri))
-                r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong()
+                r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong()
             } finally {
                 r.release()
             }

@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.yuklive.app.core.security.CryptoManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -20,6 +21,7 @@ private val Context.settingsStore: DataStore<Preferences> by preferencesDataStor
 @Singleton
 class SettingsRepository @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val crypto: CryptoManager,
 ) {
     private object Keys {
         val Resolution = stringPreferencesKey("resolution")
@@ -35,7 +37,9 @@ class SettingsRepository @Inject constructor(
         val Record = booleanPreferencesKey("record")
         val Transition = stringPreferencesKey("transition")
         val Hotkeys = booleanPreferencesKey("hotkeys")
-        val YoutubeKey = stringPreferencesKey("youtube_key")
+        /** Versi lama, belum terenkripsi. */
+        val YoutubeKeyPlain = stringPreferencesKey("youtube_key")
+        val YoutubeKey = stringPreferencesKey("youtube_key_v2")
         val Countdown = booleanPreferencesKey("countdown")
         val SafeArea = booleanPreferencesKey("safe_area")
         val Stinger = stringPreferencesKey("stinger")
@@ -79,7 +83,13 @@ class SettingsRepository @Inject constructor(
             prefs[Keys.Record] = next.recordLocally
             prefs[Keys.Transition] = next.transition.name
             prefs[Keys.Hotkeys] = next.hotkeys
-            prefs[Keys.YoutubeKey] = next.youtubeApiKey
+            if (next.youtubeApiKey != youtubeKey(prefs)) {
+                prefs[Keys.YoutubeKey] = crypto.encrypt(next.youtubeApiKey)
+                prefs.remove(Keys.YoutubeKeyPlain)
+            } else prefs[Keys.YoutubeKeyPlain]?.let { plain ->
+                prefs[Keys.YoutubeKey] = crypto.encrypt(plain)
+                prefs.remove(Keys.YoutubeKeyPlain)
+            }
             prefs[Keys.Countdown] = next.countdown
             prefs[Keys.SafeArea] = next.safeArea
             prefs[Keys.Stinger] = next.stingerUri
@@ -98,6 +108,15 @@ class SettingsRepository @Inject constructor(
             prefs[Keys.AutoQuiet] = next.autoQuietScene
             prefs[Keys.AutoQuietSec] = next.autoQuietSec
         }
+    }
+
+    /** Hasil dekripsi terakhir: setelan dibaca ulang tiap kali ada yang berubah, kuncinya hampir tidak pernah. */
+    @Volatile private var opened: Pair<String, String>? = null
+
+    private fun youtubeKey(prefs: Preferences): String {
+        val stored = prefs[Keys.YoutubeKey] ?: return prefs[Keys.YoutubeKeyPlain].orEmpty()
+        opened?.let { (locked, plain) -> if (locked == stored) return plain }
+        return crypto.decrypt(stored).also { opened = stored to it }
     }
 
     private fun Preferences.toSettings(): StreamSettings {
@@ -122,7 +141,7 @@ class SettingsRepository @Inject constructor(
             recordLocally = this[Keys.Record] ?: d.recordLocally,
             transition = enumOr(this[Keys.Transition], d.transition),
             hotkeys = this[Keys.Hotkeys] ?: d.hotkeys,
-            youtubeApiKey = this[Keys.YoutubeKey] ?: d.youtubeApiKey,
+            youtubeApiKey = youtubeKey(this),
             countdown = this[Keys.Countdown] ?: d.countdown,
             safeArea = this[Keys.SafeArea] ?: d.safeArea,
             stingerUri = this[Keys.Stinger] ?: d.stingerUri,

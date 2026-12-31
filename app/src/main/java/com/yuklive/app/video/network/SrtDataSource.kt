@@ -14,6 +14,7 @@ import io.github.thibaultbee.srtdroid.core.enums.Transtype
 import io.github.thibaultbee.srtdroid.core.models.SrtSocket
 import java.io.IOException
 import java.net.InetSocketAddress
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * DataSource Media3 untuk SRT (MPEG-TS di atas SRT) memakai srtdroid.
@@ -122,7 +123,7 @@ class SrtDataSource : BaseDataSource(/* isNetwork = */ true) {
     }
 
     class Factory : DataSource.Factory {
-        private val made = java.util.concurrent.CopyOnWriteArrayList<SrtDataSource>()
+        private val made = CopyOnWriteArrayList<SrtDataSource>()
 
         override fun createDataSource(): DataSource = SrtDataSource().also { made.add(it) }
 

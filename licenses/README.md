@@ -10,6 +10,7 @@
 | Carlito, Liberation Sans, Liberation Serif | Pengganti font Office di slide | OFL 1.1 (`Carlito-OFL.txt`, `Liberation-OFL.txt`) | https://github.com/googlefonts/carlito, https://github.com/liberationfonts/liberation-fonts |
 | Host Grotesk, Poppins, Montserrat, Bebas Neue, Anton | Tampilan aplikasi dan overlay | OFL 1.1 | berkas `*-OFL.txt` |
 | RNNoise 0.1.1 | Peredam bising | BSD 3-Clause (`RNNoise.txt`) | https://github.com/xiph/rnnoise |
+| librtmp, LibRtmp-Client-for-Android | Input RTMP (`cpp/rtmp`, dibangun sendiri) | LGPL 2.1 dan Apache 2.0 (`librtmp-NOTICE.txt`, `LibRtmp-Client-Apache-2.0.txt`) | https://github.com/ant-media/LibRtmp-Client-for-Android |
 | Pustaka NDI® (`libndi.so`, dibawa Devolay) | Input NDI | ketentuan Vizrt NDI AB | https://ndi.video |
 | RootEncoder, UVCAndroid, Media3, srtdroid, Vosk, ZXing, OkHttp, AndroidX | Siaran, input, subtitle, jaringan | Apache 2.0 | lihat `gradle/libs.versions.toml` |
 

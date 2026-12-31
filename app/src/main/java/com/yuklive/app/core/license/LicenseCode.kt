@@ -2,9 +2,11 @@ package com.yuklive.app.core.license
 
 import java.math.BigInteger
 import java.security.KeyFactory
+import java.security.MessageDigest
 import java.security.PublicKey
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
+import java.util.Base64
 
 /** ID HP untuk lisensi, mis. OPL-7K2M-9XQ4-1PRD: 60 bit yang dibuat dari ID HP, tanpa data pribadi. */
 object DeviceCode {
@@ -13,7 +15,7 @@ object DeviceCode {
     private const val LENGTH = 12
 
     fun of(phoneId: String): String {
-        val hash = java.security.MessageDigest.getInstance("SHA-256").digest("ophonelive|$phoneId".toByteArray())
+        val hash = MessageDigest.getInstance("SHA-256").digest("ophonelive|$phoneId".toByteArray())
         var v = 0L
         for (i in 0 until 8) v = (v shl 8) or (hash[i].toLong() and 0xFF)
         return format(v ushr 4)
@@ -110,7 +112,7 @@ data class LicenseCode(val plan: Plan, val device: Long, val startDay: Long, val
         }
 
         fun publicKey(base64: String): PublicKey =
-            KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(java.util.Base64.getDecoder().decode(base64.filterNot { it.isWhitespace() })))
+            KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(Base64.getDecoder().decode(base64.filterNot { it.isWhitespace() })))
 
         /** Tulis kode dari isi dan tanda tangannya (dipakai pembuat kode dan pengujian). */
         fun write(payload: ByteArray, signature: ByteArray): String = "$PREFIX-" + encode(payload + signature).chunked(5).joinToString("-")

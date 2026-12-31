@@ -1,6 +1,5 @@
 package com.yuklive.app.ui.components
 
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -14,6 +13,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,11 +38,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.yuklive.app.ui.theme.Motion
 import com.yuklive.app.ui.theme.PillShape
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
-import androidx.compose.ui.unit.sp
 
 /** Toggle pill kecil: abu saat off, putih saat on. */
 @Composable
@@ -162,7 +163,7 @@ fun YukSlider(
 }
 
 /** Pilihan bersegmen berbentuk pill kecil (mis. KAMERA / USB / WI-FI). */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SegmentedPills(
     options: List<String>,

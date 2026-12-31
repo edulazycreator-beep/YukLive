@@ -1,18 +1,5 @@
 package com.yuklive.app.ui.components
 
-import kotlin.math.roundToInt
-import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.platform.LocalDensity
-import kotlinx.coroutines.delay
-import com.yuklive.app.R
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.draw.clip
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,18 +19,32 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.yuklive.app.R
 import com.yuklive.app.ui.theme.Dimens
 import com.yuklive.app.ui.theme.PillShape
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
+import java.util.Locale
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /** Input teks bersudut tajam: latar #0A0A0A, border #1F1F1F (putih saat fokus diganti #333). */
 @Composable
@@ -100,7 +101,7 @@ fun YukTextField(
 fun bitrateLabel(kbps: Int): String = when {
     kbps < 1000 -> "$kbps kbps"
     kbps % 1000 == 0 -> "${kbps / 1000} Mbps"
-    else -> String.format(java.util.Locale.getDefault(), "%.1f Mbps", kbps / 1000f)
+    else -> String.format(Locale.getDefault(), "%.1f Mbps", kbps / 1000f)
 }
 
 /** Bitrate bebas: ketik angkanya, naik-turunkan, atau pilih nilai siap pakai. [recommended] diberi tanda. */

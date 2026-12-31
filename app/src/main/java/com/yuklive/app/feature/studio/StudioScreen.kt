@@ -1,38 +1,35 @@
 package com.yuklive.app.feature.studio
 
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
-import com.yuklive.app.core.license.proFeatureOf
-import com.yuklive.app.feature.license.LocalLicense
-import com.yuklive.app.core.license.ProFeature
-import com.yuklive.app.feature.devicetest.DeviceTestViewModel
-import com.yuklive.app.feature.devicetest.DeviceTestSheet
-import com.yuklive.app.core.device.TestNeed
-import com.yuklive.app.ui.util.CalmDisplay
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
@@ -41,31 +38,52 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import com.yuklive.app.ui.util.formatDuration
-import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.clickable
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuklive.app.R
 import com.yuklive.app.core.common.UiMessage
 import com.yuklive.app.core.common.UiText
 import com.yuklive.app.core.common.asString
+import com.yuklive.app.core.device.TestNeed
+import com.yuklive.app.core.license.ProFeature
+import com.yuklive.app.core.license.proFeatureOf
 import com.yuklive.app.core.settings.SourceKind
+import com.yuklive.app.core.settings.StreamOrientation
+import com.yuklive.app.feature.ai.AiStudioContent
+import com.yuklive.app.feature.ai.AiViewModel
+import com.yuklive.app.feature.ai.SessionContent
+import com.yuklive.app.feature.devicetest.DeviceTestSheet
+import com.yuklive.app.feature.devicetest.DeviceTestViewModel
+import com.yuklive.app.feature.license.LocalLicense
+import com.yuklive.app.feature.project.rememberProjectFiles
+import com.yuklive.app.overlay.LayerType
+import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.Scene
+import com.yuklive.app.stream.SessionSummary
 import com.yuklive.app.stream.StreamPhase
+import com.yuklive.app.stream.gl.Cutout
 import com.yuklive.app.ui.components.HairlineDivider
-import com.yuklive.app.ui.components.ListRow
 import com.yuklive.app.ui.components.LabeledSlider
+import com.yuklive.app.ui.components.ListRow
 import com.yuklive.app.ui.components.PillButton
 import com.yuklive.app.ui.components.PillVariant
 import com.yuklive.app.ui.components.StatusBanner
@@ -74,11 +92,13 @@ import com.yuklive.app.ui.theme.Dimens
 import com.yuklive.app.ui.theme.SharpShape
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
+import com.yuklive.app.ui.util.CalmDisplay
 import com.yuklive.app.ui.util.KeepScreenOn
 import com.yuklive.app.ui.util.LockOrientation
+import com.yuklive.app.ui.util.formatDuration
 import com.yuklive.app.ui.util.isLocalAddress
 import com.yuklive.app.ui.util.rememberLocalNetworkAccess
-import com.yuklive.app.core.settings.StreamOrientation
+import com.yuklive.app.video.SecondStatus
 import com.yuklive.app.video.UvcStatus
 import kotlinx.coroutines.delay
 
@@ -142,15 +162,15 @@ private fun StudioContent(
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     var aiOpen by remember { mutableStateOf(false) }
     var aiSession by remember { mutableStateOf<Long?>(null) }
-    val ai: com.yuklive.app.feature.ai.AiViewModel = hiltViewModel()
+    val ai: AiViewModel = hiltViewModel()
     val voice by vm.voice.collectAsStateWithLifecycle()
     // Tombol AI di atas menyala kalau ada fitur AI yang sedang bekerja.
     val aiOn = engine.settings.autoScene || voice.first || noiseAi ||
-        editingScene.layers.any { it.visible && (it.cutout != com.yuklive.app.stream.gl.Cutout.Off || it.followFace) }
+        editingScene.layers.any { it.visible && (it.cutout != Cutout.Off || it.followFace) }
     var openProps by remember { mutableStateOf<String?>(null) }
     var cameraPanelOn by rememberSaveable { mutableStateOf(false) }
     var deletingScene by remember { mutableStateOf<Scene?>(null) }
-    var deletingLayer by remember { mutableStateOf<com.yuklive.app.overlay.OverlayLayer?>(null) }
+    var deletingLayer by remember { mutableStateOf<OverlayLayer?>(null) }
     var confirmEnd by rememberSaveable { mutableStateOf(false) }
     var pickDestination by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Scene?>(null) }
@@ -183,19 +203,19 @@ private fun StudioContent(
     val remoteState by vm.remoteState.collectAsStateWithLifecycle()
     val projection by vm.screenProjection.collectAsStateWithLifecycle()
     val screenOn = projection != null
-    val screenLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    val screenLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
     ) { r -> vm.onScreenPermission(r.resultCode, r.data) }
     LaunchedEffect(Unit) { vm.screenRequests.collect { screenLauncher.launch(vm.screenIntent()) } }
     val prompter by vm.prompter.collectAsStateWithLifecycle()
     var editingScript by remember { mutableStateOf(false) }
-    val soundPicker = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments(),
+    val soundPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris -> if (uris.isNotEmpty()) vm.soundBoard.add(uris) }
     // null = tambah source baru; id = ganti file source itu.
     var mediaTarget by remember { mutableStateOf<String?>(null) }
-    val mediaPicker = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    val mediaPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
     ) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         val target = mediaTarget
@@ -203,8 +223,8 @@ private fun StudioContent(
     }
     // Playlist: null = input baru, id = isi kotak itu.
     var playlistTarget by remember { mutableStateOf<String?>(null) }
-    val playlistPicker = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments(),
+    val playlistPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris -> scenes.addTracks(playlistTarget, uris) }
     // Radio Online: lembar pencariannya berdiri sendiri. radioTarget = layer yang diganti stasiunnya, null = layer baru.
     var radioOpen by remember { mutableStateOf(false) }
@@ -215,8 +235,8 @@ private fun StudioContent(
     }
     // Presentasi: null = kotak baru, id = ganti isi kotak itu.
     var deckTarget by remember { mutableStateOf<String?>(null) }
-    val deckPicker = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    val deckPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
     ) { uri ->
         val target = deckTarget
         if (uri != null) vm.importDeck(uri, onDone = { scenes.setDeck(target, it) }) { reason -> message = UiMessage(UiText.res(reason), UiMessage.Level.Error) }
@@ -228,17 +248,17 @@ private fun StudioContent(
     val deckImport by vm.deckImporting.collectAsStateWithLifecycle()
     deckImport?.let { DeckImportDialog(it, vm::cancelDeckImport) }
     var webControl by remember { mutableStateOf<String?>(null) }
-    val projectFiles = com.yuklive.app.feature.project.rememberProjectFiles()
-    androidx.lifecycle.compose.LifecycleStartEffect(vm) {
+    val projectFiles = rememberProjectFiles()
+    LifecycleStartEffect(vm) {
         vm.setStudioVisible(true)
         onStopOrDispose { vm.setStudioVisible(false) }
     }
-    val musicPicker = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments(),
+    val musicPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris -> if (uris.isNotEmpty()) vm.music.addTracks(uris) }
-    val safeArea by androidx.compose.runtime.rememberUpdatedState(engine.settings.safeArea)
+    val safeArea by rememberUpdatedState(engine.settings.safeArea)
     val outputSize = engine.settings.let { if (verticalEdit) minOf(it.outputWidth, it.outputHeight) to maxOf(it.outputWidth, it.outputHeight) else it.outputWidth to it.outputHeight }
-    val currentOutput by androidx.compose.runtime.rememberUpdatedState(outputSize)
+    val currentOutput by rememberUpdatedState(outputSize)
     val portraitScene by scenes.portraitScene.collectAsStateWithLifecycle()
     val previewScene by scenes.previewScene.collectAsStateWithLifecycle()
     val stageEditor = remember(scenes) {
@@ -255,7 +275,6 @@ private fun StudioContent(
     val outputRatio = engine.settings.outputWidth.toFloat() / engine.settings.outputHeight
     val items = scenes.sourceItems(editingScene)
     // Penutup transisi dan putar ulang digambar di atas overlay milik layar, sama seperti di siaran.
-    val cover = remember(vm) { StageCover({ vm.covering }, vm::drawCover) }
     val lensLabel = lens?.let { stringResource(lensName(it.kind)) }
     val cropping by scenes.cropping.collectAsStateWithLifecycle()
     // Status singkat tiap source di daftar.
@@ -266,18 +285,18 @@ private fun StudioContent(
     val callStates by vm.callStates.collectAsStateWithLifecycle()
     val radioStates by vm.radio.states.collectAsStateWithLifecycle()
     val undoState by scenes.undoState.collectAsStateWithLifecycle()
-    val sourceStatus: @Composable (com.yuklive.app.overlay.OverlayLayer) -> String? = { l ->
+    val sourceStatus: @Composable (OverlayLayer) -> String? = { l ->
         // Di tata letak 9:16 satu-satunya video adalah gambar Program, apa pun isinya.
-        if (verticalEdit && l.type == com.yuklive.app.overlay.LayerType.Video) stringResource(R.string.feed_status)
+        if (verticalEdit && l.type == LayerType.Video) stringResource(R.string.feed_status)
         else when (l.type) {
-            com.yuklive.app.overlay.LayerType.Video -> when (l.videoSource) {
+            LayerType.Video -> when (l.videoSource) {
                 SourceKind.Camera -> listOfNotNull(lensLabel, engine.settings.resolution.label, "${engine.settings.fps} fps").joinToString(" · ")
                 SourceKind.Usb -> stringResource(if (uvc.status == UvcStatus.Ready) R.string.status_ready else R.string.status_not_ready)
                 SourceKind.Wifi -> senders.firstOrNull { it.id == l.mediaUri }?.let { senderName(it.config) + " · " + networkStatusText(netStates[it.id]) }
                     ?: stringResource(R.string.net_sender_empty)
                 SourceKind.ColorBar -> stringResource(R.string.colorbar_status)
                 SourceKind.Media -> stringResource(R.string.sources_media)
-                SourceKind.Playlist -> androidx.compose.ui.res.pluralStringResource(R.plurals.playlist_files, l.tracks.size, l.tracks.size)
+                SourceKind.Playlist -> pluralStringResource(R.plurals.playlist_files, l.tracks.size, l.tracks.size)
                 SourceKind.Screen -> stringResource(if (screenOn) R.string.status_ready else R.string.screen_need_permission)
                 SourceKind.Color -> stringResource(R.string.sources_color)
                 SourceKind.Web -> l.mediaUri?.substringAfter("://") ?: stringResource(R.string.web_pick)
@@ -288,15 +307,15 @@ private fun StudioContent(
                 SourceKind.Ndi -> if (!license.allows(ProFeature.Ndi)) stringResource(R.string.pro_needed) else l.mediaUri?.let { ndiStatusText(it, ndiLinks[it]) } ?: stringResource(R.string.ndi_pick)
                 SourceKind.SecondCamera -> secondCameraText(second)
             }
-            com.yuklive.app.overlay.LayerType.Music -> music.current?.title?.let {
+            LayerType.Music -> music.current?.title?.let {
                 if (music.playing) stringResource(R.string.music_now, it) else it
             } ?: stringResource(R.string.music_empty_short)
-            com.yuklive.app.overlay.LayerType.Radio -> radioStates[l.mediaUri].let { st -> st?.title?.ifBlank { null } ?: stringResource(radioStatusText(st?.status)) }
-            com.yuklive.app.overlay.LayerType.Subtitle -> stringResource(if (subtitleOn) R.string.dock_subtitle_on else R.string.dock_subtitle_off)
+            LayerType.Radio -> radioStates[l.mediaUri].let { st -> st?.title?.ifBlank { null } ?: stringResource(radioStatusText(st?.status)) }
+            LayerType.Subtitle -> stringResource(if (subtitleOn) R.string.dock_subtitle_on else R.string.dock_subtitle_off)
             else -> null
         }
     }
-    var renamingLayer by remember { mutableStateOf<com.yuklive.app.overlay.OverlayLayer?>(null) }
+    var renamingLayer by remember { mutableStateOf<OverlayLayer?>(null) }
     val onSourceAction: (SourceItem, SourceAction) -> Unit = { item, action ->
         val id = (item as? SourceItem.Layer)?.layer?.id
         when (action) {
@@ -330,7 +349,7 @@ private fun StudioContent(
     var countdown by remember { mutableIntStateOf(0) }
     LaunchedEffect(countdown) {
         if (countdown <= 0) return@LaunchedEffect
-        kotlinx.coroutines.delay(1000)
+        delay(1000)
         if (countdown == 1) {
             countdown = 0
             if (!vm.goLive()) pickDestination = true
@@ -369,8 +388,8 @@ private fun StudioContent(
             else -> start(false)
         }
     }
-    val stingerPicker = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    val stingerPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
     ) { uri -> uri?.let(vm::setStinger) }
 
     var tab by rememberSaveable { mutableStateOf(DockTab.Scenes) }
@@ -398,7 +417,7 @@ private fun StudioContent(
         MultiviewHost(vm::setMultiview, vm::setMultiviewSlots, vm::attachMultiview, vm::detachMultiview)
     }
     fun usesCamera(s: Scene) = s.layers.any {
-        it.type == com.yuklive.app.overlay.LayerType.Video && it.visible && it.videoSource == SourceKind.Camera
+        it.type == LayerType.Video && it.visible && it.videoSource == SourceKind.Camera
     }
     // null = kamera HP tidak dipakai, tombolnya disembunyikan.
     val cameraPanel: Boolean? = if (usesCamera(programScene) || usesCamera(previewScene)) cameraPanelOn else null
@@ -411,13 +430,13 @@ private fun StudioContent(
         }
     }
 
-    androidx.activity.compose.BackHandler(enabled = cameraPanel == true) { setCameraPanel(false) }
+    BackHandler(enabled = cameraPanel == true) { setCameraPanel(false) }
 
     // Tunggu layar selesai berputar dan setelan dimuat. Kalau tidak, pipeline video menyala lalu
     // dimulai ulang beberapa kali saat Studio baru dibuka (gambar berkedip).
     val wantLandscape = engine.settings.orientation != StreamOrientation.Portrait
-    val rotated = (androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
-        android.content.res.Configuration.ORIENTATION_LANDSCAPE) == wantLandscape
+    val rotated = (LocalConfiguration.current.orientation ==
+        Configuration.ORIENTATION_LANDSCAPE) == wantLandscape
     var stageReady by remember { mutableStateOf(false) }
     LaunchedEffect(rotated, engine.settingsReady) {
         if (stageReady || !engine.settingsReady) return@LaunchedEffect
@@ -444,7 +463,7 @@ private fun StudioContent(
             if (target == null) scenes.addVideoLayer(k) else scenes.setLayerSource(target, k)
             if (k == SourceKind.Screen && !screenOn) vm.requestScreen()
             // Dipasang lagi setelah pernah ditolak HP: dicoba dari awal.
-            if (k == SourceKind.SecondCamera && second == com.yuklive.app.video.SecondStatus.Refused) vm.secondCamera.retry()
+            if (k == SourceKind.SecondCamera && second == SecondStatus.Refused) vm.secondCamera.retry()
             // Masih perlu diisi pengguna (pengirim NDI / Wi-Fi, alamat web): langsung buka propertinya.
             if (k == SourceKind.Ndi || k == SourceKind.Wifi || k == SourceKind.Web || k == SourceKind.Phone || k == SourceKind.Call) (target ?: scenes.selected.value)?.let { openProps = it }
         }
@@ -471,8 +490,8 @@ private fun StudioContent(
                 editor = stageEditor,
                 liveStartedAt = liveStartedAt,
                 isLive = isLive,
-                cover = cover,
-                hideOverlay = engine.replaying,
+                feed = vm.programFeed,
+                hideOverlay = engine.covered,
                 host = multiviewHost,
                 onSelectScene = scenes::selectScene,
                 onAttach = vm::attachPreview,
@@ -511,8 +530,8 @@ private fun StudioContent(
                         scenes.setVerticalEdit(false)
                         onAddInput(target)
                     },
-                    hideOverlay = engine.replaying,
-                    cover = cover,
+                    hideOverlay = engine.covered,
+                    feed = vm.programFeed,
                     meter = { vertical, mm -> MasterMeter(vm::readMaster, vertical, mm) },
                     editing = if (dual) !verticalEdit else null,
                 )
@@ -589,11 +608,8 @@ private fun StudioContent(
             onManageDestinations = onOpenDestinations,
             onUpdateSettings = vm::updateSettings,
             onBitrate = vm::setLiveBitrate,
-            onRecordWithLive = vm::setRecordWithLive,
             onOpenSubtitle = onOpenSubtitle, onOpenSettings = onOpenSettings,
             onPickStinger = { stingerPicker.launch(arrayOf("video/*")) },
-            multiview = multiview,
-            onMultiview = setMultiview,
             prompterOn = prompter.visible,
             onPrompter = { on -> if (on && prompter.script.isBlank()) editingScript = true else vm.updatePrompter { it.copy(visible = on) } },
             onEditPrompter = { editingScript = true },
@@ -602,7 +618,7 @@ private fun StudioContent(
             scenes = doc.scenes,
             // Papan dengan nama tim yang sama berubah bersamaan, jadi cukup ditampilkan sekali.
             scoreboards = (editingScene.layers + programScene.layers + doc.scenes.flatMap { it.layers })
-                .filter { it.type == com.yuklive.app.overlay.LayerType.Scoreboard }.distinctBy { it.id }
+                .filter { it.type == LayerType.Scoreboard }.distinctBy { it.id }
                 .distinctBy { it.text to it.subText },
             onScore = scenes::changeScore,
             onSaveProject = projectFiles.save,
@@ -773,8 +789,8 @@ private fun StudioContent(
             onAddLayer = { t ->
                 scenes.addLayer(t)
                 // Layer ini kosong sebelum diisi, jadi langsung buka propertinya.
-                if (t in listOf(com.yuklive.app.overlay.LayerType.Image, com.yuklive.app.overlay.LayerType.Slideshow,
-                        com.yuklive.app.overlay.LayerType.QrCode, com.yuklive.app.overlay.LayerType.Scoreboard)
+                if (t in listOf(LayerType.Image, LayerType.Slideshow,
+                        LayerType.QrCode, LayerType.Scoreboard)
                 ) scenes.selected.value?.let { openProps = it }
             },
             onAddTemplate = scenes::addTemplate,
@@ -861,7 +877,7 @@ private fun StudioContent(
     }
 
     engine.youtubeRefused?.let { odd ->
-        val links = androidx.compose.ui.platform.LocalUriHandler.current
+        val links = LocalUriHandler.current
         AlertDialog(
             onDismissRequest = vm::dismissYoutubeRefused,
             shape = SharpShape, containerColor = YukColors.Surface, tonalElevation = 0.dp,
@@ -901,9 +917,9 @@ private fun StudioContent(
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (sum.markers.isNotEmpty()) {
-                        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                        val clipboard = LocalClipboardManager.current
                         PillButton(stringResource(R.string.marker_copy), onClick = {
-                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(sum.markers.joinToString("\n")))
+                            clipboard.setText(AnnotatedString(sum.markers.joinToString("\n")))
                         }, variant = PillVariant.Secondary, height = 40.dp)
                     }
                     // Judul, klip, dan simpan transkrip ada di satu tempat; bisa dibuka lagi dari Pengaturan.
@@ -919,7 +935,7 @@ private fun StudioContent(
     if (aiOpen) {
         StudioSheet(stringResource(R.string.ai_title), onDismiss = { aiOpen = false }) {
             val mixer by vm.mixerState.collectAsStateWithLifecycle()
-            com.yuklive.app.feature.ai.AiStudioContent(
+            AiStudioContent(
                 ai, ratio = if (verticalEdit) 9f / 16f else outputRatio, sceneName = editingScene.name, current = editingScene.layers,
                 onAdd = { layers ->
                     scenes.addLayers(layers)
@@ -931,13 +947,13 @@ private fun StudioContent(
     }
     aiSession?.let { startedAt ->
         StudioSheet(stringResource(R.string.ai_session_title), onDismiss = { aiSession = null }) {
-            com.yuklive.app.feature.ai.SessionContent(startedAt, ai)
+            SessionContent(startedAt, ai)
         }
     }
 
     val recordMarkers by vm.recordMarkers.collectAsStateWithLifecycle()
     if (recordMarkers.isNotEmpty() && session == null) {
-        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        val clipboard = LocalClipboardManager.current
         AlertDialog(
             onDismissRequest = vm::dismissRecordMarkers,
             shape = SharpShape, containerColor = YukColors.Surface, tonalElevation = 0.dp,
@@ -952,7 +968,7 @@ private fun StudioContent(
             },
             confirmButton = {
                 PillButton(stringResource(R.string.marker_copy), onClick = {
-                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(recordMarkers.joinToString("\n")))
+                    clipboard.setText(AnnotatedString(recordMarkers.joinToString("\n")))
                     vm.dismissRecordMarkers()
                 }, height = 40.dp)
             },
@@ -1137,7 +1153,7 @@ private fun Banners(
 }
 
 @Composable
-fun SessionSummaryView(sum: com.yuklive.app.stream.SessionSummary) {
+fun SessionSummaryView(sum: SessionSummary) {
     val rows = listOf(
         stringResource(R.string.session_duration) to formatDuration(sum.durationMs),
         stringResource(R.string.session_destination) to sum.destination,

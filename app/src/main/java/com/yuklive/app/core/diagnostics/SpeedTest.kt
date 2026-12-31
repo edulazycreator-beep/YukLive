@@ -13,11 +13,7 @@ import kotlin.coroutines.coroutineContext
 data class SpeedResult(
     val uploadKbps: Int,
     val pingMs: Int,
-) {
-    /** Bitrate video aman: ±65% upload dikurangi audio, dibulatkan ke 100 kbps. */
-    fun suggestedVideoKbps(audioKbps: Int, min: Int, max: Int): Int =
-        (((uploadKbps * 0.65) - audioKbps) / 100).toInt().times(100).coerceIn(min, max)
-}
+)
 
 /**
  * Tes upload sederhana ke server speed test Cloudflare.

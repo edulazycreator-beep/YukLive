@@ -1,6 +1,7 @@
 package com.yuklive.app.overlay
 
 import com.yuklive.app.core.settings.SourceKind
+import kotlin.math.abs
 
 /** Kamera HP dan layar HP selalu sebentuk frame siaran. Isi playlist bermacam-macam, jadi kotaknya mengikuti frame. */
 private val SourceKind.followsFrame: Boolean get() = this == SourceKind.Camera || this == SourceKind.Screen || this == SourceKind.Playlist
@@ -47,7 +48,7 @@ internal val OverlayLayer.isUntouchedFull: Boolean
 fun OverlayLayer.holding(picture: Float, frame: Float): OverlayLayer {
     val quarter = Math.round(rotation / 90f) % 2 != 0
     val box = (w * frame / h.coerceAtLeast(0.01f)).let { if (quarter) 1f / it else it }
-    if (kotlin.math.abs(box / picture - 1f) < EPS) return this
+    if (abs(box / picture - 1f) < EPS) return this
     if (fill) {
         val (cx, cy) = cropToFill(picture, box)
         return copy(cropL = cx, cropR = cx, cropT = cy, cropB = cy)

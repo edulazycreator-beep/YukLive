@@ -1,6 +1,7 @@
 package com.yuklive.app.feature.studio
 
 import android.annotation.SuppressLint
+import android.graphics.Matrix
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -121,7 +122,7 @@ private fun PageSurface(id: String, vm: StudioViewModel, source: WebVideoSource?
                 v.setOnTouchListener { view, event ->
                     view.parent?.requestDisallowInterceptTouchEvent(true)
                     val copy = MotionEvent.obtain(event)
-                    val m = android.graphics.Matrix().apply { setScale(WebVideoSource.W / view.width.toFloat(), WebVideoSource.H / view.height.toFloat()) }
+                    val m = Matrix().apply { setScale(WebVideoSource.W / view.width.toFloat(), WebVideoSource.H / view.height.toFloat()) }
                     copy.transform(m)
                     target?.touch(copy)
                     copy.recycle()

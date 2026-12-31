@@ -59,7 +59,7 @@ data class StreamSettings(
     /** Batas bawah bitrate adaptif (kbps). */
     val minBitrateKbps: Int = 600,
     /** Replay buffer: simpan N detik terakhir (0 = mati). */
-    val replaySeconds: Int = 30,
+    val replaySeconds: Int = 15,
     /** Rekam juga versi bersih (tanpa overlay) saat merekam. */
     val cleanRecord: Boolean = false,
     /** Bitrate rekaman bersih (kbps). */

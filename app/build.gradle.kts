@@ -131,7 +131,10 @@ dependencies {
     // Radio Online: banyak stasiun menyiarkan lewat HLS (.m3u8)
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.exoplayer.rtsp)
-    implementation(libs.media3.datasource.rtmp)
+    implementation(libs.media3.datasource.rtmp) {
+        // Pustaka C-nya dibangun sendiri (cpp/rtmp): yang jadi belum mendukung halaman memori 16 KB.
+        exclude(group = "io.antmedia", module = "rtmp-client")
+    }
     implementation(libs.srtdroid.core)
     // Subtitle offline
     implementation("com.alphacephei:vosk-android:${libs.versions.vosk.get()}@aar")

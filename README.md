@@ -4,11 +4,23 @@ Sebelumnya bernama YukLive. Package `com.yuklive.app` sengaja dipertahankan supa
 
 Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukuran HP: scene, overlay, mixer audio, dan subtitle live.
 
-**Versi 0.2.0 (build 93, 29 Desember 2026)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
+**Versi 0.2.0 (build 94, 31 Desember 2026)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
 
 - Package: `com.yuklive.app` (build debug: `com.yuklive.app.debug`, supaya bisa terpasang berdampingan)
 - minSdk 26 · targetSdk/compileSdk 37 · ABI: arm64-v8a, armeabi-v7a
 - Kotlin 2.4 · AGP 9.5 (Kotlin bawaan) · Gradle 9.6 · Compose BOM 2026.09 · Hilt 2.60.1 · KSP 2.3.10
+
+## Yang baru di build 94
+
+- **Transisi:** Fade mencampur kedua scene, tidak lagi lewat layar hitam. Cut, Slide, Wipe, dan Move menunggu gambar scene tujuan siap dulu, jadi tidak ada layar hitam di antaranya.
+- **Kamera:** siaran tidak lagi membeku saat kamera sedang dibuka.
+- **Stinger** menutupi teks dan gambar overlay juga. Kalau file videonya hilang, scene tetap berganti dengan Fade.
+- **Multiview:** nama scene punya baris sendiri dan tidak menutupi gambar.
+- **Overlay setengah transparan** tidak lagi lebih gelap di siaran dan rekaman daripada di layar HP.
+- **Mikrofon** tersambung sendiri lagi setelah dipakai aplikasi lain.
+- **Memori:** gambar overlay dilepas saat tidak live atau merekam, dan putar ulang dibatasi sesuai memori HP.
+- **Lepas dari font emoji Google:** aplikasi tidak lagi ikut ditutup Android saat Google Play Services memperbarui dirinya.
+- **Tombol ganda dihapus**, misalnya Project di Pengaturan dan Kelola scene di Beranda.
 
 ## Yang baru di 0.2.0
 
@@ -19,9 +31,8 @@ Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukur
 - **Capture card:** izin USB diminta lagi kalau pertanyaannya hilang, format lain dicoba kalau gambarnya tidak datang, dan ada setelan lanjutan beserta laporan.
 - **YouTube:** alamat dan stream key yang salah tempel dirapikan, dan key yang ditolak dibedakan dari jaringan yang memblokir.
 - **Kamera kedua** dicoba langsung, tidak lagi ditolak hanya karena daftar resmi HP kosong.
-- **Multiview:** gambar Program tidak lagi hanya mengisi satu sudut setelah panelnya membesar.
 
-Build 92 dan 93 belum diuji di emulator. Capture card, kamera kedua, dan Multiview masih menunggu uji di HP yang dulu bermasalah.
+Build 94 sudah diuji di emulator Android 14. Capture card dan kamera kedua masih menunggu uji di HP yang dulu bermasalah.
 
 ## Isi aplikasi
 
@@ -49,7 +60,7 @@ Paket PRO: 1 Bulan, 1 Tahun, dan Selamanya. Harga dan kuotanya diatur di server,
 Sumber video ─┐                       ┌─> Encoder H.264/H.265 ─> RTMP/RTMPS/SRT/RTSP
  Kamera HP     │   SurfaceTexture      │                        └> Rekam MP4 (opsional)
  Capture USB   ├─> (OpenGL ES) ─> Filter overlay ─┤
- Wi-Fi         │   RootEncoder         (bitmap overlay + subtitle + fade)
+ Wi-Fi         │   RootEncoder         (bitmap overlay + subtitle)       
                ┘                       └─> Preview (SurfaceView)
 
 Audio: Mic / USB / Wi-Fi ─> AudioMixer (gain, mute, VU) ─> AAC encoder
@@ -77,7 +88,7 @@ Audio: Mic / USB / Wi-Fi ─> AudioMixer (gain, mute, VU) ─> AAC encoder
 | Capture card UVC | UVCAndroid 1.0.13 (libuvc) |
 | Input jaringan | Media3 ExoPlayer 1.11.0 (+ RTSP, RTMP) |
 | Input SRT | srtdroid 1.10.1 |
-| STT offline | Vosk 0.3.47 |
+| STT offline | Vosk 0.3.75 |
 | QR code | ZXing core 3.5.3 |
 | NDI | `libndi.so` dari Devolay 2.1.1 |
 | Hapus latar dan ikut wajah | ML Kit (selfie segmentation, face detection) |
@@ -90,7 +101,7 @@ Audio: Mic / USB / Wi-Fi ─> AudioMixer (gain, mute, VU) ─> AAC encoder
 
 - **Subtitle dari audio stream** memakai `RecognizerIntent.EXTRA_AUDIO_SOURCE`, hanya tersedia di Android 13+. Di Android 12 ke bawah, mesin Android hanya mendengar mic; pakai Vosk untuk menerjemahkan audio stream.
 - **Model Vosk Bahasa Indonesia** belum ada di daftar resmi Vosk. Aplikasi menyediakan model Inggris + kolom URL .zip untuk model lain.
-- **Ukuran halaman 16 KB** belum didukung semua pustaka native (antara lain `libndi`, `librtmp-jni`, dan `libvosk`). Direncanakan untuk build berikutnya. Android menampilkan peringatannya di APK debug.
+- **Ukuran halaman 16 KB** sudah didukung semua pustaka native kecuali `libndi` (pustaka tertutup dari NDI, belum ada versi barunya). Android menampilkan peringatannya di APK debug; versi release tetap jalan dalam mode kompatibilitas.
 - **Capture card dan webcam USB** memerlukan izin kamera sebelum izin USB. Di sebagian HP, OTG harus dinyalakan dulu di Pengaturan.
 - **NDI.** Yang dipakai dari Devolay hanya `libndi.so`. Jembatan JNI bawaannya (`libdevolay-natives.so`) tidak membawa pustaka standar C++, jadi tidak pernah bisa dimuat di Android; gantinya ada di `cpp/ndi_jni.c`.
 - **OPLCall** bergantung pada layanan gratis VDO.Ninja untuk mempertemukan kedua perangkat. Gambar dan suaranya dikirim langsung antar perangkat.

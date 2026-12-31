@@ -10,10 +10,11 @@ import androidx.webkit.WebViewAssetLoader
 import com.yuklive.app.audio.AudioChannel
 import com.yuklive.app.audio.AudioMixer
 import com.yuklive.app.audio.PcmRing
+import com.yuklive.app.audio.PcmUtils
 import com.yuklive.app.video.PageVideoSource
-import org.json.JSONObject
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import org.json.JSONObject
 
 /**
  * Satu tamu OPLCall. Sambungannya dijalankan halaman assets/call: gambarnya menjadi input video, suaranya
@@ -59,7 +60,7 @@ class CallVideoSource internal constructor(
     override fun prepare(view: WebView) {
         update(id) { CallState() }
         input = mixer.openMediaInput(AudioChannel.Call).also { lane ->
-            lane.onReturn = { samples, length, rate, channels -> back.write(com.yuklive.app.audio.PcmUtils.convert(samples, length, rate, channels, RATE, 1)) }
+            lane.onReturn = { samples, length, rate, channels -> back.write(PcmUtils.convert(samples, length, rate, channels, RATE, 1)) }
         }
         applyGain()
         view.addJavascriptInterface(Host(), "CallHost")

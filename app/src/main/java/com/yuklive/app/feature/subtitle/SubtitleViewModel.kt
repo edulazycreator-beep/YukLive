@@ -4,8 +4,13 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.yuklive.app.R
+import com.yuklive.app.ai.BuiltInAi
 import com.yuklive.app.overlay.FontOption
 import com.yuklive.app.overlay.FontRegistry
+import com.yuklive.app.overlay.LayerDefaults
+import com.yuklive.app.overlay.LayerType
+import com.yuklive.app.overlay.OverlayRepository
 import com.yuklive.app.subtitle.Correction
 import com.yuklive.app.subtitle.RecognizerState
 import com.yuklive.app.subtitle.SpeechEngineType
@@ -18,15 +23,13 @@ import com.yuklive.app.subtitle.engine.VoskDownloadState
 import com.yuklive.app.subtitle.engine.VoskModelManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
-import com.yuklive.app.overlay.LayerDefaults
-import com.yuklive.app.overlay.LayerType
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import javax.inject.Inject
 
 @HiltViewModel
 class SubtitleViewModel @Inject constructor(
@@ -36,8 +39,8 @@ class SubtitleViewModel @Inject constructor(
     private val fonts: FontRegistry,
     private val vosk: VoskModelManager,
     val renderer: SubtitleRenderer,
-    private val overlays: com.yuklive.app.overlay.OverlayRepository,
-    val builtIn: com.yuklive.app.ai.BuiltInAi,
+    private val overlays: OverlayRepository,
+    val builtIn: BuiltInAi,
 ) : ViewModel() {
 
     fun setShown(on: Boolean) = engine.setScreenOn(on)
@@ -57,7 +60,7 @@ class SubtitleViewModel @Inject constructor(
         val doc = overlays.document.value
         val none = doc.scenes.none { s -> (s.layers + s.verticalLayers).any { it.type == LayerType.Subtitle } }
         if (on && none) {
-            val layer = LayerDefaults.create(LayerType.Subtitle, context.getString(com.yuklive.app.R.string.subtitle_enable))
+            val layer = LayerDefaults.create(LayerType.Subtitle, context.getString(R.string.subtitle_enable))
             overlays.updateScene(doc.activeScene.id) { it.copy(layers = it.layers + layer) }
         }
     }

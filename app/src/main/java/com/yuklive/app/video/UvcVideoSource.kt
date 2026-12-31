@@ -1,9 +1,8 @@
 package com.yuklive.app.video
 
-import android.os.Bundle
-import android.app.Application
-import android.app.Activity
 import android.Manifest
+import android.app.Activity
+import android.app.Application
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -15,6 +14,7 @@ import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -31,8 +31,15 @@ import com.serenegiant.usb.IFrameCallback
 import com.serenegiant.usb.Size
 import com.serenegiant.usb.UVCCamera
 import com.serenegiant.usb.UVCParam
+import com.yuklive.app.BuildConfig
 import com.yuklive.app.core.settings.enumOr
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import java.lang.ref.WeakReference
+import java.util.concurrent.atomic.AtomicInteger
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.math.min
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -40,10 +47,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import java.util.concurrent.atomic.AtomicInteger
-import javax.inject.Inject
-import javax.inject.Singleton
-import kotlin.math.min
 
 enum class UvcStatus { NoOtg, Idle, NeedCamera, WaitingPermission, Opening, Ready, Error }
 
@@ -321,13 +324,13 @@ class UvcVideoSource @Inject constructor(
     /** Pertanyaan izin terakhir sempat tampil di layar. */
     private var questionSeen = false
     private var front = true
-    private var screen: java.lang.ref.WeakReference<Activity>? = null
+    private var screen: WeakReference<Activity>? = null
 
     private fun focused() = screen?.get()?.hasWindowFocus() ?: true
 
     private val screens = object : Application.ActivityLifecycleCallbacks {
         override fun onActivityResumed(activity: Activity) {
-            screen = java.lang.ref.WeakReference(activity)
+            screen = WeakReference(activity)
             front = true
         }
         override fun onActivityPaused(activity: Activity) {
@@ -550,9 +553,9 @@ class UvcVideoSource @Inject constructor(
         listOf(500L, 2_000L).forEach { wait ->
             main.postDelayed({
                 Thread {
-                    java.io.File("/proc/self/task").listFiles().orEmpty().forEach { t ->
+                    File("/proc/self/task").listFiles().orEmpty().forEach { t ->
                         runCatching {
-                            if (java.io.File(t, "comm").readText().trim() == "preview_thread") {
+                            if (File(t, "comm").readText().trim() == "preview_thread") {
                                 Process.setThreadPriority(t.name.toInt(), Process.THREAD_PRIORITY_URGENT_DISPLAY)
                             }
                         }
@@ -719,7 +722,7 @@ class UvcVideoSource @Inject constructor(
     /** Keterangan untuk dikirim ke pengembang kalau capture card-nya tidak jalan. Tanpa data pribadi. */
     fun report(): String = buildString {
         val s = _state.value
-        appendLine("OPhoneLive ${com.yuklive.app.BuildConfig.VERSION_NAME} (${com.yuklive.app.BuildConfig.VERSION_CODE})")
+        appendLine("OPhoneLive ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
         appendLine("${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, ${Build.HARDWARE}")
         appendLine("USB host: ${context.packageManager.hasSystemFeature(PackageManager.FEATURE_USB_HOST)}, kamera USB Android: ${s.systemSupported}")
         appendLine("Status: ${s.status}, masalah: ${s.problem ?: "-"}, gambar: ${frames.get()} (${_fps.value} per detik)")

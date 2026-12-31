@@ -1,43 +1,39 @@
 package com.yuklive.app.feature.studio
 
-import com.yuklive.app.overlay.isSound
-import com.yuklive.app.ui.util.VisibleEffect
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.gestures.detectTapGestures
-import kotlin.math.roundToInt
-import com.yuklive.app.ui.theme.PillShape
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.draw.clip
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.Icons
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.clickable
-import com.yuklive.app.overlay.isBox
-import androidx.compose.runtime.withFrameNanos
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
 import android.os.SystemClock
+import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,8 +42,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -59,20 +57,33 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.withClip
+import androidx.core.graphics.withTranslation
 import com.yuklive.app.R
 import com.yuklive.app.core.settings.SourceKind
+import com.yuklive.app.core.settings.TransitionType
 import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.OverlayRenderer
 import com.yuklive.app.overlay.Scene
+import com.yuklive.app.overlay.isBox
+import com.yuklive.app.overlay.isSound
+import com.yuklive.app.stream.gl.SceneMix
+import com.yuklive.app.stream.gl.ease
 import com.yuklive.app.ui.components.PillButton
+import com.yuklive.app.ui.theme.PillShape
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
+import com.yuklive.app.ui.util.VisibleEffect
 import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /** Ukuran terbesar dengan rasio [ratio] yang muat di (maxW, maxH). */
 internal fun fit(maxW: Dp, maxH: Dp, ratio: Float): Pair<Dp, Dp> {
@@ -121,8 +132,8 @@ private fun StageEditor.shown(scene: Scene): Scene {
     return if (scene.layers.none { it.id == l.id }) scene else scene.copy(layers = scene.layers.map { if (it.id == l.id) l else it })
 }
 
-/** Gambar di atas overlay yang hanya ada di jalur siaran: penutup transisi dan label putar ulang. */
-class StageCover(val active: () -> Boolean, val draw: (android.graphics.Canvas, Float, Float) -> Boolean)
+/** Yang terjadi di jalur siaran dan harus terlihat juga di panggung: perpindahan scene dan label putar ulang. */
+class ProgramFeed(val mix: () -> SceneMix?, val covered: () -> Boolean, val label: (android.graphics.Canvas, Float, Float) -> Unit)
 
 /**
  * Panggung Studio. Mode biasa: hanya PROGRAM (hasil pipeline asli).
@@ -143,14 +154,14 @@ fun StudioStage(
     isLive: Boolean,
     onAttach: (SurfaceView) -> Unit,
     onDetach: (SurfaceView) -> Unit,
-    onAttachPvw: (android.view.Surface, Int, Int) -> Unit,
-    onDetachPvw: (android.view.Surface) -> Unit,
+    onAttachPvw: (Surface, Int, Int) -> Unit,
+    onDetachPvw: (Surface) -> Unit,
     onFocus: (SurfaceView, Float, Float) -> Unit,
     onZoom: (Float) -> Unit,
     onTransition: () -> Unit,
     transitionLabel: String,
     modifier: Modifier = Modifier,
-    cover: StageCover? = null,
+    feed: ProgramFeed? = null,
     /** Putar ulang sedang tayang: overlay sudah ada di dalam rekamannya. */
     hideOverlay: Boolean = false,
     /** Tombol di kotak "NO INPUT": null = scene kosong, id = kotak split itu. */
@@ -168,7 +179,7 @@ fun StudioStage(
             ProgramPanel(
                 outputRatio, programScene, selectedKey, croppingId, renderer, editor, liveStartedAt,
                 editable = true, drawOverlay = !hideOverlay, label = null, isLive = isLive,
-                onAttach, onDetach, onFocus, onZoom, Modifier.width(room).fillMaxHeight(), onAddInput, cover, editing,
+                onAttach, onDetach, onFocus, onZoom, Modifier.width(room).fillMaxHeight(), onAddInput, feed, editing,
             )
             meter?.invoke(true, Modifier.align(Alignment.CenterStart).offset(x = (room + w) / 2 + METER_GAP - METER_SIZE).size(METER_SIZE, h))
         }
@@ -190,7 +201,7 @@ fun StudioStage(
                     outputRatio, programScene, null, null, renderer, editor, liveStartedAt,
                     editable = false, drawOverlay = !hideOverlay,
                     label = stringResource(R.string.studio_program_short), isLive = isLive,
-                    onAttach, onDetach, onFocus, onZoom, m, cover = cover,
+                    onAttach, onDetach, onFocus, onZoom, m, feed = feed,
                 )
             },
         )
@@ -245,27 +256,70 @@ internal fun DualLayout(modifier: Modifier, main: @Composable (Modifier) -> Unit
  * sekali; yang bergerak terus (jam, teks berjalan) paling banyak 30 kali per detik, sama seperti di
  * siaran. Overlay yang sedang muncul, menghilang, atau digeser mengikuti kecepatan layar.
  */
-internal class OverlayTicker(private val renderer: OverlayRenderer, private val cover: StageCover?) {
+internal class OverlayTicker(private val renderer: OverlayRenderer, private val feed: ProgramFeed?) {
     private val tick = mutableLongStateOf(0L)
     private var dueAt = 0L
     private var subtitle = -1L
     @Volatile private var smooth = false
+    private val adding = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
+
+    private fun mix(now: Long) = feed?.mix?.invoke()?.takeIf { !it.done(now) }
 
     /** Baca di dalam gambar, supaya hanya gambarnya yang diulang, bukan seluruh susunan layar. */
     fun DrawScope.draw(scene: Scene?, liveStartedAt: Long?, slot: String?) {
         @Suppress("UNUSED_VARIABLE") val again = tick.longValue
         val now = SystemClock.elapsedRealtime()
-        var moving = false
         dueAt = Long.MAX_VALUE
+        smooth = false
         if (scene != null) {
             subtitle = renderer.subtitleFrame().version
-            drawSceneOverlay(scene, renderer, liveStartedAt, now, videoPlaceholders = false, slot = slot)
-            val wait = renderer.nextDelayMs
-            if (wait != Long.MAX_VALUE) dueAt = now + wait
-            moving = renderer.transitioning
+            val mix = mix(now)
+            if (mix != null) {
+                drawMix(mix, liveStartedAt, now)
+                // Overlay scene baru sudah tampil lewat campurannya: sesudah itu tidak beranimasi masuk lagi.
+                slot?.let(renderer::forget)
+                smooth = true
+            } else {
+                drawSceneOverlay(scene, renderer, liveStartedAt, now, videoPlaceholders = false, slot = slot)
+                val wait = renderer.nextDelayMs
+                if (wait != Long.MAX_VALUE) dueAt = now + wait
+                smooth = renderer.transitioning
+            }
         }
-        cover?.let { c -> drawIntoCanvas { if (c.draw(it.nativeCanvas, size.width, size.height)) moving = true } }
-        smooth = moving
+        feed?.let { f -> drawIntoCanvas { f.label(it.nativeCanvas, size.width, size.height) } }
+    }
+
+    /** Overlay dua scene selama transisi, sama seperti yang dikerjakan jalur siaran. */
+    private fun DrawScope.drawMix(mix: SceneMix, liveStartedAt: Long?, now: Long) = drawIntoCanvas { c ->
+        val canvas = c.nativeCanvas
+        val t = mix.at(now)
+        fun one(s: Scene) = drawSceneOverlay(s, renderer, liveStartedAt, now, videoPlaceholders = false, slot = null)
+        when {
+            t <= 0f -> one(mix.from)
+            t >= 1f -> one(mix.to)
+            mix.style == TransitionType.Slide -> {
+                val x = size.width * ease(t)
+                canvas.withTranslation(-x) { one(mix.from) }
+                canvas.withTranslation(size.width - x) { one(mix.to) }
+            }
+            mix.style == TransitionType.Wipe -> {
+                val y = size.height * ease(t)
+                canvas.withClip(0f, y, size.width, size.height) { one(mix.from) }
+                canvas.withClip(0f, 0f, size.width, y) { one(mix.to) }
+            }
+            else -> {
+                // Dijumlahkan, bukan ditumpuk: overlay yang ada di kedua scene tidak ikut meredup.
+                canvas.saveLayer(null, null)
+                canvas.saveLayerAlpha(null, ((1f - t) * 255).toInt())
+                one(mix.from)
+                canvas.restore()
+                adding.alpha = (t * 255).toInt()
+                canvas.saveLayer(null, adding)
+                one(mix.to)
+                canvas.restore()
+                canvas.restore()
+            }
+        }
     }
 
     suspend fun run(intervalMs: Long) {
@@ -274,16 +328,16 @@ internal class OverlayTicker(private val renderer: OverlayRenderer, private val 
                 withFrameNanos { tick.longValue = SystemClock.elapsedRealtime() }
                 continue
             }
-            kotlinx.coroutines.delay(intervalMs)
+            delay(intervalMs)
             val now = SystemClock.elapsedRealtime()
-            if (now >= dueAt || renderer.subtitleFrame().version != subtitle || cover?.active() == true) tick.longValue = now
+            if (now >= dueAt || renderer.subtitleFrame().version != subtitle || mix(now) != null || feed?.covered?.invoke() == true) tick.longValue = now
         }
     }
 }
 
 @Composable
-internal fun rememberOverlayTicker(renderer: OverlayRenderer, intervalMs: Long = 33L, cover: StageCover? = null): OverlayTicker {
-    val ticker = remember(renderer, cover) { OverlayTicker(renderer, cover) }
+internal fun rememberOverlayTicker(renderer: OverlayRenderer, intervalMs: Long = 33L, feed: ProgramFeed? = null): OverlayTicker {
+    val ticker = remember(renderer, feed) { OverlayTicker(renderer, feed) }
     VisibleEffect(ticker, intervalMs) { ticker.run(intervalMs) }
     return ticker
 }
@@ -307,7 +361,7 @@ internal fun DrawScope.drawSceneOverlay(
 
 private val HANDLES = listOf(-1 to -1, 0 to -1, 1 to -1, 1 to 0, 1 to 1, 0 to 1, -1 to 1, -1 to 0)
 
-private fun handlePoint(r: android.graphics.RectF, hx: Int, hy: Int) = Offset(
+private fun handlePoint(r: RectF, hx: Int, hy: Int) = Offset(
     when (hx) { -1 -> r.left; 1 -> r.right; else -> r.centerX() },
     when (hy) { -1 -> r.top; 1 -> r.bottom; else -> r.centerY() },
 )
@@ -474,7 +528,7 @@ internal fun ProgramPanel(
     onZoom: (Float) -> Unit,
     modifier: Modifier,
     onAddInput: ((String?) -> Unit)? = null,
-    cover: StageCover? = null,
+    feed: ProgramFeed? = null,
     editing: Boolean? = null,
 ) {
     val currentScene by rememberUpdatedState(scene)
@@ -484,7 +538,7 @@ internal fun ProgramPanel(
     val waiting by rememberUpdatedState(editing == false)
     val detach by rememberUpdatedState(onDetach)
     var surface by remember { mutableStateOf<SurfaceView?>(null) }
-    val ticker = rememberOverlayTicker(renderer, cover = cover)
+    val ticker = rememberOverlayTicker(renderer, feed = feed)
 
     BoxWithConstraints(modifier.background(YukColors.Black), contentAlignment = Alignment.Center) {
         val (w, h) = fit(maxWidth, maxHeight, ratio)
@@ -556,8 +610,8 @@ internal fun PreviewPanel(
     renderer: OverlayRenderer,
     editor: StageEditor,
     liveStartedAt: Long?,
-    onAttachPvw: (android.view.Surface, Int, Int) -> Unit,
-    onDetachPvw: (android.view.Surface) -> Unit,
+    onAttachPvw: (Surface, Int, Int) -> Unit,
+    onDetachPvw: (Surface) -> Unit,
     modifier: Modifier,
     editable: Boolean = true,
     onAddInput: ((String?) -> Unit)? = null,
