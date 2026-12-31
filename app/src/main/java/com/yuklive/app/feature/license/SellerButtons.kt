@@ -37,7 +37,7 @@ enum class Seller(val label: String, val contact: String, val link: String) {
 /** Tombol pesan lewat WhatsApp dan Telegram. @param message dibuat saat ditekan, berisi pilihan pembeli. */
 @Composable
 fun SellerButtons(message: () -> String) {
-    if (!Edition.PRO) return
+    if (!Edition.WEB) return
     val context = LocalContext.current
     var sent by remember { mutableStateOf<Pair<Seller, Boolean>?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {

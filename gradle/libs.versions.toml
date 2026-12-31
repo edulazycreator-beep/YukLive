@@ -41,8 +41,10 @@ junit = "4.13.2"
 orgJson = "20250517"
 
 playServicesAuth = "22.0.0"
+playBilling = "9.2.1"
 
 [libraries]
+play-billing = { module = "com.android.billingclient:billing", version.ref = "playBilling" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 mlkit-segmentation = { module = "com.google.mlkit:segmentation-selfie", version.ref = "mlkitSegmentation" }
 mlkit-face = { module = "com.google.mlkit:face-detection", version.ref = "mlkitFace" }

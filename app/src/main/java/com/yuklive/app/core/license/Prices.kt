@@ -1,6 +1,7 @@
 package com.yuklive.app.core.license
 
 import android.content.Context
+import com.yuklive.app.core.Edition
 import com.yuklive.app.ai.AI_SERVER
 import com.yuklive.app.ai.BuiltInAi
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -38,7 +39,7 @@ class PriceList @Inject constructor(@ApplicationContext context: Context) {
     val failed: StateFlow<Boolean> = _failed.asStateFlow()
 
     fun refresh() {
-        if (!BuiltInAi.offered || asking) return
+        if (!Edition.WEB || !BuiltInAi.offered || asking) return
         asking = true
         scope.launch {
             try {

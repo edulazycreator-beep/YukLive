@@ -1327,4 +1327,37 @@
     <string name="online_renew_hint">Anyone with this link and PIN can control the stream. Disconnect all replaces both.</string>
     <string name="online_message">OPhoneLive remote: %1$s\nPIN: %2$s</string>
     <string name="settings_privacy">Privacy policy</string>
+
+    <!-- Pembelian lewat Google Play -->
+    <string name="plan_quarter">3 Months</string>
+    <string name="ndi_not_here">NDI input is not available in the Google Play version.</string>
+    <string name="play_renews">Renews automatically through Google Play</string>
+    <string name="play_ends">Active until the paid period ends, then it won’t renew</string>
+    <string name="play_switch">Change plan</string>
+    <string name="play_doubled">Your Lifetime plan is active, but your old subscription is still being charged. Tap here to cancel it in Google Play.</string>
+    <string name="play_not_ready">Plans are not available for your account or country yet. Try again later.</string>
+    <string name="play_current">Current plan</string>
+    <string name="play_buy">Buy Lifetime</string>
+    <string name="play_change">Switch to this plan</string>
+    <string name="play_subscribe">Subscribe</string>
+    <string name="play_terms_month">%1$s is charged every month and renews automatically until you cancel. Cancel anytime in Google Play; PRO stays active until the end of the paid period.</string>
+    <string name="play_terms_quarter">%1$s is charged every 3 months and renews automatically until you cancel. Cancel anytime in Google Play; PRO stays active until the end of the paid period.</string>
+    <string name="play_terms_year">%1$s is charged every year and renews automatically until you cancel. Cancel anytime in Google Play; PRO stays active until the end of the paid period.</string>
+    <string name="play_terms_lifetime">%1$s is paid once, with no renewal. It belongs to the Google account used to buy it.</string>
+    <string name="play_lifetime_switch">Your current subscription does not stop by itself. After buying Lifetime, cancel the subscription in Google Play.</string>
+    <string name="play_cancel_anytime">Cancel anytime</string>
+    <string name="play_per_month">per month</string>
+    <string name="play_per_quarter">per 3 months</string>
+    <string name="play_per_year">per year</string>
+    <string name="play_once">one-time payment</string>
+    <string name="play_restore">Restore purchases</string>
+    <string name="play_restoring">Checking…</string>
+    <string name="play_manage">Manage subscription</string>
+    <string name="play_note_bought">Thank you! PRO is now active.</string>
+    <string name="play_note_pending">The payment is not complete yet. PRO unlocks by itself once Google receives it.</string>
+    <string name="play_note_offline">Google Play can’t be reached. Check your internet and try again.</string>
+    <string name="play_note_no_store">Purchases are not available. Make sure Google Play Store is installed, up to date, and signed in to a Google account.</string>
+    <string name="play_note_failed">The purchase did not go through. Try again in a moment.</string>
+    <string name="play_note_restored">Your purchase was found. PRO is active.</string>
+    <string name="play_note_nothing">No active purchase on this Google account.</string>
 </resources>

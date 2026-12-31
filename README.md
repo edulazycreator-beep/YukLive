@@ -4,11 +4,19 @@ Sebelumnya bernama YukLive. Package `com.yuklive.app` sengaja dipertahankan supa
 
 Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukuran HP: scene, overlay, mixer audio, dan subtitle live.
 
-**Versi 0.2.0 (build 104, 31 Desember 2026)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
+**Versi 0.2.0 (build 105, 1 Januari 2027)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
 
 - Package: `com.yuklive.app` (build debug: `com.yuklive.app.debug`, supaya bisa terpasang berdampingan)
 - minSdk 26 · targetSdk/compileSdk 37 · ABI: arm64-v8a, armeabi-v7a
 - Kotlin 2.4 · AGP 9.5 (Kotlin bawaan) · Gradle 9.6 · Compose BOM 2026.09 · Hilt 2.60.1 · KSP 2.3.10
+
+## Yang baru di build 105
+
+- **PRO di Google Play:** edisi Play sekarang punya halaman paket (1 bulan, 3 bulan, 1 tahun, Selamanya) dengan Google Play Billing 9.2.1. Harganya dibaca dari Play Console, dalam mata uang pembeli. ID produknya: langganan `ophonelive_pro` dengan paket dasar `1-bulan`, `3-bulan`, `1-tahun`, dan produk sekali beli `ophonelive_pro_selamanya` (`core/license/Shop.kt`).
+- Fitur PRO di edisi Play sama dengan edisi web, kecuali NDI (pustakanya belum mendukung halaman memori 16 KB) dan isi ulang kredit AI. Kode lisensi, tombol WhatsApp dan Telegram, serta cek pembaruan sendiri tetap hanya di edisi web.
+- **Server** memeriksa pembelian Play langsung ke Google (`server/play.go`). Diperlukan supaya pembeli Play bisa memakai AI dan remote online.
+
+Halaman paket sudah diuji di emulator Android 14 dengan harga contoh. Pembelian sungguhan lewat Google Play, dan edisi web build ini, belum diuji.
 
 ## Yang baru di build 104
 
@@ -16,8 +24,6 @@ Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukur
 - **Izin akses semua file** yang dibawa pustaka capture card dibuang dari kedua edisi. Aplikasi tidak pernah memakainya.
 - **Kebijakan privasi** bisa dibuka dari Pengaturan > Tentang.
 - Pilihan bahasa di Pengaturan menunjuk bahasa yang benar-benar tampil.
-
-Edisi Play sudah diuji di emulator Android 14. Edisi web build ini dan capture card di edisi Play belum.
 
 ## Yang baru di build 103
 

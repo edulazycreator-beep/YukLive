@@ -181,10 +181,8 @@ fun SettingsScreen(
             }
 
             // ---------------- Lisensi
-            if (Edition.PRO) {
-                Spacer(Modifier.height(Dimens.S1))
-                LicenseRow(onOpenLicense)
-            }
+            Spacer(Modifier.height(Dimens.S1))
+            LicenseRow(onOpenLicense)
 
             // ---------------- Tema
             SettingsSection(stringResource(R.string.settings_section_look))
@@ -193,7 +191,7 @@ fun SettingsScreen(
             // ---------------- Video
             SettingsSection(stringResource(R.string.settings_section_video))
             SettingsCard {
-                val resolutions = EncoderSupport.supportedResolutions().filter { Edition.PRO || it != Resolution.UHD4K }
+                val resolutions = EncoderSupport.supportedResolutions()
                 Field(stringResource(R.string.settings_resolution)) {
                     ScrollPills(
                         resolutions.map { if (it == Resolution.UHD4K) proLabel(it.label) else it.label }, resolutions.indexOf(s.resolution).coerceAtLeast(0),
@@ -209,9 +207,9 @@ fun SettingsScreen(
                 Field(stringResource(R.string.settings_orientation)) {
                     // Horizontal saja, Vertikal saja, atau Keduanya (16:9 + 9:16 sekaligus).
                     SegmentedPills(
-                        listOfNotNull(
+                        listOf(
                             stringResource(R.string.orientation_landscape), stringResource(R.string.orientation_portrait),
-                            if (Edition.PRO) proLabel(stringResource(R.string.orientation_both)) else null,
+                            proLabel(stringResource(R.string.orientation_both)),
                         ),
                         if (s.dualOutput) 2 else s.orientation.ordinal,
                         { i -> if (i == 2) license.need(ProFeature.Both) { viewModel.setOrientation(s, i) } else viewModel.setOrientation(s, i) },
@@ -342,8 +340,8 @@ fun SettingsScreen(
                         style = YukType.BodySmall, color = YukColors.TextSecondary,
                     )
                 }
-                if (Edition.PRO) HairlineDivider()
-                if (Edition.PRO) ToggleRow(proLabel(stringResource(R.string.settings_clean_record)), s.cleanRecord,
+                HairlineDivider()
+                ToggleRow(proLabel(stringResource(R.string.settings_clean_record)), s.cleanRecord,
                     { on -> if (on) license.need(ProFeature.CleanRecord) { viewModel.update { it.copy(cleanRecord = true) } } else viewModel.update { it.copy(cleanRecord = false) } },
                     subtitle = stringResource(R.string.settings_clean_record_hint), enabled = !locked)
                 if (s.cleanRecord) {
@@ -380,11 +378,9 @@ fun SettingsScreen(
             }
 
             // ---------------- AI
-            if (Edition.PRO) {
-                SettingsSection(stringResource(R.string.builtin_credits))
-                SettingsCard {
-                    Column(Modifier.padding(horizontal = Dimens.S2, vertical = 12.dp)) { CreditSettings(ai.builtIn) }
-                }
+            SettingsSection(stringResource(R.string.builtin_credits))
+            SettingsCard {
+                Column(Modifier.padding(horizontal = Dimens.S2, vertical = 12.dp)) { CreditSettings(ai.builtIn) }
             }
 
             // ---------------- Integrasi
@@ -417,7 +413,7 @@ fun SettingsScreen(
                     Text("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = YukType.BodySmall, color = YukColors.TextSecondary)
                 }
                 HairlineDivider()
-                if (Edition.PRO) {
+                if (Edition.WEB) {
                     UpdateRow()
                     HairlineDivider()
                 }
@@ -432,8 +428,8 @@ fun SettingsScreen(
                     subtitle = DEVELOPER_SITE.removePrefix("https://"),
                     value = stringResource(R.string.settings_developer_name),
                     icon = Icons.Outlined.Person,
-                    showChevron = Edition.PRO,
-                    onClick = if (Edition.PRO) { { runCatching { browser.openUri(DEVELOPER_SITE) } } } else null,
+                    showChevron = Edition.WEB,
+                    onClick = if (Edition.WEB) { { runCatching { browser.openUri(DEVELOPER_SITE) } } } else null,
                 )
                 HairlineDivider()
                 ListRow(title = stringResource(R.string.settings_licenses), subtitle = stringResource(R.string.settings_licenses_desc))

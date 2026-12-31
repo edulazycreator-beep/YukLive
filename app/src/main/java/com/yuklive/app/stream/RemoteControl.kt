@@ -1,6 +1,5 @@
 package com.yuklive.app.stream
 
-import com.yuklive.app.core.Edition
 import com.yuklive.app.overlay.isFile
 import com.yuklive.app.R
 import android.content.Context
@@ -237,7 +236,7 @@ class RemoteControl @Inject constructor(
             .put("elapsed", session.state.value.startedAtElapsed?.let { now - it } ?: 0L).put("recElapsed", st.recordStartedAt?.let { now - it } ?: 0L)
             .put("bitrate", stats.bitrateKbps).put("quality", stats.quality.name)
             .put("muted", sound.masterMuted).put("markers", if (st.isActive || st.recording) engine.markers.value.size else 0)
-            .put("program", engine.programScene.value.id).put("replaying", st.replaying).put("canReplay", Edition.PRO)
+            .put("program", engine.programScene.value.id).put("replaying", st.replaying).put("canReplay", true)
             .put("scenes", list(overlay.document.value.scenes) { put("id", it.id).put("name", it.name) })
             .put("overlays", list(layers) { l -> put("id", l.id).put("name", l.name).put("on", l.visible).put("kind", kind(l).takeIf { !l.name.startsWith(it) }.orEmpty()) })
             .put("channels", list(sound.channels.filter { it.value.active || it.key == AudioChannel.Mic }.entries) { (ch, s) -> put("id", ch.name).put("name", text.getString(channelLabel(ch))).put("muted", s.muted) })

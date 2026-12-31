@@ -3,10 +3,11 @@ package com.yuklive.app.core
 import com.yuklive.app.BuildConfig
 
 /**
- * Dua edisi dari kode yang sama: "web" (dibagikan sendiri) dan "play" (Google Play). Edisi Play tidak menjual apa pun,
- * jadi fitur PRO, lisensi, kredit AI, dan cek pembaruan sendiri tidak ada di sana.
+ * Dua edisi dari kode yang sama: "web" (dibagikan sendiri) dan "play" (Google Play). Fitur PRO ada di keduanya; bedanya,
+ * edisi Play hanya menjual lewat Google Play, jadi kode lisensi, tombol penjual, isi ulang, cek pembaruan sendiri, dan
+ * NDI (pustakanya belum memenuhi syarat Play) hanya ada di edisi web.
  */
 object Edition {
-    const val PRO: Boolean = BuildConfig.PRO
+    const val WEB: Boolean = BuildConfig.WEB
     const val PRIVACY = "https://ai.wartamimi.web.id/privasi"
 }

@@ -89,6 +89,7 @@ internal fun dateOf(day: Long): String = DateFormat.getDateInstance(DateFormat.L
 @Composable
 fun planName(s: LicenseState): String = when {
     !s.pro -> stringResource(Plan.Free.label)
+    s.unnamed -> "PRO"
     s.promo && s.lastDay != null -> stringResource(R.string.plan_promo)
     else -> "PRO " + stringResource(s.plan.label)
 }
@@ -98,6 +99,7 @@ fun planName(s: LicenseState): String = when {
 fun planDetail(s: LicenseState): String {
     val last = s.lastDay
     return when {
+        s.store && s.plan != Plan.Lifetime -> stringResource(if (s.renews) R.string.play_renews else R.string.play_ends)
         last != null -> stringResource(R.string.license_until, dateOf(last))
         s.pro -> stringResource(R.string.license_forever)
         s.removed -> stringResource(R.string.license_removed)
@@ -109,13 +111,13 @@ fun planDetail(s: LicenseState): String {
 /** Paket, harga, beli lewat WhatsApp atau Telegram, dan menukarkan kode. */
 @Composable
 fun LicenseScreen(onBack: () -> Unit) {
-    if (!Edition.PRO) return
     val license = LocalLicense.current
     val state by license.state.collectAsStateWithLifecycle()
     val prices by license.prices.prices.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val noPrices by license.prices.failed.collectAsStateWithLifecycle()
     LaunchedEffect(license, prices == null) {
+        if (!Edition.WEB) return@LaunchedEffect
         license.prices.refresh()
         // Belum pernah tersambung: dicoba terus selama layar ini terbuka, jadi harganya muncul begitu ada internet.
         while (prices == null) {
@@ -145,6 +147,7 @@ fun LicenseScreen(onBack: () -> Unit) {
                 if (state.open) StatusBanner(stringResource(R.string.license_open), YukColors.AccentSoft)
 
                 // ---------------- Pilih paket
+                if (!Edition.WEB) PlayPlans(license, state) else {
                 Text(stringResource(R.string.license_pick), style = YukType.TitleSmall, color = YukColors.TextPrimary)
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
                     Plan.Paid.forEach { p -> PlanRow(p, prices, p == picked) { picked = p } }
@@ -160,6 +163,7 @@ fun LicenseScreen(onBack: () -> Unit) {
                     icon = Icons.Outlined.LocalOffer,
                 )
                 Text(stringResource(R.string.license_how), style = YukType.BodySmall, color = YukColors.TextSecondary)
+                }
 
                 // ---------------- Isi paket
                 Text(stringResource(R.string.license_compare), style = YukType.TitleSmall, color = YukColors.TextPrimary)
@@ -168,8 +172,8 @@ fun LicenseScreen(onBack: () -> Unit) {
             }
         }
     }
-    if (redeeming) RedeemSheet(license, promo = false) { redeeming = false }
-    if (promo) RedeemSheet(license, promo = true) { promo = false }
+    if (Edition.WEB && redeeming) RedeemSheet(license, promo = false) { redeeming = false }
+    if (Edition.WEB && promo) RedeemSheet(license, promo = true) { promo = false }
 }
 
 @Composable
@@ -220,7 +224,7 @@ private fun Compare() {
             YukLabel("PRO", Modifier.width(COLUMN), color = YukColors.AccentSoft)
         }
         listOf(R.string.free_live, R.string.free_inputs, R.string.free_overlay, R.string.free_audio, R.string.free_ai, R.string.free_record).forEach { CompareRow(stringResource(it), null, true) }
-        ProFeature.entries.forEach { CompareRow(stringResource(it.label), stringResource(it.description), false) }
+        ProFeature.entries.filter { Edition.WEB || it != ProFeature.Ndi }.forEach { CompareRow(stringResource(it.label), stringResource(it.description), false) }
     }
 }
 

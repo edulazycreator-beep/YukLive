@@ -73,6 +73,7 @@ type Config struct {
 	ElevenBase  string         `json:"elevenBase"`
 	ElevenModel string         `json:"elevenModel"`
 	ElevenKey   string         `json:"elevenKey"`
+	PlayKey     string         `json:"playKey,omitempty"` // service account Google, untuk memeriksa pembelian Play
 	Cost        map[string]int `json:"cost"`
 	MaxChars    int            `json:"maxChars"`
 	MaxOutput   int            `json:"maxOutput"`
@@ -434,6 +435,9 @@ func (st *Store) usage(l License) (*Device, *Usage) {
 	if u == nil {
 		u = &Usage{Plan: l.Plan, Start: l.Start, Days: l.Days}
 		d.Codes[l.ID] = u
+	}
+	if l.Store { // langganan diperpanjang tanpa berganti token
+		u.Plan, u.Days = l.Plan, l.Days
 	}
 	if p := l.period(dayOf(st.now())); p != u.Period {
 		u.Period, u.Credits, u.Seconds = p, 0, 0

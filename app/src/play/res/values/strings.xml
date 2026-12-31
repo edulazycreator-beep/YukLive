@@ -1,8 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_licenses_desc">RootEncoder, UVCAndroid, Media3, srtdroid, Vosk, ZXing, OkHttp, pptx-renderer, ECharts (Apache 2.0) · mtx-decompressor (MPL 2.0) · RNNoise, ZRender (BSD) · librtmp (LGPL 2.1) · JSZip (MIT) · Google ML Kit · Font: OFL 1.1</string>
-    <string name="pro_needed">Input ini tidak tersedia di versi Google Play</string>
+    <string name="settings_licenses_desc">RootEncoder, UVCAndroid, Media3, srtdroid, Vosk, ZXing, OkHttp, pptx-renderer, ECharts (Apache 2.0) · mtx-decompressor (MPL 2.0) · RNNoise, ZRender (BSD) · librtmp (LGPL 2.1) · JSZip (MIT) · Google ML Kit, Play Billing · Font: OFL 1.1</string>
     <string name="camera_out_mic_hint">Ikut terkirim lewat RTMP.</string>
-    <string name="fold_safety">Scene darurat</string>
-    <string name="voice_examples">Contoh: “%1$s scene dua”, “%1$s %2$s”, “%1$s scene berikutnya”, “%1$s mulai rekam”, “%1$s stop rekam”, “%1$s tandai”, “%1$s mute”, “%1$s unmute”.</string>
+    <string name="license_title">Paket PRO</string>
+    <string name="license_yours">Paketmu</string>
+    <string name="license_row_hint">Lihat fitur PRO dan harganya</string>
+    <string name="pro_ask_body">Fitur ini terbuka dengan paket PRO. Semua fitur utama tetap gratis.</string>
+    <string name="pro_needed">Perlu paket PRO</string>
+    <string name="builtin_need">AI OPhoneLive memerlukan paket PRO.</string>
+    <string name="builtin_backup_license">Mendengarkan dengan mesin gratis, karena subtitle AI memerlukan paket PRO</string>
+    <string name="builtin_rejected">Pembelianmu belum diterima server: %1$s.</string>
+    <string name="builtin_no_renew">Kuota ini diberikan sekali dan tidak diisi otomatis.</string>
+    <string name="builtin_empty">Kredit AI habis. Lihat sisanya di tab Kredit AI.</string>
+    <string name="online_refused">Paket PRO tidak bisa dipastikan. Cek di Pengaturan › Paket PRO, lalu nyalakan lagi.</string>
 </resources>

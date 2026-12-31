@@ -9,6 +9,7 @@ import (
 	"errors"
 	"math/big"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -36,6 +37,8 @@ type License struct {
 	Start   int    // hari sejak 1970
 	Days    int    // 0 = selamanya
 	ID      string // sama untuk kode yang isinya sama, walau dibuat dua kali
+	Store   bool   // dibeli lewat Google Play
+	until   time.Time
 }
 
 var errCode = errors.New("kode lisensi tidak dikenali")

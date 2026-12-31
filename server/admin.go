@@ -183,7 +183,11 @@ func (s *Server) state(w http.ResponseWriter, _ *http.Request) {
 		return a.At.After(b.At) || (a.At.Equal(b.At) && a.ID < b.ID)
 	})
 	hasAi, hasEleven := c.AiKey != "", c.ElevenKey != ""
-	c.AiKey, c.ElevenKey = "", "" // API key tidak pernah dikirim kembali
+	playMail := ""
+	if a, _, err := parsePlayKey(c.PlayKey); err == nil {
+		playMail = a.Email
+	}
+	c.AiKey, c.ElevenKey, c.PlayKey = "", "", "" // API key tidak pernah dikirim kembali
 	s.mu.Lock()
 	problems := map[string]string{}
 	for k, v := range s.lastErr {
@@ -191,7 +195,7 @@ func (s *Server) state(w http.ResponseWriter, _ *http.Request) {
 	}
 	live := len(s.talking)
 	s.mu.Unlock()
-	reply(w, 200, map[string]any{"config": c, "plans": last, "hasAiKey": hasAi, "hasElevenKey": hasEleven, "buyers": list, "problems": problems, "live": live, "today": today, "sales": sales, "vouchers": vouchers, "promos": promos, "app": app, "site": site, "downloads": downloads, "downloadsNow": now, "pro": pro})
+	reply(w, 200, map[string]any{"config": c, "plans": last, "hasAiKey": hasAi, "hasElevenKey": hasEleven, "playMail": playMail, "buyers": list, "problems": problems, "live": live, "today": today, "sales": sales, "vouchers": vouchers, "promos": promos, "app": app, "site": site, "downloads": downloads, "downloadsNow": now, "pro": pro})
 }
 
 func goodURL(v string, secure bool) bool {
@@ -212,6 +216,7 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request) {
 		AiKey       *string        `json:"aiKey"`
 		ElevenModel *string        `json:"elevenModel"`
 		ElevenKey   *string        `json:"elevenKey"`
+		PlayKey     *string        `json:"playKey"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in) != nil {
 		fail(w, 400, "request", "Isiannya tidak terbaca.")
@@ -257,6 +262,12 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request) {
 		bad("Alamat provider harus diawali https://")
 		return
 	}
+	if in.PlayKey != nil {
+		if _, _, err := parsePlayKey(*in.PlayKey); err != nil {
+			bad("File kunci Google Play tidak bisa dipakai: " + err.Error() + ".")
+			return
+		}
+	}
 	s.st.mu.Lock()
 	defer s.st.mu.Unlock()
 	next := s.st.s.Config
@@ -283,6 +294,7 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request) {
 	set(&next.AiKey, in.AiKey)
 	set(&next.ElevenModel, in.ElevenModel)
 	set(&next.ElevenKey, in.ElevenKey)
+	set(&next.PlayKey, in.PlayKey)
 	if in.Cost != nil {
 		next.Cost = in.Cost
 	}
@@ -466,8 +478,10 @@ func (s *Server) test(w http.ResponseWriter, r *http.Request) {
 		_, _, err = s.complete(r.Context(), c, []message{{"system", "Reply with the single word OK."}, {"user", "Test"}})
 	case what == "subtitle" && c.ElevenKey != "":
 		err = s.testEleven(r.Context(), c)
+	case what == "play" && c.PlayKey != "":
+		err = s.testPlay(r.Context())
 	default:
-		fail(w, 400, "key", "Isi dan simpan API key-nya dulu.")
+		fail(w, 400, "key", "Isi dan simpan kuncinya dulu.")
 		return
 	}
 	if err != nil {

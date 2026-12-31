@@ -53,14 +53,14 @@ android {
         // Dibagikan sendiri: lisensi PRO, NDI, dan cek pembaruan lewat server.
         create("web") {
             dimension = "toko"
-            buildConfigField("boolean", "PRO", "true")
+            buildConfigField("boolean", "WEB", "true")
         }
         // Google Play. Nama paketnya sendiri supaya Play tidak pernah mengganti edisi web yang sudah berlisensi.
         create("play") {
             dimension = "toko"
             applicationId = "com.wartamimi.ophonelive"
             versionName = "1.0.0"
-            buildConfigField("boolean", "PRO", "false")
+            buildConfigField("boolean", "WEB", "false")
         }
     }
 
@@ -169,6 +169,8 @@ dependencies {
     implementation(libs.okhttp)
     // Input NDI (sudah membawa pustaka NDI untuk ARM; lihat ketentuan lisensi di README)
     "webImplementation"("me.walkerknapp:devolay:${libs.versions.devolay.get()}@aar")
+    // Pembelian PRO di edisi Google Play
+    "playImplementation"(libs.play.billing)
     // AI di HP: memisahkan orang dari latar dan mencari wajah (modelnya ikut di dalam aplikasi)
     implementation(libs.mlkit.segmentation)
     implementation(libs.mlkit.face)

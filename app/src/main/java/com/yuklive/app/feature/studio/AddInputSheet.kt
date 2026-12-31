@@ -133,7 +133,7 @@ fun VideoInputList(used: (SourceKind) -> Boolean, onPick: (SourceKind) -> Unit) 
 @Composable
 private fun videoItems(used: (SourceKind) -> Boolean, onPick: (SourceKind) -> Unit): List<AddItem> {
     val license by LocalLicense.current.state.collectAsStateWithLifecycle()
-    return VideoInputs.filter { Edition.PRO || proFeatureOf(it) == null }.map { k ->
+    return VideoInputs.filter { Edition.WEB || it != SourceKind.Ndi }.map { k ->
         AddItem(
             videoIcon(k), stringResource(SceneEditorViewModel.sourceName(k)),
             note = when {

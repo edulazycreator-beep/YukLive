@@ -97,7 +97,7 @@ jobs:
           for S in p/base/lib/arm64-v8a/*.so; do
             readelf -lW "$S" | awk '/LOAD/{ if (strtonum($NF) < 16384) x=1 } END{ exit x }' || gagal "$(basename $S) belum mendukung halaman 16 KB"
           done
-          for K in "wa.me/" "t.me/ophonelive" "/v1/redeem" "/v1/promo" "/unduh" "/v1/remote" "NDIlib"; do
+          for K in "wa.me/" "t.me/ophonelive" "/v1/redeem" "/v1/promo" "/unduh" "NDIlib"; do
             if grep -rla -- "$K" p/base/dex p/base/lib; then echo "::error::Edisi Play masih memuat $K"; SISA=1; fi
           done
           [ -z "$SISA" ] || exit 1
@@ -105,6 +105,8 @@ jobs:
           $A dump badging "$APK" | grep -E "^package|targetSdk"; $A dump permissions "$APK"
           $A dump badging "$APK" | grep -q "name='com.wartamimi.ophonelive'" || gagal "nama paket"
           $A dump permissions "$APK" | grep -E "REQUEST_IGNORE|REQUEST_INSTALL|MANAGE_EXTERNAL|QUERY_ALL|AD_ID|SYSTEM_ALERT" && gagal "izin yang dibatasi" || true
+          $A dump permissions "$APK" | grep -q "com.android.vending.BILLING" || gagal "izin pembelian tidak ada"
+          for K in ophonelive_pro ophonelive_pro_selamanya 1-bulan 3-bulan 1-tahun; do grep -qra -- "$K" p/base/dex || gagal "ID produk $K tidak ada"; done
           jarsigner -verify "$AAB" | head -3
 
       - name: Upload edisi Google Play

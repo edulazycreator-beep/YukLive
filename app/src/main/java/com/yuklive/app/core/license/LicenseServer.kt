@@ -21,7 +21,7 @@ object LicenseServer {
 
     /** @return null = server tidak bisa dihubungi. */
     suspend fun redeem(code: String, device: String, check: Boolean): Answer? {
-        if (!Edition.PRO) return null
+        if (!Edition.WEB) return null
         val body = JSONObject().put("code", code).put("device", device).put("check", check).toString()
         val (status, text) = call("/v1/redeem", body) ?: return null
         return runCatching { answer(status, text) }.getOrDefault(Answer(0, 0, "server"))
@@ -29,7 +29,7 @@ object LicenseServer {
 
     /** Menukarkan kode promo; [Answer.code] = kode lisensi yang didapat. @return null = server tidak bisa dihubungi. */
     suspend fun promo(name: String, device: String): Answer? {
-        if (!Edition.PRO) return null
+        if (!Edition.WEB) return null
         val (status, text) = call("/v1/promo", JSONObject().put("promo", name).put("device", device).toString()) ?: return null
         return runCatching { answer(status, text) }.getOrDefault(Answer(0, 0, "server"))
     }

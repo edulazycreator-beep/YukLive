@@ -1,8 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_licenses_desc">RootEncoder, UVCAndroid, Media3, srtdroid, Vosk, ZXing, OkHttp, pptx-renderer, ECharts (Apache 2.0) · mtx-decompressor (MPL 2.0) · RNNoise, ZRender (BSD) · librtmp (LGPL 2.1) · JSZip (MIT) · Google ML Kit · Fonts: OFL 1.1</string>
-    <string name="pro_needed">This input is not available in the Google Play version</string>
+    <string name="settings_licenses_desc">RootEncoder, UVCAndroid, Media3, srtdroid, Vosk, ZXing, OkHttp, pptx-renderer, ECharts (Apache 2.0) · mtx-decompressor (MPL 2.0) · RNNoise, ZRender (BSD) · librtmp (LGPL 2.1) · JSZip (MIT) · Google ML Kit, Play Billing · Fonts: OFL 1.1</string>
     <string name="camera_out_mic_hint">Sent along with RTMP.</string>
-    <string name="fold_safety">Safety scene</string>
-    <string name="voice_examples">Examples: “%1$s scene two”, “%1$s %2$s”, “%1$s next”, “%1$s start recording”, “%1$s stop recording”, “%1$s marker”, “%1$s mute”, “%1$s unmute”.</string>
+    <string name="license_title">PRO plans</string>
+    <string name="license_yours">Your plan</string>
+    <string name="license_row_hint">See PRO features and prices</string>
+    <string name="pro_ask_body">This feature is unlocked with a PRO plan. All main features stay free.</string>
+    <string name="pro_needed">Needs a PRO plan</string>
+    <string name="builtin_need">OPhoneLive AI needs a PRO plan.</string>
+    <string name="builtin_backup_license">Listening with the free engine, because AI subtitles need a PRO plan</string>
+    <string name="builtin_rejected">The server has not accepted your purchase: %1$s.</string>
+    <string name="builtin_no_renew">This allowance is given once and does not refill.</string>
+    <string name="builtin_empty">No AI credits left. See the balance in the AI credits tab.</string>
+    <string name="online_refused">Your PRO plan could not be confirmed. Check Settings › PRO plans, then turn it on again.</string>
 </resources>

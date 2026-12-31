@@ -1330,4 +1330,37 @@
     <string name="online_renew_hint">Siapa pun yang punya tautan dan PIN ini bisa mengendalikan siaran. Putuskan semua mengganti keduanya.</string>
     <string name="online_message">Remote OPhoneLive: %1$s\nPIN: %2$s</string>
     <string name="settings_privacy">Kebijakan privasi</string>
+
+    <!-- Pembelian lewat Google Play -->
+    <string name="plan_quarter">3 Bulan</string>
+    <string name="ndi_not_here">Input NDI tidak tersedia di versi Google Play.</string>
+    <string name="play_renews">Diperpanjang otomatis lewat Google Play</string>
+    <string name="play_ends">Aktif sampai masa langganannya habis, lalu tidak diperpanjang</string>
+    <string name="play_switch">Ganti paket</string>
+    <string name="play_doubled">Paket Selamanya sudah aktif, tapi langganan lamamu masih ditagih. Sentuh di sini untuk menghentikannya di Google Play.</string>
+    <string name="play_not_ready">Paket belum tersedia di akun atau negaramu. Coba lagi nanti.</string>
+    <string name="play_current">Paket yang aktif</string>
+    <string name="play_buy">Beli Selamanya</string>
+    <string name="play_change">Pindah ke paket ini</string>
+    <string name="play_subscribe">Langganan</string>
+    <string name="play_terms_month">%1$s ditagih tiap bulan dan diperpanjang otomatis sampai kamu berhenti. Berhenti kapan saja di Google Play; PRO tetap aktif sampai akhir masa yang sudah dibayar.</string>
+    <string name="play_terms_quarter">%1$s ditagih tiap 3 bulan dan diperpanjang otomatis sampai kamu berhenti. Berhenti kapan saja di Google Play; PRO tetap aktif sampai akhir masa yang sudah dibayar.</string>
+    <string name="play_terms_year">%1$s ditagih tiap tahun dan diperpanjang otomatis sampai kamu berhenti. Berhenti kapan saja di Google Play; PRO tetap aktif sampai akhir masa yang sudah dibayar.</string>
+    <string name="play_terms_lifetime">%1$s dibayar sekali, tanpa perpanjangan. Berlaku untuk akun Google yang dipakai membeli.</string>
+    <string name="play_lifetime_switch">Langganan yang sekarang tidak berhenti sendiri. Setelah membeli Selamanya, hentikan langganannya di Google Play.</string>
+    <string name="play_cancel_anytime">Berhenti kapan saja</string>
+    <string name="play_per_month">per bulan</string>
+    <string name="play_per_quarter">per 3 bulan</string>
+    <string name="play_per_year">per tahun</string>
+    <string name="play_once">sekali bayar</string>
+    <string name="play_restore">Pulihkan pembelian</string>
+    <string name="play_restoring">Memeriksa…</string>
+    <string name="play_manage">Kelola langganan</string>
+    <string name="play_note_bought">Terima kasih! PRO sudah aktif.</string>
+    <string name="play_note_pending">Pembayarannya belum selesai. PRO terbuka sendiri setelah Google menerimanya.</string>
+    <string name="play_note_offline">Google Play tidak bisa dihubungi. Periksa internet, lalu coba lagi.</string>
+    <string name="play_note_no_store">Pembelian tidak tersedia. Pastikan Google Play Store terpasang, terbaru, dan sudah masuk dengan akun Google.</string>
+    <string name="play_note_failed">Pembelian tidak berhasil. Coba lagi sebentar lagi.</string>
+    <string name="play_note_restored">Pembelianmu ditemukan. PRO aktif.</string>
+    <string name="play_note_nothing">Tidak ada pembelian yang aktif di akun Google ini.</string>
 </resources>

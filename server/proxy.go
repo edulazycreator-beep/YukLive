@@ -25,6 +25,7 @@ type Server struct {
 	http   *http.Client
 	secure bool
 	remote *hub
+	play   *play
 
 	mu       sync.Mutex
 	asking   map[string]int       // permintaan AI yang sedang berjalan per HP
@@ -45,7 +46,7 @@ func newServer(st *Store, secure bool) *Server {
 	salt := make([]byte, 32)
 	rand.Read(salt)
 	return &Server{
-		st: st, secure: secure, remote: newHub(), salt: salt, recent: map[[32]byte]time.Time{},
+		st: st, secure: secure, remote: newHub(), play: newPlay(), salt: salt, recent: map[[32]byte]time.Time{},
 		http: &http.Client{Timeout: 110 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse // jangan bawa API key ke alamat lain
 		}},
@@ -66,7 +67,12 @@ func fail(w http.ResponseWriter, code int, kind, message string) {
 
 // license memeriksa kode di header Authorization dan menjawab sendiri kalau tidak sah.
 func (s *Server) license(w http.ResponseWriter, r *http.Request) (License, bool) {
-	l, err := s.st.check(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), r.Header.Get("X-OPL-Device"))
+	code := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if strings.HasPrefix(code, "GP1.") {
+		l, err := s.playLicense(r.Context(), code, caller(r))
+		return l, s.accepted(w, err)
+	}
+	l, err := s.st.check(code, r.Header.Get("X-OPL-Device"))
 	return l, s.accepted(w, err)
 }
 
@@ -87,6 +93,8 @@ func (s *Server) accepted(w http.ResponseWriter, err error) bool {
 		fail(w, 409, "forever", err.Error())
 	case errors.Is(err, errCode):
 		fail(w, 401, "license", err.Error())
+	case errors.Is(err, errPlay):
+		fail(w, 503, "play", err.Error())
 	default:
 		log.Print("simpan: ", err)
 		fail(w, 500, "server", "server tidak bisa menyimpan data")

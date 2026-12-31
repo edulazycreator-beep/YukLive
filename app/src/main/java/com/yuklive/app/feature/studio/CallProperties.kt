@@ -1,6 +1,5 @@
 package com.yuklive.app.feature.studio
 
-import com.yuklive.app.core.Edition
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -87,8 +86,8 @@ internal fun CallProperties(layer: OverlayLayer, vm: StudioViewModel) {
     if (!plan.pro && !plan.open) {
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
             StatusBanner(stringResource(R.string.pro_needed), YukColors.Warning)
-            if (Edition.PRO) Text(stringResource(ProFeature.Call.description), style = YukType.Body, color = YukColors.TextPrimary)
-            if (Edition.PRO) PillButton(stringResource(R.string.pro_see_plans), onClick = { license.need(ProFeature.Call) {} }, modifier = Modifier.fillMaxWidth())
+            Text(stringResource(ProFeature.Call.description), style = YukType.Body, color = YukColors.TextPrimary)
+            PillButton(stringResource(R.string.pro_see_plans), onClick = { license.need(ProFeature.Call) {} }, modifier = Modifier.fillMaxWidth())
         }
         return
     }

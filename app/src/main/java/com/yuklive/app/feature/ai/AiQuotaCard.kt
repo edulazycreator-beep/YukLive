@@ -75,7 +75,6 @@ fun AiOffer() {
 /** Sisa jatah AI OPhoneLive dan isi ulangnya. */
 @Composable
 fun AiQuotaCard(ai: BuiltInAi) {
-    if (!Edition.PRO) return
     val license = LocalLicense.current
     val plan by license.state.collectAsStateWithLifecycle()
     val state by ai.state.collectAsStateWithLifecycle()
@@ -104,7 +103,7 @@ fun AiQuotaCard(ai: BuiltInAi) {
         Meter(stringResource(R.string.builtin_credits), stringResource(R.string.builtin_credits_left, number(q.credits)), q.credits, q.creditsTotal)
         Meter(stringResource(R.string.builtin_subtitle), stringResource(R.string.builtin_time_left, time(q.seconds)), q.seconds, q.secondsTotal)
         Note(q.renews?.let { stringResource(R.string.builtin_renews, dateOf(it)) } ?: stringResource(R.string.builtin_no_renew))
-        if (q.packs.isEmpty() && q.custom == null) return@Column
+        if (!Edition.WEB || q.packs.isEmpty() && q.custom == null) return@Column
         PillButton(stringResource(R.string.builtin_top_up), onClick = { topUp = !topUp }, variant = PillVariant.Secondary, height = 44.dp, modifier = Modifier.fillMaxWidth())
         if (topUp) TopUp(q, plan.device)
     }

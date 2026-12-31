@@ -37,6 +37,14 @@ data class LicenseState(
     val promo: Boolean = false,
     /** Penjualan belum dibuka: semua fitur PRO terbuka untuk semua orang. */
     val open: Boolean = false,
+    /** Dibeli lewat Google Play. */
+    val store: Boolean = false,
+    /** Langganannya diperpanjang otomatis. */
+    val renews: Boolean = false,
+    /** Langganan yang lama paketnya tidak diketahui; [plan] hanya menandai bahwa PRO aktif. */
+    val unnamed: Boolean = false,
+    /** Selamanya sudah dibeli, tapi langganan lamanya masih ditagih. */
+    val doubled: Boolean = false,
 ) {
     val pro: Boolean get() = plan != Plan.Free
 }
@@ -48,7 +56,7 @@ enum class RedeemResult { Done, NotCode, OtherPhone, Ended, NotOpenYet, Used, Bl
  * di satu HP, lalu berlaku tanpa internet. Kode yang memuat ID HP ini diperiksa di HP saja.
  */
 @Singleton
-class LicenseManager @Inject constructor(@ApplicationContext private val context: Context, val prices: PriceList) {
+class LicenseManager @Inject constructor(@ApplicationContext private val context: Context, val prices: PriceList, val shop: Shop) {
     private val prefs = context.getSharedPreferences("license", Context.MODE_PRIVATE)
 
     /** Berubah kalau HP disetel ulang pabrik, atau kalau aplikasi ditandatangani dengan kunci lain. */
@@ -71,11 +79,11 @@ class LicenseManager @Inject constructor(@ApplicationContext private val context
         }
 
     @Suppress("UNUSED_PARAMETER")
-    fun allows(f: ProFeature): Boolean = Edition.PRO && _state.value.let { it.open || it.pro }
+    fun allows(f: ProFeature): Boolean = _state.value.let { it.open || it.pro }
 
     /** Jalankan [then] kalau fiturnya terbuka; kalau tidak, tawarkan lisensi. */
     fun need(f: ProFeature, then: () -> Unit) {
-        if (allows(f)) then() else if (Edition.PRO) _asked.value = f
+        if (allows(f)) then() else _asked.value = f
     }
 
     fun dismissAsk() {
@@ -90,9 +98,21 @@ class LicenseManager @Inject constructor(@ApplicationContext private val context
 
     /** Periksa lagi masa berlakunya; dipanggil saat aplikasi dibuka dan setelah live selesai. */
     fun refresh() {
-        if (busy || !Edition.PRO) return
+        if (busy) return
         _state.value = read()
-        verify()
+        if (Edition.WEB) verify() else shop.refresh()
+    }
+
+    init {
+        if (!Edition.WEB) shop.start(::bought)
+    }
+
+    /** Jawaban terbaru dari Google Play. Langganan yang habis saat live baru berakhir setelah live-nya selesai. */
+    private fun bought(o: Owned?) {
+        if (o == null && busy) return
+        val note = o?.let { OwnedNote.write(it, System.currentTimeMillis()) }
+        prefs.edit().putString("play", note).apply()
+        _state.value = read()
     }
 
     /** HP ini di mata server, dikirim bersama kode lisensinya. */
@@ -106,7 +126,10 @@ class LicenseManager @Inject constructor(@ApplicationContext private val context
      * @param now true = tidak menunggu, karena server baru saja menolak kodenya.
      */
     fun verify(now: Boolean = false) {
-        if (!Edition.PRO) return
+        if (!Edition.WEB) {
+            if (now) shop.refresh()
+            return
+        }
         val message = prefs.getString("code", null) ?: return
         if (busy || prefs.getString("bound", null) == null) return
         val last = prefs.getLong("checked", 0L)
@@ -136,7 +159,8 @@ class LicenseManager @Inject constructor(@ApplicationContext private val context
 
     /** Kode lisensi yang sedang berlaku, tanpa isi pesan di sekitarnya; null = paket Gratis. */
     fun code(): String? =
-        if (_state.value.pro) prefs.getString("code", null)?.let(LicenseCode::find)?.let { "${LicenseCode.PREFIX}-$it" } else null
+        if (!Edition.WEB) OwnedNote.read(prefs.getString("play", null), System.currentTimeMillis())?.pass
+        else if (_state.value.pro) prefs.getString("code", null)?.let(LicenseCode::find)?.let { "${LicenseCode.PREFIX}-$it" } else null
 
     /** @param message kode, atau seluruh isi pesan yang memuat kodenya. */
     suspend fun redeem(message: String): RedeemResult {
@@ -198,6 +222,10 @@ class LicenseManager @Inject constructor(@ApplicationContext private val context
     }
 
     private fun read(): LicenseState {
+        if (!Edition.WEB) {
+            val o = OwnedNote.read(prefs.getString("play", null), System.currentTimeMillis()) ?: return LicenseState(device)
+            return LicenseState(device, o.plan ?: Plan.Month, store = true, renews = o.renews, unnamed = o.plan == null, doubled = o.doubled)
+        }
         val free = LicenseState(device, open = key == null, removed = prefs.getBoolean("removed", false))
         val code = prefs.getString("code", null)?.let { m -> key?.let { LicenseCode.read(m, it) } }?.let(::mine) ?: return free
         val end = code.endDay

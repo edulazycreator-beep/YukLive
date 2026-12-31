@@ -22,7 +22,7 @@ object BackgroundAccess {
         val app = Uri.fromParts("package", context.packageName, null)
         val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app)
         // Google Play hanya mengizinkan pertanyaan langsung untuk jenis aplikasi tertentu, jadi di sana dibuka daftarnya.
-        val first = if (Edition.PRO) Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, app) else Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        val first = if (Edition.WEB) Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, app) else Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
         listOf(first, details).any { intent ->
             runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
         }

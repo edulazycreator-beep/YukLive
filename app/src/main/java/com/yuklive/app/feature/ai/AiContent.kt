@@ -1,6 +1,5 @@
 package com.yuklive.app.feature.ai
 
-import com.yuklive.app.core.Edition
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -53,7 +52,6 @@ fun AiStudioContent(vm: AiViewModel, ratio: Float, sceneName: String, current: L
     /** Fitur AI yang jalan di HP; gratis. */
     mode: @Composable () -> Unit,
 ) {
-    if (!Edition.PRO) return mode()
     val pro = hasAi()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
@@ -217,7 +215,7 @@ fun SessionContent(startedAt: Long, vm: AiViewModel) {
             Note(stringResource(R.string.ai_session_no_transcript))
             return@Column
         }
-        if (Edition.PRO) ScrollPills(listOf(R.string.ai_session_summary, R.string.ai_tab_title, R.string.ai_tab_clips).map { stringResource(it) }, tab, { tab = it })
+        ScrollPills(listOf(R.string.ai_session_summary, R.string.ai_tab_title, R.string.ai_tab_clips).map { stringResource(it) }, tab, { tab = it })
         if (tab == 0) {
             SessionSummaryView(s)
             Gap()

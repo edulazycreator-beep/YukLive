@@ -12,10 +12,16 @@ enum class Plan(val id: Int, val days: Int, val label: Int) {
     Free(0, 0, R.string.plan_free),
     Month(1, 30, R.string.plan_month),
     Year(2, 365, R.string.plan_year),
-    Lifetime(3, 0, R.string.plan_lifetime);
+    Lifetime(3, 0, R.string.plan_lifetime),
+
+    /** Hanya dijual di Google Play. */
+    Quarter(4, 90, R.string.plan_quarter);
 
     companion object {
+        /** Dijual dengan kode lisensi; harganya dari server. */
         val Paid = listOf(Month, Year, Lifetime)
+        /** Dijual lewat Google Play; harganya dari Play Console. */
+        val Store = listOf(Month, Quarter, Year, Lifetime)
         fun of(id: Int): Plan? = entries.firstOrNull { it.id == id }
     }
 }

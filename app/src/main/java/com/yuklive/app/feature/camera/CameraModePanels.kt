@@ -136,7 +136,7 @@ internal fun OutputsPanel(
                 NewAddress(onAdd)
             }
         }
-        if (Edition.PRO) CameraPart(R.string.camera_out_ndi) {
+        if (Edition.WEB) CameraPart(R.string.camera_out_ndi) {
             RowGroup {
                 ToggleRow(
                     stringResource(R.string.camera_out_ndi_send), st.ndi.active,
