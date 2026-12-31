@@ -4,13 +4,13 @@ Sebelumnya bernama YukLive. Package `com.yuklive.app` sengaja dipertahankan supa
 
 Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukuran HP: scene, overlay, mixer audio, dan subtitle live.
 
-**Versi 0.2.0 (build 94, 31 Desember 2026)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
+**Versi 0.2.0 (build 95, 31 Desember 2026)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
 
 - Package: `com.yuklive.app` (build debug: `com.yuklive.app.debug`, supaya bisa terpasang berdampingan)
 - minSdk 26 · targetSdk/compileSdk 37 · ABI: arm64-v8a, armeabi-v7a
 - Kotlin 2.4 · AGP 9.5 (Kotlin bawaan) · Gradle 9.6 · Compose BOM 2026.09 · Hilt 2.60.1 · KSP 2.3.10
 
-## Yang baru di build 94
+## Yang baru di build 95
 
 - **Transisi:** Fade mencampur kedua scene, tidak lagi lewat layar hitam. Cut, Slide, Wipe, dan Move menunggu gambar scene tujuan siap dulu, jadi tidak ada layar hitam di antaranya.
 - **Kamera:** siaran tidak lagi membeku saat kamera sedang dibuka.
@@ -20,7 +20,8 @@ Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukur
 - **Mikrofon** tersambung sendiri lagi setelah dipakai aplikasi lain.
 - **Memori:** gambar overlay dilepas saat tidak live atau merekam, dan putar ulang dibatasi sesuai memori HP.
 - **Lepas dari font emoji Google:** aplikasi tidak lagi ikut ditutup Android saat Google Play Services memperbarui dirinya.
-- **Tombol ganda dihapus**, misalnya Project di Pengaturan dan Kelola scene di Beranda.
+- **Hapus latar dan ikut wajah** jalan di versi rilis. Sebelumnya ML Kit terpotong saat APK rilis dirapikan, jadi keduanya hanya jalan di versi debug.
+- **Tombol ganda dihapus**, misalnya Simpan project di Pengaturan, yang juga ada di panel Kontrol.
 
 ## Yang baru di 0.2.0
 
@@ -32,7 +33,7 @@ Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukur
 - **YouTube:** alamat dan stream key yang salah tempel dirapikan, dan key yang ditolak dibedakan dari jaringan yang memblokir.
 - **Kamera kedua** dicoba langsung, tidak lagi ditolak hanya karena daftar resmi HP kosong.
 
-Build 94 sudah diuji di emulator Android 14. Capture card dan kamera kedua masih menunggu uji di HP yang dulu bermasalah.
+Build 95 sudah diuji di emulator Android 14, termasuk APK rilisnya. Capture card dan kamera kedua masih menunggu uji di HP yang dulu bermasalah.
 
 ## Isi aplikasi
 
