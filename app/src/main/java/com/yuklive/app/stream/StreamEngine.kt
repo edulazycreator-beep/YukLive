@@ -1301,7 +1301,12 @@ class StreamEngine @Inject constructor(
         }
         val input = showOver(media)
         try {
-            withTimeoutOrNull(STAGE_TIMEOUT_MS) { while (!input.ready()) delay(16) }
+            withTimeoutOrNull(FILE_WAIT_MS) { while (!input.ready() && !media.failed) delay(16) }
+            if (!input.ready()) {
+                // File-nya rusak atau sudah dihapus: scene tetap berganti.
+                awaitInputs(target)
+                return@during mixTo(target.id, TransitionType.Fade)
+            }
             if (overInput === input) {
                 overItem = DrawItem("over", input, VideoPlacement())
                 showItems()
@@ -1398,8 +1403,9 @@ class StreamEngine @Inject constructor(
                 media = m
                 val i = showOver(m)
                 input = i
-                withTimeoutOrNull(2_000) { while (!i.ready()) delay(30) }
+                withTimeoutOrNull(FILE_WAIT_MS) { while (!i.ready() && !m.failed) delay(30) }
                 if (overInput !== i) return@launch // stinger keburu diputar
+                if (!i.ready()) return@launch message(R.string.msg_replay_failed, UiMessage.Level.Error)
                 fadeOver(DrawItem("over", i, VideoPlacement()))
                 cover(context.getString(R.string.replay_badge))
                 withTimeoutOrNull((play / speed).toLong() + 3_000) { ended.await() }
