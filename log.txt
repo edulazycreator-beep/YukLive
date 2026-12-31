@@ -16,3 +16,10 @@
 12-31 01:58:23.184 I/BugleRcsEngine( 4705): [130] brjv.b: RcsAvailabilityManager: Updating Rcs Availability to CARRIER_SETUP_PENDING (Carrier RCS is not set up), sim id changed: true
 12-31 01:58:27.527 I/BugleTransport( 4705): isChatAvailable: RcsAvailability is CARRIER_SETUP_PENDING (Carrier RCS is not set up)
 12-31 01:58:28.751 I/BugleRcsEngine( 4705): [130] brjv.b: RcsAvailabilityManager: Rcs Availability still CARRIER_SETUP_PENDING (Carrier RCS is not set up)
+12-31 01:59:09.859 E/CEKHP   ( 4655): LANGKAH modestudio selesai 56177 ms
+12-31 01:59:25.607 W/NetworkScheduler( 5840): Immediate task was not started com.google.android.gms/.tapandpay.gcmtask.TapAndPayGcmTaskService{u=0 tag="hce.dynamic_aid_registration.oneoff" trigger=window{start=0s,end=1s,earliest=0s,latest=0s} requirements=[NET_ANY,PREFERRED_CHARGING] attributes=[] scheduled=0s last_run=N/A exec_window_multiplier=1.0000 jid=N/A status=PENDING retries=0 client_lib=GMS_TASK_SCHEDULER-231818000}. Rescheduling immediate tasks can cause excessive battery drain.
+12-31 01:59:27.750 I/BugleTransport( 4705): isChatAvailable: RcsAvailability is CARRIER_SETUP_PENDING (Carrier RCS is not set up)
+12-31 01:59:55.094 I/BugleTransport( 4705): isChatAvailable: RcsAvailability is CARRIER_SETUP_PENDING (Carrier RCS is not set up)
+12-31 01:59:58.381 E/CEKHP   ( 4655): UBAH mutu: gambar ADA
+12-31 02:00:10.095 E/CEKHP   ( 4655): UBAH bitrate: sebelum=8000 selama diubah=8000 sesudah=4900 gambar ADA
+12-31 02:00:11.961 E/CEKHP   ( 4655): UBAH live tepat setelah bitrate diganti: dipakai=5500 tersambung=true

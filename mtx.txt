@@ -2,3 +2,4 @@
 2026/12/31 01:57:41 INF MediaMTX v1.23.0, linux, amd64
 2026/12/31 01:57:41 INF configuration loaded from /tmp/mtx/c.yml
 2026/12/31 01:57:41 INF [RTMP] started with listener on :1935 (TCP/RTMP)
+2026/12/31 02:00:11 INF [RTMP] [conn 127.0.0.1:54756] opened
