@@ -6,6 +6,8 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
 import android.os.SystemClock
+import android.util.Log
+import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
@@ -177,7 +179,8 @@ class VisionInput(private val source: SourceTexture, portrait: Boolean, private 
                 detect(image)
             }
             errors = 0
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            Log.w("Vision", "AI kamera gagal", e)
             if (++errors >= 5 && !failed) {
                 failed = true
                 onError()
@@ -187,11 +190,18 @@ class VisionInput(private val source: SourceTexture, portrait: Boolean, private 
         }
     }
 
+    private var segmented = false
+    private var detected = false
+
+    /** Yang pertama kali jauh lebih lama karena modelnya baru dimuat. */
+    private fun <T> await(task: Task<T>, warm: Boolean): T = Tasks.await(task, if (warm) WAIT_MS else LOAD_WAIT_MS, TimeUnit.MILLISECONDS)
+
     private fun segment(image: InputImage) {
         val s = segmenter ?: Segmentation.getClient(
             SelfieSegmenterOptions.Builder().setDetectorMode(SelfieSegmenterOptions.STREAM_MODE).enableRawSizeMask().build(),
         ).also { segmenter = it }
-        val m = Tasks.await(s.process(image), WAIT_MS, TimeUnit.MILLISECONDS)
+        val m = await(s.process(image), segmented)
+        segmented = true
         val floats = m.buffer.also { it.rewind() }.asFloatBuffer()
         val n = m.width * m.height
         val out = ByteBuffer.allocateDirect(n)
@@ -203,7 +213,8 @@ class VisionInput(private val source: SourceTexture, portrait: Boolean, private 
         val d = detector ?: FaceDetection.getClient(
             FaceDetectorOptions.Builder().setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST).setMinFaceSize(0.08f).build(),
         ).also { detector = it }
-        val found = Tasks.await(d.process(image), WAIT_MS, TimeUnit.MILLISECONDS)
+        val found = await(d.process(image), detected)
+        detected = true
         faces.detected(
             SystemClock.elapsedRealtime(),
             found.map { f ->
@@ -224,6 +235,7 @@ class VisionInput(private val source: SourceTexture, portrait: Boolean, private 
         private const val MASK_MS = 45L
         private const val FACE_MS = 120L
         private const val WAIT_MS = 2_000L
+        private const val LOAD_WAIT_MS = 15_000L
 
         private val worker by lazy {
             Handler(HandlerThread("Vision", Process.THREAD_PRIORITY_DEFAULT).also { it.start() }.looper)
