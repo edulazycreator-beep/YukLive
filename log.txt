@@ -53,3 +53,49 @@
 12-31 03:48:56.789 E/CEKHP   ( 4042): LANGKAH transisi selesai 166881 ms
 12-31 03:49:04.961 I/BugleTransport( 4628): isChatAvailable: RcsAvailability is CARRIER_SETUP_PENDING (Carrier RCS is not set up)
 12-31 03:49:09.926 W/NetworkScheduler( 6364): Immediate task was not started com.google.android.gms/.tapandpay.gcmtask.TapAndPayGcmTaskService{u=0 tag="hce.dynamic_aid_registration.oneoff" trigger=window{start=0s,end=1s,earliest=-1s,latest=0s} requirements=[NET_ANY,PREFERRED_CHARGING] attributes=[] scheduled=-1s last_run=N/A exec_window_multiplier=1.0000 jid=N/A status=PENDING retries=0 client_lib=GMS_TASK_SCHEDULER-231818000}. Rescheduling immediate tasks can cause excessive battery drain.
+12-31 03:49:21.278 E/CEKHP   ( 4042): MEMORI studio cpu=63.3% Java Heap: 23372 52176 | Native Heap: 46604 49740 | Graphics: 0 0 | TOTAL PSS: 299621 TOTAL RSS: 431344 TOTAL SWAP (KB): 0 perf=PreviewPerf(fps=10, frameMs=54, dropped=0)
+12-31 03:49:21.278 E/CEKHP   ( 4042): MEMORI studio utas: pool-12-thread-=53.8, klive.app.debug=1.7, YukLive-AudioMi=1.4, roidJUnitRunner=1.3, DefaultExecutor=0.8, C2OMXNode=0.6, binder:4042_2=0.3, binder:4042_4=0.3, binder:4042_5=0.3, USBMonitor=0.3, YukLive-Composi=0.3, Jit thread pool=0.2, binder:4042_3=0.2, binder:4042_7=0.2
+12-31 03:49:27.885 E/CEKHP   ( 4042): PETA studio 196224 kB (tanpa nama)
+12-31 03:49:27.886 E/CEKHP   ( 4042): PETA studio 103323 kB [anon:scudo:primary]
+12-31 03:49:27.886 E/CEKHP   ( 4042): PETA studio 33303 kB [anon:scudo:secondary]
+12-31 03:49:27.886 E/CEKHP   ( 4042): PETA studio 8028 kB [anon:dalvik-main space (region space)]
+12-31 03:49:27.886 E/CEKHP   ( 4042): PETA studio 7827 kB [anon:dalvik-LinearAlloc]
+12-31 03:49:27.886 E/CEKHP   ( 4042): PETA studio 4817 kB /memfd:child (deleted)
+12-31 03:49:27.886 E/CEKHP   ( 4042): PETA studio 3997 kB [anon:dalvik-/system/framework/boot-framework.art]
+12-31 03:49:27.886 E/CEKHP   ( 4042): PETA studio 3168 kB /memfd:jit-cache (deleted)
+12-31 03:49:27.886 E/CEKHP   ( 4042): PETA studio 1954 kB [anon:dalvik-large object space allocation]
+12-31 03:49:27.886 E/CEKHP   ( 4042): PETA studio 1893 kB /system/framework/framework.jar
+12-31 03:49:27.890 E/CEKHP   ( 4042): PETA studio 1138 kB /system/lib64/libndk_translation.so
+12-31 03:49:27.891 E/CEKHP   ( 4042): PETA studio 1044 kB [anon:dalvik-/system/framework/boot.art]
+12-31 03:49:27.891 E/CEKHP   ( 4042): PETA studio 775 kB /system/lib64/libhwui.so
+12-31 03:49:27.891 E/CEKHP   ( 4042): PETA studio 770 kB /data/app/~~qQOCPzo-IjPdRQmZoHbpKA==/com.yuklive.app.debug-b5_nkkMi2Yu91DMEZhHKnw==/base.apk
+12-31 03:49:27.891 E/CEKHP   ( 4042): BESAR studio 90396 kB 773d22fb9000-773d28800000 r--p (tanpa nama) ukuran=90396
+12-31 03:49:27.891 E/CEKHP   ( 4042): BESAR studio 46852 kB 773d1b63f000-773d1e400000 r--p (tanpa nama) ukuran=46852
+12-31 03:49:27.891 E/CEKHP   ( 4042): BESAR studio 44536 kB 773d2887d000-773d2b3fb000 r--p (tanpa nama) ukuran=44536
+12-31 03:49:27.891 E/CEKHP   ( 4042): BESAR studio 37092 kB 773e88d25000-773e8b165000 rw-p [anon:scudo:primary] ukuran=37120
+12-31 03:49:27.891 E/CEKHP   ( 4042): BESAR studio 15152 kB 773e78ca0000-773e79ba0000 rw-p [anon:scudo:primary] ukuran=15360
+12-31 03:49:27.892 E/CEKHP   ( 4042): BESAR studio 8796 kB 773de8ca2000-773de9562000 rw-p [anon:scudo:primary] ukuran=8960
+12-31 03:49:27.892 E/CEKHP   ( 4042): BESAR studio 8104 kB 773d13aa0000-773d1428a000 rw-p [anon:scudo:secondary] ukuran=8104
+12-31 03:49:27.892 E/CEKHP   ( 4042): BESAR studio 8104 kB 773d15684000-773d15e6e000 rw-p [anon:scudo:secondary] ukuran=8104
+12-31 03:49:27.892 E/CEKHP   ( 4042): BESAR studio 8028 kB 12c00000-5ac00000 rw-p [anon:dalvik-main space (region space)] ukuran=1179648
+12-31 03:49:27.892 E/CEKHP   ( 4042): BESAR studio 6280 kB 773f48c66000-773f492a6000 rw-p [anon:scudo:primary] ukuran=6400
+12-31 03:49:27.892 E/CEKHP   ( 4042): BESAR studio 5424 kB 773f28cab000-773f2922b000 rw-p [anon:scudo:primary] ukuran=5632
+12-31 03:49:27.892 E/CEKHP   ( 4042): BESAR studio 5212 kB 773ef8c6e000-773ef91ae000 rw-p [anon:scudo:primary] ukuran=5376
+12-31 03:49:27.892 E/CEKHP   ( 4042): BESAR studio 4632 kB 773df8c65000-773df9125000 rw-p [anon:scudo:primary] ukuran=4864
+12-31 03:49:27.892 E/CEKHP   ( 4042): BESAR studio 4232 kB 773ed8c6c000-773ed90ac000 rw-p [anon:scudo:primary] ukuran=4352
+12-31 03:49:27.892 E/CEKHP   ( 4042): BESAR studio 4100 kB 773d1428c000-773d1470d000 rw-p [anon:scudo:secondary] ukuran=4612
+12-31 03:49:27.892 E/CEKHP   ( 4042): BESAR studio 4100 kB 773d1aa9f000-773d1af20000 rw-p [anon:scudo:secondary] ukuran=4612
+12-31 03:49:27.893 E/CEKHP   ( 4042): BESAR studio 4100 kB 773d1e8d4000-773d1ed55000 rw-p [anon:scudo:secondary] ukuran=4612
+12-31 03:49:27.893 E/CEKHP   ( 4042): BESAR studio 4100 kB 773d1f15a000-773d1f5db000 rw-p [anon:scudo:secondary] ukuran=4612
+12-31 03:49:27.893 E/CEKHP   ( 4042): BESAR studio 3997 kB 6ffd1000-70ca1000 rw-p [anon:dalvik-/system/framework/boot-framework.art] ukuran=13120
+12-31 03:49:27.893 E/CEKHP   ( 4042): BESAR studio 2413 kB 773358a86000-773359a86000 rw-p /memfd:child (deleted) ukuran=16384
+12-31 03:49:27.893 E/CEKHP   ( 4042): BESAR studio 2020 kB 773f98c64000-773f98e64000 rw-p [anon:scudo:primary] ukuran=2048
+12-31 03:49:27.893 E/CEKHP   ( 4042): BESAR studio 1948 kB 773d32686000-773d32a86000 rwxp (tanpa nama) ukuran=4096
+12-31 03:49:27.893 E/CEKHP   ( 4042): BESAR studio 1752 kB 773e28c6d000-773e28e2d000 rw-p [anon:scudo:primary] ukuran=1792
+12-31 03:49:27.893 E/CEKHP   ( 4042): BESAR studio 1596 kB 773d80000000-773d84000000 rw-s /memfd:jit-cache (deleted) ukuran=65536
+12-31 03:49:48.748 E/CEKHP   ( 4042): MEMORI rekam cpu=65.3% Java Heap: 21284 50124 | Native Heap: 54672 57808 | Graphics: 0 0 | TOTAL PSS: 305784 TOTAL RSS: 437904 TOTAL SWAP (KB): 0 perf=PreviewPerf(fps=5, frameMs=180, dropped=0)
+12-31 03:49:48.749 E/CEKHP   ( 4042): MEMORI rekam utas: pool-12-thread-=39.0, MediaCodec_loop=7.3, RenderThread=6.1, klive.app.debug=2.8, AudioEncoder=1.8, YukLive-AudioMi=1.7, roidJUnitRunner=1.1, DefaultDispatch=1.1, Jit thread pool=1.0, DefaultExecutor=0.7, binder:4042_4=0.4, HwBinder:4042_1=0.4, YukLive-Composi=0.4, CodecLooper=0.3
+12-31 03:50:11.716 E/CEKHP   ( 4042): MEMORI setelah rekam cpu=71.3% Java Heap: 25560 54400 | Native Heap: 53704 56840 | Graphics: 0 0 | TOTAL PSS: 308794 TOTAL RSS: 440792 TOTAL SWAP (KB): 0 perf=PreviewPerf(fps=11, frameMs=41, dropped=0)
+12-31 03:50:11.716 E/CEKHP   ( 4042): MEMORI setelah rekam utas: pool-12-thread-=60.3, C2OMXNode=3.0, klive.app.debug=2.3, YukLive-AudioMi=1.7, roidJUnitRunner=1.1, DefaultExecutor=1.1, binder:4042_5=0.6, YukLive-Composi=0.5, binder:4042_9=0.4, Camera2ApiManag=0.3, Jit thread pool=0.2, binder:4042_1=0.2, binder:4042_4=0.2, USBMonitor=0.2
+12-31 03:50:33.054 E/CEKHP   ( 4042): MEMORI multiview cpu=77.1% Java Heap: 26124 54960 | Native Heap: 55036 58172 | Graphics: 0 0 | TOTAL PSS: 310770 TOTAL RSS: 442792 TOTAL SWAP (KB): 0 perf=PreviewPerf(fps=8, frameMs=104, dropped=0)
+12-31 03:50:33.054 E/CEKHP   ( 4042): MEMORI multiview utas: pool-12-thread-=59.2, ColorBar=8.4, klive.app.debug=1.9, roidJUnitRunner=1.9, C2OMXNode=1.6, YukLive-AudioMi=1.6, DefaultExecutor=1.0, Jit thread pool=0.5, binder:4042_2=0.5, YukLive-Composi=0.5, binder:4042_3=0.4, binder:4042_4=0.4, USBMonitor=0.3, GlStreamHandler=0.2
