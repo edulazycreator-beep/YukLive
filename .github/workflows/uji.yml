@@ -1,0 +1,28 @@
+name: Cek NDI
+on:
+  push:
+    branches: [ cek-ndi ]
+jobs:
+  ndi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "17" }
+      - run: |
+          set -x
+          sudo apt-get install -y libavahi-common3 libavahi-client3 >/dev/null 2>&1 || true
+          B=https://repo1.maven.org/maven2/me/walkerknapp/devolay/2.1.1
+          mkdir -p w/a w/j && cd w
+          curl -sSfO $B/devolay-2.1.1.aar && curl -sSfO $B/devolay-2.1.1-integrated.jar || true
+          ls -la
+          (cd a && unzip -qo ../devolay-2.1.1.aar) ; (cd j && unzip -qo ../devolay-2.1.1-integrated.jar) || true
+          find a j -name "*ndi*"
+          for L in $(find a -name libndi.so); do echo $L; nm -D $L | grep -cE "NDIlib_(send_create|send_destroy|send_send_video_async_v2|send_send_audio_v2|send_get_no_connections|send_get_tally)$"; done
+          SO=$(find j -path "*linux*" -name "libndi*.so*" | grep -iE "x86-64|x86_64|amd64|x64" | head -1); echo "SO=$SO"
+          mkdir lib && cp "$SO" lib/libndi.so
+          cd ../ndiuji
+          gcc -O3 -Wall -Wno-unused-function -shared -fPIC -Istub -I../app/src/main/cpp -I$JAVA_HOME/include -I$JAVA_HOME/include/linux -o ../w/lib/libuji.so tambahan.c -ldl
+          javac com/yuklive/app/video/ndi/Ndi.java
+          LD_LIBRARY_PATH=$PWD/../w/lib java -cp . com.yuklive.app.video.ndi.Ndi $PWD/../w/lib/libuji.so
