@@ -5,5 +5,5 @@ Lisensi: GNU Lesser General Public License 2.1 atau lebih baru, https://www.gnu.
 Jembatan Java-nya (librtmp-jni.c, RtmpClient.java) dari https://github.com/ant-media/LibRtmp-Client-for-Android,
 lisensi Apache 2.0 (lihat LibRtmp-Client-Apache-2.0.txt).
 
-Kodenya tidak diubah, kecuali satu baris #include bagian menyiarkan di librtmp-jni.h yang dihapus. Dibangun sendiri menjadi librtmp-jni.so supaya sesuai untuk halaman memori 16 KB; pustaka jadinya
+Kodenya tidak diubah, kecuali bagian menyiarkan (FLV muxer) di librtmp-jni.h yang dihapus. Dibangun sendiri menjadi librtmp-jni.so supaya sesuai untuk halaman memori 16 KB; pustaka jadinya
 di Maven (io.antmedia:rtmp-client:3.2.0) belum. Bagian untuk menyiarkan (rtmpmuxer.c, flvmuxer) tidak dipakai dan tidak disertakan.
