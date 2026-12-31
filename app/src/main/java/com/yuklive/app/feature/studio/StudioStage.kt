@@ -8,6 +8,7 @@ import android.os.SystemClock
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.TextureView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,6 +77,7 @@ import com.yuklive.app.overlay.isBox
 import com.yuklive.app.overlay.isSound
 import com.yuklive.app.stream.gl.SceneMix
 import com.yuklive.app.stream.gl.ease
+import com.yuklive.app.stream.ProgramView
 import com.yuklive.app.ui.components.PillButton
 import com.yuklive.app.ui.theme.PillShape
 import com.yuklive.app.ui.theme.YukColors
@@ -152,11 +154,11 @@ fun StudioStage(
     editor: StageEditor,
     liveStartedAt: Long?,
     isLive: Boolean,
-    onAttach: (SurfaceView) -> Unit,
-    onDetach: (SurfaceView) -> Unit,
+    onAttach: (ProgramView) -> Unit,
+    onDetach: (ProgramView) -> Unit,
     onAttachPvw: (Surface, Int, Int) -> Unit,
     onDetachPvw: (Surface) -> Unit,
-    onFocus: (SurfaceView, Float, Float) -> Unit,
+    onFocus: (ProgramView, Float, Float) -> Unit,
     onZoom: (Float) -> Unit,
     onTransition: () -> Unit,
     transitionLabel: String,
@@ -522,14 +524,16 @@ internal fun ProgramPanel(
     drawOverlay: Boolean,
     label: String?,
     isLive: Boolean,
-    onAttach: (SurfaceView) -> Unit,
-    onDetach: (SurfaceView) -> Unit,
-    onFocus: (SurfaceView, Float, Float) -> Unit,
+    onAttach: (ProgramView) -> Unit,
+    onDetach: (ProgramView) -> Unit,
+    onFocus: (ProgramView, Float, Float) -> Unit,
     onZoom: (Float) -> Unit,
     modifier: Modifier,
     onAddInput: ((String?) -> Unit)? = null,
     feed: ProgramFeed? = null,
     editing: Boolean? = null,
+    /** Digambar di dalam jendela aplikasi, untuk Multiview (lihat [ProgramView]). */
+    inWindow: Boolean = false,
 ) {
     val currentScene by rememberUpdatedState(scene)
     val selected by rememberUpdatedState(selectedKey)
@@ -537,7 +541,7 @@ internal fun ProgramPanel(
     val zoom by rememberUpdatedState(onZoom)
     val waiting by rememberUpdatedState(editing == false)
     val detach by rememberUpdatedState(onDetach)
-    var surface by remember { mutableStateOf<SurfaceView?>(null) }
+    var surface by remember { mutableStateOf<ProgramView?>(null) }
     val ticker = rememberOverlayTicker(renderer, feed = feed)
 
     BoxWithConstraints(modifier.background(YukColors.Black), contentAlignment = Alignment.Center) {
@@ -557,8 +561,15 @@ internal fun ProgramPanel(
         ) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
-                factory = { ctx -> SurfaceView(ctx).also { surface = it; onAttach(it) } },
-                onRelease = { detach(it) },
+                factory = { ctx ->
+                    (if (inWindow) TextureView(ctx) else SurfaceView(ctx)).also { v ->
+                        ProgramView(v).let {
+                            surface = it
+                            onAttach(it)
+                        }
+                    }
+                },
+                onRelease = { surface?.let(detach) },
             )
             Canvas(
                 Modifier
@@ -616,6 +627,7 @@ internal fun PreviewPanel(
     editable: Boolean = true,
     onAddInput: ((String?) -> Unit)? = null,
     editing: Boolean? = null,
+    inWindow: Boolean = false,
 ) {
     val ticker = rememberOverlayTicker(renderer)
     val currentScene by rememberUpdatedState(scene)
@@ -633,7 +645,7 @@ internal fun PreviewPanel(
                 .background(Color.Black)
                 .then(if (editing != null) Modifier.editFrame(editing) else Modifier.border(2.dp, YukColors.Success)),
         ) {
-            AndroidView(
+            if (inWindow) WindowSurface(attach, detach, Modifier.fillMaxSize()) else AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     SurfaceView(ctx).also { v ->
@@ -740,20 +752,21 @@ private fun DrawScope.drawGuides(editor: StageEditor) {
     g.ys.forEach { y -> drawLine(c, Offset(0f, y * size.height), Offset(size.width, y * size.height), strokeWidth = 1.dp.toPx()) }
 }
 
-/** Area aman 90% dan 80%. Garis putih di atas garis hitam, jadi terlihat di gambar seterang dan segelap apa pun. */
+/** Area aman 90% dan 80%. Tipis dan tembus pandang supaya tidak mengganggu; bayangan hitamnya untuk gambar yang terang. */
 private fun DrawScope.drawSafeArea() {
     val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
-    val under = Color.Black.copy(alpha = 0.6f)
+    val under = Color.Black.copy(alpha = 0.18f)
+    val line = Color.White.copy(alpha = 0.45f)
     fun frame(m: Float, color: Color, width: Float, effect: PathEffect?) = drawRect(
         color, Offset(size.width * m, size.height * m), Size(size.width * (1 - 2 * m), size.height * (1 - 2 * m)), style = Stroke(width, pathEffect = effect),
     )
     listOf(0.05f, 0.1f).forEach { m ->
-        frame(m, under, 3.dp.toPx(), null)
-        frame(m, Color.White, 1.5.dp.toPx(), dash)
+        frame(m, under, 2.dp.toPx(), null)
+        frame(m, line, 1.dp.toPx(), dash)
     }
     // Titik tengah.
     val arm = 6.dp.toPx()
-    listOf(under to 3.dp.toPx(), Color.White to 1.5.dp.toPx()).forEach { (c, w) ->
+    listOf(under to 2.dp.toPx(), line to 1.dp.toPx()).forEach { (c, w) ->
         drawLine(c, center - Offset(arm, 0f), center + Offset(arm, 0f), w)
         drawLine(c, center - Offset(0f, arm), center + Offset(0f, arm), w)
     }

@@ -30,7 +30,7 @@ class ClockSource : VideoSource() {
         surfaceTexture.setDefaultBufferSize(WIDTH, HEIGHT)
         surface = Surface(surfaceTexture)
         val t = HandlerThread("FrameClock", Process.THREAD_PRIORITY_DISPLAY).also { it.start() }
-        val interval = 1_000_000_000L / fps.coerceIn(10, 60)
+        val interval = intervalOf(if (rate > 0) rate else fps)
         thread = t
         running = true
         handler = Handler(t.looper).also {
@@ -47,10 +47,12 @@ class ClockSource : VideoSource() {
     }
 
     private val onInput = Runnable {
-        if (running && clock.onInput(System.nanoTime())) push()
+        if (!running) return@Runnable
+        if (clock.onInput(System.nanoTime())) push()
+        schedule()
     }
 
-    private val timer = object : Runnable {
+    private val timer: Runnable = object : Runnable {
         override fun run() {
             if (!running) return
             val now = System.nanoTime()
@@ -58,9 +60,24 @@ class ClockSource : VideoSource() {
                 clock.onTimer(now)
                 push()
             }
-            handler?.postDelayed(this, clock.wait(System.nanoTime()) / 1_000_000L + 1)
+            schedule()
         }
     }
+
+    private fun schedule() {
+        val h = handler ?: return
+        h.removeCallbacks(timer)
+        h.postDelayed(timer, clock.wait(System.nanoTime()) / 1_000_000L + 1)
+    }
+
+    /** Ganti kecepatannya selagi berjalan, mis. karena HP terlalu panas. */
+    fun setRate(fps: Int) {
+        rate = fps
+        handler?.post { clock.interval = intervalOf(fps) }
+    }
+
+    private var rate = 0
+    private fun intervalOf(fps: Int) = 1_000_000_000L / fps.coerceIn(10, 60)
 
     private fun push() {
         val s = surface ?: return

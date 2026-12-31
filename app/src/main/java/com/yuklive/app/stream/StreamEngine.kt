@@ -9,8 +9,6 @@ import android.net.Uri
 import android.os.Environment
 import android.os.SystemClock
 import android.view.Surface
-import android.view.SurfaceHolder
-import android.view.SurfaceView
 import androidx.core.content.ContextCompat
 import com.pedro.common.ConnectChecker
 import com.pedro.common.VideoCodec
@@ -111,7 +109,6 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.WeakHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.max
@@ -201,7 +198,7 @@ class StreamEngine @Inject constructor(
     private val _perf = MutableStateFlow(PreviewPerf())
     val perf: StateFlow<PreviewPerf> = _perf.asStateFlow()
     private var preparedWith: StreamSettings? = null
-    private var previewView: SurfaceView? = null
+    private var previewView: ProgramView? = null
 
     private var plan = RoutePlan(listOf(""))
     private var liveTo: Destination? = null
@@ -690,7 +687,7 @@ class StreamEngine @Inject constructor(
         }
     }
 
-    fun attachPreview(view: SurfaceView) {
+    fun attachPreview(view: ProgramView) {
         callLinger?.cancel()
         val old = previewView
         previewView = view
@@ -700,8 +697,8 @@ class StreamEngine @Inject constructor(
         runCatching {
             watchSurface(view)
             // Permukaannya belum ada kalau panggung baru dibuat; [watchSurface] yang menyambungnya nanti.
-            if (view.holder.surface.isValid) showPreview(s, view)
-            view.holder.surfaceFrame.let { composer.programSize = it.width() to it.height() }
+            if (view.isValid) showPreview(s, view)
+            composer.programSize = view.width to view.height
             compositor.start()
             _state.update { it.copy(previewing = true) }
             applyMusic()
@@ -712,21 +709,20 @@ class StreamEngine @Inject constructor(
      * Tampilkan gambar di permukaan ini. Kalau pipeline masih jalan (panel digeser, layar diputar, atau tata letak
      * berganti), cukup permukaannya yang ditukar: kamera, video, dan input lain tidak dimulai ulang.
      */
-    private fun showPreview(s: LiveStream, view: SurfaceView) {
+    private fun showPreview(s: LiveStream, view: ProgramView) {
         previewEnd?.cancel()
-        val surface = view.holder.surface
-        val size = view.holder.surfaceFrame
+        val surface = view.surface ?: return
         val gl = s.getGlInterface()
-        drawnSize = size.width() to size.height()
+        drawnSize = view.width to view.height
         if (s.isOnPreview && gl.isRunning) {
             gate.onWorker { gl.attachPreview(surface) }
-            gl.setPreviewResolution(size.width(), size.height())
+            gl.setPreviewResolution(view.width, view.height)
             compositor.invalidate()
         } else {
             applyVideoLayout()
             ensureOverlayFilter(s)
             camera.aim()
-            s.startPreview(surface, size.width(), size.height())
+            s.startPreview(surface, view.width, view.height)
             applyOrientation(s, _state.value.source)
             compositor.invalidate()
             if (_state.value.source == SourceKind.Camera) scope.launch {
@@ -737,27 +733,25 @@ class StreamEngine @Inject constructor(
         addPvw()
     }
 
-    private val watchedViews = WeakHashMap<SurfaceView, Boolean>()
-
     /** Permukaan panggung diurus sendiri: pustaka selalu mematikan semua input begitu permukaannya hilang. */
-    private fun watchSurface(view: SurfaceView) {
-        if (watchedViews.put(view, true) != null) return
-        view.holder.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: SurfaceHolder) {
+    private fun watchSurface(view: ProgramView) {
+        if (view.listener != null) return
+        view.listener = object : ProgramView.Listener {
+            override fun onCreated() {
                 val s = stream ?: return
                 if (previewView !== view || preparedWith == null) return
                 runCatching { showPreview(s, view) }
             }
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+            override fun onChanged(width: Int, height: Int) {
                 if (previewView !== view) return
                 composer.programSize = width to height
                 runCatching { stream?.getGlInterface()?.setPreviewResolution(width, height) }
                 refit(view, width, height)
             }
-            override fun surfaceDestroyed(holder: SurfaceHolder) {
+            override fun onDestroyed() {
                 if (previewView === view) hidePreview()
             }
-        })
+        }
     }
 
     private var drawnSize = 0 to 0
@@ -767,17 +761,18 @@ class StreamEngine @Inject constructor(
      * Panggungnya berganti ukuran tanpa permukaan baru. Di sebagian HP gambarnya tertinggal di ukuran lama dan hanya
      * mengisi satu sudut, jadi permukaannya disambung lagi setelah ukurannya tenang.
      */
-    private fun refit(view: SurfaceView, width: Int, height: Int) {
+    private fun refit(view: ProgramView, width: Int, height: Int) {
         refit?.cancel()
         if (drawnSize == width to height) return
         refit = scope.launch {
             delay(REFIT_MS)
             val s = stream ?: return@launch
             val gl = s.getGlInterface()
-            if (previewView !== view || !view.holder.surface.isValid || !s.isOnPreview || !gl.isRunning) return@launch
+            val surface = view.surface
+            if (previewView !== view || surface == null || !surface.isValid || !s.isOnPreview || !gl.isRunning) return@launch
             drawnSize = width to height
             runCatching {
-                gate.onWorker { gl.attachPreview(view.holder.surface) }
+                gate.onWorker { gl.attachPreview(surface) }
                 gl.setPreviewResolution(width, height)
                 compositor.invalidate()
             }
@@ -830,7 +825,7 @@ class StreamEngine @Inject constructor(
         applyMusic()
     }
 
-    fun detachPreview(view: SurfaceView) {
+    fun detachPreview(view: ProgramView) {
         if (previewView !== view) return
         previewView = null
         hidePreview()
@@ -948,7 +943,7 @@ class StreamEngine @Inject constructor(
     private fun stopMainStream(s: LiveStream) {
         val st = _state.value.settings
         runCatching { s.setVideoBitrateOnFly(st.videoBitrateKbps * 1000) }
-        runCatching { s.getGlInterface().forceFpsLimit((preparedSettings ?: st).fps) }
+        limitFps(s, (preparedSettings ?: st).fps)
         runCatching { if (s.isStreaming) gate.closing { s.stopStream() } }
         routeEncoders()
     }
@@ -1153,11 +1148,25 @@ class StreamEngine @Inject constructor(
             return
         }
         _state.update { it.copy(source = kind) }
+        limitFps(s, rate)
         if (kind == SourceKind.Camera) {
             camera.applySelectedLens()
             cameraTexture.expect()
         }
         addPvw()
+    }
+
+    private var rate = 30
+
+    /**
+     * Kecepatan siaran sekarang. Pembatas milik pustaka hanya untuk kamera. Tanpa kamera, iramanya sudah diatur
+     * [ClockSource]; dua pembatas berurutan saling membuang gambar, dan input yang gambarnya tidak terpakai berhenti
+     * memberi kabar.
+     */
+    private fun limitFps(s: LiveStream, fps: Int) {
+        rate = fps
+        blank.setRate(fps)
+        runCatching { s.getGlInterface().forceFpsLimit(if (_state.value.source == SourceKind.Camera) fps else fps * 2) }
     }
 
     private var drawing: Job? = null
@@ -1996,7 +2005,7 @@ class StreamEngine @Inject constructor(
         val view = previewView
         stopPicture(s)
         // Panggung yang sedang dibuat ulang (layar berputar) menyambung sendiri lewat [watchSurface].
-        if (prepare(settings) && view != null && view.holder.surface.isValid) runCatching { showPreview(s, view) }
+        if (prepare(settings) && view != null && view.isValid) runCatching { showPreview(s, view) }
     }
 
     private fun prepare(requested: StreamSettings): Boolean {
@@ -2006,6 +2015,7 @@ class StreamEngine @Inject constructor(
             resolution = Resolution.HD720, fps = minOf(requested.fps, 30),
         )
         val ok = runCatching { prepareWith(s, settings) }.getOrElse { false }
+        if (ok) limitFps(s, settings.fps)
         if (!ok && settings.resolution != Resolution.HD720) {
             // Fallback: resolusi/fps tidak didukung sumber / encoder.
             settings = settings.copy(
@@ -2016,6 +2026,7 @@ class StreamEngine @Inject constructor(
             )
             val ok2 = runCatching { prepareWith(s, settings) }.getOrElse { false }
             if (ok2) {
+                limitFps(s, settings.fps)
                 message(UiText.res(R.string.msg_resolution_fallback, settings.resolution.label), UiMessage.Level.Warning)
                 preparedWith = requested
                 return true
@@ -2206,7 +2217,7 @@ class StreamEngine @Inject constructor(
             val reduced = (st.settings.videoBitrateKbps * 0.6f).toInt()
             s.setVideoBitrateOnFly(reduced * 1000)
             bitrateAdapter.setMaxBitrate(reduced * 1000)
-            runCatching { s.getGlInterface().forceFpsLimit(min(st.settings.fps, 24)) }
+            limitFps(s, min(st.settings.fps, 24))
             _state.update { it.copy(throttled = true) }
             VisionInput.slow = true
             _stats.update { it.copy(targetBitrateKbps = reduced) }
@@ -2217,14 +2228,14 @@ class StreamEngine @Inject constructor(
             val reduced = (st.settings.videoBitrateKbps * 0.4f).toInt()
             s.setVideoBitrateOnFly(reduced * 1000)
             bitrateAdapter.setMaxBitrate(reduced * 1000)
-            runCatching { s.getGlInterface().forceFpsLimit(min(st.settings.fps, 20)) }
+            limitFps(s, min(st.settings.fps, 20))
             _stats.update { it.copy(targetBitrateKbps = reduced) }
             message(R.string.msg_device_critical, UiMessage.Level.Error)
         } else if (st.throttled && d.isCool) {
             severeThrottle = false
             s.setVideoBitrateOnFly(st.settings.videoBitrateKbps * 1000)
             bitrateAdapter.setMaxBitrate(st.settings.videoBitrateKbps * 1000)
-            runCatching { s.getGlInterface().forceFpsLimit(st.settings.fps) }
+            limitFps(s, st.settings.fps)
             _state.update { it.copy(throttled = false) }
             VisionInput.slow = false
             _stats.update { it.copy(targetBitrateKbps = st.settings.videoBitrateKbps) }

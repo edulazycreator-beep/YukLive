@@ -1,9 +1,7 @@
 package com.yuklive.app.feature.studio
 
-import android.graphics.SurfaceTexture
 import android.os.SystemClock
 import android.view.Surface
-import android.view.SurfaceView
 import android.view.TextureView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -48,6 +46,7 @@ import com.yuklive.app.overlay.OverlayRenderer
 import com.yuklive.app.overlay.Scene
 import com.yuklive.app.overlay.hasInput
 import com.yuklive.app.stream.MultiviewSlot
+import com.yuklive.app.stream.ProgramView
 import com.yuklive.app.ui.components.BlinkingDot
 import com.yuklive.app.ui.components.PillButton
 import com.yuklive.app.ui.theme.YukColors
@@ -86,11 +85,11 @@ fun MultiviewStage(
     hideOverlay: Boolean,
     host: MultiviewHost,
     onSelectScene: (String) -> Unit,
-    onAttach: (SurfaceView) -> Unit,
-    onDetach: (SurfaceView) -> Unit,
+    onAttach: (ProgramView) -> Unit,
+    onDetach: (ProgramView) -> Unit,
     onAttachPvw: (Surface, Int, Int) -> Unit,
     onDetachPvw: (Surface) -> Unit,
-    onFocus: (SurfaceView, Float, Float) -> Unit,
+    onFocus: (ProgramView, Float, Float) -> Unit,
     onZoom: (Float) -> Unit,
     onTransition: () -> Unit,
     transitionLabel: String,
@@ -144,19 +143,19 @@ fun MultiviewStage(
                 }
             }
             LaunchedEffect(slots) { host.onSlots(slots) }
-            ScenesSurface(host, grid.place())
+            WindowSurface(host.onAttach, host.onDetach, grid.place())
 
             if (studioMode) {
                 PreviewPanel(
                     outputRatio, previewScene, null, null, renderer, editor, liveStartedAt,
-                    onAttachPvw, onDetachPvw, layout.big.first().place(), editable = false,
+                    onAttachPvw, onDetachPvw, layout.big.first().place(), editable = false, inWindow = true,
                 )
             }
             ProgramPanel(
                 outputRatio, programScene, null, null, renderer, editor, liveStartedAt,
                 editable = false, drawOverlay = !hideOverlay,
                 label = stringResource(R.string.studio_program_short), isLive = isLive,
-                onAttach, onDetach, onFocus, onZoom, layout.big.last().place(), feed = feed,
+                onAttach, onDetach, onFocus, onZoom, layout.big.last().place(), feed = feed, inWindow = true,
             )
             scenes.zip(layout.scenes).forEachIndexed { i, (scene, rect) ->
                 val onAir = scene.id == programScene.id
@@ -183,38 +182,24 @@ fun MultiviewStage(
     }
 }
 
-/**
- * Permukaan bersama semua kotak scene. Sengaja bukan SurfaceView: lapisannya terpisah dari jendela aplikasi, dan di
- * sebagian HP tidak ikut membesar saat susunannya berganti, jadi baris bawah tertinggal hitam.
- */
+/** Permukaan video di dalam jendela aplikasi. Lihat [com.yuklive.app.stream.ProgramView] untuk alasannya. */
 @Composable
-private fun ScenesSurface(host: MultiviewHost, modifier: Modifier) {
-    val current by rememberUpdatedState(host)
+internal fun WindowSurface(onAttach: (Surface, Int, Int) -> Unit, onDetach: (Surface) -> Unit, modifier: Modifier) {
+    val attach by rememberUpdatedState(onAttach)
+    val detach by rememberUpdatedState(onDetach)
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
             TextureView(ctx).also { v ->
-                v.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                    private var surface: Surface? = null
-
-                    override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-                        surface = Surface(texture).also { current.onAttach(it, width, height) }
+                val target = ProgramView(v)
+                target.listener = object : ProgramView.Listener {
+                    override fun onCreated() = Unit
+                    override fun onChanged(width: Int, height: Int) {
+                        target.surface?.let { attach(it, width, height) }
                     }
-
-                    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {
-                        surface?.let { current.onAttach(it, width, height) }
+                    override fun onDestroyed() {
+                        target.surface?.let { detach(it) }
                     }
-
-                    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-                        surface?.let {
-                            current.onDetach(it)
-                            it.release()
-                        }
-                        surface = null
-                        return true
-                    }
-
-                    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
                 }
             }
         },

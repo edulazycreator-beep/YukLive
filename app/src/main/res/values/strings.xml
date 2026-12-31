@@ -746,7 +746,7 @@
     <string name="net_save_connect">Simpan &amp; sambungkan</string>
     <string name="quality_open_settings">Ubah di Pengaturan</string>
     <string name="usb_format_auto">Otomatis</string>
-    <string name="usb_format_hint">Otomatis mengikuti kualitas siaran. Kalau gambar masih tersendat, pilih resolusi yang lebih kecil. MJPEG lebih lancar daripada YUYV.</string>
+    <string name="usb_format_hint">Otomatis mengikuti kualitas siaran. Kalau gambar masih tersendat, pilih resolusi yang lebih kecil.</string>
     <string name="msg_vision_failed">AI kamera tidak bisa jalan di HP ini. Gambar ditampilkan apa adanya.</string>
     <string name="voice_done">Perintah suara: %1$s</string>
     <string name="voice_done_scene">Perintah suara: ke %1$s</string>
@@ -1228,7 +1228,7 @@
     <string name="update_download">Unduh (%1$d MB)</string>
     <string name="usb_need_camera">Izinkan akses kamera dulu. Tanpa itu Android menolak capture card.</string>
     <string name="usb_busy">Capture card sedang dipakai aplikasi lain. Tutup aplikasi itu, lalu sambungkan ulang.</string>
-    <string name="usb_no_format">Capture card ini tidak mengirim MJPEG atau YUYV, jadi belum bisa dipakai.</string>
+    <string name="usb_no_format">Capture card ini tidak mengirim MJPEG atau YUY2, jadi belum bisa dipakai.</string>
     <string name="usb_no_picture">Capture card terbuka, tapi gambarnya tidak datang. Pastikan perangkat HDMI-nya menyala, lalu coba kabel OTG lain atau hub USB yang punya daya sendiri.</string>
     <string name="usb_waiting_picture">%1$s terbuka. Menunggu gambar…</string>
     <string name="usb_trying">Gambarnya belum datang. Mencoba %1$s (%2$d dari %3$d)</string>
@@ -1266,9 +1266,10 @@
     <string name="usb_slot">Capture card</string>
     <string name="usb_resolution">Resolusi</string>
     <string name="usb_fps">Fps</string>
-    <string name="usb_compression">Kompresi</string>
     <string name="usb_standby">%1$s tercolok. Menyala setelah dipakai di salah satu scene.</string>
     <string name="usb_crowded">Gambar capture card ini tidak datang, kemungkinan karena jalur USB penuh oleh capture card lain. Pilih 720p 30 fps untuk semuanya, atau cabut salah satu.</string>
     <string name="usb_heavy">Pilihan ini berat untuk jalur USB dan HP. Kalau gambarnya tersendat atau hilang, turunkan ke 1080p 30 fps. Untuk beberapa capture card sekaligus, pakai 720p 30 fps.</string>
     <string name="usb_dimmed">Pilihan yang redup tidak dikirim oleh capture card ini lewat USB. Banyak capture card menerima HDMI 4K, tapi mengirim paling tinggi 1080p.</string>
+    <string name="usb_picture">Format gambar</string>
+    <string name="usb_picture_hint">MJPEG dikompresi, jadi bisa 1080p 60 fps. YUY2 tidak dikompresi: warnanya lebih utuh, tapi di resolusi besar biasanya hanya 5 sampai 10 fps.</string>
 </resources>

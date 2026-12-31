@@ -119,6 +119,7 @@ class CleanRecorder @Inject constructor(
         return runCatching {
             gate.settle()
             val gl = s.getGlInterface()
+            gl.forceFpsLimit(st.fps * 2)
             gl.clearFilters()
             gl.addFilter(mark)
             gl.addFilter(scene)

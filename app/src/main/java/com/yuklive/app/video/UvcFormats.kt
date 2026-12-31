@@ -4,7 +4,7 @@ import kotlin.math.abs
 import kotlin.math.min
 
 data class UvcFormat(val width: Int, val height: Int, val fps: Int, val mjpeg: Boolean) {
-    val label: String get() = "${width}×$height · ${if (mjpeg) "MJPEG" else "YUYV"} · ${fps}fps"
+    val label: String get() = "${width}×$height · ${if (mjpeg) "MJPEG" else "YUY2"} · ${fps}fps"
 
     /** Penanda untuk disimpan. */
     val key: String get() = "${width}x$height|$fps|$mjpeg"
@@ -33,26 +33,31 @@ enum class UvcSize(val label: String, val width: Int, val height: Int) {
 /** Pilihan fps. Yang tercatat 59 atau 29 sebenarnya 59,94 dan 29,97. */
 val UvcRates = listOf(24, 25, 30, 50, 60)
 
-/** Pilihan fps yang diwakili [fps]; null = di luar pilihan. */
-fun uvcRate(fps: Int): Int? = when (fps) {
+/** Angka fps yang ditampilkan untuk [fps]. */
+fun uvcRate(fps: Int): Int = when (fps) {
     23 -> 24
     29 -> 30
     59 -> 60
-    in UvcRates -> fps
-    else -> null
+    else -> fps
 }
 
-/** Pilihan fps yang ditawarkan capture card untuk [size]. */
+/** Fps yang ditawarkan capture card untuk [size]. */
 fun uvcRates(formats: List<UvcFormat>, size: UvcSize, mjpeg: Boolean? = null): Set<Int> =
-    formats.filter { size.fits(it) && (mjpeg == null || it.mjpeg == mjpeg) }.mapNotNull { uvcRate(it.fps) }.toSet()
+    formats.filter { size.fits(it) && (mjpeg == null || it.mjpeg == mjpeg) }.map { uvcRate(it.fps) }.toSet()
+
+/** Pilihan fps di layar. Yang di bawah 24 hanya ditampilkan untuk YUY2, yang di resolusi besar memang tidak bisa lebih cepat. */
+fun uvcRateChoices(formats: List<UvcFormat>, size: UvcSize, mjpeg: Boolean): List<Int> {
+    val offered = uvcRates(formats, size, mjpeg)
+    return if (mjpeg && offered.any { it in UvcRates }) UvcRates else (UvcRates + offered).distinct().sorted()
+}
 
 /**
- * Format untuk [size] dengan fps [rate], atau fps terdekat yang ditawarkan. MJPEG didahulukan karena jauh lebih ringan
- * di jalur USB, kecuali [mjpeg] menentukan lain.
+ * Format untuk [size] dengan fps [rate], atau fps terdekat yang ditawarkan. Kompresinya mengikuti [mjpeg] kalau ada
+ * untuk ukuran itu.
  */
 fun findUvcFormat(formats: List<UvcFormat>, size: UvcSize, rate: Int, mjpeg: Boolean = true): UvcFormat? = formats
-    .filter { size.fits(it) && uvcRate(it.fps) != null }
-    .minWithOrNull(compareBy({ abs(uvcRate(it.fps)!! - rate) }, { it.mjpeg != mjpeg }, { -it.width }, { -it.fps }))
+    .filter { size.fits(it) }
+    .minWithOrNull(compareBy({ it.mjpeg != mjpeg }, { abs(uvcRate(it.fps) - rate) }, { -it.width }, { -it.fps }))
 
 /**
  * Format paling ringan yang masih cukup untuk siaran: fps-nya mencukupi, resolusinya tidak lebih besar

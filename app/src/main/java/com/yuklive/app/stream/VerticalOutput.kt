@@ -178,6 +178,8 @@ class VerticalOutput @Inject constructor(
             } && s.prepareAudio(st.sampleRate, st.stereo, st.audioBitrateKbps * 1000)
         }.getOrDefault(false)
         compositor.setOutputSize(st.resolution.height, st.resolution.width)
+        // Iramanya sudah diatur [clock]; pembatas pustaka hanya membuang gambar kedua kalinya.
+        if (ok) s.getGlInterface().forceFpsLimit(st.fps * 2)
         if (ok) prepared = st
         return ok
     }

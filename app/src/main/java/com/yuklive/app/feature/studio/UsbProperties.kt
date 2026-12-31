@@ -32,13 +32,13 @@ import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
 import com.yuklive.app.video.UvcHub
 import com.yuklive.app.video.UvcProblem
-import com.yuklive.app.video.UvcRates
 import com.yuklive.app.video.UvcSize
 import com.yuklive.app.video.UvcState
 import com.yuklive.app.video.UvcStatus
 import com.yuklive.app.video.UvcVideoSource
 import com.yuklive.app.video.findUvcFormat
 import com.yuklive.app.video.uvcRate
+import com.yuklive.app.video.uvcRateChoices
 import com.yuklive.app.video.uvcRates
 
 /** Properti capture card di [slot]: kartu yang dipakai, status, resolusi, dan fps. */
@@ -83,7 +83,8 @@ private fun Mode(card: UvcVideoSource, uvc: UvcState) {
     val size = UvcSize.of(now)
     val rate = now?.let { uvcRate(it.fps) }
     val formats = uvc.formats
-    fun choose(s: UvcSize, r: Int, mjpeg: Boolean = true) {
+    val mjpeg = now?.mjpeg ?: true
+    fun choose(s: UvcSize, r: Int, mjpeg: Boolean) {
         findUvcFormat(formats, s, r, mjpeg)?.let(card::selectFormat)
     }
     YukLabel(stringResource(R.string.usb_resolution))
@@ -91,7 +92,7 @@ private fun Mode(card: UvcVideoSource, uvc: UvcState) {
     SegmentedPills(
         listOf(stringResource(R.string.usb_format_auto)) + UvcSize.entries.map { it.label },
         if (uvc.auto) 0 else size?.let { it.ordinal + 1 } ?: -1,
-        { i -> if (i == 0) card.selectFormat(null) else choose(UvcSize.entries[i - 1], rate ?: 30) },
+        { i -> if (i == 0) card.selectFormat(null) else choose(UvcSize.entries[i - 1], rate?.coerceAtLeast(30) ?: 30, mjpeg) },
         wrap = true, available = { i -> i == 0 || uvcRates(formats, UvcSize.entries[i - 1]).isNotEmpty() },
     )
     if (now != null) {
@@ -103,15 +104,18 @@ private fun Mode(card: UvcVideoSource, uvc: UvcState) {
         Spacer(Modifier.height(Dimens.S1))
         YukLabel(stringResource(R.string.usb_fps))
         Spacer(Modifier.height(6.dp))
-        val rates = uvcRates(formats, size)
-        SegmentedPills(UvcRates.map { "$it" }, UvcRates.indexOf(rate), { choose(size, UvcRates[it]) }, wrap = true, available = { UvcRates[it] in rates })
-        // Hanya kalau capture card menawarkan keduanya untuk pilihan ini.
-        if (rate != null && listOf(true, false).all { rate in uvcRates(formats, size, it) }) {
-            Spacer(Modifier.height(Dimens.S1))
-            YukLabel(stringResource(R.string.usb_compression))
-            Spacer(Modifier.height(6.dp))
-            SegmentedPills(listOf("MJPEG", "YUYV"), if (now.mjpeg) 0 else 1, { choose(size, rate, it == 0) }, wrap = true)
-        }
+        val rates = uvcRates(formats, size, mjpeg)
+        val choices = uvcRateChoices(formats, size, mjpeg)
+        SegmentedPills(choices.map { "$it" }, choices.indexOf(rate), { choose(size, choices[it], mjpeg) }, wrap = true, available = { choices[it] in rates })
+        Spacer(Modifier.height(Dimens.S1))
+        YukLabel(stringResource(R.string.usb_picture))
+        Spacer(Modifier.height(6.dp))
+        SegmentedPills(
+            listOf("MJPEG", "YUY2"), if (mjpeg) 0 else 1, { choose(size, 30, it == 0) },
+            wrap = true, available = { uvcRates(formats, size, it == 0).isNotEmpty() },
+        )
+        Spacer(Modifier.height(6.dp))
+        Hint(R.string.usb_picture_hint)
         val heavy = size >= UvcSize.P1440 || size == UvcSize.P1080 && (rate ?: 0) > 30
         if (heavy) {
             Spacer(Modifier.height(Dimens.S1))

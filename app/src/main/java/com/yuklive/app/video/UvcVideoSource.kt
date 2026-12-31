@@ -714,7 +714,8 @@ class UvcVideoSource internal constructor(private val context: Context, private 
         private fun ready(sizes: List<Size>) {
             cameraOpen = true
             if (sizes.isNotEmpty()) rawSizes = sizes
-            _state.update { it.copy(formats = readFormats(all = false)) }
+            val all = readFormats(all = true)
+            _state.update { it.copy(formats = all.filter { f -> f.fps <= 60 }.ifEmpty { all }) }
             if (plan.isEmpty()) plan = makePlan()
             play()
         }

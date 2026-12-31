@@ -741,7 +741,7 @@
     <string name="net_save_connect">Save &amp; connect</string>
     <string name="quality_open_settings">Change in Settings</string>
     <string name="usb_format_auto">Automatic</string>
-    <string name="usb_format_hint">Automatic follows the stream quality. If the picture still stutters, pick a smaller resolution. MJPEG runs smoother than YUYV.</string>
+    <string name="usb_format_hint">Automatic follows the stream quality. If the picture still stutters, pick a smaller resolution.</string>
     <string name="msg_vision_failed">Camera AI cannot run on this phone. Showing the original picture.</string>
     <string name="voice_done">Voice command: %1$s</string>
     <string name="voice_done_scene">Voice command: go to %1$s</string>
@@ -1225,7 +1225,7 @@
     <string name="update_download">Download (%1$d MB)</string>
     <string name="usb_need_camera">Allow camera access first. Without it, Android refuses the capture card.</string>
     <string name="usb_busy">Another app is using the capture card. Close that app, then reconnect.</string>
-    <string name="usb_no_format">This capture card does not send MJPEG or YUYV, so it cannot be used yet.</string>
+    <string name="usb_no_format">This capture card does not send MJPEG or YUY2, so it cannot be used yet.</string>
     <string name="usb_no_picture">The capture card opened, but no picture arrives. Make sure the HDMI device is on, then try another OTG cable or a powered USB hub.</string>
     <string name="usb_waiting_picture">%1$s is open. Waiting for the picture…</string>
     <string name="usb_trying">No picture yet. Trying %1$s (%2$d of %3$d)</string>
@@ -1263,9 +1263,10 @@
     <string name="usb_slot">Capture card</string>
     <string name="usb_resolution">Resolution</string>
     <string name="usb_fps">Fps</string>
-    <string name="usb_compression">Compression</string>
     <string name="usb_standby">%1$s is plugged in. It turns on once a scene uses it.</string>
     <string name="usb_crowded">This capture card sends no picture, probably because the other capture cards fill the USB link. Choose 720p 30 fps for all of them, or unplug one.</string>
     <string name="usb_heavy">This is heavy for the USB link and the phone. If the picture stutters or disappears, go down to 1080p 30 fps. For several capture cards at once, use 720p 30 fps.</string>
     <string name="usb_dimmed">This capture card does not send the dimmed choices over USB. Many capture cards accept 4K HDMI but send 1080p at most.</string>
+    <string name="usb_picture">Picture format</string>
+    <string name="usb_picture_hint">MJPEG is compressed, so it can reach 1080p 60 fps. YUY2 is uncompressed: colors stay more accurate, but large resolutions usually run at only 5 to 10 fps.</string>
 </resources>

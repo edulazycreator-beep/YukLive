@@ -8,6 +8,7 @@ import com.yuklive.app.video.UvcFormat
 import com.yuklive.app.video.UvcSize
 import com.yuklive.app.video.findUvcFormat
 import com.yuklive.app.video.usefulFps
+import com.yuklive.app.video.uvcRateChoices
 import com.yuklive.app.video.uvcRates
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -38,6 +39,11 @@ class UvcModeTest {
         assertEquals(UvcFormat(1920, 1080, 59, true), findUvcFormat(card, UvcSize.P1080, 60))
         assertEquals(UvcFormat(1920, 1080, 30, true), findUvcFormat(card, UvcSize.P1080, 30))
         assertEquals(UvcFormat(1920, 1080, 30, false), findUvcFormat(card, UvcSize.P1080, 30, mjpeg = false))
+        // YUY2 di resolusi besar: fps rendahnya tetap bisa dipilih, tapi tidak muncul untuk MJPEG.
+        val raw = card + UvcFormat(1280, 720, 10, false) + UvcFormat(1280, 720, 10, true)
+        assertEquals(UvcFormat(1280, 720, 10, false), findUvcFormat(raw, UvcSize.P720, 30, mjpeg = false))
+        assertEquals(listOf(10, 24, 25, 30, 50, 60), uvcRateChoices(raw, UvcSize.P720, false))
+        assertEquals(listOf(24, 25, 30, 50, 60), uvcRateChoices(raw, UvcSize.P720, true))
         // Fps yang diminta tidak ada: yang terdekat.
         assertEquals(UvcFormat(1280, 720, 50, true), findUvcFormat(card, UvcSize.P720, 30))
         assertEquals(UvcFormat(720, 480, 30, true), findUvcFormat(card, UvcSize.P480, 30))

@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.view.Surface
-import android.view.SurfaceView
 import android.view.View
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -35,6 +34,7 @@ import com.yuklive.app.stream.StreamEngine
 import com.yuklive.app.stream.StreamStats
 import com.yuklive.app.subtitle.SubtitleEngine
 import com.yuklive.app.subtitle.SubtitleRepository
+import com.yuklive.app.stream.ProgramView
 import com.yuklive.app.video.CameraController
 import com.yuklive.app.video.CameraLens
 import com.yuklive.app.video.CameraPreset
@@ -143,8 +143,8 @@ class StudioViewModel @Inject constructor(
 
     // ---------------------------------------------------------------- Preview
 
-    fun attachPreview(view: SurfaceView) = engine.attachPreview(view)
-    fun detachPreview(view: SurfaceView) = engine.detachPreview(view)
+    fun attachPreview(view: ProgramView) = engine.attachPreview(view)
+    fun detachPreview(view: ProgramView) = engine.detachPreview(view)
     /** Yang terjadi di siaran dan ikut digambar di panel Program. */
     val programFeed = ProgramFeed({ engine.sceneMix }, { engine.state.value.covered }, engine::drawCoverLabel)
 
