@@ -16,6 +16,7 @@ import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
 import com.pedro.encoder.input.sources.video.Camera2Source
+import com.pedro.encoder.input.sources.video.VideoSource
 import com.pedro.encoder.input.video.CameraCallbacks
 import com.pedro.encoder.input.video.CameraHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -180,6 +181,23 @@ class CameraController @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
     val source = Camera2Source(context)
+
+    /**
+     * Kamera untuk mesin siaran. Fps yang sanggup dipakai kameranya ditentukan sebelum dibuka: menggantinya setelah
+     * terbuka membuat gambarnya beku sebentar.
+     */
+    val output: VideoSource = object : VideoSource() {
+        override fun create(width: Int, height: Int, fps: Int, rotation: Int): Boolean = source.init(width, height, fps, rotation)
+        override fun start(surfaceTexture: SurfaceTexture) {
+            this.surfaceTexture = surfaceTexture
+            source.fps = fpsRange()?.upper ?: fps
+            source.start(surfaceTexture)
+        }
+        override fun stop() = source.stop()
+        override fun release() = source.release()
+        override fun isRunning(): Boolean = source.isRunning()
+        override fun getOrientationConfig() = source.getOrientationConfig()
+    }
 
     /** Kamera kedua; dipakai bersama kamera utama. */
     val second = SecondCamera(context, { _state.value.selected }, { _state.value.lenses })
@@ -425,7 +443,8 @@ class CameraController @Inject constructor(
             } else {
                 b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
             }
-            fpsRange()?.let { b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
+            // Hanya kalau berbeda, mis. setelah pindah lensa: menggantinya memulai ulang kamera di sebagian HP.
+            fpsRange()?.takeIf { it != b.get(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE) }?.let { b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
             if (m.focus != null && st.minFocusDiopter > 0f) {
                 b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
                 b.set(CaptureRequest.LENS_FOCUS_DISTANCE, m.focus.coerceIn(0f, st.minFocusDiopter))
@@ -448,7 +467,7 @@ class CameraController @Inject constructor(
      * yang di sebagian HP hanya belasan fps atau kurang.
      */
     private fun fpsRange(): Range<Int>? = runCatching {
-        val chars = manager.getCameraCharacteristics(source.getCurrentCameraId())
+        val chars = manager.getCameraCharacteristics(_state.value.selected?.cameraId ?: source.getCurrentCameraId())
         val ranges = chars.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES).orEmpty()
         val shortest = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             ?.getOutputMinFrameDuration(SurfaceTexture::class.java, Size(targetSize.first, targetSize.second)) ?: 0L

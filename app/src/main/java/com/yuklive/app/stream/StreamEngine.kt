@@ -1304,6 +1304,7 @@ class StreamEngine @Inject constructor(
     private suspend fun awaitInputs(scene: Scene) {
         val keys = videosOf(scene).map { it.videoKey }.distinct()
         val start = SystemClock.elapsedRealtime()
+        val cameraOpening = SourceKind.Camera.name in keys && !cameraTexture.ready()
         // File pasti punya gambar kalau tidak rusak, jadi di HP yang lambat ditunggu lebih lama.
         fun waiting(item: VideoItem): Boolean {
             val file = item.source as? MediaControl
@@ -1311,6 +1312,8 @@ class StreamEngine @Inject constructor(
             return !item.texture.ready() && file?.failed != true && SystemClock.elapsedRealtime() - start < limit
         }
         while (keys.any { key -> videoItems[key]?.let(::waiting) == true }) delay(16)
+        // Kamera yang baru dibuka masih menyesuaikan terangnya; scene lama tetap tampil selama itu.
+        if (cameraOpening && cameraTexture.ready()) delay(CAMERA_SETTLE_MS)
     }
 
     /** Selama [move] berjalan, permintaan pindah scene lain menunggu. Sesudahnya input scene lama dimatikan. */
@@ -1647,9 +1650,9 @@ class StreamEngine @Inject constructor(
             s.changeVideoSource(blank)
             camera.aim()
             keepDrawing(s)
-            s.changeVideoSource(camera.source)
+            s.changeVideoSource(camera.output)
             // Kamera yang sudah mati tidak dihitung "berjalan", jadi pustaka tidak menyalakannya lagi.
-            if (!camera.source.isRunning()) camera.source.start(s.getGlInterface().surfaceTexture)
+            if (!camera.source.isRunning()) camera.output.start(s.getGlInterface().surfaceTexture)
             cameraTexture.expect()
             applyOrientation(s, SourceKind.Camera)
         }
@@ -1702,7 +1705,7 @@ class StreamEngine @Inject constructor(
 
     fun setMuted(muted: Boolean) = mixer.setMasterMuted(muted)
 
-    private fun sourceFor(kind: SourceKind): VideoSource = if (kind == SourceKind.Camera) camera.source.also { camera.aim() } else blank
+    private fun sourceFor(kind: SourceKind): VideoSource = if (kind == SourceKind.Camera) camera.output.also { camera.aim() } else blank
 
     // ---------------------------------------------------------------- Persiapan encoder
 
@@ -1797,7 +1800,11 @@ class StreamEngine @Inject constructor(
         val programKeys = programVideos.map { it.videoKey }.toSet()
         val hidden = (shown.flatMap(::videosOf).filter { !it.videoSource.isFile } + staged).filter { it.videoKey !in programKeys }
         val videos = programVideos + leaving + hidden
-        val hasCam = videos.any { it.videoSource == SourceKind.Camera }
+        // Kamera HP yang dipakai scene lain tetap menyala: membukanya lagi setiap scene-nya dipilih membuat gambarnya
+        // gelap lalu terlalu terang dulu. Kecuali HP-nya sudah terlalu panas.
+        val warm = if (_state.value.throttled || videos.any { it.videoSource == SourceKind.Camera }) null
+        else scenes.firstNotNullOfOrNull { s -> videosOf(s).firstOrNull { it.videoSource == SourceKind.Camera } }
+        val hasCam = warm != null || videos.any { it.videoSource == SourceKind.Camera }
         val wantMain = if (hasCam) SourceKind.Camera else SourceKind.ColorBar
         val s = stream
         if (s == null || preparedWith == null) {
@@ -1805,7 +1812,7 @@ class StreamEngine @Inject constructor(
             return
         }
         if (wantMain != _state.value.source) switchMain(wantMain)
-        val active = videos.distinctBy { it.videoKey }.filter {
+        val active = (videos + listOfNotNull(warm)).distinctBy { it.videoKey }.filter {
             (it.videoSource != SourceKind.Usb || it.usbSlot in uvc.ready.value) &&
                 (it.videoSource != SourceKind.Screen || screen.projection.value != null) &&
                 (it.videoSource != SourceKind.SecondCamera || camera.second.status.value != SecondStatus.Refused) &&
@@ -2643,6 +2650,7 @@ class StreamEngine @Inject constructor(
         const val MIX_TAIL_MS = 60L
         /** Batas menunggu input scene tujuan menyala sebelum scene-nya berganti. */
         const val STAGE_TIMEOUT_MS = 1_500L
+        const val CAMERA_SETTLE_MS = 600L
         const val FILE_WAIT_MS = 4_000L
         const val CAMERA_WAIT_MS = 5_000L
         const val REPLAY_FADE_MS = 250L
