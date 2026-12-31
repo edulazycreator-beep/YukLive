@@ -99,9 +99,8 @@ class BuiltInAiTest {
         val p = PriceList.parse(good)!!
         assertEquals(Price(25_000, 1.79, 29_000), p[Plan.Month])
         assertEquals(Price(199_000, 12.99), p[Plan.Year])
-        assertEquals(Price(Plan.Lifetime.rupiah, Plan.Lifetime.dollars), p[Plan.Lifetime])
+        assertEquals(Price(399_000, 24.99), p[Plan.Lifetime])
         listOf("", "<html>", "{}", good.replace("399000", "3"), good.replace("\"3\"", "\"4\""), good.replace("199000", "\"gratis\"")).forEach { assertNull(it, PriceList.parse(it)) }
         assertNull(PriceList.parse(good.replace("29000", "20000"))!!.getValue(Plan.Month).was)
-        assertEquals(Plan.Month.rupiah, PriceList.builtIn.getValue(Plan.Month).rupiah)
     }
 }

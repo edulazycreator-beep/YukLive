@@ -60,6 +60,7 @@ import com.yuklive.app.ui.components.bitrateLabel
 import com.yuklive.app.ui.theme.Dimens
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
+import com.yuklive.app.core.destination.DestinationRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -89,6 +90,7 @@ class DeviceTestViewModel @Inject constructor(
     private val tester: DeviceTester,
     private val engine: StreamEngine,
     private val settings: SettingsRepository,
+    private val destinations: DestinationRepository,
 ) : ViewModel() {
     val report: StateFlow<DeviceReport?> = tester.report
     val mode: StateFlow<TestMode> = tester.mode
@@ -113,7 +115,7 @@ class DeviceTestViewModel @Inject constructor(
         job = viewModelScope.launch {
             val report = tester.run(need) { step, part, sofar -> _run.value = TestRun(need, step, part, sofar) }
             val warm = tester.isWarm(engine.state.value.device)
-            _run.value = TestRun(need, TestStep.Internet, 1f, report, report.advice(settings.current(), warm, local = !need.internet))
+            _run.value = TestRun(need, TestStep.Internet, 1f, report, report.advice(settings.current(), warm, local = !need.internet, targets = destinations.current().targets.size.coerceAtLeast(1)))
         }
     }
 

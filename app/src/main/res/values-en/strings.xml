@@ -1144,7 +1144,7 @@
     <string name="license_how">After paying, you receive a code. Paste it in Redeem license. One code works on one phone.</string>
     <string name="license_compare">What you get</string>
     <string name="license_included">Included</string>
-    <string name="license_message">Hello, I want to buy an OPhoneLive license.\nPlan: %1$s (%2$s)\nPhone: %3$s\nVersion: %4$s</string>
+    <string name="license_message">Hello, I want to buy an OPhoneLive license.\nPlan: %1$s%2$s\nPhone: %3$s\nVersion: %4$s</string>
     <string name="license_message_active">Current license is valid until %1$s</string>
     <string name="license_row">%1$s plan</string>
     <string name="license_row_hint">See PRO features, prices, and redeem a code</string>
@@ -1299,4 +1299,18 @@
     <string name="camera_out_hint">Keep this screen open. Sending stops when you leave the app.</string>
     <string name="camera_out_leave">Stop sending?</string>
     <string name="camera_out_leave_body">This camera is sending video. Leaving will stop it.</string>
+    <string name="pro_multi">Stream to several platforms</string>
+    <string name="pro_multi_desc">The same stream to 3 platforms at once, such as YouTube, Facebook, and TikTok.</string>
+    <string name="multi_title">Several platforms at once</string>
+    <string name="multi_hint">Choose up to %1$d destinations, then press LIVE once.</string>
+    <string name="multi_count">%1$d of %2$d destinations chosen</string>
+    <string name="multi_upload">Needs about %1$d Mbps upload. If your internet is slower, lower the bitrate or choose fewer destinations.</string>
+    <string name="multi_live">Live</string>
+    <string name="multi_connecting">Connecting…</string>
+    <string name="multi_failed">Failed</string>
+    <string name="multi_retrying">%1$s disconnected, reconnecting. Other platforms keep going.</string>
+    <string name="msg_relay_live">%1$s connected</string>
+    <string name="msg_relay_failed">%1$s stopped: %2$s</string>
+    <string name="price_loading">Loading prices…</string>
+    <string name="price_offline">Prices appear once your phone is online.</string>
 </resources>

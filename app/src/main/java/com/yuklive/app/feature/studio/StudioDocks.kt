@@ -131,6 +131,8 @@ import com.yuklive.app.audio.AudioChannel
 import com.yuklive.app.audio.MixerState
 import com.yuklive.app.audio.SoundBoardState
 import com.yuklive.app.core.destination.DestinationState
+import com.yuklive.app.feature.destinations.MultiLive
+import kotlin.math.ceil
 import com.yuklive.app.core.device.NetworkUtils
 import com.yuklive.app.core.settings.SourceKind
 import com.yuklive.app.core.settings.StreamOrientation
@@ -960,6 +962,7 @@ fun ControlsPanel(
     studioMode: Boolean,
     onStudioMode: (Boolean) -> Unit,
     onSelectDestination: (String) -> Unit,
+    onMulti: (Boolean) -> Unit,
     onManageDestinations: () -> Unit,
     onUpdateSettings: ((StreamSettings) -> StreamSettings) -> Unit,
     onBitrate: (Int) -> Unit,
@@ -1099,12 +1102,19 @@ fun ControlsPanel(
                     ListRow(
                         title = d.name, subtitle = d.platform.displayName, enabled = !engine.isActive,
                         onClick = { onSelectDestination(d.id) },
-                        trailing = { PillToggle(d.id == destinations.selected?.id, { onSelectDestination(d.id) }, enabled = !engine.isActive) },
+                        trailing = { PillToggle(destinations.isOn(d), { onSelectDestination(d.id) }, enabled = !engine.isActive && destinations.canPick(d)) },
                     )
                 }
                 if (destinations.destinations.isNotEmpty()) HairlineDivider()
                 ListRow(stringResource(R.string.home_manage_destinations), showChevron = true, onClick = onManageDestinations)
             }
+            if (destinations.destinations.size > 1) Spacer(Modifier.height(Dimens.S1))
+            // Sisakan sepertiga upload untuk sinyal yang naik turun.
+            val senders = destinations.targets.size + if (s.dualOutput) 1 else 0
+            MultiLive(
+                destinations, onMulti, enabled = !engine.isActive,
+                uploadMbps = ceil(senders * (s.videoBitrateKbps + s.audioBitrateKbps) / 650f).toInt(),
+            )
 
             // Resolusi, orientasi, fps, dan codec hanya diatur di Pengaturan; di sini cukup ringkasannya.
             SectionHeader(stringResource(R.string.settings_section_video))

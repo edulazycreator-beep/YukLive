@@ -73,11 +73,11 @@ class RemoteControl @Inject constructor(
     private var thread: Thread? = null
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var destination: Destination? = null
+    private var targets: List<Destination> = emptyList()
     private val guess = Any()
 
     init {
-        scope.launch { destinations.state.collect { destination = it.selected } }
+        scope.launch { destinations.state.collect { targets = it.targets } }
     }
 
     fun start() {
@@ -183,7 +183,7 @@ class RemoteControl @Inject constructor(
             "/api/live" -> {
                 val active = engine.state.value.isActive
                 val on = q["on"]?.let { it == "1" } ?: !active
-                if (on && !active) destination?.let(engine::goLive) else if (!on && active) engine.endLive()
+                if (on && !active) engine.goLive(targets) else if (!on && active) engine.endLive()
             }
             "/api/rec" -> engine.toggleRecording()
             "/api/mute" -> mixer.setMasterMuted(!mixer.state.value.masterMuted)
@@ -217,7 +217,7 @@ class RemoteControl @Inject constructor(
         fun <T> list(items: Iterable<T>, build: JSONObject.(T) -> Unit) = JSONArray().apply { items.forEach { x -> put(JSONObject().apply { build(x) }) } }
         fun kind(l: OverlayLayer) = text.getString(if (l.type == LayerType.Video) SceneEditorViewModel.sourceName(l.videoSource) else SceneEditorViewModel.layerTypeName(l.type))
         return JSONObject()
-            .put("onAir", st.phase == StreamPhase.Live).put("live", st.isActive).put("recording", st.recording).put("ready", destination != null)
+            .put("onAir", st.phase == StreamPhase.Live).put("live", st.isActive).put("recording", st.recording).put("ready", targets.isNotEmpty())
             .put("elapsed", session.state.value.startedAtElapsed?.let { now - it } ?: 0L).put("recElapsed", st.recordStartedAt?.let { now - it } ?: 0L)
             .put("bitrate", stats.bitrateKbps).put("quality", stats.quality.name)
             .put("muted", sound.masterMuted).put("markers", if (st.isActive || st.recording) engine.markers.value.size else 0)

@@ -80,6 +80,8 @@ import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.Scene
 import com.yuklive.app.overlay.usbSlot
 import com.yuklive.app.stream.SessionSummary
+import com.yuklive.app.stream.RelayState
+import com.yuklive.app.stream.RelayStatus
 import com.yuklive.app.stream.StreamPhase
 import com.yuklive.app.stream.gl.Cutout
 import com.yuklive.app.ui.components.HairlineDivider
@@ -384,7 +386,8 @@ private fun StudioContent(
             isLive -> confirmEnd = true
             countdown > 0 -> countdown = 0
             target == null -> pickDestination = true
-            listOfNotNull(target, second).any { isLocalAddress(it.server) } -> withLocalNetwork { start(listOfNotNull(target, second).all { isLocalAddress(it.server) }) }
+            (destinations.targets + listOfNotNull(second)).any { isLocalAddress(it.server) } ->
+                withLocalNetwork { start((destinations.targets + listOfNotNull(second)).all { isLocalAddress(it.server) }) }
             else -> start(false)
         }
     }
@@ -544,7 +547,7 @@ private fun StudioContent(
                 )
             }
           }
-            Banners(vm, engine.phase, engine.problem, engine.online, isLive, engine.throttled, message, { message = null },
+            Banners(vm, engine.relays, engine.mainName, engine.phase, engine.problem, engine.online, isLive, engine.throttled, message, { message = null },
                 Modifier.align(Alignment.TopCenter).padding(Dimens.S1))
             if (prompter.visible) {
                 TeleprompterPanel(
@@ -604,7 +607,8 @@ private fun StudioContent(
         ControlsPanel(
             engine = engine, destinations = destinations, studioMode = studioMode,
             onStudioMode = scenes::setStudioMode,
-            onSelectDestination = vm::selectDestination,
+            onSelectDestination = vm::pickDestination,
+            onMulti = vm::setMulti,
             onManageDestinations = onOpenDestinations,
             onUpdateSettings = vm::updateSettings,
             onBitrate = vm::setLiveBitrate,
@@ -1112,6 +1116,8 @@ private val DECK_TYPES = arrayOf(
 @Composable
 private fun Banners(
     vm: StudioViewModel,
+    relays: List<RelayState>,
+    mainName: String,
     phase: StreamPhase,
     problem: String?,
     online: Boolean,
@@ -1127,10 +1133,14 @@ private fun Banners(
         if (phase is StreamPhase.Reconnecting) {
             StatusBanner(
                 if (phase.waitingNetwork) stringResource(R.string.studio_waiting_network)
+                else if (relays.any { it.status == RelayStatus.Live }) stringResource(R.string.multi_retrying, mainName)
                 else stringResource(R.string.studio_reconnecting, phase.secondsLeft, phase.attempt),
                 YukColors.Warning,
             )
             if (!phase.waitingNetwork) problem?.let { StatusBanner(it, YukColors.Warning) }
+        }
+        if (online) relays.filter { it.status == RelayStatus.Retrying }.forEach {
+            StatusBanner(stringResource(R.string.multi_retrying, it.name), YukColors.Warning)
         }
         if (!online && isLive) StatusBanner(stringResource(R.string.msg_network_lost), YukColors.Warning)
         if (weak && isLive && phase is StreamPhase.Live && online) StatusBanner(stringResource(R.string.studio_weak_connection), YukColors.Warning)

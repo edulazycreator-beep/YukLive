@@ -213,7 +213,10 @@ class StreamEngine @Inject constructor(
     private var previewView: ProgramView? = null
 
     private var plan = RoutePlan(listOf(""))
-    private var liveTo: Destination? = null
+    private var liveTo: List<Destination> = emptyList()
+    /** Tujuan utama sudah pernah tersambung di siaran ini. */
+    private var mainWasLive = false
+    private val relays = mutableListOf<Relay>()
     private var connectedAt = 0L
     private var shortLives = 0
     /** Berapa kali YouTube menutup sambungan karena key atau kanalnya. */
@@ -307,6 +310,7 @@ class StreamEngine @Inject constructor(
                 }
                 // Internet kembali saat menunggu: sambung ulang sekarang juga.
                 val ph = _state.value.phase
+                if (online) relays.forEach { it.networkBack() }
                 if (online && ph is StreamPhase.Reconnecting && ph.waitingNetwork) retryNow(ph.attempt)
             }
         }
@@ -848,14 +852,17 @@ class StreamEngine @Inject constructor(
 
     // ---------------------------------------------------------------- Live
 
-    fun goLive(destination: Destination) {
+    /** @param destinations yang pertama menjadi siaran utama; sisanya menerima salinannya. */
+    fun goLive(destinations: List<Destination>) {
+        val destination = destinations.firstOrNull() ?: return
         if (_state.value.isActive) return
         val s = ensureStream()
         val settings = _state.value.settings
         settleNow()
         if (preparedWith == null && !prepare(settings)) return
         plan = RoutePlan(destination.routes())
-        liveTo = destination
+        liveTo = destinations
+        mainWasLive = false
         connectedAt = 0L
         shortLives = 0
         refusals = 0
@@ -864,7 +871,7 @@ class StreamEngine @Inject constructor(
         reconnectAttempt = 0
         batteryWarned = false
         subtitles.resetTranscript()
-        _state.update { it.copy(phase = StreamPhase.Connecting, destinationName = destination.name, problem = null, youtubeRefused = null) }
+        _state.update { it.copy(phase = StreamPhase.Connecting, destinationName = destinations.joinToString { d -> d.name }, mainName = destination.name, relays = emptyList(), lostMain = null, problem = null, youtubeRefused = null) }
         _stats.value = StreamStats(targetBitrateKbps = settings.videoBitrateKbps)
         weakCount = 0
         if (_state.value.recording) earlierRecordMarkers = earlierRecordMarkers + _markers.value
@@ -873,7 +880,7 @@ class StreamEngine @Inject constructor(
             startedAt = System.currentTimeMillis()
             startedElapsed = SystemClock.elapsedRealtime()
             samples = 0; sumKbps = 0; minKbps = Int.MAX_VALUE; reconnects = 0; dropped = 0
-            this.destination = destination.name
+            this.destination = destinations.joinToString { it.name }
             active = true
         }
         bitrateAdapter.setMaxBitrate(settings.videoBitrateKbps * 1000)
@@ -888,6 +895,7 @@ class StreamEngine @Inject constructor(
             ensureOverlayFilter(s)
             compositor.warmUp()
             s.startStream(plan.current)
+            startRelays(s, destinations.drop(1), settings)
             // Tanpa encoder rekaman sendiri, rekaman yang sudah jalan mengikuti bitrate siaran.
             if (!s.splitRecord) s.setVideoBitrateOnFly(settings.videoBitrateKbps * 1000)
             if (settings.recordLocally && !s.isRecording) startRecording(s)
@@ -896,7 +904,8 @@ class StreamEngine @Inject constructor(
             if (settings.dualOutput) scope.launch {
                 val dest = destinationRepo.current().destinations.firstOrNull { it.id == settings.verticalDestinationId }
                 if (!_state.value.isActive) return@launch // siaran utama keburu berakhir
-                if (dest == null) message(R.string.msg_vertical_no_dest, UiMessage.Level.Warning)
+                // Satu stream key hanya bisa menerima satu siaran.
+                if (dest == null || destinations.any { it.id == dest.id }) message(R.string.msg_vertical_no_dest, UiMessage.Level.Warning)
                 else vertical.startStream(dest.routes(), settings, compositor.liveStartedAt ?: SystemClock.elapsedRealtime())
             }
         }.onFailure {
@@ -916,7 +925,7 @@ class StreamEngine @Inject constructor(
 
     /** Ulangi siaran dengan encoder yang lebih sederhana. @return false kalau sudah yang paling sederhana. */
     private fun saferEncoder(s: LiveStream): Boolean {
-        val to = liveTo ?: return false
+        val to = liveTo.ifEmpty { return false }
         if (encoderSafety >= 2) return false
         encoderSafety++
         message(if (encoderSafety == 1) R.string.msg_encoder_basic else R.string.msg_encoder_720, UiMessage.Level.Warning)
@@ -932,6 +941,7 @@ class StreamEngine @Inject constructor(
 
     /** Siaran tersambung dan jaringan lancar, tapi beberapa detik tidak ada gambar yang terkirim. */
     private fun watchEncoder(s: LiveStream, congested: Boolean) {
+        if (_state.value.lostMain != null) return
         val sent = runCatching { s.getStreamClient().getSentVideoFrames() }.getOrDefault(0L)
         val stuck = sent == sentFrames && !congested && _state.value.phase is StreamPhase.Live && _state.value.online
         sentFrames = sent
@@ -956,11 +966,89 @@ class StreamEngine @Inject constructor(
      * dikembalikan dulu, karena encoder memakai lagi nilai terakhirnya di sesi berikutnya.
      */
     private fun stopMainStream(s: LiveStream) {
+        stopRelays()
         val st = _state.value.settings
         runCatching { s.setVideoBitrateOnFly(st.videoBitrateKbps * 1000) }
         limitFps(s, (preparedSettings ?: st).fps)
         runCatching { if (s.isStreaming) gate.closing { s.stopStream() } }
         routeEncoders()
+    }
+
+    // ---------------------------------------------------------------- Beberapa platform sekaligus
+
+    private fun startRelays(s: LiveStream, more: List<Destination>, st: StreamSettings) {
+        val format = preparedSettings ?: st
+        more.forEach { d ->
+            val r = Relay(
+                d, h265 = format.codec == VideoCodecOption.H265, online = { _state.value.online },
+                needKey = { runCatching { s.requestKeyframe() } },
+                onBitrate = { b -> if (_state.value.lostMain != null) onBitrate(b) },
+                onChange = { scope.launch { relaysChanged() } },
+            )
+            relays += r
+            s.attach(r)
+            r.start(format.outputWidth, format.outputHeight, format.fps)
+        }
+        _state.update { it.copy(relays = relays.map { r -> r.state }) }
+    }
+
+    private fun stopRelays() {
+        stream?.detachRelays()
+        relays.forEach { it.stop() }
+        relays.clear()
+        _state.update { it.copy(relays = emptyList(), lostMain = null) }
+    }
+
+    private fun relaysChanged() {
+        if (userEnding || !_state.value.isActive || relays.isEmpty()) return
+        val before = _state.value.relays
+        val now = relays.map { it.state }
+        _state.update { it.copy(relays = now) }
+        now.forEachIndexed { i, r ->
+            if (r.status == before.getOrNull(i)?.status) return@forEachIndexed
+            when (r.status) {
+                RelayStatus.Live -> message(UiText.res(R.string.msg_relay_live, r.name), UiMessage.Level.Success)
+                RelayStatus.Failed -> message(UiText.res(R.string.msg_relay_failed, r.name, friendlyReason(r.problem, "")), UiMessage.Level.Error)
+                else -> Unit
+            }
+        }
+        if (now.any { it.status == RelayStatus.Live }) {
+            beginSession()
+            // Tujuan utama sudah menyerah: siarannya sekarang diwakili platform lain.
+            if (_state.value.lostMain != null) _state.update { it.copy(phase = StreamPhase.Live) }
+        }
+        if (_state.value.lostMain != null && now.none { it.status != RelayStatus.Failed }) {
+            val s = stream ?: return
+            userEnding = true
+            stopMainStream(s)
+            cleanupAfterEnd()
+            message(UiText.res(R.string.msg_connection_failed, friendlyReason(now.last().problem, "")), UiMessage.Level.Error)
+        }
+    }
+
+    /** Awal tayang: durasi, statistik, dan timer overlay. Sekali per siaran, dari platform mana pun yang tersambung dulu. */
+    private fun beginSession() {
+        if (liveSession.state.value.isLive) return
+        liveSession.start()
+        compositor.liveStartedAt = liveSession.state.value.startedAtElapsed ?: SystemClock.elapsedRealtime()
+        startStatsLoop()
+        message(R.string.msg_live_started, UiMessage.Level.Success)
+    }
+
+    /**
+     * Tujuan utama tidak bisa dilanjutkan. Kalau masih ada platform lain, siarannya diteruskan ke sana.
+     * @return false kalau tidak ada yang tersisa, jadi siarannya harus diakhiri.
+     */
+    private fun loseMain(s: LiveStream, problem: String): Boolean {
+        if (relays.none { it.alive }) return false
+        countdownJob?.cancel()
+        val name = liveTo.firstOrNull()?.name.orEmpty()
+        runCatching { s.dropMain() }
+        _state.update {
+            it.copy(lostMain = name, problem = null, phase = if (liveSession.state.value.isLive) StreamPhase.Live else StreamPhase.Connecting)
+        }
+        message(UiText.res(R.string.msg_relay_failed, name, problem), UiMessage.Level.Error)
+        return true
     }
 
     /** Beri gambar hanya ke encoder yang sedang diperlukan. */
@@ -980,6 +1068,7 @@ class StreamEngine @Inject constructor(
         VisionInput.slow = false
         // Output 9:16 selalu ikut berhenti, termasuk saat siaran utama gagal.
         vertical.stopStream()
+        stopRelays()
         finishSession()
         // Marker live sudah masuk ringkasan. Kalau rekaman masih jalan, marker berikutnya dihitung baru.
         _markers.value = emptyList()
@@ -2372,26 +2461,22 @@ class StreamEngine @Inject constructor(
             countdownJob?.cancel()
             // "Sambung ulang" hanya kalau sudah pernah tayang. Gagal di percobaan pertama lalu berhasil
             // tetap dihitung sebagai awal live (durasi, statistik, timer overlay).
-            val wasReconnect = liveSession.state.value.isLive
+            if (userEnding || _state.value.lostMain != null) return@launch
+            val wasReconnect = mainWasLive
+            mainWasLive = true
             reconnectAttempt = 0
             plan.connected()
             connectedAt = SystemClock.elapsedRealtime()
             silentSeconds = 0
             _state.update { it.copy(phase = StreamPhase.Live) }
-            if (!wasReconnect) {
-                liveSession.start()
-                compositor.liveStartedAt = liveSession.state.value.startedAtElapsed ?: SystemClock.elapsedRealtime()
-                startStatsLoop()
-                message(R.string.msg_live_started, UiMessage.Level.Success)
-            } else {
-                message(R.string.msg_reconnected, UiMessage.Level.Success)
-            }
+            beginSession()
+            if (wasReconnect) message(R.string.msg_reconnected, UiMessage.Level.Success)
         }
     }
 
     override fun onConnectionFailed(reason: String) {
         scope.launch {
-            if (userEnding || !_state.value.isActive) return@launch
+            if (userEnding || !_state.value.isActive || _state.value.lostMain != null) return@launch
             val s = stream ?: return@launch
             // Pustaka kadang melaporkan satu kegagalan dua kali.
             val now = SystemClock.elapsedRealtime()
@@ -2410,7 +2495,7 @@ class StreamEngine @Inject constructor(
             var problem = friendlyReason(reason)
             var changed = false
             // Belum pernah tayang di YouTube: cari tahu dulu apakah jaringannya, jalurnya, atau key-nya.
-            if (plan.routes.size > 1 && !liveSession.state.value.isLive) {
+            if (plan.routes.size > 1 && !mainWasLive) {
                 val p = plan
                 val seen = connectionTest.run(p.routes.map { it.substringBeforeLast('/') }).map { it.ms != null }
                 if (plan !== p || stream !== s || userEnding || !_state.value.isActive) return@launch
@@ -2418,11 +2503,13 @@ class StreamEngine @Inject constructor(
                     YoutubeVerdict.KeyRefused -> {
                         problem = context.getString(R.string.reason_youtube_key)
                         if (++refusals >= MAX_REFUSALS) {
-                            session.active = false
-                            userEnding = true
-                            stopMainStream(s)
-                            cleanupAfterEnd()
-                            val odd = liveTo?.let { !Ingest.looksLikeYoutubeKey(it.streamKey) } ?: false
+                            val odd = liveTo.firstOrNull()?.let { !Ingest.looksLikeYoutubeKey(it.streamKey) } ?: false
+                            if (!loseMain(s, problem)) {
+                                session.active = false
+                                userEnding = true
+                                stopMainStream(s)
+                                cleanupAfterEnd()
+                            }
                             _state.update { it.copy(youtubeRefused = odd) }
                             return@launch
                         }
@@ -2440,7 +2527,7 @@ class StreamEngine @Inject constructor(
             val canRetry = runCatching { s.getStreamClient().reTry(RETRY_DELAY_MS, reason, plan.current) }.getOrDefault(false)
             if (canRetry) {
                 startCountdown(reconnectAttempt)
-            } else {
+            } else if (!loseMain(s, problem)) {
                 stopMainStream(s)
                 cleanupAfterEnd()
                 message(UiText.res(R.string.msg_connection_failed, problem), UiMessage.Level.Error)
@@ -2455,6 +2542,7 @@ class StreamEngine @Inject constructor(
     override fun onAuthError() {
         scope.launch {
             val s = stream ?: return@launch
+            if (_state.value.lostMain != null || loseMain(s, context.getString(R.string.msg_auth_error))) return@launch
             userEnding = true
             stopMainStream(s)
             cleanupAfterEnd()
@@ -2465,20 +2553,28 @@ class StreamEngine @Inject constructor(
     override fun onAuthSuccess() {}
 
     override fun onNewBitrate(bitrate: Long) {
+        if (_state.value.lostMain == null) onBitrate(bitrate)
+    }
+
+    private fun onBitrate(bitrate: Long) {
         val s = stream ?: return
         _stats.update { it.copy(bitrateKbps = (bitrate / 1000).toInt()) }
         val st = _state.value
         if (st.settings.adaptiveBitrate && !st.throttled && st.phase == StreamPhase.Live) {
-            val congested = runCatching { s.getStreamClient().hasCongestion() }.getOrDefault(false)
+            val congested = crowded(s)
             bitrateAdapter.adaptBitrate(bitrate, congested)
         }
     }
+
+    /** Antrean kirim menumpuk di salah satu platform. Semuanya berbagi upload yang sama. */
+    private fun crowded(s: LiveStream): Boolean =
+        (_state.value.lostMain == null && runCatching { s.getStreamClient().hasCongestion() }.getOrDefault(false)) || relays.any { it.congested }
 
     private fun retryNow(attempt: Int) {
         val s = stream ?: return
         if (userEnding || !_state.value.isActive) return
         val ok = runCatching { s.getStreamClient().reTry(500, "network back", plan.current) }.getOrDefault(false)
-        if (ok) startCountdown(attempt) else {
+        if (ok) startCountdown(attempt) else if (!loseMain(s, context.getString(R.string.reason_closed))) {
             stopMainStream(s)
             cleanupAfterEnd()
             message(UiText.res(R.string.msg_connection_failed, context.getString(R.string.reason_closed)), UiMessage.Level.Error)
@@ -2582,7 +2678,7 @@ class StreamEngine @Inject constructor(
             while (isActive) {
                 val s = stream ?: break
                 val dropped = runCatching { s.getStreamClient().getDroppedVideoFrames() }.getOrDefault(0L)
-                val congested = runCatching { s.getStreamClient().hasCongestion() }.getOrDefault(false)
+                val congested = crowded(s)
                 watchEncoder(s, congested)
                 _stats.update { st ->
                     val target = max(1, st.targetBitrateKbps)
@@ -2611,12 +2707,12 @@ class StreamEngine @Inject constructor(
         }
     }
 
-    private fun friendlyReason(reason: String): String {
+    private fun friendlyReason(reason: String, route: String = plan.current): String {
         val r = reason.lowercase()
         val refusedKey = "badname" in r || "rejected" in r || "publish.failed" in r
         return when {
             // YouTube menerima sambungan apa saja, lalu memutusnya kalau key-nya salah atau kanalnya belum boleh live.
-            Ingest.isYoutube(plan.current) && (refusedKey || shortLives >= 2) -> context.getString(R.string.reason_youtube_key)
+            Ingest.isYoutube(route) && (refusedKey || shortLives >= 2) -> context.getString(R.string.reason_youtube_key)
             refusedKey -> context.getString(R.string.reason_key)
             "timeout" in r || "timed out" in r -> context.getString(R.string.reason_timeout)
             "refused" in r -> context.getString(R.string.reason_refused)

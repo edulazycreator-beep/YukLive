@@ -179,8 +179,6 @@ private fun NewAddress(onAdd: (Destination) -> Unit) {
     )
 }
 
-internal val Destination.isRtmp: Boolean get() = server.trim().let { it.startsWith("rtmp://", true) || it.startsWith("rtmps://", true) }
-
 internal fun outputColor(o: OutputLink) = when (o.status) {
     OutputStatus.On -> YukColors.Live
     OutputStatus.Off -> YukColors.TextSecondary

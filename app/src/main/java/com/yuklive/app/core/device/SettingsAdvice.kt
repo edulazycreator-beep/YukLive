@@ -50,14 +50,15 @@ data class SettingsAdvice(
  * dicari yang terbaik di bawahnya. Selalu ada cadangan tenaga, karena preview, kamera, dan overlay juga memakai HP, dan
  * encoder yang bekerja santai tidak cepat panas.
  * @param warm HP sudah hangat sebelum live dimulai.
+ * @param targets berapa platform yang dituju sekaligus; semuanya berbagi upload yang sama.
  * @param local tujuannya di jaringan sendiri, jadi internet memang tidak diukur.
  */
-fun DeviceReport.advice(s: StreamSettings, warm: Boolean, local: Boolean = false): SettingsAdvice {
+fun DeviceReport.advice(s: StreamSettings, warm: Boolean, local: Boolean = false, targets: Int = 1): SettingsAdvice {
     // Satu untuk siaran, lalu masing-masing satu lagi untuk output kedua dan rekaman bersih.
     val streams = 1 + (if (s.dualOutput) 1 else 0) + (if (s.cleanRecord) 1 else 0)
     // Tes yang gagal bukan bukti HP-nya lemah.
     fun eases(r: Resolution, fps: Int, margin: Float = if (warm) 3f else 2f) = !measured || speed(r) >= fps * streams * margin
-    val net = uploadKbps?.let { (it * 0.65f / (if (s.dualOutput) 2 else 1) - s.audioBitrateKbps).toInt() }
+    val net = uploadKbps?.let { (it * 0.65f / (targets + if (s.dualOutput) 1 else 0) - s.audioBitrateKbps).toInt() }
     fun carries(r: Resolution, fps: Int) = net == null || net >= leastBitrate(r, fps)
 
     val fhd = Resolution.FHD1080

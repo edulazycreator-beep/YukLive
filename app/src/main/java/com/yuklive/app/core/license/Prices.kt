@@ -22,24 +22,30 @@ data class Price(val rupiah: Int, val dollars: Double, val was: Int? = null)
 
 /**
  * Harga yang tampil di layar Lisensi. Bisa diubah di server tanpa memperbarui aplikasi: online, lalu yang terakhir
- * tersimpan, lalu harga bawaan di [Plan]. Hanya harga yang dibaca dari internet; lama paket, nomor penjual, dan kunci
+ * tersimpan. Sebelum pernah tersambung harganya tidak ditampilkan (null), supaya tidak ada harga lama. Hanya harga yang dibaca dari internet; lama paket, nomor penjual, dan kunci
  * publik tetap di aplikasi, jadi berkas yang diubah orang lain tidak bisa mengalihkan pembayaran.
  */
 @Singleton
 class PriceList @Inject constructor(@ApplicationContext context: Context) {
     private val prefs = context.getSharedPreferences("prices", Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val _prices = MutableStateFlow(prefs.getString(KEY, null)?.let(::parse) ?: builtIn)
-    val prices: StateFlow<Map<Plan, Price>> = _prices.asStateFlow()
+    private val _prices = MutableStateFlow(prefs.getString(KEY, null)?.let(::parse))
+    val prices: StateFlow<Map<Plan, Price>?> = _prices.asStateFlow()
     @Volatile private var asking = false
+
+    private val _failed = MutableStateFlow(false)
+    /** Pengambilan terakhir gagal, biasanya karena tidak ada internet. */
+    val failed: StateFlow<Boolean> = _failed.asStateFlow()
 
     fun refresh() {
         if (!BuiltInAi.offered || asking) return
         asking = true
         scope.launch {
             try {
-                val body = runCatching { read("$AI_SERVER/v1/prices") }.getOrNull() ?: return@launch
-                val fresh = parse(body) ?: return@launch
+                val body = runCatching { read("$AI_SERVER/v1/prices") }.getOrNull()
+                val fresh = body?.let(::parse)
+                _failed.value = fresh == null
+                if (fresh == null) return@launch
                 prefs.edit().putString(KEY, body).apply()
                 _prices.value = fresh
             } finally {
@@ -63,8 +69,6 @@ class PriceList @Inject constructor(@ApplicationContext context: Context) {
 
     companion object {
         private const val KEY = "last"
-
-        val builtIn: Map<Plan, Price> = Plan.Paid.associateWith { Price(it.rupiah, it.dollars) }
 
         /** @return null kalau ada harga yang kurang atau tidak masuk akal; semuanya diabaikan, bukan sebagian. */
         fun parse(body: String): Map<Plan, Price>? = runCatching {

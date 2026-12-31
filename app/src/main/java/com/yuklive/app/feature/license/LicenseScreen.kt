@@ -71,6 +71,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 29000 → "Rp29.000" */
@@ -111,7 +112,15 @@ fun LicenseScreen(onBack: () -> Unit) {
     val state by license.state.collectAsStateWithLifecycle()
     val prices by license.prices.prices.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    LaunchedEffect(license) { license.prices.refresh() }
+    val noPrices by license.prices.failed.collectAsStateWithLifecycle()
+    LaunchedEffect(license, prices == null) {
+        license.prices.refresh()
+        // Belum pernah tersambung: dicoba terus selama layar ini terbuka, jadi harganya muncul begitu ada internet.
+        while (prices == null) {
+            delay(5_000)
+            license.prices.refresh()
+        }
+    }
     var picked by rememberSaveable { mutableStateOf(Plan.Year) }
     var redeeming by remember { mutableStateOf(false) }
     var promo by remember { mutableStateOf(false) }
@@ -138,7 +147,8 @@ fun LicenseScreen(onBack: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
                     Plan.Paid.forEach { p -> PlanRow(p, prices, p == picked) { picked = p } }
                 }
-                SellerButtons { order(context, picked, prices.getValue(picked), state) }
+                if (prices == null) StatusBanner(stringResource(if (noPrices) R.string.price_offline else R.string.price_loading), if (noPrices) YukColors.Warning else YukColors.TextSecondary)
+                SellerButtons { order(context, picked, prices?.get(picked), state) }
                 PillButton(
                     stringResource(R.string.license_redeem), onClick = { redeeming = true }, variant = PillVariant.Secondary, modifier = Modifier.fillMaxWidth(),
                     icon = Icons.Outlined.Redeem,
@@ -161,9 +171,10 @@ fun LicenseScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun PlanRow(p: Plan, prices: Map<Plan, Price>, on: Boolean, onPick: () -> Unit) {
-    val price = prices.getValue(p)
-    val saved = 100 - (price.rupiah * 100L / (prices.getValue(Plan.Month).rupiah * 12L)).toInt()
+private fun PlanRow(p: Plan, prices: Map<Plan, Price>?, on: Boolean, onPick: () -> Unit) {
+    val price = prices?.get(p)
+    val month = prices?.get(Plan.Month)
+    val saved = if (price != null && month != null) 100 - (price.rupiah * 100L / (month.rupiah * 12L)).toInt() else 0
     Row(
         Modifier.fillMaxWidth().background(YukColors.Surface).border(if (on) 2.dp else 1.dp, if (on) YukColors.Accent else YukColors.Border)
             .selectable(on, role = Role.RadioButton, onClick = onPick).padding(Dimens.S2),
@@ -185,6 +196,7 @@ private fun PlanRow(p: Plan, prices: Map<Plan, Price>, on: Boolean, onPick: () -
                 style = YukType.BodySmall, color = if (p == Plan.Year) YukColors.AccentSoft else YukColors.TextSecondary,
             )
         }
+        if (price == null) return@Row
         Spacer(Modifier.width(Dimens.S1))
         Column(horizontalAlignment = Alignment.End) {
             price.was?.let {
@@ -301,7 +313,7 @@ fun paste(context: Context): String? =
     (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()?.ifEmpty { null }
 
 /** Pesan untuk penjual, sudah berisi paket dan jenis HP-nya. */
-private fun order(context: Context, plan: Plan, price: Price, state: LicenseState): String = context.getString(
-    R.string.license_message, context.getString(plan.label), money(price.rupiah, price.dollars),
+private fun order(context: Context, plan: Plan, price: Price?, state: LicenseState): String = context.getString(
+    R.string.license_message, context.getString(plan.label), price?.let { " (" + money(it.rupiah, it.dollars) + ")" }.orEmpty(),
     "${Build.MANUFACTURER} ${Build.MODEL}", BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")",
 ) + (state.lastDay?.let { "\n" + context.getString(R.string.license_message_active, dateOf(it)) } ?: "")

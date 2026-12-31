@@ -61,6 +61,27 @@ class LiveStream(
     var onStreamVideo: ((ByteBuffer, MediaCodec.BufferInfo) -> Unit)? = null
     var onStreamVideoInfo: ((ByteBuffer, ByteBuffer?, ByteBuffer?) -> Unit)? = null
 
+    // ---------------------------------------------------------------- Beberapa platform sekaligus
+
+    @Volatile private var relays: List<Relay> = emptyList()
+    private var audioInfo: Pair<Int, Boolean>? = null
+
+    /** Ikut kirim siaran ini lewat [r]. Panggil setelah startStream. */
+    fun attach(r: Relay) {
+        audioInfo?.let { (rate, stereo) -> r.audioInfo(rate, stereo) }
+        synchronized(this) {
+            videoInfo?.let { (sps, pps, vps) -> r.videoInfo(sps.duplicate(), pps?.duplicate(), vps?.duplicate()) }
+            relays = relays + r
+        }
+    }
+
+    fun detachRelays() {
+        relays = emptyList()
+    }
+
+    /** Lepaskan tujuan utama saja; encoder dan platform lain tetap jalan. */
+    fun dropMain() = stopStreamImp()
+
     // ---------------------------------------------------------------- Pembagian gambar ke encoder
 
     private var streamFed = true
@@ -132,6 +153,8 @@ class LiveStream(
     }
 
     override fun onAudioInfoImp(sampleRate: Int, isStereo: Boolean) {
+        audioInfo = sampleRate to isStereo
+        relays.forEach { it.audioInfo(sampleRate, isStereo) }
         rtmp.setAudioInfo(sampleRate, isStereo)
         rtsp.setAudioInfo(sampleRate, isStereo)
         srt.setAudioInfo(sampleRate, isStereo)
@@ -204,7 +227,10 @@ class LiveStream(
 
     override fun onVideoInfoImp(sps: ByteBuffer, pps: ByteBuffer?, vps: ByteBuffer?) {
         onStreamVideoInfo?.invoke(sps.duplicate(), pps?.duplicate(), vps?.duplicate())
-        videoInfo = Triple(sps.copy(), pps?.copy(), vps?.copy())
+        synchronized(this) {
+            videoInfo = Triple(sps.copy(), pps?.copy(), vps?.copy())
+            relays.forEach { it.videoInfo(sps.duplicate(), pps?.duplicate(), vps?.duplicate()) }
+        }
         rtmp.setVideoInfo(sps, pps, vps)
         rtsp.setVideoInfo(sps, pps, vps)
         srt.setVideoInfo(sps, pps, vps)
@@ -213,6 +239,7 @@ class LiveStream(
 
     override fun getVideoDataImp(videoBuffer: ByteBuffer, info: MediaCodec.BufferInfo) {
         onStreamVideo?.invoke(videoBuffer, info)
+        relays.forEach { it.video(videoBuffer.duplicate(), info) }
         when (protocol) {
             Protocol.Rtmp -> rtmp.sendVideo(videoBuffer, info)
             Protocol.Rtsp -> rtsp.sendVideo(videoBuffer, info)
@@ -223,6 +250,7 @@ class LiveStream(
     }
 
     override fun getAudioDataImp(audioBuffer: ByteBuffer, info: MediaCodec.BufferInfo) {
+        relays.forEach { it.audio(audioBuffer.duplicate(), info) }
         when (protocol) {
             Protocol.Rtmp -> rtmp.sendAudio(audioBuffer, info)
             Protocol.Rtsp -> rtsp.sendAudio(audioBuffer, info)

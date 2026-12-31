@@ -58,6 +58,12 @@ data class EngineState(
     val settings: StreamSettings = StreamSettings(),
     val throttled: Boolean = false,
     val destinationName: String? = null,
+    /** Tujuan utama saja; [destinationName] memuat semuanya. */
+    val mainName: String = "",
+    /** Platform tambahan saat live ke beberapa platform. */
+    val relays: List<RelayState> = emptyList(),
+    /** Nama tujuan utama yang gagal, padahal platform lain masih jalan. */
+    val lostMain: String? = null,
     /** Kenapa siaran terputus atau belum tersambung; tampil selama menyambung ulang. */
     val problem: String? = null,
     /** YouTube menutup siaran padahal jaringannya baik; nilainya true kalau bentuk stream key-nya juga janggal. */

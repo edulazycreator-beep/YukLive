@@ -179,8 +179,8 @@ class StudioViewModel @Inject constructor(
 
     /** @return false kalau belum ada tujuan stream (UI menampilkan pemilih). */
     fun goLive(): Boolean {
-        val dest = destinationState.value.selected ?: return false
-        engine.goLive(dest)
+        val to = destinationState.value.targets.ifEmpty { return false }
+        engine.goLive(to)
         return true
     }
 
@@ -214,13 +214,20 @@ class StudioViewModel @Inject constructor(
     }
 
     /** @param then dijalankan setelah tujuannya benar-benar terpilih. */
-    fun selectDestination(id: String, then: (() -> Unit)? = null) {
+    fun selectDestination(id: String, then: () -> Unit) {
         viewModelScope.launch {
             destinations.select(id)
-            if (then == null) return@launch
             destinationState.first { it.selected?.id == id }
             then()
         }
+    }
+
+    fun pickDestination(id: String) {
+        viewModelScope.launch { destinations.pick(id) }
+    }
+
+    fun setMulti(on: Boolean) {
+        viewModelScope.launch { destinations.setMulti(on) }
     }
 
     // ---------------------------------------------------------------- Kontrol

@@ -91,9 +91,8 @@ class HomeViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DestinationState())
 
     fun selectDestination(id: String) {
-        viewModelScope.launch { destinations.select(id) }
+        viewModelScope.launch { destinations.pick(id) }
     }
-
 }
 
 @Composable
@@ -204,7 +203,7 @@ fun HomeScreen(
             RowGroup {
                 ReadyRow(
                     stringResource(R.string.home_ready_destination),
-                    dests.selected?.name ?: stringResource(R.string.home_ready_destination_none),
+                    dests.targets.joinToString { it.name }.ifEmpty { stringResource(R.string.home_ready_destination_none) },
                     if (dests.selected != null) YukColors.Success else YukColors.Warning,
                 )
                 HairlineDivider()
@@ -245,7 +244,7 @@ fun HomeScreen(
                         subtitle = "${d.platform.displayName} · ${d.platform.protocolLabel}",
                         onClick = { viewModel.selectDestination(d.id) },
                         trailing = {
-                            if (d.id == dests.selected?.id) YukLabel(stringResource(R.string.home_selected), color = YukColors.Success)
+                            if (dests.isOn(d)) YukLabel(stringResource(R.string.home_selected), color = YukColors.Success)
                         },
                     )
                 }

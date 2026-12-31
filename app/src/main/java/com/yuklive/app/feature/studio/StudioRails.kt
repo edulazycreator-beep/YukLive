@@ -55,6 +55,8 @@ import com.yuklive.app.R
 import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.stream.EngineState
 import com.yuklive.app.stream.NetworkQuality
+import androidx.compose.ui.text.style.TextOverflow
+import com.yuklive.app.stream.RelayStatus
 import com.yuklive.app.stream.StreamPhase
 import com.yuklive.app.stream.StreamStats
 import com.yuklive.app.stream.gl.PreviewPerf
@@ -188,7 +190,22 @@ private fun qualityColor(q: NetworkQuality): Color = when (q) {
 private fun StatusDetails(engine: EngineState, stats: StreamStats, perf: PreviewPerf, elapsedMs: Long) {
     val rows = buildList {
         if (engine.isActive) {
-            add(Triple(stringResource(R.string.session_destination), engine.destinationName.orEmpty(), YukColors.TextPrimary))
+            if (engine.relays.isEmpty()) add(Triple(stringResource(R.string.session_destination), engine.destinationName.orEmpty(), YukColors.TextPrimary))
+            else {
+                val (state, tint) = when {
+                    engine.lostMain != null -> R.string.multi_failed to YukColors.Live
+                    engine.phase == StreamPhase.Live -> R.string.multi_live to YukColors.Success
+                    else -> R.string.multi_connecting to YukColors.Warning
+                }
+                add(Triple(engine.mainName, stringResource(state), tint))
+                engine.relays.forEach { r ->
+                    add(when (r.status) {
+                        RelayStatus.Live -> Triple(r.name, stringResource(R.string.multi_live), YukColors.Success)
+                        RelayStatus.Failed -> Triple(r.name, stringResource(R.string.multi_failed), YukColors.Live)
+                        else -> Triple(r.name, stringResource(R.string.multi_connecting), YukColors.Warning)
+                    })
+                }
+            }
             add(Triple(stringResource(R.string.session_duration), formatDuration(elapsedMs), YukColors.TextPrimary))
             add(Triple(stringResource(R.string.detail_sent), stringResource(R.string.studio_bitrate_value, stats.bitrateKbps), qualityColor(stats.quality)))
             add(Triple(stringResource(R.string.detail_target), stringResource(R.string.studio_bitrate_value, stats.targetBitrateKbps), YukColors.TextPrimary))
@@ -207,7 +224,7 @@ private fun StatusDetails(engine: EngineState, stats: StreamStats, perf: Preview
     Column(Modifier.widthIn(min = 232.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         rows.forEach { (k, v, c) ->
             Row(Modifier.fillMaxWidth()) {
-                Text(k, style = YukType.BodySmall, color = YukColors.TextSecondary, modifier = Modifier.width(104.dp))
+                Text(k, style = YukType.BodySmall, color = YukColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(104.dp))
                 Text(v, style = YukType.BodySmall, color = c, maxLines = 1)
             }
         }

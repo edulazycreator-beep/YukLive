@@ -1147,7 +1147,7 @@
     <string name="license_how">Setelah membayar, kamu menerima kode. Tempel di Tukarkan lisensi. Satu kode untuk satu HP.</string>
     <string name="license_compare">Isi paket</string>
     <string name="license_included">Termasuk</string>
-    <string name="license_message">Halo, saya mau beli lisensi OPhoneLive.\nPaket: %1$s (%2$s)\nHP: %3$s\nVersi: %4$s</string>
+    <string name="license_message">Halo, saya mau beli lisensi OPhoneLive.\nPaket: %1$s%2$s\nHP: %3$s\nVersi: %4$s</string>
     <string name="license_message_active">Lisensi sekarang berlaku sampai %1$s</string>
     <string name="license_row">Paket %1$s</string>
     <string name="license_row_hint">Lihat fitur PRO, harga, dan tukarkan kode</string>
@@ -1302,4 +1302,18 @@
     <string name="camera_out_hint">Biarkan layar ini terbuka. Kiriman berhenti kalau aplikasinya ditinggalkan.</string>
     <string name="camera_out_leave">Hentikan kiriman?</string>
     <string name="camera_out_leave_body">Kamera ini sedang mengirim gambar. Keluar akan menghentikannya.</string>
+    <string name="pro_multi">Live ke beberapa platform</string>
+    <string name="pro_multi_desc">Siaran yang sama ke 3 platform sekaligus, misalnya YouTube, Facebook, dan TikTok.</string>
+    <string name="multi_title">Beberapa platform sekaligus</string>
+    <string name="multi_hint">Pilih sampai %1$d tujuan, lalu tekan LIVE sekali.</string>
+    <string name="multi_count">%1$d dari %2$d tujuan dipilih</string>
+    <string name="multi_upload">Butuh upload sekitar %1$d Mbps. Kalau internetnya kurang, turunkan bitrate atau kurangi tujuannya.</string>
+    <string name="multi_live">Tayang</string>
+    <string name="multi_connecting">Menyambung…</string>
+    <string name="multi_failed">Gagal</string>
+    <string name="multi_retrying">%1$s terputus, menyambung lagi. Platform lain tetap jalan.</string>
+    <string name="msg_relay_live">%1$s tersambung</string>
+    <string name="msg_relay_failed">%1$s berhenti: %2$s</string>
+    <string name="price_loading">Memuat harga…</string>
+    <string name="price_offline">Harga tampil setelah HP tersambung ke internet.</string>
 </resources>

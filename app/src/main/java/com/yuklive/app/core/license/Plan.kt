@@ -4,15 +4,15 @@ import com.yuklive.app.core.settings.SourceKind
 import com.yuklive.app.R
 
 /**
- * Paket lisensi. Harga di sini hanya bawaan; yang tampil bisa diubah di server, lihat [PriceList].
+ * Paket lisensi. Harganya hanya ada di server, lihat [PriceList].
  * @param id nomor paket di dalam kode lisensi; jangan diubah setelah ada yang terjual.
  * @param days lama berlaku; 0 = tanpa batas waktu.
  */
-enum class Plan(val id: Int, val days: Int, val rupiah: Int, val dollars: Double, val label: Int) {
-    Free(0, 0, 0, 0.0, R.string.plan_free),
-    Month(1, 30, 29_000, 1.99, R.string.plan_month),
-    Year(2, 365, 199_000, 12.99, R.string.plan_year),
-    Lifetime(3, 0, 399_000, 24.99, R.string.plan_lifetime);
+enum class Plan(val id: Int, val days: Int, val label: Int) {
+    Free(0, 0, R.string.plan_free),
+    Month(1, 30, R.string.plan_month),
+    Year(2, 365, R.string.plan_year),
+    Lifetime(3, 0, R.string.plan_lifetime);
 
     companion object {
         val Paid = listOf(Month, Year, Lifetime)
@@ -22,6 +22,8 @@ enum class Plan(val id: Int, val days: Int, val rupiah: Int, val dollars: Double
 
 /** Fitur yang memerlukan lisensi. Semua yang lain terbuka di paket Gratis. */
 enum class ProFeature(val label: Int, val description: Int) {
+    /** Live ke beberapa platform pada saat yang sama. */
+    Multi(R.string.pro_multi, R.string.pro_multi_desc),
     Both(R.string.pro_both, R.string.pro_both_desc),
     Uhd(R.string.pro_uhd, R.string.pro_uhd_desc),
     Ndi(R.string.pro_ndi, R.string.pro_ndi_desc),

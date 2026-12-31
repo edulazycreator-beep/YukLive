@@ -49,6 +49,8 @@ data class Destination(
     fun routes(): List<String> =
         if (server.trim().startsWith("srt://", ignoreCase = true)) listOf(endpoint()) else Ingest.routes(server, streamKey)
 
+    val isRtmp: Boolean get() = server.trim().let { it.startsWith("rtmp://", true) || it.startsWith("rtmps://", true) }
+
     fun validate(): DestinationError? {
         val s = server.trim()
         return when {

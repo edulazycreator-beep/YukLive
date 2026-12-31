@@ -86,7 +86,8 @@ class DestinationsViewModel @Inject constructor(
 
     fun save(d: Destination) = viewModelScope.launch { repo.save(d) }
     fun delete(id: String) = viewModelScope.launch { repo.delete(id) }
-    fun select(id: String) = viewModelScope.launch { repo.select(id) }
+    fun pick(id: String) = viewModelScope.launch { repo.pick(id) }
+    fun setMulti(on: Boolean) = viewModelScope.launch { repo.setMulti(on) }
 
     // ---------------------------------------------------------------- YouTube
 
@@ -169,18 +170,20 @@ fun DestinationsScreen(onBack: () -> Unit, viewModel: DestinationsViewModel = hi
                         ListRow(
                             title = d.name,
                             subtitle = "${d.platform.displayName} · ${d.platform.protocolLabel} · ${maskKey(d.streamKey)}",
-                            onClick = { viewModel.select(d.id) },
+                            onClick = { viewModel.pick(d.id) },
                             trailing = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     IconAction(Icons.Outlined.Edit, stringResource(R.string.action_edit)) { editing = d }
                                     IconAction(Icons.Outlined.Delete, stringResource(R.string.action_delete)) { confirmDelete = d }
-                                    PillToggle(d.id == state.selected?.id, { viewModel.select(d.id) })
+                                    PillToggle(state.isOn(d), { viewModel.pick(d.id) }, enabled = state.canPick(d))
                                 }
                             },
                         )
                     }
                 }
             }
+            if (state.destinations.size > 1) Spacer(Modifier.height(Dimens.S2))
+            MultiLive(state, { viewModel.setMulti(it) })
             Spacer(Modifier.height(Dimens.S2))
             PillButton(
                 text = stringResource(R.string.home_destinations_add),
