@@ -3,3 +3,12 @@
 2026/12/31 01:57:41 INF configuration loaded from /tmp/mtx/c.yml
 2026/12/31 01:57:41 INF [RTMP] started with listener on :1935 (TCP/RTMP)
 2026/12/31 02:00:11 INF [RTMP] [conn 127.0.0.1:54756] opened
+2026/12/31 02:00:14 INF [path live2/ubah] [recorder] recording 2 tracks (H264, MPEG-4 Audio)
+2026/12/31 02:00:14 INF [path live2/ubah] stream is available and online, 2 tracks (H264, MPEG-4 Audio)
+2026/12/31 02:00:14 INF [RTMP] [conn 127.0.0.1:54756] is publishing to path 'live2/ubah'
+2026/12/31 02:00:14 WAR [path live2/ubah] [recorder] sample of track 1 received too late, discarding
+2026/12/31 02:00:14 WAR [path live2/ubah] [recorder] sample of track 1 received too late, discarding
+2026/12/31 02:00:14 WAR [path live2/ubah] [recorder] sample of track 1 received too late, discarding
+2026/12/31 02:00:14 WAR [path live2/ubah] [recorder] sample of track 1 received too late, discarding
+2026/12/31 02:00:14 INF [path live2/ubah] [recorder] recording stopped
+2026/12/31 02:00:14 INF [RTMP] [conn 127.0.0.1:54756] closed: stream unpublished

@@ -23,3 +23,14 @@
 12-31 01:59:58.381 E/CEKHP   ( 4655): UBAH mutu: gambar ADA
 12-31 02:00:10.095 E/CEKHP   ( 4655): UBAH bitrate: sebelum=8000 selama diubah=8000 sesudah=4900 gambar ADA
 12-31 02:00:11.961 E/CEKHP   ( 4655): UBAH live tepat setelah bitrate diganti: dipakai=5500 tersambung=true
+12-31 02:00:26.130 E/CEKHP   ( 4655): UBAH setelah live: gambar ADA
+12-31 02:00:34.190 E/CEKHP   ( 4655): UBAH dua output: gambar ADA
+12-31 02:00:44.044 E/CEKHP   ( 4655): UBAH arah: gambar ADA
+12-31 02:00:44.044 E/CEKHP   ( 4655): UBAH putaran 0
+12-31 02:00:49.790 E/CEKHP   ( 4655): UBAH putaran 1
+12-31 02:00:55.477 E/CEKHP   ( 4655): UBAH putaran 2
+12-31 02:01:01.060 E/CEKHP   ( 4655): UBAH putaran 3
+12-31 02:01:07.345 E/CEKHP   ( 4655): UBAH putaran 4
+12-31 02:01:13.835 E/CEKHP   ( 4655): UBAH putaran 5
+12-31 02:01:20.160 E/CEKHP   ( 4655): UBAH putaran 6
+12-31 02:01:26.707 E/CEKHP   ( 4655): UBAH putaran 7
