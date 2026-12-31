@@ -36,6 +36,7 @@ import com.yuklive.app.subtitle.SubtitleEngine
 import com.yuklive.app.subtitle.SubtitleRepository
 import com.yuklive.app.stream.ProgramView
 import com.yuklive.app.video.CameraController
+import com.yuklive.app.video.CameraKnobs
 import com.yuklive.app.video.CameraLens
 import com.yuklive.app.video.CameraPreset
 import com.yuklive.app.video.CameraUiState
@@ -95,7 +96,7 @@ class StudioViewModel @Inject constructor(
     private val decks: DeckStore,
     private val calls: CallHub,
     val radio: RadioHub,
-) : ViewModel() {
+) : ViewModel(), CameraKnobs {
 
     val engineState: StateFlow<EngineState> = engine.state
     val stats: StateFlow<StreamStats> = engine.stats
@@ -260,7 +261,7 @@ class StudioViewModel @Inject constructor(
     fun stopScreen() = screen.stop()
 
     // Kamera manual & preset
-    fun setManual(f: (ManualCamera) -> ManualCamera) = camera.setManual(f)
+    override fun setManual(f: (ManualCamera) -> ManualCamera) = camera.setManual(f)
     fun resetManual() = camera.resetManual()
     val cameraPresets = camera.presets
     fun saveCameraPreset(name: String) = camera.savePreset(name)
@@ -377,10 +378,10 @@ class StudioViewModel @Inject constructor(
     fun zoomTo(z: Float) = camera.zoomTo(z)
     fun zoomHold(direction: Int) = camera.zoomHold(direction)
     fun setZoomSpeed(s: ZoomSpeed) = camera.setZoomSpeed(s)
-    fun setExposure(e: Int) = camera.setExposure(e)
+    override fun setExposure(e: Int) = camera.setExposure(e)
     fun setTorch(on: Boolean) = camera.setTorch(on)
-    fun setFocusLocked(on: Boolean) = camera.setFocusLocked(on)
-    fun setWhiteBalance(wb: WhiteBalance) = camera.setWhiteBalance(wb)
+    override fun setFocusLocked(on: Boolean) = camera.setFocusLocked(on)
+    override fun setWhiteBalance(wb: WhiteBalance) = camera.setWhiteBalance(wb)
     fun setStabilization(on: Boolean) = camera.setStabilization(on)
 
     // Audio

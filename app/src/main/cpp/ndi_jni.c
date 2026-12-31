@@ -34,6 +34,12 @@ typedef struct {
     int64_t timestamp;
 } ndi_audio;
 
+typedef struct { const char *name; const char *groups; bool clock_video, clock_audio; } ndi_send_create;
+typedef struct { bool on_program, on_preview; } ndi_tally;
+
+#define FOURCC_NV12 ('N' | ('V' << 8) | ('1' << 16) | ('2' << 24))
+#define TIMECODE_NOW INT64_MAX
+
 enum { FRAME_NONE = 0, FRAME_VIDEO = 1, FRAME_AUDIO = 2, FRAME_ERROR = 4 };
 enum { COLOR_RGBX_RGBA = 2, BANDWIDTH_LOW = 0, BANDWIDTH_HIGH = 100 };
 
@@ -50,6 +56,12 @@ static struct {
     void (*free_video)(void *, const ndi_video *);
     void (*free_audio)(void *, const ndi_audio *);
     int (*connections)(void *);
+    void *(*send_create)(const ndi_send_create *);
+    void (*send_destroy)(void *);
+    void (*send_video)(void *, const ndi_video *);
+    void (*send_audio)(void *, const ndi_audio *);
+    int (*send_connections)(void *, uint32_t);
+    bool (*send_tally)(void *, ndi_tally *, uint32_t);
 } ndi;
 
 /* Satu penerima beserta gambar / suara yang sedang dipegang. */
@@ -94,6 +106,12 @@ JNIEXPORT jstring JNICALL Java_com_yuklive_app_video_ndi_Ndi_load(JNIEnv *env, j
     LOAD(free_video, "NDIlib_recv_free_video_v2")
     LOAD(free_audio, "NDIlib_recv_free_audio_v2")
     LOAD(connections, "NDIlib_recv_get_no_connections")
+    LOAD(send_create, "NDIlib_send_create")
+    LOAD(send_destroy, "NDIlib_send_destroy")
+    LOAD(send_video, "NDIlib_send_send_video_async_v2")
+    LOAD(send_audio, "NDIlib_send_send_audio_v2")
+    LOAD(send_connections, "NDIlib_send_get_no_connections")
+    LOAD(send_tally, "NDIlib_send_get_tally")
 #undef LOAD
     if (!ndi.initialize()) return (*env)->NewStringUTF(env, "NDIlib_initialize");
     ndi.ready = true;
@@ -244,4 +262,133 @@ JNIEXPORT jint JNICALL Java_com_yuklive_app_video_ndi_Ndi_samples(JNIEnv *env, j
     }
     (*env)->ReleasePrimitiveArrayCritical(env, out, pcm, 0);
     return n * channels;
+}
+
+/* ---------------------------------------------------------------- Mengirim */
+
+/* Dua gambar bergantian: satu diisi, satu masih dibaca pustaka NDI di latar belakang. */
+typedef struct {
+    void *send;
+    uint8_t *image[2];
+    size_t image_size;
+    int turn;
+    float *sound;
+    size_t sound_size;
+} sender;
+
+JNIEXPORT jlong JNICALL Java_com_yuklive_app_video_ndi_Ndi_openSender(JNIEnv *env, jclass clazz, jbyteArray name) {
+    if (!ndi.ready) return 0;
+    char *n = text(env, name);
+    /* Iramanya dari kamera dan mikrofon, jadi pustaka NDI tidak perlu menahan. */
+    ndi_send_create c = {.name = n != NULL ? n : "OPhoneLive", .groups = NULL, .clock_video = false, .clock_audio = false};
+    void *send = ndi.send_create(&c);
+    free(n);
+    if (send == NULL) return 0;
+    sender *s = calloc(1, sizeof(sender));
+    if (s == NULL) {
+        ndi.send_destroy(send);
+        return 0;
+    }
+    s->send = send;
+    return (jlong) (intptr_t) s;
+}
+
+JNIEXPORT void JNICALL Java_com_yuklive_app_video_ndi_Ndi_closeSender(JNIEnv *env, jclass clazz, jlong handle) {
+    sender *s = (sender *) (intptr_t) handle;
+    if (s == NULL) return;
+    ndi.send_video(s->send, NULL); /* tunggu gambar terakhir selesai dibaca */
+    ndi.send_destroy(s->send);
+    free(s->image[0]);
+    free(s->image[1]);
+    free(s->sound);
+    free(s);
+}
+
+JNIEXPORT jint JNICALL Java_com_yuklive_app_video_ndi_Ndi_viewers(JNIEnv *env, jclass clazz, jlong handle) {
+    sender *s = (sender *) (intptr_t) handle;
+    return s == NULL ? 0 : ndi.send_connections(s->send, 0);
+}
+
+JNIEXPORT jint JNICALL Java_com_yuklive_app_video_ndi_Ndi_tally(JNIEnv *env, jclass clazz, jlong handle) {
+    sender *s = (sender *) (intptr_t) handle;
+    if (s == NULL) return 0;
+    ndi_tally t = {false, false};
+    ndi.send_tally(s->send, &t, 0);
+    return t.on_program ? 1 : t.on_preview ? 2 : 0;
+}
+
+/* YUV 4:2:0 dari kamera menjadi NV12 rapat, diputar 180 derajat bila perlu, lalu dikirim. */
+JNIEXPORT void JNICALL Java_com_yuklive_app_video_ndi_Ndi_sendVideo(
+        JNIEnv *env, jclass clazz, jlong handle, jobject jy, jobject ju, jobject jv,
+        jint y_stride, jint uv_stride, jint uv_pixel, jint width, jint height, jint fps, jboolean flip) {
+    sender *s = (sender *) (intptr_t) handle;
+    const uint8_t *y = (*env)->GetDirectBufferAddress(env, jy);
+    const uint8_t *u = (*env)->GetDirectBufferAddress(env, ju);
+    const uint8_t *v = (*env)->GetDirectBufferAddress(env, jv);
+    if (s == NULL || y == NULL || u == NULL || v == NULL || width <= 0 || height <= 0 || width % 2 || height % 2) return;
+    size_t w = (size_t) width, h = (size_t) height, size = w * h * 3 / 2;
+    if (size != s->image_size) {
+        ndi.send_video(s->send, NULL);
+        s->image_size = 0;
+        for (int i = 0; i < 2; i++) {
+            free(s->image[i]);
+            s->image[i] = malloc(size);
+        }
+        if (s->image[0] == NULL || s->image[1] == NULL) return;
+        s->image_size = size;
+    }
+    uint8_t *out = s->image[s->turn];
+    for (size_t r = 0; r < h; r++) {
+        const uint8_t *in = y + (flip ? h - 1 - r : r) * (size_t) y_stride;
+        uint8_t *to = out + r * w;
+        if (!flip) memcpy(to, in, w);
+        else for (size_t i = 0; i < w; i++) to[i] = in[w - 1 - i];
+    }
+    uint8_t *uv = out + w * h;
+    size_t half = w / 2, rows = h / 2, step = (size_t) uv_pixel;
+    bool packed = !flip && step == 2 && v == u + 1;
+    for (size_t r = 0; r < rows; r++) {
+        size_t from = (flip ? rows - 1 - r : r) * (size_t) uv_stride;
+        const uint8_t *iu = u + from, *iv = v + from;
+        uint8_t *to = uv + r * w;
+        if (packed) memcpy(to, iu, w);
+        else for (size_t i = 0; i < half; i++) {
+            size_t at = (flip ? half - 1 - i : i) * step;
+            to[i * 2] = iu[at];
+            to[i * 2 + 1] = iv[at];
+        }
+    }
+    ndi_video f = {
+            .width = width, .height = height, .fourcc = FOURCC_NV12, .rate_n = fps * 1000, .rate_d = 1000,
+            .aspect = (float) width / (float) height, .format = 1 /* progresif */, .timecode = TIMECODE_NOW,
+            .data = out, .stride = width, .metadata = NULL, .timestamp = 0,
+    };
+    ndi.send_video(s->send, &f);
+    s->turn = 1 - s->turn;
+}
+
+/* PCM 16-bit selang-seling menjadi float per kanal. */
+JNIEXPORT void JNICALL Java_com_yuklive_app_video_ndi_Ndi_sendAudio(
+        JNIEnv *env, jclass clazz, jlong handle, jshortArray pcm, jint samples, jint channels, jint rate) {
+    sender *s = (sender *) (intptr_t) handle;
+    if (s == NULL || samples <= 0 || channels <= 0 || (*env)->GetArrayLength(env, pcm) < samples * channels) return;
+    size_t need = (size_t) samples * (size_t) channels;
+    if (need > s->sound_size) {
+        free(s->sound);
+        s->sound = malloc(need * sizeof(float));
+        s->sound_size = s->sound != NULL ? need : 0;
+        if (s->sound == NULL) return;
+    }
+    jshort *in = (*env)->GetPrimitiveArrayCritical(env, pcm, NULL);
+    if (in == NULL) return;
+    for (int c = 0; c < channels; c++) {
+        float *to = s->sound + (size_t) c * samples;
+        for (int i = 0; i < samples; i++) to[i] = (float) in[i * channels + c] / 32768.f;
+    }
+    (*env)->ReleasePrimitiveArrayCritical(env, pcm, in, JNI_ABORT);
+    ndi_audio a = {
+            .rate = rate, .channels = channels, .samples = samples, .timecode = TIMECODE_NOW, .data = s->sound,
+            .channel_stride = samples * (int) sizeof(float), .metadata = NULL, .timestamp = 0,
+    };
+    ndi.send_audio(s->send, &a);
 }

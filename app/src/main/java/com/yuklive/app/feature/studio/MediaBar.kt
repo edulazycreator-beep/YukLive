@@ -24,6 +24,8 @@ import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Repeat
@@ -241,6 +243,7 @@ private fun RowScope.VideoButtons(layer: OverlayLayer, vm: StudioViewModel, wide
         style = YukType.Mono, color = YukColors.TextSecondary, maxLines = 1,
     )
     // Tempat sempit: penggeser waktunya lebih penting; ulang tetap ada di properti.
+    if (!list) Tool(Icons.Outlined.History, stringResource(R.string.media_resume), on = layer.resume) { vm.editInput(layer.id) { it.copy(resume = !it.resume) } }
     if (!tight) Tool(Icons.Outlined.Repeat, stringResource(R.string.media_loop), on = layer.loop) { vm.editInput(layer.id) { it.copy(loop = !it.loop) } }
     MuteTool(layer.muted) { vm.editInput(layer.id) { it.copy(muted = !it.muted) } }
 }

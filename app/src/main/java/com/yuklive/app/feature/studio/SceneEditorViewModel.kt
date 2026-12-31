@@ -312,7 +312,7 @@ class SceneEditorViewModel @Inject constructor(
     private fun inherit(l: OverlayLayer): OverlayLayer {
         val same = repo.document.value.scenes.flatMap { it.layers }
             .firstOrNull { it.id != l.id && it.type == LayerType.Video && it.videoKey == l.videoKey } ?: return l
-        return l.copy(volume = same.volume, muted = same.muted, loop = same.loop, ndiLow = same.ndiLow, tracks = same.tracks, shuffle = same.shuffle, slideSeconds = same.slideSeconds)
+        return l.copy(volume = same.volume, muted = same.muted, loop = same.loop, resume = same.resume, ndiLow = same.ndiLow, tracks = same.tracks, shuffle = same.shuffle, slideSeconds = same.slideSeconds)
     }
 
     /** Tambah template overlay (beberapa layer sekaligus). */

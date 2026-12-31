@@ -28,7 +28,6 @@
     <string name="home_destinations_empty_title">No stream destinations yet</string>
     <string name="home_destinations_empty_body">Add YouTube, Facebook, TikTok, Twitch, Instagram, or your own RTMP/SRT server.</string>
     <string name="home_destinations_add">Add Destination</string>
-    <string name="home_section_scenes">Recent Scenes</string>
     <string name="home_section_tools">Tools</string>
     <string name="home_tools_subtitle_desc">Automatic captions from the broadcast audio</string>
 
@@ -330,7 +329,6 @@
     <string name="tag_program">Program</string>
 
     <!-- Rapikan UI -->
-    <string name="home_active">Active</string>
     <string name="home_open_studio">Open Studio</string>
     <string name="home_ready_battery">Battery</string>
     <string name="home_ready_camera">Camera</string>
@@ -1124,7 +1122,7 @@
     <string name="pro_uhd">4K resolution</string>
     <string name="pro_uhd_desc">Stream and record at 3840 × 2160 on phones that support it.</string>
     <string name="pro_ndi">NDI input</string>
-    <string name="pro_ndi_desc">Receive video from vMix, OBS, and NDI cameras on the same network.</string>
+    <string name="pro_ndi_desc">Receive video from vMix, OBS, and NDI cameras on the same network, or send this phone\'s camera to them.</string>
     <string name="pro_replay">Slow-motion replay</string>
     <string name="pro_replay_desc">Show the last few seconds again in slow motion during the stream.</string>
     <string name="pro_clean">Clean recording</string>
@@ -1269,4 +1267,36 @@
     <string name="usb_dimmed">This capture card does not send the dimmed choices over USB. Many capture cards accept 4K HDMI but send 1080p at most.</string>
     <string name="usb_picture">Picture format</string>
     <string name="usb_picture_hint">MJPEG is compressed, so it can reach 1080p 60 fps. YUY2 is uncompressed: colors stay more accurate, but large resolutions usually run at only 5 to 10 fps.</string>
+    <string name="media_resume">Resume where it stopped</string>
+    <string name="media_resume_hint">When you come back to its scene, the video does not start over.</string>
+    <string name="camera_mode_format">Size and fps</string>
+    <string name="camera_mode_format_locked">Locked while RTMP is on.</string>
+    <string name="camera_mode_quality">Sending quality</string>
+    <string name="camera_mode_quality_hint">For the studio and RTMP. Higher is sharper but needs a faster network. It drops by itself when the network is weak.</string>
+    <string name="camera_mode_lock_exposure">Lock brightness</string>
+    <string name="camera_mode_lock_exposure_hint">Brightness stays the same when the light changes.</string>
+    <string name="camera_mode_grid">Grid lines</string>
+    <string name="camera_out_title">Send output</string>
+    <string name="camera_out_rtmp">RTMP</string>
+    <string name="camera_out_ndi">NDI</string>
+    <string name="camera_out_start">Send</string>
+    <string name="camera_out_stop">Stop</string>
+    <string name="camera_out_add">Add RTMP address</string>
+    <string name="camera_out_server">Server address</string>
+    <string name="camera_out_key">Stream key</string>
+    <string name="camera_out_connecting">Connecting to %1$s…</string>
+    <string name="camera_out_live">Sending to %1$s</string>
+    <string name="camera_out_retry">Lost %1$s, reconnecting…</string>
+    <string name="camera_out_failed">Could not send to %1$s: %2$s</string>
+    <string name="camera_out_ndi_send">Send over NDI</string>
+    <string name="camera_out_ndi_off">For vMix, OBS, and other NDI apps on the same Wi-Fi.</string>
+    <string name="camera_out_ndi_ready">Ready as %1$s</string>
+    <string name="camera_out_ndi_viewers">%1$s, used by %2$d receivers</string>
+    <string name="camera_out_ndi_refused">This phone\'s camera cannot send NDI with these settings. Try 720p, or turn off RTMP first.</string>
+    <string name="camera_out_ndi_hint">Needs fast 5 GHz Wi-Fi: about 100 Mbps for 1080p.</string>
+    <string name="camera_out_mic">This phone\'s microphone</string>
+    <string name="camera_out_mic_hint">Sent along with RTMP and NDI.</string>
+    <string name="camera_out_hint">Keep this screen open. Sending stops when you leave the app.</string>
+    <string name="camera_out_leave">Stop sending?</string>
+    <string name="camera_out_leave_body">This camera is sending video. Leaving will stop it.</string>
 </resources>

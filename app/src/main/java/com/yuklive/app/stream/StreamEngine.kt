@@ -1044,6 +1044,7 @@ class StreamEngine @Inject constructor(
     private fun retire(item: VideoItem) {
         if (item.source === camera.source) return
         (item.source as? PlaylistVideoSource)?.let { list -> list.currentPlace()?.let { playlistPlaces[item.key] = it } }
+        (item.source as? MediaVideoSource)?.let { if (it.resume) mediaPlaces[item.key] = it.place else mediaPlaces.remove(item.key) }
         runCatching { if (item.source.isRunning()) item.source.stop() }
         (item.source as? PageVideoSource)?.let { resting[item.key] = it }
     }
@@ -1918,6 +1919,7 @@ class StreamEngine @Inject constructor(
             is MediaVideoSource -> {
                 source.volume = volume
                 source.loop = l.loop
+                source.resume = l.resume
                 source.shape = shapeOf(l)
             }
             is PlaylistVideoSource -> {
@@ -1974,6 +1976,9 @@ class StreamEngine @Inject constructor(
     /** Tempat terakhir tiap playlist, supaya berlanjut saat scene-nya dibuka lagi. */
     private val playlistPlaces = HashMap<String, Pair<String, Long>>()
 
+    /** Posisi terakhir file video yang disetel melanjutkan. */
+    private val mediaPlaces = HashMap<String, Long>()
+
     /** Halaman web layer [id]; null = belum menyala. */
     fun webPage(id: String): WebVideoSource? {
         val key = "${SourceKind.Web.name}|$id"
@@ -2003,7 +2008,7 @@ class StreamEngine @Inject constructor(
         val source: VideoSource = when (layer.videoSource) {
             SourceKind.Usb -> uvc.slots[layer.usbSlot]
             SourceKind.Wifi -> network.source(layer.mediaUri.orEmpty())
-            SourceKind.Media -> MediaVideoSource(context, mixer).also { it.setUri(layer.mediaUri) }
+            SourceKind.Media -> MediaVideoSource(context, mixer, startMs = if (layer.resume) mediaPlaces[layer.videoKey] ?: 0L else 0L).also { it.setUri(layer.mediaUri) }
             SourceKind.Playlist -> PlaylistVideoSource(context, mixer) {
                 showItems()
                 updateComposer()

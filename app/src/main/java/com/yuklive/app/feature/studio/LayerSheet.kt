@@ -316,6 +316,9 @@ private fun MediaControls(layer: OverlayLayer, vm: StudioViewModel) {
     RowGroup {
         ToggleRow(stringResource(R.string.media_loop), layer.loop, { on -> vm.editInput(layer.id) { it.copy(loop = on) } },
             subtitle = stringResource(R.string.media_loop_hint))
+        HairlineDivider()
+        ToggleRow(stringResource(R.string.media_resume), layer.resume, { on -> vm.editInput(layer.id) { it.copy(resume = on) } },
+            subtitle = stringResource(R.string.media_resume_hint))
     }
 }
 

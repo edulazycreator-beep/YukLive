@@ -4,17 +4,26 @@ Sebelumnya bernama YukLive. Package `com.yuklive.app` sengaja dipertahankan supa
 
 Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukuran HP: scene, overlay, mixer audio, dan subtitle live.
 
-**Versi 0.2.0 (build 100, 31 Desember 2026)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
+**Versi 0.2.0 (build 101, 31 Desember 2026)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
 
 - Package: `com.yuklive.app` (build debug: `com.yuklive.app.debug`, supaya bisa terpasang berdampingan)
 - minSdk 26 · targetSdk/compileSdk 37 · ABI: arm64-v8a, armeabi-v7a
 - Kotlin 2.4 · AGP 9.5 (Kotlin bawaan) · Gradle 9.6 · Compose BOM 2026.09 · Hilt 2.60.1 · KSP 2.3.10
 
+## Yang baru di build 101
+
+- **Video lanjut dari posisi terakhir:** tombol baru di bar media dan di properti video. Kalau menyala, pindah scene tidak mengulang video dari awal.
+- **Soundcard USB** langsung muncul saat dicolok dan hilang saat dicabut, tanpa membuka ulang tab Audio. Soundcard yang tadi dipilih otomatis dipakai lagi saat dicolok kembali, dan suaranya tidak dobel di kanal Mikrofon.
+- **Jadikan HP ini kamera** bisa mengirim langsung ke server RTMP/RTMPS dan sebagai source NDI (PRO), lengkap dengan suara mikrofon, selain ke HP studio.
+- **Kontrol kamera lengkap** di mode itu: lensa, 24 sampai 60 fps, kualitas kiriman, kecerahan, ISO dan shutter, fokus (ketuk, kunci, manual), warna cahaya, stabilisasi, dan garis bantu.
+- **Beranda** tidak lagi menampilkan Scene Terakhir, supaya scene tidak berganti karena tertekan.
+- **Layar tetap menyala** selama live atau merekam, di halaman mana pun.
+
+Build 101 belum diuji di emulator. Pengiriman NDI sudah diuji dengan penerima NDI di komputer; RTMP dari mode kamera dan kontrol kameranya belum dicoba di HP.
+
 ## Yang baru di build 100
 
 - **Pindah ke scene kamera HP** tidak lagi gelap, terlalu terang, lalu beku sebentar. Kamera yang dipakai salah satu scene tetap menyala selama Studio terbuka, kecuali HP terlalu panas saat live.
-
-Build 100 belum diuji di emulator.
 
 ## Yang baru di build 99
 
