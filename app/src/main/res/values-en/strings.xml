@@ -1231,7 +1231,7 @@
     <string name="usb_waiting_picture">%1$s is open. Waiting for the picture…</string>
     <string name="usb_trying">No picture yet. Trying %1$s (%2$d of %3$d)</string>
     <string name="usb_rate">%1$s, receiving %2$d frames per second</string>
-    <string name="usb_device">Capture card in use</string>
+    <string name="usb_device">Device for capture card %1$s</string>
     <string name="usb_rescue">Try other formats automatically</string>
     <string name="usb_rescue_hint">If no picture appears within 5 seconds, lighter formats are tried one by one. The one that works is remembered.</string>
     <string name="usb_all_formats">Show all formats</string>
@@ -1272,4 +1272,13 @@
     <string name="usb_allow_camera">Allow camera</string>
     <string name="usb_camera_settings">Open app permissions</string>
     <string name="usb_phone_settings">Open phone Settings</string>
+    <string name="msg_usb_attached_slot">%1$s is now capture card %2$s. If no scene shows it yet, add it with Add input.</string>
+    <string name="usb_slot">Capture card</string>
+    <string name="usb_resolution">Resolution</string>
+    <string name="usb_fps">Fps</string>
+    <string name="usb_compression">Compression</string>
+    <string name="usb_standby">%1$s is plugged in. It turns on once a scene uses it.</string>
+    <string name="usb_crowded">This capture card sends no picture, probably because the other capture cards fill the USB link. Choose 720p 30 fps for all of them, or unplug one.</string>
+    <string name="usb_heavy">This is heavy for the USB link and the phone. If the picture stutters or disappears, go down to 1080p 30 fps. For several capture cards at once, use 720p 30 fps.</string>
+    <string name="usb_dimmed">This capture card does not send the dimmed choices over USB. Many capture cards accept 4K HDMI but send 1080p at most.</string>
 </resources>

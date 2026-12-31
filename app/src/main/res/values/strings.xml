@@ -1234,7 +1234,7 @@
     <string name="usb_waiting_picture">%1$s terbuka. Menunggu gambar…</string>
     <string name="usb_trying">Gambarnya belum datang. Mencoba %1$s (%2$d dari %3$d)</string>
     <string name="usb_rate">%1$s, datang %2$d gambar per detik</string>
-    <string name="usb_device">Capture card yang dipakai</string>
+    <string name="usb_device">Perangkat untuk capture card %1$s</string>
     <string name="usb_rescue">Coba format lain otomatis</string>
     <string name="usb_rescue_hint">Kalau gambarnya tidak muncul dalam 5 detik, format yang lebih ringan dicoba satu per satu. Yang berhasil diingat.</string>
     <string name="usb_all_formats">Tampilkan semua format</string>
@@ -1275,4 +1275,13 @@
     <string name="usb_allow_camera">Izinkan kamera</string>
     <string name="usb_camera_settings">Buka izin aplikasi</string>
     <string name="usb_phone_settings">Buka Pengaturan HP</string>
+    <string name="msg_usb_attached_slot">%1$s masuk sebagai capture card %2$s. Kalau belum ada di scene, tambahkan lewat Tambah input.</string>
+    <string name="usb_slot">Capture card</string>
+    <string name="usb_resolution">Resolusi</string>
+    <string name="usb_fps">Fps</string>
+    <string name="usb_compression">Kompresi</string>
+    <string name="usb_standby">%1$s tercolok. Menyala setelah dipakai di salah satu scene.</string>
+    <string name="usb_crowded">Gambar capture card ini tidak datang, kemungkinan karena jalur USB penuh oleh capture card lain. Pilih 720p 30 fps untuk semuanya, atau cabut salah satu.</string>
+    <string name="usb_heavy">Pilihan ini berat untuk jalur USB dan HP. Kalau gambarnya tersendat atau hilang, turunkan ke 1080p 30 fps. Untuk beberapa capture card sekaligus, pakai 720p 30 fps.</string>
+    <string name="usb_dimmed">Pilihan yang redup tidak dikirim oleh capture card ini lewat USB. Banyak capture card menerima HDMI 4K, tapi mengirim paling tinggi 1080p.</string>
 </resources>

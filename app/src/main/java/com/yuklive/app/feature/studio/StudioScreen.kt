@@ -78,6 +78,7 @@ import com.yuklive.app.feature.project.rememberProjectFiles
 import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.Scene
+import com.yuklive.app.overlay.usbSlot
 import com.yuklive.app.stream.SessionSummary
 import com.yuklive.app.stream.StreamPhase
 import com.yuklive.app.stream.gl.Cutout
@@ -99,7 +100,6 @@ import com.yuklive.app.ui.util.formatDuration
 import com.yuklive.app.ui.util.isLocalAddress
 import com.yuklive.app.ui.util.rememberLocalNetworkAccess
 import com.yuklive.app.video.SecondStatus
-import com.yuklive.app.video.UvcStatus
 import kotlinx.coroutines.delay
 
 /**
@@ -149,7 +149,7 @@ private fun StudioContent(
     val camState = vm.cameraState.collectAsStateWithLifecycle()
     val lens by remember { derivedStateOf { camState.value.selected } }
     val second by vm.secondCamera.status.collectAsStateWithLifecycle()
-    val uvc by vm.uvcState.collectAsStateWithLifecycle()
+    val usbReady by vm.uvc.ready.collectAsStateWithLifecycle()
     val senders by vm.networkSenders.collectAsStateWithLifecycle()
     val netStates by vm.networkStates.collectAsStateWithLifecycle()
 
@@ -291,7 +291,7 @@ private fun StudioContent(
         else when (l.type) {
             LayerType.Video -> when (l.videoSource) {
                 SourceKind.Camera -> listOfNotNull(lensLabel, engine.settings.resolution.label, "${engine.settings.fps} fps").joinToString(" · ")
-                SourceKind.Usb -> stringResource(if (uvc.status == UvcStatus.Ready) R.string.status_ready else R.string.status_not_ready)
+                SourceKind.Usb -> stringResource(if (l.usbSlot in usbReady) R.string.status_ready else R.string.status_not_ready)
                 SourceKind.Wifi -> senders.firstOrNull { it.id == l.mediaUri }?.let { senderName(it.config) + " · " + networkStatusText(netStates[it.id]) }
                     ?: stringResource(R.string.net_sender_empty)
                 SourceKind.ColorBar -> stringResource(R.string.colorbar_status)

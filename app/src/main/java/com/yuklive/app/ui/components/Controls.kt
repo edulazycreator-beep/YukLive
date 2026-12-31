@@ -175,10 +175,14 @@ fun SegmentedPills(
     wrap: Boolean = false,
     /** Dipasang pada pilihan yang sedang aktif. */
     active: Modifier = Modifier,
+    /** Pilihan yang sedang tidak bisa dipakai tetap terlihat, tapi redup. */
+    available: (Int) -> Boolean = { true },
 ) {
+    val allEnabled = enabled
     val pills: @Composable () -> Unit = {
         options.forEachIndexed { index, label ->
             val selected = index == selectedIndex
+            val enabled = allEnabled && available(index)
             val bg by animateColorAsState(
                 if (selected && enabled) YukColors.Accent else Color.Transparent,
                 tween(Motion.Fast), label = "seg-bg",

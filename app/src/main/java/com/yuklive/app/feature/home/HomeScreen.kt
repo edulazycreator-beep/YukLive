@@ -64,9 +64,7 @@ import com.yuklive.app.ui.theme.PillShape
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
 import com.yuklive.app.video.CameraController
-import com.yuklive.app.video.UvcState
-import com.yuklive.app.video.UvcStatus
-import com.yuklive.app.video.UvcVideoSource
+import com.yuklive.app.video.UvcHub
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
@@ -83,14 +81,14 @@ class HomeViewModel @Inject constructor(
     private val engine: StreamEngine,
     device: DeviceStatusMonitor,
     camera: CameraController,
-    uvc: UvcVideoSource,
+    uvc: UvcHub,
 ) : ViewModel() {
     val deviceStatus: StateFlow<DeviceStatus> = device.status
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DeviceStatus())
     val online: StateFlow<Boolean> = device.online
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
     val cameraCount: Int = camera.state.value.lenses.size
-    val usbState: StateFlow<UvcState> = uvc.state
+    val usbReady: StateFlow<Set<Int>> = uvc.ready
 
     val isLive: StateFlow<Boolean> = liveSession.state
         .map { it.isLive }
@@ -214,7 +212,7 @@ fun HomeScreen(
             SectionHeader(stringResource(R.string.home_section_ready))
             val d by viewModel.deviceStatus.collectAsStateWithLifecycle()
             val online by viewModel.online.collectAsStateWithLifecycle()
-            val usb by viewModel.usbState.collectAsStateWithLifecycle()
+            val usb by viewModel.usbReady.collectAsStateWithLifecycle()
             RowGroup {
                 ReadyRow(
                     stringResource(R.string.home_ready_destination),
@@ -231,8 +229,8 @@ fun HomeScreen(
                 ReadyRow(
                     stringResource(R.string.home_ready_camera),
                     stringResource(R.string.home_ready_camera_value, viewModel.cameraCount) +
-                        if (usb.status == UvcStatus.Ready) " · USB" else "",
-                    if (viewModel.cameraCount > 0 || usb.status == UvcStatus.Ready) YukColors.Success else YukColors.Warning,
+                        if (usb.isEmpty()) "" else if (usb.size == 1) " · USB" else " · ${usb.size} USB",
+                    if (viewModel.cameraCount > 0 || usb.isNotEmpty()) YukColors.Success else YukColors.Warning,
                 )
                 HairlineDivider()
                 val batt = d.batteryPercent?.let { "$it%" } ?: "—"

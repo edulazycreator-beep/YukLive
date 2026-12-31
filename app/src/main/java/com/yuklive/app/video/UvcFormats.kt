@@ -11,13 +11,48 @@ data class UvcFormat(val width: Int, val height: Int, val fps: Int, val mjpeg: B
 }
 
 /**
- * Fps yang ditawarkan untuk satu resolusi: yang tertinggi, dan 30 (atau 29,97) kalau ada. Capture card sering
- * menawarkan belasan fps, dan yang rendah hanya membuat gambar patah-patah.
+ * Fps yang ditawarkan untuk satu resolusi: 24 sampai 60. Yang lebih rendah hanya membuat gambar patah-patah, dan yang
+ * lebih tinggi hanya menambah beban karena siarannya paling cepat 60. Kalau tidak ada, dipakai yang tertinggi.
  */
-fun usefulFps(all: List<Int>): List<Int> {
-    val top = all.maxOrNull()?.coerceAtLeast(1) ?: return listOf(1)
-    return listOfNotNull(top, all.filter { it in 29..30 && it < top }.maxOrNull())
+fun usefulFps(all: List<Int>): List<Int> =
+    all.filter { it in 23..60 }.distinct().sortedDescending().ifEmpty { listOf(all.maxOrNull()?.coerceAtLeast(1) ?: 1) }
+
+/** Pilihan resolusi capture card. */
+enum class UvcSize(val label: String, val width: Int, val height: Int) {
+    P480("480p", 0, 480), P720("720p", 1280, 720), P1080("1080p", 1920, 1080), P1440("1440p", 2560, 1440),
+    Uhd("4K UHD", 3840, 2160), Dci("4K DCI", 4096, 2160);
+
+    /** Lebar 480p berbeda-beda (640, 720, 854), jadi hanya tingginya yang dilihat. */
+    fun fits(f: UvcFormat) = f.height == height && (width == 0 || f.width == width)
+
+    companion object {
+        fun of(f: UvcFormat?): UvcSize? = f?.let { entries.firstOrNull { s -> s.fits(it) } }
+    }
 }
+
+/** Pilihan fps. Yang tercatat 59 atau 29 sebenarnya 59,94 dan 29,97. */
+val UvcRates = listOf(24, 25, 30, 50, 60)
+
+/** Pilihan fps yang diwakili [fps]; null = di luar pilihan. */
+fun uvcRate(fps: Int): Int? = when (fps) {
+    23 -> 24
+    29 -> 30
+    59 -> 60
+    in UvcRates -> fps
+    else -> null
+}
+
+/** Pilihan fps yang ditawarkan capture card untuk [size]. */
+fun uvcRates(formats: List<UvcFormat>, size: UvcSize, mjpeg: Boolean? = null): Set<Int> =
+    formats.filter { size.fits(it) && (mjpeg == null || it.mjpeg == mjpeg) }.mapNotNull { uvcRate(it.fps) }.toSet()
+
+/**
+ * Format untuk [size] dengan fps [rate], atau fps terdekat yang ditawarkan. MJPEG didahulukan karena jauh lebih ringan
+ * di jalur USB, kecuali [mjpeg] menentukan lain.
+ */
+fun findUvcFormat(formats: List<UvcFormat>, size: UvcSize, rate: Int, mjpeg: Boolean = true): UvcFormat? = formats
+    .filter { size.fits(it) && uvcRate(it.fps) != null }
+    .minWithOrNull(compareBy({ abs(uvcRate(it.fps)!! - rate) }, { it.mjpeg != mjpeg }, { -it.width }, { -it.fps }))
 
 /**
  * Format paling ringan yang masih cukup untuk siaran: fps-nya mencukupi, resolusinya tidak lebih besar

@@ -43,6 +43,7 @@ import com.yuklive.app.overlay.isBox
 import com.yuklive.app.overlay.isPattern
 import com.yuklive.app.overlay.isSound
 import com.yuklive.app.overlay.propTabs
+import com.yuklive.app.overlay.usbSlot
 import com.yuklive.app.overlay.withBgAlpha
 import com.yuklive.app.overlay.withBgColor
 import com.yuklive.app.overlay.withoutFilters
@@ -192,7 +193,7 @@ private fun VideoInputTab(
             }
             SourceKind.Camera -> CameraInput(vm, actions.onOpenCameraPanel)
             SourceKind.SecondCamera -> SecondCameraInput(vm)
-            SourceKind.Usb -> UsbProperties(vm)
+            SourceKind.Usb -> UsbProperties(layer.usbSlot, vm.uvc) { slot -> scenes.setUsbSlot(layer.id, slot) }
             SourceKind.Wifi -> WifiProperties(layer, scenes, vm)
             SourceKind.Ndi -> NdiProperties(layer, scenes, vm)
             SourceKind.Phone -> PhoneProperties(layer, vm) { phone, name -> scenes.setPhone(layer.id, phone, name) }

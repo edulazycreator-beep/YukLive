@@ -27,6 +27,7 @@ import com.yuklive.app.overlay.OverlayTemplate
 import com.yuklive.app.overlay.Scene
 import com.yuklive.app.overlay.SplitLayout
 import com.yuklive.app.overlay.Templates
+import com.yuklive.app.overlay.UsbSlots
 import com.yuklive.app.overlay.chat.YouTubeChat
 import com.yuklive.app.overlay.cropToFill
 import com.yuklive.app.overlay.fittedTo
@@ -37,6 +38,7 @@ import com.yuklive.app.overlay.isPattern
 import com.yuklive.app.overlay.normalized
 import com.yuklive.app.overlay.pictureRatio
 import com.yuklive.app.overlay.reboxedFor
+import com.yuklive.app.overlay.usbSlot
 import com.yuklive.app.overlay.videoKey
 import com.yuklive.app.stream.StreamEngine
 import com.yuklive.app.stream.gl.LutLibrary
@@ -44,6 +46,7 @@ import com.yuklive.app.subtitle.SubtitleEngine
 import com.yuklive.app.subtitle.SubtitleRenderer
 import com.yuklive.app.video.MediaVideoSource
 import com.yuklive.app.video.PlaylistVideoSource
+import com.yuklive.app.video.UvcHub
 import com.yuklive.app.video.call.CallHub
 import com.yuklive.app.video.deck.Deck
 import com.yuklive.app.video.network.NetworkInputHub
@@ -95,6 +98,7 @@ class SceneEditorViewModel @Inject constructor(
     private val subtitles: SubtitleEngine,
     subtitleRenderer: SubtitleRenderer,
     private val calls: CallHub,
+    private val uvc: UvcHub,
 ) : ViewModel() {
     val lutFiles = luts.files
 
@@ -261,7 +265,7 @@ class SceneEditorViewModel @Inject constructor(
 
     /** Tambah source video (kamera, capture card, Wi-Fi, file, color bar) layar penuh di atas video lain. */
     fun addVideoLayer(kind: SourceKind, uri: Uri? = null) {
-        if (uri == null) return putVideo(LayerDefaults.video(kind, firstAddress(kind), context.getString(sourceName(kind))))
+        if (uri == null) return firstAddress(kind).let { putVideo(LayerDefaults.video(kind, it, newName(kind, it))) }
         keepPermission(uri)
         viewModelScope.launch { putVideo(LayerDefaults.video(kind, uri.toString(), displayName(uri)).copy(mediaRatio = ratioOf(uri))) }
     }
@@ -282,9 +286,26 @@ class SceneEditorViewModel @Inject constructor(
     /** Input Wi-Fi baru langsung punya pengirimnya sendiri, dan OPLCall baru langsung punya tautan tamunya. */
     private fun firstAddress(kind: SourceKind): String? = when (kind) {
         SourceKind.Wifi -> network.pick(usedSenders())
+        SourceKind.Usb -> UsbSlots[freeUsbSlot()]
         SourceKind.Call -> calls.newId()
         SourceKind.Playlist -> UUID.randomUUID().toString().take(8)
         else -> null
+    }
+
+    private fun usbSlotsOf(layers: List<OverlayLayer>) =
+        layers.filter { it.type == LayerType.Video && it.videoSource == SourceKind.Usb }.map { it.usbSlot }.toSet()
+
+    /** Capture card untuk input baru: yang tercolok dan belum dipakai. */
+    private fun freeUsbSlot(): Int = uvc.pick(usbSlotsOf(repo.document.value.scenes.flatMap { it.layers }), usbSlotsOf(current.layers))
+
+    private fun newName(kind: SourceKind, address: String?): String =
+        if (kind == SourceKind.Usb) usbName(UsbSlots.indexOf(address)) else context.getString(sourceName(kind))
+
+    private fun usbName(slot: Int) = context.getString(sourceName(SourceKind.Usb)).let { if (slot <= 0) it else "$it ${UvcHub.usbLetter(slot)}" }
+
+    /** Ganti capture card di layer [id]. Nama layer ikut berganti selama belum diberi nama sendiri. */
+    fun setUsbSlot(id: String, slot: Int) = update(id) { l ->
+        inherit(l.copy(mediaUri = UsbSlots[slot], name = if (l.name == usbName(l.usbSlot)) usbName(slot) else l.name))
     }
 
     /** Kotak baru untuk input yang sudah dipakai mengikuti volume & setelan input itu. */
@@ -318,7 +339,7 @@ class SceneEditorViewModel @Inject constructor(
     }
 
     /** Input ini sudah tampil di scene; boleh dipakai lagi di kotak lain (mis. diperbesar ke wajah). */
-    fun hasVideo(kind: SourceKind): Boolean =
+    fun hasVideo(kind: SourceKind): Boolean = if (kind == SourceKind.Usb) freeUsbSlot() in usbSlotsOf(current.layers) else
         kind !in listOf(SourceKind.Media, SourceKind.ColorBar, SourceKind.Color, SourceKind.Web, SourceKind.Phone, SourceKind.Ndi, SourceKind.Wifi, SourceKind.Deck, SourceKind.Call, SourceKind.Playlist) && current.layers.any { it.type == LayerType.Video && it.videoSource == kind }
 
     fun setLayerMedia(id: String, uri: Uri) {
@@ -394,7 +415,7 @@ class SceneEditorViewModel @Inject constructor(
         if (current.layers.firstOrNull { it.id == id }?.videoSource == kind) return
         val address = firstAddress(kind)
         update(id) { l ->
-            val c = inherit(l.copy(videoSource = kind, mediaUri = address, name = context.getString(sourceName(kind))))
+            val c = inherit(l.copy(videoSource = kind, mediaUri = address, name = newName(kind, address)))
             if (l.isEmptySlot) filled(c) else c
         }
     }

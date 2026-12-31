@@ -217,10 +217,17 @@ fun List<OverlayLayer>.normalized(): List<OverlayLayer> {
 /** Kunci sumber video: layer dengan kunci yang sama memakai satu input bersama. */
 val OverlayLayer.videoKey: String get() = when (videoSource) {
     SourceKind.Media, SourceKind.Ndi, SourceKind.Wifi, SourceKind.Phone, SourceKind.Deck, SourceKind.Call, SourceKind.Playlist -> "${videoSource.name}|$mediaUri"
+    SourceKind.Usb -> if (usbSlot == 0) videoSource.name else "${videoSource.name}|$usbSlot"
     // Dibuat sendiri oleh aplikasi, jadi boleh dipakai berkali-kali.
     SourceKind.ColorBar, SourceKind.Color, SourceKind.Web, SourceKind.None -> "${videoSource.name}|$id"
     else -> videoSource.name
 }
+
+/** Slot capture card (0 = A). Layer dari versi lama tidak mencatatnya, dan selalu slot A. */
+val OverlayLayer.usbSlot: Int get() = UsbSlots.indexOf(mediaUri).coerceAtLeast(0)
+
+/** Alamat tiap slot capture card di [OverlayLayer.mediaUri]. */
+val UsbSlots = listOf("usb_a", "usb_b", "usb_c", "usb_d")
 
 /** Input video yang bisa dipilih pengguna (tanpa kotak kosong), yang paling umum di depan. */
 val VideoInputs: List<SourceKind> = listOf(

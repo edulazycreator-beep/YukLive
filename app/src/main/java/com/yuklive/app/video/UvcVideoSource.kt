@@ -1,23 +1,15 @@
 package com.yuklive.app.video
 
 import android.Manifest
-import android.app.Activity
-import android.app.Application
 import android.app.PendingIntent
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.SurfaceTexture
-import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
-import android.hardware.usb.UsbManager
 import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.Process
 import android.os.SystemClock
 import android.view.Surface
 import androidx.core.content.ContextCompat
@@ -31,24 +23,16 @@ import com.serenegiant.usb.IFrameCallback
 import com.serenegiant.usb.Size
 import com.serenegiant.usb.UVCCamera
 import com.serenegiant.usb.UVCParam
-import com.yuklive.app.BuildConfig
 import com.yuklive.app.core.settings.enumOr
-import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.File
-import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicInteger
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlin.math.min
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-enum class UvcStatus { NoOtg, Idle, NeedCamera, WaitingPermission, Opening, Ready, Error }
+/** Standby = tercolok, tapi belum dipakai scene mana pun, jadi belum dibuka. */
+enum class UvcStatus { NoOtg, Idle, Standby, NeedCamera, WaitingPermission, Opening, Ready, Error }
 
 enum class UvcProblem {
     /** Izin USB ditolak. */
@@ -60,6 +44,8 @@ enum class UvcProblem {
     NoFormat,
     /** Terbuka, tapi tidak ada gambar yang datang. */
     NoPicture,
+    /** Sama, selagi capture card lain menyala: jalur USB-nya kemungkinan penuh. */
+    Crowded,
 }
 
 /** Perhitungan bandwidth USB; Auto = menurut jenis HP dan hasil percobaan. */
@@ -75,8 +61,6 @@ data class UvcOptions(
     val allFormats: Boolean = false,
 )
 
-data class UvcDevice(val id: Int, val name: String)
-
 data class UvcState(
     val status: UvcStatus = UvcStatus.Idle,
     val deviceName: String? = null,
@@ -90,8 +74,6 @@ data class UvcState(
     /** Percobaan ke berapa dari berapa; 0 = belum perlu mencoba format lain. */
     val attempt: Int = 0,
     val attempts: Int = 0,
-    val devices: List<UvcDevice> = emptyList(),
-    val device: Int? = null,
     val options: UvcOptions = UvcOptions(),
     /** HP ini mengenali kamera USB sendiri, jadi jalur sistem bisa dipilih. */
     val systemSupported: Boolean = false,
@@ -99,39 +81,36 @@ data class UvcState(
     val unasked: Boolean = false,
 )
 
-sealed interface UvcEvent {
-    data object Detached : UvcEvent
-    data object Attached : UvcEvent
-    data class Failed(val problem: UvcProblem) : UvcEvent
-}
-
 /**
- * Sumber video capture card USB (UVC) lewat USB OTG, memakai UVCAndroid (libuvc).
- * - Deteksi otomatis saat dicolok + minta izin USB.
+ * Satu slot capture card USB (UVC), memakai UVCAndroid (libuvc). Slotnya diatur [UvcHub].
+ * - Tiap kali dibuka memakai CameraHelper baru ([Session]) miliknya sendiri. Ganti format atau pulih dari gangguan
+ *   berarti menutup sesi lama sampai jalur USB-nya lepas, lalu membuka yang baru; slot lain tidak tersentuh.
  * - Pilih resolusi/format (MJPEG / YUYV), otomatis atau oleh pengguna.
  * - Memastikan gambarnya benar-benar datang. Banyak HP menerima sebuah format lalu tidak mengirim apa pun; format
  *   lain dicoba satu per satu, dan yang berhasil diingat untuk capture card itu.
- * - Memberi tahu engine saat dicabut supaya bisa fallback ke kamera HP.
  *
  * Semua keadaan hanya disentuh di main thread, kecuali penghitung gambar.
+ *
+ * @param index 0 = slot A.
  */
-@Singleton
-class UvcVideoSource @Inject constructor(
-    @ApplicationContext private val context: Context,
-) : VideoSource() {
+class UvcVideoSource internal constructor(private val context: Context, private val hub: UvcHub, val index: Int) : VideoSource() {
 
     private val main = Handler(Looper.getMainLooper())
-    private val usb = context.getSystemService(Context.USB_SERVICE) as? UsbManager
-    private val prefs = context.getSharedPreferences("uvc_input", Context.MODE_PRIVATE)
-    private var helper: ICameraHelper? = null
+    /** Slot A meneruskan setelan versi lama, yang hanya mengenal satu capture card. */
+    private val prefs = context.getSharedPreferences(if (index == 0) "uvc_input" else "uvc_input_${UvcHub.usbLetter(index).lowercase()}", Context.MODE_PRIVATE)
+    private var session: Session? = null
+    /** Sesi yang masih melepas jalur USB-nya; yang baru menunggu sampai selesai. */
+    private var shutting: Session? = null
     private var surface: Surface? = null
     private var running = false
     private var cameraOpen = false
     private var rawSizes: List<Size> = emptyList()
 
-    /** Capture card yang tercolok, dan yang sedang dipakai. */
-    private val attached = LinkedHashMap<Int, UsbDevice>()
-    private var device: UsbDevice? = null
+    /** Capture card di slot ini. */
+    var device: UsbDevice? = null
+        private set
+    /** Sudah mulai dibuka (atau gagal dibuka) sejak dicolok. */
+    private var begun = false
     /** Bertambah setiap kali mulai lagi; pekerjaan tertunda dari sebelumnya diabaikan. */
     private var turn = 0
     private var plan: List<UvcTry> = emptyList()
@@ -140,7 +119,8 @@ class UvcVideoSource @Inject constructor(
     private var settled = false
     private var openFailures = 0
     private var stalls = 0
-    private var closing = false
+    /** Kartu lain sudah pernah diminta memakai format yang lebih ringan. */
+    private var roomAsked = false
     /** Bandwidth yang dipakai saat capture card ini dibuka; hanya bisa diganti dengan membukanya lagi. */
     private var fixNow = false
     private var startedAt = 0L
@@ -148,10 +128,11 @@ class UvcVideoSource @Inject constructor(
     private val frames = AtomicInteger()
     @Volatile private var lastFrame = 0L
     private var counted = 0
+    private var countedAt = 0L
 
     private val _state = MutableStateFlow(
         UvcState(
-            status = if (usb == null) UvcStatus.NoOtg else UvcStatus.Idle, auto = prefs.getString("format", null) == null,
+            status = if (hub.usb == null) UvcStatus.NoOtg else UvcStatus.Idle, auto = prefs.getString("format", null) == null,
             options = UvcOptions(
                 prefs.getBoolean("rescue", true), enumOr(prefs.getString("bandwidth", null).orEmpty(), UvcBandwidth.Auto),
                 prefs.getBoolean("system", false), prefs.getBoolean("all", false),
@@ -164,198 +145,230 @@ class UvcVideoSource @Inject constructor(
     /** Gambar yang benar-benar datang per detik. */
     val frameRate: StateFlow<Int> = _fps.asStateFlow()
 
-    private val _events = MutableSharedFlow<UvcEvent>(extraBufferCapacity = 4)
-    val events: SharedFlow<UvcEvent> = _events.asSharedFlow()
-
     /** Pernah terbuka sejak dicolok. Tetap true selagi format lain dicoba, supaya kotaknya tidak bongkar pasang. */
     private var opened = false
+        set(value) {
+            if (field == value) return
+            field = value
+            hub.readyChanged()
+        }
     val isReady: Boolean get() = opened
 
-    /**
-     * Mulai memantau colokan USB. Aman dipanggil berkali-kali. Harus dari main thread.
-     * Tanda "mendukung USB OTG" dari HP tidak dipakai untuk menolak: sebagian HP tidak mencantumkannya padahal bisa.
-     */
-    fun startMonitoring() {
-        if (usb == null) return
-        if (helper != null) {
-            if (_state.value.status == UvcStatus.NeedCamera) device?.let {
-                turn++
-                ask(it)
-            }
-            return
-        }
-        ContextCompat.registerReceiver(context, permission, IntentFilter(ACTION_PERMISSION), ContextCompat.RECEIVER_NOT_EXPORTED)
-        (context.applicationContext as? Application)?.registerActivityLifecycleCallbacks(screens)
-        // Yang sudah tercolok sebelum aplikasi dibuka ikut dilaporkan lewat onAttach.
-        helper = runCatching { CameraHelper().also { it.setStateCallback(callback) } }
-            .onFailure { fail(UvcProblem.OpenFailed) }
-            .getOrNull()
-        _state.update { it.copy(systemSupported = context.packageManager.hasSystemFeature("android.hardware.camera.external") || system.find() != null) }
-        system.watch {
-            _state.update { it.copy(systemSupported = true) }
-            if (_state.value.options.system) openSystem()
-        }
-        main.postDelayed(::watch, WATCH_MS)
+    // ---------------------------------------------------------------- Dari pengatur slot
+
+    /** Beri tahu begitu Android sendiri mengenali kamera USB. */
+    internal fun watchSystem(found: () -> Unit) {
+        if (context.packageManager.hasSystemFeature("android.hardware.camera.external") || system.find() != null) found()
+        system.watch(found)
     }
+
+    internal fun systemFound() {
+        _state.update { it.copy(systemSupported = true) }
+        if (_state.value.options.system && begun) openSystem()
+    }
+
+    internal fun recheckCamera() {
+        if (_state.value.status == UvcStatus.NeedCamera && begun) begin()
+    }
+
+    /** Capture card [d] dicolok dan mendapat slot ini. */
+    internal fun insert(d: UsbDevice) {
+        device = d
+        begun = false
+        rawSizes = emptyList()
+        if (wanted) begin() else _state.update { blank(it, UvcStatus.Standby) }
+    }
+
+    /** Dicabut, atau pindah ke slot lain. */
+    internal fun remove() {
+        main.removeCallbacks(idle)
+        device = null
+        end(UvcStatus.Idle)
+        rawSizes = emptyList()
+    }
+
+    /** Dipakai di salah satu scene. */
+    internal var wanted = false
+        set(value) {
+            if (field == value) return
+            field = value
+            main.removeCallbacks(idle)
+            // Ditunggu sebentar: input yang dihapus sering dikembalikan lagi lewat Undo.
+            if (value) { if (device != null && !begun) begin() } else if (begun) main.postDelayed(idle, LINGER_MS)
+        }
+    private val idle = Runnable { if (device != null) end(UvcStatus.Standby) }
+
+    internal var onAir = false
+        set(value) {
+            if (field == value) return
+            field = value
+            prioritize()
+        }
+    internal fun prioritize() = decoder?.let { hub.prioritize(it, prior) }
+    private val prior get() = onAir || !hub.othersOpen(this)
+
+    private fun end(status: UvcStatus) {
+        begun = false
+        close {}
+        hub.release(this)
+        opened = false
+        _state.update { blank(it, status) }
+    }
+
+    private fun blank(old: UvcState, status: UvcStatus) =
+        UvcState(status, device?.let(UvcHub::nameOf), auto = old.auto, options = old.options, systemSupported = old.systemSupported)
 
     // ---------------------------------------------------------------- Pilihan pengguna
-
-    private var shortSide = 1080
-    private var wantedFps = 30
-
-    /** Kualitas siaran; menentukan format otomatis. */
-    fun prefer(shortSide: Int, fps: Int) {
-        if (this.shortSide == shortSide && wantedFps == fps) return
-        this.shortSide = shortSide
-        wantedFps = fps
-        if (cameraOpen && _state.value.auto && !settled && step == 0) replan()
-    }
 
     /** null = otomatis. Pilihan diingat untuk sesi berikutnya. */
     fun selectFormat(format: UvcFormat?) {
         prefs.edit().putString("format", format?.key).apply()
         device?.let { prefs.edit().remove(memory(it)).apply() }
-        _state.update { it.copy(auto = format == null) }
-        if (cameraOpen) replan() else retry()
+        _state.update { it.copy(auto = format == null, selected = format ?: it.selected, problem = null) }
+        if (rawSizes.isNotEmpty() && cameraOpen) replan() else retry()
     }
 
     fun setOptions(next: UvcOptions) {
         val old = _state.value.options
         if (next == old) return
         prefs.edit().putBoolean("rescue", next.rescue).putString("bandwidth", next.bandwidth.name).putBoolean("system", next.system).putBoolean("all", next.allFormats).apply()
-        _state.update { it.copy(options = next, formats = if (cameraOpen) readFormats(next.allFormats) else it.formats) }
+        _state.update { it.copy(options = next, formats = if (cameraOpen && !old.system) readFormats(next.allFormats) else it.formats) }
+        if (next.system && !old.system) hub.systemTaken(this)
         if (next.copy(allFormats = old.allFormats) != old) retry()
     }
 
+    internal fun leaveSystem() = setOptions(_state.value.options.copy(system = false))
+
     /** Mulai lagi dari awal, seperti dicabut lalu dicolok. */
     fun retry() {
-        device?.let { prefs.edit().remove(memory(it)).apply() }
-        val next = device ?: attached.values.firstOrNull()
-        if (_state.value.options.system) {
-            close { openSystem() }
-        } else {
-            system.close()
-            if (next != null) close { use(next) }
-        }
+        val d = device ?: return
+        prefs.edit().remove(memory(d)).apply()
+        if (begun) close(::begin) else if (wanted) begin()
     }
 
-    fun useDevice(id: Int) {
-        val next = attached[id]?.takeIf { it != device } ?: return
-        prefs.edit().putString("device", keyOf(next)).apply()
-        close { use(next) }
+    /** Minta izin USB dari awal, atas permintaan pengguna. */
+    fun askAgain() {
+        val d = device ?: return
+        if (opened || permitted(d)) retry() else begin()
     }
+
+    /** Kualitas siaran atau jumlah kartu berubah. Format otomatis ikut hanya kalau hasilnya memang berbeda. */
+    internal fun preferenceChanged() {
+        if (settled || step != 0) return
+        val next = automatic() ?: return
+        if (next != _state.value.selected) replan()
+    }
+
+    /** Pindah ke format otomatis yang lebih ringan. @return false = tidak ada yang lebih ringan. */
+    internal fun lighten(): Boolean {
+        val next = automatic() ?: return false
+        val now = _state.value.selected ?: return false
+        fun load(f: UvcFormat) = f.width.toLong() * f.height * f.fps * if (f.mjpeg) 1 else 8
+        if (load(next) >= load(now)) return false
+        replan()
+        return true
+    }
+
+    /** Format yang sekarang dipilih aplikasi; null = pengguna yang memilih, atau belum terbuka. */
+    private fun automatic(): UvcFormat? =
+        if (!cameraOpen || !_state.value.auto || _state.value.options.system || plan.isEmpty()) null else makePlan().firstOrNull()?.format
 
     // ---------------------------------------------------------------- Izin
 
-    private fun use(d: UsbDevice) {
+    private fun begin() {
+        val d = device ?: return
         turn++
-        device = d
+        begun = true
         plan = emptyList()
         step = 0
         settled = false
         openFailures = 0
         stalls = 0
-        closing = false
-        _state.update { UvcState(UvcStatus.WaitingPermission, nameOf(d), auto = it.auto, options = it.options, systemSupported = it.systemSupported, devices = names(), device = d.deviceId) }
+        roomAsked = false
         asks = 0
+        val allowed = permitted(d)
+        _state.update { blank(it, if (allowed) UvcStatus.Opening else UvcStatus.WaitingPermission) }
         // Saat dicolok, Android bisa menampilkan "Buka OPhoneLive?" lebih dulu. Dua pertanyaan sekaligus saling menutup,
         // jadi ditunggu sebentar; menjawabnya juga memberi izin.
-        if (!_state.value.options.system) return later(if (permitted(d)) 0 else ATTACH_WAIT_MS) { ask(d) }
+        if (!_state.value.options.system) return request(d, if (allowed) 0 else ATTACH_WAIT_MS)
         // Android perlu waktu sebentar untuk mengenali kamera yang baru dicolok.
+        hub.release(this)
         _state.update { it.copy(status = UvcStatus.Opening) }
         later(2_500) { if (!cameraOpen) openSystem() }
     }
+
+    /** Kerjakan setelah kartu lain selesai membuka. */
+    private fun inTurn(task: () -> Unit) {
+        val mine = turn
+        hub.acquire(this) { if (mine == turn) task() else hub.release(this) }
+    }
+
+    private fun request(d: UsbDevice, wait: Long) = inTurn { later(wait) { ask(d) } }
 
     /**
      * Izinnya diminta sendiri, bukan lewat pustaka: pustaka berhenti bekerja sampai ada jawaban, dan di sebagian HP
      * jawabannya tidak pernah sampai. Karena itu izinnya juga diperiksa berkala.
      */
     private fun ask(d: UsbDevice) {
-        val manager = usb ?: return
+        val manager = hub.usb ?: return
         // Tanpa izin kamera, Android menolak izin USB untuk kamera tanpa menampilkan pertanyaan apa pun.
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             _state.update { it.copy(status = UvcStatus.NeedCamera) }
-            return later(1_000) { ask(d) }
+            hub.release(this)
+            return later(1_000) { request(d, 0) }
         }
         if (permitted(d)) return select()
         _state.update { it.copy(status = UvcStatus.WaitingPermission) }
         // Pertanyaan yang diminta saat aplikasi tertutup jendela lain bisa hilang tanpa jawaban.
-        if (!front) return later(400) { ask(d) }
+        if (!hub.front) return later(400) { ask(d) }
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-        val answer = PendingIntent.getBroadcast(context, 0, Intent(ACTION_PERMISSION).setPackage(context.packageName), flags)
+        val answer = PendingIntent.getBroadcast(context, 0, Intent(UvcHub.ACTION_PERMISSION).setPackage(context.packageName), flags)
         asks++
         askedAt = SystemClock.elapsedRealtime()
         questionSeen = false
         if (runCatching { manager.requestPermission(d, answer) }.isFailure) return fail(UvcProblem.Denied)
-        val hadFocus = focused()
+        val hadFocus = hub.focused()
         var backAt = 0L
         fun wait() {
             if (_state.value.status != UvcStatus.WaitingPermission) return
             if (permitted(d)) return select()
             val now = SystemClock.elapsedRealtime()
-            if (!front || hadFocus && !focused()) { // pertanyaannya sedang tampil di atas aplikasi
+            if (!hub.front || hadFocus && !hub.focused()) { // pertanyaannya sedang tampil di atas aplikasi
                 questionSeen = true
                 backAt = 0L
             } else {
                 if (backAt == 0L) backAt = now
                 val lost = if (questionSeen) now - backAt > ANSWER_WAIT_MS else now - askedAt > QUESTION_WAIT_MS
                 if (lost && asks < MAX_ASKS) return ask(d)
-                if (lost && !_state.value.unasked) _state.update { it.copy(unasked = true) }
+                if (lost && !_state.value.unasked) {
+                    _state.update { it.copy(unasked = true) }
+                    hub.release(this)
+                }
             }
             later(500, ::wait)
         }
         later(500, ::wait)
     }
 
-    private fun permitted(d: UsbDevice) = runCatching { usb?.hasPermission(d) }.getOrNull() == true
-
-    /** Minta izin USB dari awal, atas permintaan pengguna. */
-    fun askAgain() {
-        val d = device
-        if (d == null || opened || permitted(d)) return retry()
-        turn++
-        asks = 0
-        _state.update { it.copy(status = UvcStatus.WaitingPermission, problem = null, unasked = false) }
-        ask(d)
-    }
+    private fun permitted(d: UsbDevice) = runCatching { hub.usb?.hasPermission(d) }.getOrNull() == true
 
     private var asks = 0
     private var askedAt = 0L
     /** Pertanyaan izin terakhir sempat tampil di layar. */
     private var questionSeen = false
-    private var front = true
-    private var screen: WeakReference<Activity>? = null
 
-    private fun focused() = screen?.get()?.hasWindowFocus() ?: true
-
-    private val screens = object : Application.ActivityLifecycleCallbacks {
-        override fun onActivityResumed(activity: Activity) {
-            screen = WeakReference(activity)
-            front = true
-        }
-        override fun onActivityPaused(activity: Activity) {
-            if (screen == null || screen?.get() === activity) front = false
-        }
-        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
-        override fun onActivityStarted(activity: Activity) = Unit
-        override fun onActivityStopped(activity: Activity) = Unit
-        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
-        override fun onActivityDestroyed(activity: Activity) = Unit
-    }
-
-    private val permission = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, intent: Intent) {
-            val d = device ?: return
-            if (_state.value.status != UvcStatus.WaitingPermission) return
-            if (permitted(d)) return select()
-            if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) return
-            // Ditolak seketika tanpa ada yang sempat menjawab: itu penolakan dari sistem HP, bukan dari pengguna.
-            if (!questionSeen && SystemClock.elapsedRealtime() - askedAt < 1_000 && asks < MAX_ASKS) {
-                turn++
-                later(ATTACH_WAIT_MS) { ask(d) }
-            } else {
-                fail(UvcProblem.Denied)
-            }
+    /** Jawaban atas pertanyaan izin USB. */
+    internal fun answered(granted: Boolean) {
+        val d = device ?: return
+        if (_state.value.status != UvcStatus.WaitingPermission) return
+        if (permitted(d)) return select()
+        if (granted) return
+        // Ditolak seketika tanpa ada yang sempat menjawab: itu penolakan dari sistem HP, bukan dari pengguna.
+        if (!questionSeen && SystemClock.elapsedRealtime() - askedAt < 1_000 && asks < MAX_ASKS) {
+            turn++
+            later(ATTACH_WAIT_MS) { ask(d) }
+        } else {
+            fail(UvcProblem.Denied)
         }
     }
 
@@ -368,44 +381,55 @@ class UvcVideoSource @Inject constructor(
     }
 
     private fun select() {
-        val d = device ?: return
-        closing = false
-        fixNow = plan.getOrNull(step)?.fix ?: defaultFix()
+        turn++
         _state.update { it.copy(status = UvcStatus.Opening, receiving = false, unasked = false) }
-        helper?.selectDevice(d)
+        inTurn { whenFree(::open) }
+    }
+
+    private fun open() {
+        val d = device ?: return
+        fixNow = plan.getOrNull(step)?.fix ?: defaultFix()
+        session = runCatching { Session(d) }.getOrNull() ?: return fail(UvcProblem.OpenFailed)
         later(OPEN_MS) { if (!cameraOpen) openFailed(UvcProblem.OpenFailed) }
     }
 
     private fun openFailed(problem: UvcProblem) {
-        if (closing) return
         if (++openFailures < 3) reopen(1_500) else fail(problem)
     }
 
     private fun fail(problem: UvcProblem) {
-        turn++
-        closing = true
+        close {}
+        hub.release(this)
         opened = false
-        cameraOpen = false
         _state.update { it.copy(status = UvcStatus.Error, problem = problem, receiving = false) }
-        _events.tryEmit(UvcEvent.Failed(problem))
+        hub.emit(UvcEvent.Failed(index, problem))
     }
 
     /** Tutup lalu buka lagi, supaya jalur USB-nya benar-benar dilepas. */
-    private fun reopen(wait: Long = 700) {
-        turn++
-        close(wait) { select() }
+    private fun reopen(wait: Long = 0) {
+        hub.release(this)
+        close { later(wait, ::select) }
     }
 
-    private fun close(wait: Long = 700, then: () -> Unit) {
+    private fun close(then: () -> Unit) {
         turn++
-        val busy = device != null && _state.value.status.let { it != UvcStatus.WaitingPermission && it != UvcStatus.NeedCamera }
-        closing = true
         cameraOpen = false
+        decoder = null
         system.close()
         _fps.value = 0
-        surface?.let { s -> runCatching { helper?.removeSurface(s) } }
-        if (busy) runCatching { helper?.closeCamera() }
-        later(if (busy) wait else 0, then)
+        session?.let {
+            shutting = it
+            it.close()
+        }
+        session = null
+        whenFree(then)
+    }
+
+    /** Jalankan [task] setelah sesi sebelumnya selesai melepas capture card-nya. */
+    private fun whenFree(task: () -> Unit) {
+        val mine = turn
+        val old = shutting ?: return task()
+        old.waiting += { if (mine == turn) task() }
     }
 
     private fun later(ms: Long, task: () -> Unit) {
@@ -425,8 +449,8 @@ class UvcVideoSource @Inject constructor(
         val formats = readFormats(all = false)
         val saved = prefs.getString("format", null)
         val fixed = _state.value.options.bandwidth != UvcBandwidth.Auto
-        val known = remembered()?.takeIf { t -> formats.any { it == t.format } && min(t.format.width, t.format.height) <= shortSide }
-        val chosen = readFormats(all = true).firstOrNull { it.key == saved } ?: known?.format ?: pickUvcFormat(formats, shortSide, wantedFps) ?: return emptyList()
+        val known = remembered()?.takeIf { t -> formats.any { it == t.format } && min(t.format.width, t.format.height) <= hub.autoSide }
+        val chosen = readFormats(all = true).firstOrNull { it.key == saved } ?: known?.format ?: pickUvcFormat(formats, hub.autoSide, hub.autoFps) ?: return emptyList()
         val first = UvcTry(chosen, if (fixed) defaultFix() else known?.takeIf { it.format == chosen }?.fix ?: fixNow)
         return if (_state.value.options.rescue) uvcPlan(formats, first, !fixed) else listOf(first)
     }
@@ -435,26 +459,23 @@ class UvcVideoSource @Inject constructor(
         plan = makePlan()
         step = 0
         settled = false
-        play()
+        openFailures = 0
+        reopen()
     }
 
-    /** Putar percobaan yang sekarang. */
+    /** Putar percobaan yang sekarang di sesi yang baru terbuka. */
     private fun play() {
-        val h = helper ?: return
+        val s = session ?: return
         val t = plan.getOrNull(step) ?: return fail(UvcProblem.NoFormat)
         if (t.fix != fixNow) return reopen()
         val size = sizeOf(t.format) ?: return fail(UvcProblem.NoFormat)
-        runCatching {
-            surface?.let { h.removeSurface(it) }
-            if (_state.value.selected != null) h.stopPreview()
-            h.setPreviewSize(size)
-            // Format RGBX diteruskan apa adanya, jadi menghitung gambar tidak menambah beban.
-            h.setFrameCallback(onFrame, UVCCamera.PIXEL_FORMAT_RGBX)
-            h.startPreview()
-        }
-        opened = true
+        s.play(size) { ok -> if (ok) playing(t) else if (step + 1 < plan.size) next() else openFailed(UvcProblem.OpenFailed) }
+    }
+
+    private fun playing(t: UvcTry) {
         lastFrame = 0L
         startedAt = SystemClock.elapsedRealtime()
+        opened = true
         _state.update {
             it.copy(
                 status = UvcStatus.Ready, selected = t.format, auto = prefs.getString("format", null) == null, receiving = false,
@@ -462,10 +483,10 @@ class UvcVideoSource @Inject constructor(
             )
         }
         attachSurfaceIfReady()
-        boostDecoder()
+        // Giliran berikutnya begitu gambarnya datang (lihat [tick]), atau setelah ditunggu cukup lama.
+        later(TURN_MS) { hub.release(this) }
+        findDecoder()
     }
-
-    private val onFrame = IFrameCallback { arrived() }
 
     private fun arrived() {
         frames.incrementAndGet()
@@ -473,18 +494,24 @@ class UvcVideoSource @Inject constructor(
     }
 
     /** Sekali sedetik: hitung gambarnya, dan bertindak kalau tidak ada yang datang. */
-    private fun watch() {
-        main.postDelayed(::watch, WATCH_MS)
+    internal fun tick() {
         val total = frames.get()
         val now = SystemClock.elapsedRealtime()
-        _fps.value = if (cameraOpen) total - counted else 0
+        val span = (now - countedAt).coerceAtLeast(1)
+        // Dipanggil dua kali berdekatan: tunggu detik berikutnya.
+        if (span < 500) return
+        _fps.value = if (cameraOpen) ((total - counted) * 1000L / span).toInt() else 0
         counted = total
-        if (!cameraOpen) return
+        countedAt = now
+        if (!cameraOpen || _state.value.status != UvcStatus.Ready) return
         val last = lastFrame
         val flowing = last != 0L && now - last < STALL_MS
         if (flowing != _state.value.receiving) {
             _state.update { it.copy(receiving = flowing, problem = if (flowing) null else it.problem) }
-            if (flowing) remember()
+            if (flowing) {
+                hub.release(this)
+                remember()
+            }
         }
         // Berjalan lancar cukup lama: gangguan sebelumnya dilupakan.
         if (flowing && now - startedAt > 60_000) {
@@ -505,6 +532,11 @@ class UvcVideoSource @Inject constructor(
     }
 
     private fun next() {
+        // Jalur USB dipakai bersama: kartu lain yang formatnya otomatis diringankan dulu, sekali saja.
+        if (!roomAsked && hub.makeRoom(this)) {
+            roomAsked = true
+            return reopen(ROOM_MS)
+        }
         if (step + 1 < plan.size) {
             step++
             reopen()
@@ -514,21 +546,22 @@ class UvcVideoSource @Inject constructor(
     /** Tidak ada yang berhasil: kembali ke percobaan pertama dan biarkan menyala, siapa tahu sumbernya baru dinyalakan. */
     private fun giveUp() {
         settled = true
-        _state.update { it.copy(problem = UvcProblem.NoPicture, attempt = 0) }
-        _events.tryEmit(UvcEvent.Failed(UvcProblem.NoPicture))
+        val problem = if (hub.othersOpen(this)) UvcProblem.Crowded else UvcProblem.NoPicture
+        _state.update { it.copy(problem = problem, attempt = 0) }
+        hub.emit(UvcEvent.Failed(index, problem))
         if (step != 0) {
             step = 0
             reopen()
         }
     }
 
-    private fun keyOf(d: UsbDevice) = "${d.vendorId}:${d.productId}"
-    private fun memory(d: UsbDevice) = "ok:" + keyOf(d)
+    private fun memory(d: UsbDevice) = "ok:" + UvcHub.keyOf(d)
 
     /** Simpan percobaan yang berhasil kalau bukan yang pertama, supaya lain kali langsung dipakai. */
     private fun remember() {
         val t = plan.getOrNull(step) ?: return
-        if (step > 0 && _state.value.auto) device?.let { prefs.edit().putString(memory(it), t.key).apply() }
+        // Saat berbagi jalur USB, yang berhasil bisa jauh lebih ringan daripada yang sanggup dipakai sendirian.
+        if (step > 0 && _state.value.auto && !hub.shared) device?.let { prefs.edit().putString(memory(it), t.key).apply() }
     }
 
     private fun remembered(): UvcTry? {
@@ -545,23 +578,26 @@ class UvcVideoSource @Inject constructor(
 
     private fun fpsOf(s: Size): List<Int> = s.fpsList.orEmpty().filter { it > 0 }.ifEmpty { listOf(s.fps.coerceAtLeast(1)) }
 
+    private fun isMjpeg(size: Size): Boolean =
+        size.type == UVCCamera.UVC_VS_FRAME_MJPEG || size.type == UVCCamera.UVC_VS_FORMAT_MJPEG
+
+    private var decoder: Int? = null
+
     /**
-     * Pustaka membuka gambar MJPEG di satu thread dengan prioritas biasa. Dinaikkan supaya tidak kalah
-     * oleh pekerjaan lain; kalau thread ini tertinggal, gambar mengantre dan telat.
+     * Pustaka membuka gambar MJPEG di satu thread dengan prioritas biasa. Untuk kartu yang tayang dinaikkan supaya
+     * tidak kalah oleh pekerjaan lain; kalau thread ini tertinggal, gambar mengantre dan telat.
      */
-    private fun boostDecoder() {
-        listOf(500L, 2_000L).forEach { wait ->
-            main.postDelayed({
-                Thread {
-                    File("/proc/self/task").listFiles().orEmpty().forEach { t ->
-                        runCatching {
-                            if (File(t, "comm").readText().trim() == "preview_thread") {
-                                Process.setThreadPriority(t.name.toInt(), Process.THREAD_PRIORITY_URGENT_DISPLAY)
-                            }
-                        }
-                    }
-                }.start()
-            }, wait)
+    private fun findDecoder() = listOf(500L, 2_000L).forEach { wait ->
+        later(wait) {
+            val mine = turn
+            if (decoder == null) hub.tidy.execute {
+                val found = hub.findDecoder() ?: return@execute
+                main.post {
+                    if (mine != turn) return@post
+                    decoder = found
+                    prioritize()
+                }
+            }
         }
     }
 
@@ -570,12 +606,12 @@ class UvcVideoSource @Inject constructor(
     private val system: SystemUsbCamera = SystemUsbCamera(context, main, object : SystemUsbCamera.Listener {
         override fun onOpened(size: android.util.Size) {
             cameraOpen = true
-            opened = true
             settled = false
             step = 0
             plan = emptyList()
             lastFrame = 0L
             startedAt = SystemClock.elapsedRealtime()
+            opened = true
             _state.update { it.copy(status = UvcStatus.Ready, selected = UvcFormat(size.width, size.height, 30, true), formats = emptyList(), problem = null) }
             attachSurfaceIfReady()
         }
@@ -584,25 +620,21 @@ class UvcVideoSource @Inject constructor(
 
         override fun onLost() {
             cameraOpen = false
-            // Kalau dicabut, onDetach menyusul sebentar lagi.
-            later(1_000) { fail(UvcProblem.OpenFailed) }
+            // Kalau dicabut, laporannya menyusul sebentar lagi.
+            later(1_500) { fail(UvcProblem.OpenFailed) }
         }
     })
 
     private fun openSystem() {
-        if (cameraOpen) return
+        if (cameraOpen || device == null) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             _state.update { it.copy(status = UvcStatus.NeedCamera) }
             return later(1_000, ::openSystem)
         }
-        val id = system.find()
-        if (id == null) {
-            // Baru dilepas dari jalur USB: Android mengenalinya lagi setelah dicolok ulang.
-            _state.update { it.copy(status = if (attached.isEmpty()) UvcStatus.Idle else UvcStatus.Error, problem = if (attached.isEmpty()) null else UvcProblem.OpenFailed) }
-            return
-        }
+        // Baru dilepas dari jalur USB: Android mengenalinya lagi setelah dicolok ulang.
+        val id = system.find() ?: return _state.update { it.copy(status = UvcStatus.Error, problem = UvcProblem.OpenFailed) }
         _state.update { it.copy(status = UvcStatus.Opening, problem = null) }
-        system.open(id, shortSide)
+        system.open(id, hub.side)
     }
 
     // ---------------------------------------------------------------- VideoSource
@@ -618,15 +650,15 @@ class UvcVideoSource @Inject constructor(
         main.post { attachSurfaceIfReady() }
     }
 
+    /** Hanya gambarnya yang dilepas. Capture card-nya tetap terbuka, jadi kembali ke scene ini tidak perlu menunggu. */
     override fun stop() {
         running = false
         val s = surface ?: return
+        surface = null
         main.post {
             system.show(null)
-            runCatching { helper?.removeSurface(s) }
-            s.release()
+            (session ?: shutting)?.detach(s) ?: s.release()
         }
-        surface = null
     }
 
     override fun release() {
@@ -639,110 +671,183 @@ class UvcVideoSource @Inject constructor(
 
     private fun attachSurfaceIfReady() {
         val s = surface ?: return
-        if (!cameraOpen) return
+        if (!cameraOpen || _state.value.status != UvcStatus.Ready) return
         // Permukaan seukuran gambar capture card, supaya tidak diperkecil dulu.
         _state.value.selected?.let { f -> runCatching { surfaceTexture?.setDefaultBufferSize(f.width, f.height) } }
-        if (_state.value.options.system) system.show(s) else runCatching { helper?.addSurface(s, false) }
+        if (_state.value.options.system) system.show(s) else session?.attach(s)
     }
 
-    // ---------------------------------------------------------------- Callback UVC
+    // ---------------------------------------------------------------- Satu kali buka
 
-    private val callback = object : ICameraHelper.StateCallback {
-        override fun onAttach(device: UsbDevice) {
-            val known = attached.put(device.deviceId, device) != null
-            _state.update { it.copy(devices = names()) }
-            // Pustaka melaporkan capture card yang sama sekali lagi begitu izinnya diberikan.
-            if (known) return
-            val now = this@UvcVideoSource.device
-            if (now == null) {
-                use(device)
-                _events.tryEmit(UvcEvent.Attached)
-            } else if (!opened && keyOf(device) == prefs.getString("device", null)) useDevice(device.deviceId) // pilihan pengguna
+    /**
+     * Satu CameraHelper, dari dibuka sampai jalur USB-nya dilepas. Laporan yang datang setelah [close] diabaikan, jadi
+     * sisa sesi lama tidak pernah mengacaukan sesi baru.
+     *
+     * Dua pemborosan pustaka dimatikan lewat isinya: pengecekan colokan 6 kali per detik, dan encoder H.264 beserta
+     * thread-nya yang disiapkan untuk tiap kartu padahal rekaman dikerjakan mesin siaran. Kalau bagian itu tidak
+     * ditemukan, pustaka berjalan seperti biasa.
+     */
+    private inner class Session(private val device: UsbDevice) : ICameraHelper.StateCallback {
+        private val helper = CameraHelper()
+        private val worker = helper.part("mAsyncHandler") as? Handler
+        private var live = true
+        private var closed = false
+        private var target: Surface? = null
+        val waiting = ArrayList<() -> Unit>()
+
+        init {
+            runCatching { helper.setVideoCaptureConfig(helper.videoCaptureConfig.setAudioCaptureEnable(false)) }
+            helper.setStateCallback(this)
+            quiet()
+            helper.selectDevice(device)
         }
 
-        override fun onDeviceOpen(device: UsbDevice, isFirstOpen: Boolean) {
-            if (!isCurrent(device) || closing || cameraOpen) return
-            val param = UVCParam(null, if (fixNow) UVCCamera.UVC_QUIRK_FIX_BANDWIDTH else 0)
-            runCatching { helper?.openCamera(param) }.onFailure { openFailed(UvcProblem.OpenFailed) }
+        private fun quiet() {
+            val monitor = helper.part("mService")?.part("mUSBMonitor") ?: return
+            val poll = monitor.part("mDeviceCheckRunnable") as? Runnable ?: return
+            val handler = monitor.part("mAsyncHandler") as? Handler ?: return
+            handler.post { handler.removeCallbacks(poll) }
         }
 
-        override fun onCameraOpen(device: UsbDevice) {
-            if (!isCurrent(device) || closing) return
+        /** Dipanggil di [worker]. */
+        private fun camera(): Any? = (helper.part("mService")?.part("mCameras") as? Map<*, *>)?.values?.firstOrNull()
+
+        private fun trim(camera: Any) {
+            val spare = camera.part("mVideoCapture") ?: return
+            runCatching { spare.javaClass.getDeclaredMethod("release").apply { isAccessible = true }.invoke(spare) }
+            // Kalau encoder-nya gagal disiapkan (mis. 4K), pustaka lupa melepasnya.
+            runCatching { (spare.part("mVideoEncoder") as? android.media.MediaCodec)?.release() }
+        }
+
+        /** Mulai memutar ukuran [size]. [then] dipanggil di main thread; false = formatnya ditolak. */
+        fun play(size: Size, then: (Boolean) -> Unit) {
+            fun result(ok: Boolean) {
+                if (!live) return
+                if (ok) {
+                    // Format RGBX diteruskan apa adanya, jadi menghitung gambar tidak menambah beban.
+                    helper.setFrameCallback(IFrameCallback { if (live) arrived() }, UVCCamera.PIXEL_FORMAT_RGBX)
+                    helper.startPreview()
+                }
+                then(ok)
+            }
+            val posted = worker?.post {
+                val camera = camera()
+                val direct = camera?.part("mUVCCamera") as? UVCCamera
+                val ok = if (camera != null && direct != null) {
+                    trim(camera)
+                    runCatching { direct.setPreviewSize(size) }.isSuccess
+                } else {
+                    helper.setPreviewSize(size)
+                    true
+                }
+                main.post { result(ok) }
+            }
+            if (posted != true) {
+                helper.setPreviewSize(size)
+                result(true)
+            }
+        }
+
+        fun attach(s: Surface) {
+            target?.takeIf { it !== s }?.let(helper::removeSurface)
+            target = s
+            helper.addSurface(s, false)
+        }
+
+        /** Lepas [s], lalu buang setelah pustaka benar-benar berhenti menggambar ke sana. */
+        fun detach(s: Surface) {
+            if (target === s) target = null
+            if (closed) return s.release()
+            helper.removeSurface(s)
+            if (worker?.post { s.release() } != true) s.release()
+        }
+
+        fun close() {
+            if (!live) return
+            live = false
+            target?.let(helper::removeSurface)
+            target = null
+            helper.closeCamera()
+            helper.release()
+            worker?.post { main.postDelayed(::finish, SETTLE_MS) }
+            // Pustaka bisa macet menunggu capture card yang tidak pernah menjawab.
+            main.postDelayed({ if (!closed) worker?.looper?.thread?.interrupt() }, 1_500)
+            main.postDelayed(::finish, 3_000)
+        }
+
+        private fun finish() {
+            if (closed) return
+            closed = true
+            if (shutting === this) shutting = null
+            waiting.toList().forEach { it() }
+            waiting.clear()
+        }
+
+        private fun mine(d: UsbDevice) = live && d.deviceId == device.deviceId
+
+        override fun onDeviceOpen(d: UsbDevice, isFirstOpen: Boolean) {
+            if (!mine(d) || cameraOpen) return
+            // Dibuka dengan ukuran kecil dulu; ukuran sebenarnya dipasang di [play].
+            val small = rawSizes.filter(::isMjpeg).minByOrNull { it.width * it.height }?.clone()
+            helper.openCamera(UVCParam(small, if (fixNow) UVCCamera.UVC_QUIRK_FIX_BANDWIDTH else 0))
+        }
+
+        override fun onCameraOpen(d: UsbDevice) {
+            if (!mine(d)) return
+            // Membaca daftarnya bisa menunggu pustaka, jadi tidak di main thread.
+            // Harus di urutan [worker]: setelah helper-nya dilepas, pustaka menunggu selamanya.
+            val read = Runnable {
+                val sizes = runCatching { helper.supportedSizeList }.getOrNull().orEmpty().toList()
+                main.post { if (live) ready(sizes) }
+            }
+            if (worker?.post(read) != true) read.run()
+        }
+
+        private fun ready(sizes: List<Size>) {
             cameraOpen = true
-            rawSizes = runCatching { helper?.supportedSizeList }.getOrNull().orEmpty()
-            _state.update { it.copy(formats = readFormats(it.options.allFormats), selected = null) }
+            if (sizes.isNotEmpty()) rawSizes = sizes
+            _state.update { it.copy(formats = readFormats(it.options.allFormats)) }
             if (plan.isEmpty()) plan = makePlan()
             play()
         }
 
-        override fun onCameraClose(device: UsbDevice) {
-            if (isCurrent(device)) cameraOpen = false
+        override fun onCameraClose(d: UsbDevice) {
+            if (mine(d)) cameraOpen = false
         }
 
-        override fun onDeviceClose(device: UsbDevice) {
-            if (!isCurrent(device) || closing) return
-            // Pustaka menutup sendiri kalau formatnya ditolak. Kalau dicabut, onDetach menyusul sebentar lagi.
+        override fun onDeviceClose(d: UsbDevice) {
+            if (!mine(d)) return
+            // Pustaka menutup sendiri kalau formatnya ditolak. Kalau dicabut, laporannya menyusul sebentar lagi.
             cameraOpen = false
-            later(600) { if (plan.isEmpty()) openFailed(UvcProblem.OpenFailed) else next() }
+            later(1_200) { if (plan.isEmpty()) openFailed(UvcProblem.OpenFailed) else next() }
         }
 
-        override fun onDetach(device: UsbDevice) {
-            attached.remove(device.deviceId)
-            _state.update { it.copy(devices = names()) }
-            if (!isCurrent(device)) return
-            turn++
-            cameraOpen = false
-            opened = false
-            rawSizes = emptyList()
-            this@UvcVideoSource.device = null
-            system.close()
-            _state.update { UvcState(auto = it.auto, options = it.options, systemSupported = it.systemSupported, devices = names()) }
-            _events.tryEmit(UvcEvent.Detached)
-            attached.values.firstOrNull()?.let(::use)
-        }
-
-        override fun onCancel(device: UsbDevice) {
-            if (isCurrent(device) && _state.value.status == UvcStatus.Opening) openFailed(UvcProblem.Denied)
+        override fun onCancel(d: UsbDevice) {
+            if (mine(d) && _state.value.status == UvcStatus.Opening) openFailed(UvcProblem.Denied)
         }
 
         // Bawaan pustaka hanya menampilkan pesan singkat, lalu layarnya tertinggal di "Membuka".
-        override fun onError(device: UsbDevice, e: CameraException) {
-            if (isCurrent(device)) openFailed(if (e.code == CameraException.CAMERA_OPEN_ERROR_BUSY) UvcProblem.Busy else UvcProblem.OpenFailed)
+        override fun onError(d: UsbDevice, e: CameraException) {
+            if (mine(d)) openFailed(if (e.code == CameraException.CAMERA_OPEN_ERROR_BUSY) UvcProblem.Busy else UvcProblem.OpenFailed)
         }
+
+        // Colokan diurus [UvcHub].
+        override fun onAttach(d: UsbDevice) = Unit
+        override fun onDetach(d: UsbDevice) = Unit
     }
 
-    private fun isCurrent(d: UsbDevice) = d.deviceId == device?.deviceId
-
-    private fun nameOf(d: UsbDevice): String = runCatching { d.productName }.getOrNull()?.trim()?.ifEmpty { null } ?: d.deviceName
-    private fun names() = attached.values.map { UvcDevice(it.deviceId, nameOf(it)) }
-
-    private fun isMjpeg(size: Size): Boolean =
-        size.type == UVCCamera.UVC_VS_FRAME_MJPEG || size.type == UVCCamera.UVC_VS_FORMAT_MJPEG
-
-    /** Keterangan untuk dikirim ke pengembang kalau capture card-nya tidak jalan. Tanpa data pribadi. */
-    fun report(): String = buildString {
+    /** Keadaan slot ini untuk laporan. */
+    internal fun report(): String = buildString {
         val s = _state.value
-        appendLine("OPhoneLive ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-        appendLine("${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, ${Build.HARDWARE}")
-        appendLine("USB host: ${context.packageManager.hasSystemFeature(PackageManager.FEATURE_USB_HOST)}, kamera USB Android: ${s.systemSupported}")
-        appendLine("Status: ${s.status}, masalah: ${s.problem ?: "-"}, gambar: ${frames.get()} (${_fps.value} per detik)")
+        appendLine("Slot ${UvcHub.usbLetter(index)}: ${s.deviceName ?: "kosong"}, ${s.status}, masalah: ${s.problem ?: "-"}, gambar: ${frames.get()} (${_fps.value} per detik)")
         val camera = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-        appendLine("Izin kamera: $camera, izin USB: ${device?.let(::permitted) ?: "-"}, diminta: $asks kali, pertanyaannya tampil: $questionSeen")
-        appendLine("Setelan: ${s.options}, bandwidth dihitung ulang: $fixNow")
-        appendLine("Percobaan: ${plan.mapIndexed { i, t -> (if (i == step) "*" else "") + t.key }}")
-        runCatching { usb?.deviceList?.values.orEmpty() }.getOrDefault(emptyList()).forEach { d ->
-            appendLine("%04x:%04x %s, kelas %d/%d".format(d.vendorId, d.productId, nameOf(d), d.deviceClass, d.deviceSubclass))
-            for (i in 0 until d.interfaceCount) d.getInterface(i).let { f ->
-                val ends = (0 until f.endpointCount).joinToString { e -> f.getEndpoint(e).run { "${if (type == UsbConstants.USB_ENDPOINT_XFER_ISOC) "iso" else if (type == UsbConstants.USB_ENDPOINT_XFER_BULK) "bulk" else "lain"} $maxPacketSize" } }
-                if (f.interfaceClass == UsbConstants.USB_CLASS_VIDEO) appendLine("  video ${f.id}.${f.alternateSetting}: $ends")
-            }
-        }
-        append("Format: ${s.formats.joinToString { it.key }.ifEmpty { "-" }}")
+        appendLine("  Izin kamera: $camera, izin USB: ${device?.let(::permitted) ?: "-"}, diminta: $asks kali, pertanyaannya tampil: $questionSeen")
+        appendLine("  Setelan: ${s.options}, bandwidth dihitung ulang: $fixNow, kamera USB Android: ${s.systemSupported}")
+        appendLine("  Percobaan: ${plan.mapIndexed { i, t -> (if (i == step) "*" else "") + t.key }}")
+        appendLine("  Format: ${s.formats.joinToString { it.key }.ifEmpty { "-" }}")
     }
 
     private companion object {
-        const val ACTION_PERMISSION = "com.yuklive.app.USB_PERMISSION"
-        const val WATCH_MS = 1_000L
         const val ATTACH_WAIT_MS = 1_200L
         const val MAX_ASKS = 3
         /** Sebanyak ini tanpa pertanyaan di layar = permintaannya hilang. */
@@ -752,5 +857,21 @@ class UvcVideoSource @Inject constructor(
         const val OPEN_MS = 9_000L
         const val FIRST_FRAME_MS = 5_000L
         const val STALL_MS = 5_000L
+        /** Jeda setelah pustaka selesai menutup, sampai jalur USB-nya boleh dipakai lagi. */
+        const val SETTLE_MS = 300L
+        const val TURN_MS = 3_000L
+        /** Waktu untuk kartu lain pindah ke format yang lebih ringan. */
+        const val ROOM_MS = 4_000L
+        const val LINGER_MS = 10_000L
+
+        /** Bagian dalam pustaka; null = tidak ada, mis. karena pustakanya berganti versi. */
+        fun Any.part(name: String): Any? {
+            var type: Class<*>? = javaClass
+            while (type != null) {
+                type.declaredFields.firstOrNull { it.name == name }?.let { f -> return runCatching { f.isAccessible = true; f.get(this) }.getOrNull() }
+                type = type.superclass
+            }
+            return null
+        }
     }
 }

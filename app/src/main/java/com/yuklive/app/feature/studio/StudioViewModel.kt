@@ -42,10 +42,7 @@ import com.yuklive.app.video.CameraUiState
 import com.yuklive.app.video.ManualCamera
 import com.yuklive.app.video.MediaVideoSource
 import com.yuklive.app.video.ScreenCapture
-import com.yuklive.app.video.UvcFormat
-import com.yuklive.app.video.UvcOptions
-import com.yuklive.app.video.UvcState
-import com.yuklive.app.video.UvcVideoSource
+import com.yuklive.app.video.UvcHub
 import com.yuklive.app.video.WhiteBalance
 import com.yuklive.app.video.ZoomSpeed
 import com.yuklive.app.video.call.CallHub
@@ -84,7 +81,7 @@ class StudioViewModel @Inject constructor(
     private val overlayRepo: OverlayRepository,
     private val subtitleRepo: SubtitleRepository,
     private val settingsRepo: SettingsRepository,
-    private val uvc: UvcVideoSource,
+    val uvc: UvcHub,
     private val network: NetworkInputHub,
     liveSession: LiveSessionRepository,
     private val subtitleEngine: SubtitleEngine,
@@ -112,7 +109,6 @@ class StudioViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), mixer.state.value.noiseAi)
     val overlay: StateFlow<OverlayDocument> = overlayRepo.document
     val recognizer = subtitleEngine.recognizer
-    val uvcState: StateFlow<UvcState> = uvc.state
 
     // Pengirim Wi-Fi
     val networkSenders = network.senders
@@ -366,13 +362,6 @@ class StudioViewModel @Inject constructor(
     }
 
     fun setMasterMuted(muted: Boolean) = engine.setMuted(muted)
-    fun selectUvcFormat(format: UvcFormat?) = uvc.selectFormat(format)
-    val uvcFrameRate: StateFlow<Int> = uvc.frameRate
-    fun setUvcOptions(options: UvcOptions) = uvc.setOptions(options)
-    fun useUvcDevice(id: Int) = uvc.useDevice(id)
-    fun retryUvc() = uvc.retry()
-    fun askUvc() = uvc.askAgain()
-    fun uvcReport(): String = uvc.report()
 
     fun updateSettings(transform: (StreamSettings) -> StreamSettings) {
         viewModelScope.launch { settingsRepo.update(transform) }

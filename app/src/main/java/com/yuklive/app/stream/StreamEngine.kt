@@ -58,6 +58,7 @@ import com.yuklive.app.overlay.holding
 import com.yuklive.app.overlay.isFile
 import com.yuklive.app.overlay.isPattern
 import com.yuklive.app.overlay.needsAddress
+import com.yuklive.app.overlay.usbSlot
 import com.yuklive.app.overlay.videoKey
 import com.yuklive.app.stream.gl.CameraTexture
 import com.yuklive.app.stream.gl.Cutout
@@ -93,7 +94,7 @@ import com.yuklive.app.video.SecondCamera
 import com.yuklive.app.video.SecondStatus
 import com.yuklive.app.video.UvcEvent
 import com.yuklive.app.video.UvcProblem
-import com.yuklive.app.video.UvcVideoSource
+import com.yuklive.app.video.UvcHub
 import com.yuklive.app.video.WebVideoSource
 import com.yuklive.app.video.call.CallHub
 import com.yuklive.app.video.call.CallVideoSource
@@ -156,7 +157,7 @@ class StreamEngine @Inject constructor(
     private val settingsRepo: SettingsRepository,
     private val mixer: AudioMixer,
     private val camera: CameraController,
-    private val uvc: UvcVideoSource,
+    private val uvc: UvcHub,
     private val network: NetworkInputHub,
     private val ndi: NdiHub,
     private val compositor: StreamCompositor,
@@ -339,18 +340,20 @@ class StreamEngine @Inject constructor(
         scope.launch {
             uvc.events.collect { e ->
                 when (e) {
-                    UvcEvent.Detached -> {
+                    is UvcEvent.Detached -> {
                         applyVideoLayout()
                         message(R.string.msg_usb_unplugged, UiMessage.Level.Warning)
                     }
-                    UvcEvent.Attached -> {
-                        message(R.string.msg_usb_attached, UiMessage.Level.Info)
+                    is UvcEvent.Attached -> {
+                        if (e.alone) message(R.string.msg_usb_attached, UiMessage.Level.Info)
+                        else message(UiText.res(R.string.msg_usb_attached_slot, e.name, UvcHub.usbLetter(e.slot)), UiMessage.Level.Info)
                         applyVideoLayout()
                     }
                     is UvcEvent.Failed -> message(
                         when (e.problem) {
                             UvcProblem.Denied -> R.string.msg_usb_permission
                             UvcProblem.NoPicture -> R.string.usb_no_picture
+                            UvcProblem.Crowded -> R.string.usb_crowded
                             else -> R.string.usb_error
                         },
                         UiMessage.Level.Error,
@@ -372,14 +375,14 @@ class StreamEngine @Inject constructor(
         }
 
         // Capture card siap / dilepas → susun ulang source video.
+        scope.launch { uvc.ready.collect { applyVideoLayout() } }
+        // Hanya capture card yang dipakai di salah satu scene yang dibuka. Pindah scene tidak mengubahnya.
         scope.launch {
-            var ready = uvc.isReady
-            uvc.state.collect {
-                if (uvc.isReady != ready) {
-                    ready = uvc.isReady
-                    applyVideoLayout()
-                }
-            }
+            combine(overlayRepo.document, programScene) { doc, program -> usbSlots(doc.scenes.flatMap { it.layers } + program.layers) }
+                .distinctUntilChanged().collect(uvc::want)
+        }
+        scope.launch {
+            state.map { it.previewing || it.isActive || it.recording }.distinctUntilChanged().collect { if (it) uvc.wake() else uvc.rest() }
         }
         // Scene Program menentukan sumber video & overlay yang tayang.
         scope.launch {
@@ -1446,7 +1449,7 @@ class StreamEngine @Inject constructor(
     /** Keadaan input: true = ada gambar, false = terputus, null = jenis ini tidak bisa putus. */
     private fun healthy(l: OverlayLayer): Boolean? = when (l.videoSource) {
         SourceKind.Camera -> camera.state.value.isOpen
-        SourceKind.Usb -> uvc.isReady
+        SourceKind.Usb -> l.usbSlot in uvc.ready.value
         SourceKind.Wifi -> l.mediaUri?.let { network.isPlaying(it) } ?: false
         SourceKind.Ndi -> l.mediaUri?.let { ndi.isPlaying(it) } ?: false
         SourceKind.Screen -> screen.projection.value != null
@@ -1454,6 +1457,9 @@ class StreamEngine @Inject constructor(
         SourceKind.Call -> l.mediaUri?.let { calls.isLive(it) } ?: false
         else -> null
     }
+
+    private fun usbSlots(layers: List<OverlayLayer>): Set<Int> =
+        layers.filter { it.type == LayerType.Video && it.videoSource == SourceKind.Usb }.map { it.usbSlot }.toSet()
 
     /** Input utama = kotak video terbesar di scene itu. */
     private fun mainInputHealthy(sceneId: String): Boolean? {
@@ -1736,7 +1742,7 @@ class StreamEngine @Inject constructor(
         }
         if (wantMain != _state.value.source) switchMain(wantMain)
         val active = videos.distinctBy { it.videoKey }.filter {
-            (it.videoSource != SourceKind.Usb || uvc.isReady) &&
+            (it.videoSource != SourceKind.Usb || it.usbSlot in uvc.ready.value) &&
                 (it.videoSource != SourceKind.Screen || screen.projection.value != null) &&
                 (it.videoSource != SourceKind.SecondCamera || camera.second.status.value != SecondStatus.Refused) &&
                 (it.videoSource != SourceKind.Media || it.mediaUri != null) && (it.videoSource != SourceKind.Playlist || it.tracks.isNotEmpty())
@@ -1751,6 +1757,7 @@ class StreamEngine @Inject constructor(
             configure(item.source, layer)
             (item.source as? MediaControl)?.held = item.key !in onAir
         }
+        uvc.onAir(usbSlots(programVideos + leaving))
         // Source yang hanya tampil di Preview / multiview tidak boleh terdengar di siaran.
         videoItems.values.forEach { item ->
             val on = item.key in programKeys
@@ -1919,7 +1926,7 @@ class StreamEngine @Inject constructor(
             return VideoItem(layer.videoKey, camera.source, cameraTexture)
         }
         val source: VideoSource = when (layer.videoSource) {
-            SourceKind.Usb -> uvc
+            SourceKind.Usb -> uvc.slots[layer.usbSlot]
             SourceKind.Wifi -> network.source(layer.mediaUri.orEmpty())
             SourceKind.Media -> MediaVideoSource(context, mixer).also { it.setUri(layer.mediaUri) }
             SourceKind.Playlist -> PlaylistVideoSource(context, mixer) {

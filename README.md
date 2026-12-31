@@ -4,11 +4,20 @@ Sebelumnya bernama YukLive. Package `com.yuklive.app` sengaja dipertahankan supa
 
 Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukuran HP: scene, overlay, mixer audio, dan subtitle live.
 
-**Versi 0.2.0 (build 95, 31 Desember 2026)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
+**Versi 0.2.0 (build 96, 31 Desember 2026)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
 
 - Package: `com.yuklive.app` (build debug: `com.yuklive.app.debug`, supaya bisa terpasang berdampingan)
 - minSdk 26 · targetSdk/compileSdk 37 · ABI: arm64-v8a, armeabi-v7a
 - Kotlin 2.4 · AGP 9.5 (Kotlin bawaan) · Gradle 9.6 · Compose BOM 2026.09 · Hilt 2.60.1 · KSP 2.3.10
+
+## Yang baru di build 96
+
+- **Beberapa capture card sekaligus** lewat hub USB, di slot A sampai D. Tiap kartu punya sambungan, format, dan pemulihannya sendiri. Pindah scene tidak memutus kartu mana pun.
+- **Pilihan sampai 4K 60 fps** per kartu: 480p sampai 4K DCI dengan 24, 25, 30, 50, atau 60 fps. Yang tidak ditawarkan kartunya tampil redup.
+- **Lebih ringan:** encoder cadangan dan pengecekan USB dari pustaka dimatikan untuk tiap kartu, hanya kartu yang dipakai scene yang menyala, dan kartu yang tayang didahulukan.
+- **Jalur USB yang penuh:** format otomatis turun ke 720p 30 fps saat ada lebih dari satu kartu, dan aplikasi memberi tahu kalau jalurnya penuh.
+
+Build 96 belum diuji di emulator maupun dengan capture card asli. Berapa kartu yang sanggup berjalan bersamaan bergantung pada HP, hub, dan kartunya.
 
 ## Yang baru di build 95
 
@@ -37,7 +46,7 @@ Build 95 sudah diuji di emulator Android 14, termasuk APK rilisnya. Capture card
 
 ## Isi aplikasi
 
-- **Input:** kamera HP (dengan smooth zoom), kamera kedua, capture card USB, video dan foto, playlist media, PowerPoint dan PDF, layar HP, halaman web yang bisa dikontrol, OPLCall (tamu jarak jauh lewat tautan), HP lain sebagai kamera, NDI, dan kamera Wi-Fi (RTSP, SRT, RTMP, HTTP-FLV).
+- **Input:** kamera HP (dengan smooth zoom), kamera kedua, capture card USB (beberapa sekaligus), video dan foto, playlist media, PowerPoint dan PDF, layar HP, halaman web yang bisa dikontrol, OPLCall (tamu jarak jauh lewat tautan), HP lain sebagai kamera, NDI, dan kamera Wi-Fi (RTSP, SRT, RTMP, HTTP-FLV).
 - **Studio:** scene dengan transisi, Studio Mode, multiview, output 16:9 dan 9:16 sekaligus (kedua panggung tampil bersamaan), meter audio master, chroma key untuk video dan gambar, putar ulang, remote control lewat browser, pindah scene otomatis, perintah suara, dan Asisten AI.
 - **Suara:** mixer per kanal, musik, efek suara, dan Radio Online (direktori terbuka radio-browser.info).
 - **Tes HP:** sebelum live, aplikasi mengukur encoder, kamera, dan kecepatan upload, lalu menyarankan dan menerapkan setelan yang sanggup dipakai.
@@ -71,7 +80,7 @@ Audio: Mic / USB / Wi-Fi ─> AudioMixer (gain, mute, VU) ─> AAC encoder
 | Paket | Isi |
 |---|---|
 | `stream/` | `StreamEngine` (inti: prepare, preview, live, reconnect, ABR, rekam, ganti sumber, throttle panas), `StreamCompositor` (overlay+subtitle ~30 fps), `StreamService` (foreground service + notifikasi "Akhiri") |
-| `video/` | `CameraController` (lensa, smooth zoom, kontrol manual), `SecondCamera`, `UvcVideoSource` dan `SystemUsbCamera` (capture card), `PlaylistVideoSource`, `network/` (ExoPlayer, SRT), `ndi/` (jembatan C di `cpp/ndi_jni.c`), `deck/` (PowerPoint & PDF menjadi gambar), `call/` (OPLCall), `WebVideoSource` |
+| `video/` | `CameraController` (lensa, smooth zoom, kontrol manual), `SecondCamera`, `UvcHub`, `UvcVideoSource`, dan `SystemUsbCamera` (capture card), `PlaylistVideoSource`, `network/` (ExoPlayer, SRT), `ndi/` (jembatan C di `cpp/ndi_jni.c`), `deck/` (PowerPoint & PDF menjadi gambar), `call/` (OPLCall), `WebVideoSource` |
 | `audio/` | `AudioMixer` (AudioSource RootEncoder + mixer + tap PCM), `MixerPlayer` (ExoPlayer yang suaranya masuk mixer), `radio/` (Radio Online), `PcmUtils` |
 | `ai/` | Asisten AI dan sambungan ke server OPhoneLive |
 | `overlay/` | Model layer & scene, `OverlayRepository` (JSON), `OverlayRenderer` (Canvas), `OverlayFilterRender` (GL), `FontRegistry` |
