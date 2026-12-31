@@ -19,3 +19,23 @@
 12-31 03:46:35.740 E/CEKHP   ( 4042): TRANSISI Cut ke Merah 10142 ms
 12-31 03:46:38.366 E/CEKHP   ( 4042): TRANSISI Cut ke Video 12769 ms
 12-31 03:46:41.220 E/CEKHP   ( 4042): TRANSISI Cut ke Biru 15617 ms
+12-31 03:46:58.512 E/CEKHP   ( 4042): TRANSISI Fade ke Biru 0 ms
+12-31 03:47:00.797 I/BugleRcsEngine( 4628): [58] brle.i: RcsProvisioningManager: Receive onRcsAvailabilityUpdate, SIM = redacted-pii:sim_id[chars:20,last3:897], availability = RcsAvailability{mAvailability=CARRIER_SETUP_PENDING (Carrier RCS is not set up)}
+12-31 03:47:00.819 I/BugleTransport( 4628): isChatAvailable: RcsAvailability is CARRIER_SETUP_PENDING (Carrier RCS is not set up)
+12-31 03:47:02.104 I/BugleRcsEngine( 4628): [114] brjv.b: RcsAvailabilityManager: Updating Rcs Availability to CARRIER_SETUP_PENDING (Carrier RCS is not set up), sim id changed: true
+12-31 03:47:03.028 E/CEKHP   ( 4042): TRANSISI Fade ke Merah 4517 ms
+12-31 03:47:05.656 E/CEKHP   ( 4042): TRANSISI Fade ke Kamera 7144 ms
+12-31 03:47:06.375 I/BugleRcsEngine( 4628): [114] brjv.b: RcsAvailabilityManager: Rcs Availability still CARRIER_SETUP_PENDING (Carrier RCS is not set up)
+12-31 03:47:06.823 I/BugleTransport( 4628): isChatAvailable: RcsAvailability is CARRIER_SETUP_PENDING (Carrier RCS is not set up)
+12-31 03:47:08.865 E/CEKHP   ( 4042): TRANSISI Fade ke Merah 10353 ms
+12-31 03:47:11.467 E/CEKHP   ( 4042): TRANSISI Fade ke Video 12956 ms
+12-31 03:47:14.104 E/CEKHP   ( 4042): TRANSISI Fade ke Biru 15592 ms
+12-31 03:47:18.975 I/BugleTransport( 4628): isChatAvailable: RcsAvailability is CARRIER_SETUP_PENDING (Carrier RCS is not set up)
+12-31 03:47:29.166 E/CEKHP   ( 4042): TRANSISI Slide ke Biru 0 ms
+12-31 03:47:33.014 E/CEKHP   ( 4042): TRANSISI Slide ke Merah 3849 ms
+12-31 03:47:35.625 E/CEKHP   ( 4042): TRANSISI Slide ke Kamera 6459 ms
+12-31 03:47:39.010 E/CEKHP   ( 4042): TRANSISI Slide ke Merah 9844 ms
+12-31 03:47:41.614 E/CEKHP   ( 4042): TRANSISI Slide ke Video 12448 ms
+12-31 03:47:44.263 E/CEKHP   ( 4042): TRANSISI Slide ke Biru 15098 ms
+12-31 03:47:59.157 E/CEKHP   ( 4042): TRANSISI Wipe ke Biru 0 ms
+12-31 03:48:02.975 E/CEKHP   ( 4042): TRANSISI Wipe ke Merah 3818 ms
