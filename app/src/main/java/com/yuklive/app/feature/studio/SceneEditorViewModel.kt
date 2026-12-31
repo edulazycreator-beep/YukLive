@@ -131,8 +131,7 @@ class SceneEditorViewModel @Inject constructor(
     val liveStartedAt: StateFlow<Long?> = liveSession.state.map { it.startedAtElapsed }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    private val _studioMode = MutableStateFlow(engine.studioMode.value)
-    val studioMode: StateFlow<Boolean> = _studioMode.asStateFlow()
+    val studioMode: StateFlow<Boolean> = engine.studioMode
 
     private val _previewSceneId = MutableStateFlow<String?>(repo.document.value.activeScene.id)
 
@@ -177,7 +176,7 @@ class SceneEditorViewModel @Inject constructor(
     }
 
     /** Scene yang sedang diedit; di mode vertikal, layers = tata letak 9:16. */
-    val editingScene: StateFlow<Scene> = combine(repo.document, _studioMode, _previewSceneId, _verticalEdit, ::pickScene)
+    val editingScene: StateFlow<Scene> = combine(repo.document, studioMode, _previewSceneId, _verticalEdit, ::pickScene)
         .stateIn(viewModelScope, SharingStarted.Eagerly, repo.document.value.activeScene)
 
     private fun pickScene(doc: OverlayDocument, studio: Boolean, preview: String?, vertical: Boolean): Scene =
@@ -186,10 +185,10 @@ class SceneEditorViewModel @Inject constructor(
     private val Scene.portrait: Scene get() = copy(layers = verticalLayers)
 
     /** Sama dengan [editingScene], tapi sudah ikut perubahan yang baru dibuat di giliran yang sama. */
-    private val current: Scene get() = pickScene(repo.document.value, _studioMode.value, _previewSceneId.value, _verticalEdit.value)
+    private val current: Scene get() = pickScene(repo.document.value, studioMode.value, _previewSceneId.value, _verticalEdit.value)
 
     /** Scene di panel PREVIEW, apa pun tata letak yang sedang diedit. */
-    val previewScene: StateFlow<Scene> = combine(repo.document, _studioMode, _previewSceneId) { doc, studio, id -> pickScene(doc, studio, id, false) }
+    val previewScene: StateFlow<Scene> = combine(repo.document, studioMode, _previewSceneId) { doc, studio, id -> pickScene(doc, studio, id, false) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, repo.document.value.activeScene)
 
     /** Tata letak 9:16 scene yang tayang, untuk panggung kedua di output Keduanya. */
@@ -208,14 +207,13 @@ class SceneEditorViewModel @Inject constructor(
 
     fun setStudioMode(on: Boolean) {
         if (on) _previewSceneId.value = repo.document.value.activeScene.id
-        _studioMode.value = on
         engine.setStudioMode(on)
         _selected.value = null
     }
 
     fun selectScene(id: String) {
         _selected.value = null
-        if (_studioMode.value) _previewSceneId.value = id else engine.transitionToScene(id)
+        if (studioMode.value) _previewSceneId.value = id else engine.transitionToScene(id)
     }
 
     /** Tombol TRANSISI: Preview → Program, lalu Program lama pindah ke Preview (seperti OBS). */
