@@ -1402,9 +1402,9 @@ class StreamEngine @Inject constructor(
                         fadeOver(null)
                         withContext(NonCancellable) { delay(REPLAY_FADE_MS + 60) }
                     }
+                    runCatching { media?.stop() }
                     hideOver(i)
                 }
-                runCatching { media?.stop() }
                 _state.update { it.copy(replaying = false) }
                 scope.launch(Dispatchers.IO) {
                     delay(1_000) // pemutar masih melepas berkasnya
