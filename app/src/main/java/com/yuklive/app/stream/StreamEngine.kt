@@ -804,6 +804,10 @@ class StreamEngine @Inject constructor(
      */
     private fun stopPicture(s: LiveStream) {
         if (!s.isOnPreview) return
+        // Tanpa siaran atau rekaman, semua teksturnya ikut dibuang. Pemutar yang masih menulis ke sana akan galat.
+        if (!isBusy()) videoItems.values.forEach { item ->
+            if (item.source is MediaControl || item.source is NetworkVideoSource) runCatching { item.source.stop() }
+        }
         gate.onWorker { s.getGlInterface().deAttachPreview() }
         runCatching { gate.closing { s.stopPreview() } }
     }
