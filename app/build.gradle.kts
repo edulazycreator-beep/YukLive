@@ -154,6 +154,10 @@ dependencies {
     implementation(libs.zxing.core)
 
     testImplementation(libs.junit)
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
+    androidTestImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     // Di uji lokal, JSONObject bawaan Android hanya kerangka kosong.
     testImplementation(libs.org.json)
 }

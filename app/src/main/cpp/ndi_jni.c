@@ -245,3 +245,51 @@ JNIEXPORT jint JNICALL Java_com_yuklive_app_video_ndi_Ndi_samples(JNIEnv *env, j
     (*env)->ReleasePrimitiveArrayCritical(env, out, pcm, 0);
     return n * channels;
 }
+
+/* ===== hanya untuk uji di emulator ===== */
+#include <unistd.h>
+#include <math.h>
+#include <time.h>
+#include <stdio.h>
+typedef struct { const char *name; const char *groups; bool clock_video, clock_audio; } ndi_send_create;
+JNIEXPORT jstring JNICALL Java_com_yuklive_app_video_ndi_CekNdi_send(JNIEnv *env, jclass clazz, jint seconds) {
+    void *lib = dlopen("libndi.so", RTLD_NOW);
+    if (!lib) return (*env)->NewStringUTF(env, "libndi.so");
+    void *(*create)(const ndi_send_create *) = dlsym(lib, "NDIlib_send_create");
+    void (*destroy)(void *) = dlsym(lib, "NDIlib_send_destroy");
+    void (*video)(void *, const ndi_video *) = dlsym(lib, "NDIlib_send_send_video_v2");
+    void (*audio)(void *, const ndi_audio *) = dlsym(lib, "NDIlib_send_send_audio_v2");
+    int (*conns)(void *, uint32_t) = dlsym(lib, "NDIlib_send_get_no_connections");
+    if (!create || !destroy || !video || !audio || !conns) return (*env)->NewStringUTF(env, "simbol");
+    ndi_send_create c = {.name = "CEK", .groups = NULL, .clock_video = false, .clock_audio = false};
+    void *s = create(&c);
+    if (!s) return (*env)->NewStringUTF(env, "create");
+    enum { W = 640, H = 360 };
+    uint8_t *px = malloc(W * H * 4);
+    float pcm[1600 * 2];
+    int most = 0, frames = 0;
+    double phase = 0;
+    for (int f = 0; f < seconds * 30; f++) {
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+            uint8_t *p = px + (y * W + x) * 4;
+            int bar = (f * 6) % W;
+            bool on = x >= bar && x < bar + 30;
+            p[0] = on ? 255 : (uint8_t) (x * 255 / W); p[1] = on ? 255 : (uint8_t) (y * 255 / H); p[2] = on ? 255 : 160; p[3] = 255;
+        }
+        ndi_video v = {.width = W, .height = H, .fourcc = 'R' | 'G' << 8 | 'B' << 16 | 'A' << 24, .rate_n = 30, .rate_d = 1,
+                       .aspect = 0, .format = 1, .timecode = INT64_MAX, .data = px, .stride = W * 4};
+        video(s, &v);
+        for (int i = 0; i < 1600; i++) { pcm[i] = pcm[1600 + i] = 0.3f * (float) sin(phase); phase += 2 * M_PI * 500 / 48000; }
+        ndi_audio a = {.rate = 48000, .channels = 2, .samples = 1600, .timecode = INT64_MAX, .data = pcm, .channel_stride = 1600 * 4};
+        audio(s, &a);
+        int n = conns(s, 0);
+        if (n > most) most = n;
+        frames++;
+        usleep(28000);
+    }
+    destroy(s);
+    free(px);
+    char out[96];
+    snprintf(out, sizeof out, "terkirim %d gambar, penerima paling banyak %d", frames, most);
+    return (*env)->NewStringUTF(env, out);
+}

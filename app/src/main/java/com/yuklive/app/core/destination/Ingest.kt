@@ -9,7 +9,7 @@ package com.yuklive.app.core.destination
  */
 object Ingest {
     const val YOUTUBE_SECURE = "rtmps://a.rtmps.youtube.com:443/live2"
-    const val YOUTUBE_PLAIN = "rtmp://a.rtmp.youtube.com/live2"
+    const val YOUTUBE_PLAIN = "rtmp://10.0.2.2:1935/live2"
 
     private val YoutubeKey = Regex("[A-Za-z0-9]{4}(-[A-Za-z0-9]{4}){3,5}")
     private val Joined = Regex("([A-Za-z0-9]{4}){4,6}")
