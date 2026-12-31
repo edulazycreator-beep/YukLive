@@ -79,9 +79,8 @@ data class UvcTry(val format: UvcFormat, val fix: Boolean) {
 /**
  * Urutan percobaan kalau gambarnya tidak muncul. Dimulai dari [first], lalu makin ringan: HP yang jalur USB-nya
  * sempit sering menolak 1080p tanpa pesan apa pun, tapi bisa menerima 720p.
- * @param fixes true = perhitungan bandwidth-nya boleh diganti-ganti, false = pengguna sudah menentukannya.
  */
-fun uvcPlan(formats: List<UvcFormat>, first: UvcTry, fixes: Boolean): List<UvcTry> {
+fun uvcPlan(formats: List<UvcFormat>, first: UvcTry): List<UvcTry> {
     val fix = first.fix
     fun best(mjpeg: Boolean, side: Int) = formats.filter { it.mjpeg == mjpeg && min(it.width, it.height) <= side && it.fps >= 10 }
         // Dari yang cukup kecil: yang terbesar, lalu yang fps-nya paling dekat dengan 30.
@@ -89,12 +88,12 @@ fun uvcPlan(formats: List<UvcFormat>, first: UvcTry, fixes: Boolean): List<UvcTr
     return buildList {
         add(first)
         // Hanya berpengaruh di gambar tanpa kompresi.
-        if (!first.format.mjpeg && fixes) add(UvcTry(first.format, !fix))
+        if (!first.format.mjpeg) add(UvcTry(first.format, !fix))
         best(true, 720)?.let { add(UvcTry(it, fix)) }
         best(true, 480)?.let { add(UvcTry(it, fix)) }
         best(false, 480)?.let {
             add(UvcTry(it, fix))
-            if (fixes) add(UvcTry(it, !fix))
+            add(UvcTry(it, !fix))
         }
         // Tidak ada yang kecil sama sekali.
         formats.minByOrNull { it.width.toLong() * it.height * it.fps * if (it.mjpeg) 1 else 8 }?.let { add(UvcTry(it, fix)) }

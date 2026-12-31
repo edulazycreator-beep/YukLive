@@ -1,9 +1,10 @@
 package com.yuklive.app.feature.studio
 
+import android.graphics.SurfaceTexture
 import android.os.SystemClock
 import android.view.Surface
-import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.TextureView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -182,22 +183,41 @@ fun MultiviewStage(
     }
 }
 
+/**
+ * Permukaan bersama semua kotak scene. Sengaja bukan SurfaceView: lapisannya terpisah dari jendela aplikasi, dan di
+ * sebagian HP tidak ikut membesar saat susunannya berganti, jadi baris bawah tertinggal hitam.
+ */
 @Composable
 private fun ScenesSurface(host: MultiviewHost, modifier: Modifier) {
     val current by rememberUpdatedState(host)
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
-            SurfaceView(ctx).also { v ->
-                v.holder.addCallback(object : SurfaceHolder.Callback {
-                    override fun surfaceCreated(holder: SurfaceHolder) {}
-                    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) =
-                        current.onAttach(holder.surface, width, height)
-                    override fun surfaceDestroyed(holder: SurfaceHolder) = current.onDetach(holder.surface)
-                })
+            TextureView(ctx).also { v ->
+                v.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                    private var surface: Surface? = null
+
+                    override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+                        surface = Surface(texture).also { current.onAttach(it, width, height) }
+                    }
+
+                    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {
+                        surface?.let { current.onAttach(it, width, height) }
+                    }
+
+                    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+                        surface?.let {
+                            current.onDetach(it)
+                            it.release()
+                        }
+                        surface = null
+                        return true
+                    }
+
+                    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+                }
             }
         },
-        onRelease = { v -> current.onDetach(v.holder.surface) },
     )
 }
 

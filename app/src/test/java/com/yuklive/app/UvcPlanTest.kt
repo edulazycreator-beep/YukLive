@@ -22,18 +22,16 @@ class UvcPlanTest {
     @Test fun daftarPercobaan() {
         val first = pickUvcFormat(card, 1080, 30)!!
         assertEquals(f1080, first)
-        val plan = uvcPlan(card, UvcTry(first, false), fixes = true)
+        val plan = uvcPlan(card, UvcTry(first, false))
         assertEquals(listOf(f1080, f720, f480, y480, y480), plan.map { it.format })
         assertEquals(listOf(false, false, false, false, true), plan.map { it.fix })
         assertEquals(plan.distinct(), plan)
-        assertEquals(4, uvcPlan(card, UvcTry(first, true), fixes = false).size)
-        assertTrue(uvcPlan(card, UvcTry(first, true), fixes = false).all { it.fix })
     }
 
     @Test fun captureCardYangHanyaPunyaSedikitFormat() {
-        assertEquals(listOf(UvcTry(y480, true), UvcTry(y480, false)), uvcPlan(listOf(y480), UvcTry(y480, true), fixes = true))
-        assertEquals(listOf(UvcTry(f1080, false)), uvcPlan(listOf(f1080), UvcTry(f1080, false), fixes = true))
+        assertEquals(listOf(UvcTry(y480, true), UvcTry(y480, false)), uvcPlan(listOf(y480), UvcTry(y480, true)))
+        assertEquals(listOf(UvcTry(f1080, false)), uvcPlan(listOf(f1080), UvcTry(f1080, false)))
         // Hanya ada yang besar: yang paling ringan tetap dicoba.
-        assertEquals(listOf(f1080fast, f1080), uvcPlan(listOf(f1080fast, f1080), UvcTry(f1080fast, false), fixes = true).map { it.format })
+        assertEquals(listOf(f1080fast, f1080), uvcPlan(listOf(f1080fast, f1080), UvcTry(f1080fast, false)).map { it.format })
     }
 }

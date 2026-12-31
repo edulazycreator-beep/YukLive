@@ -713,7 +713,6 @@
     <string name="tab_audio">Audio</string>
     <string name="prop_change_media">Ganti file</string>
     <string name="media_image_hint">Gambar tampil diam. Pilih file video kalau perlu tombol putar dan suara.</string>
-    <string name="usb_format">Format gambar</string>
     <string name="screen_active">Layar HP sedang direkam</string>
     <string name="screen_stop">Hentikan rekam layar</string>
     <string name="media_not_on_air">Tombolnya aktif saat input ini tampil di Program.</string>
@@ -1234,19 +1233,7 @@
     <string name="usb_waiting_picture">%1$s terbuka. Menunggu gambar…</string>
     <string name="usb_trying">Gambarnya belum datang. Mencoba %1$s (%2$d dari %3$d)</string>
     <string name="usb_rate">%1$s, datang %2$d gambar per detik</string>
-    <string name="usb_device">Perangkat untuk capture card %1$s</string>
-    <string name="usb_rescue">Coba format lain otomatis</string>
-    <string name="usb_rescue_hint">Kalau gambarnya tidak muncul dalam 5 detik, format yang lebih ringan dicoba satu per satu. Yang berhasil diingat.</string>
-    <string name="usb_all_formats">Tampilkan semua format</string>
-    <string name="usb_all_formats_hint">Termasuk fps rendah, yang lebih ringan untuk jalur USB.</string>
-    <string name="usb_system">Lewat kamera Android</string>
-    <string name="usb_system_hint">Coba ini kalau jalur langsung tidak berhasil. Setelah mengubahnya, cabut lalu colok lagi capture card-nya.</string>
-    <string name="usb_bandwidth">Hitung ulang bandwidth USB</string>
-    <string name="usb_bandwidth_on">Nyala</string>
-    <string name="usb_bandwidth_hint">Hanya untuk format YUYV. Coba Nyala atau Mati kalau gambar YUYV hitam.</string>
     <string name="usb_retry">Sambungkan ulang</string>
-    <string name="usb_report">Salin laporan</string>
-    <string name="usb_report_hint">Laporannya berisi jenis HP dan data teknis capture card. Kirim ke pengembang kalau masih belum jalan.</string>
     <string name="pro_call">Panggilan OPLCall</string>
     <string name="pro_call_desc">Undang tamu jarak jauh lewat tautan, langsung tampil di siaran.</string>
     <string name="second_camera_opening">Membuka kamera kedua. Kamera utama bisa berkedip sebentar.</string>

@@ -23,7 +23,6 @@ import com.serenegiant.usb.IFrameCallback
 import com.serenegiant.usb.Size
 import com.serenegiant.usb.UVCCamera
 import com.serenegiant.usb.UVCParam
-import com.yuklive.app.core.settings.enumOr
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.min
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,19 +47,6 @@ enum class UvcProblem {
     Crowded,
 }
 
-/** Perhitungan bandwidth USB; Auto = menurut jenis HP dan hasil percobaan. */
-enum class UvcBandwidth { Auto, On, Off }
-
-/** Setelan lanjutan capture card. */
-data class UvcOptions(
-    /** Coba format lain sendiri kalau gambarnya tidak muncul. */
-    val rescue: Boolean = true,
-    val bandwidth: UvcBandwidth = UvcBandwidth.Auto,
-    /** Lewat kamera bawaan Android, bukan langsung ke USB. */
-    val system: Boolean = false,
-    val allFormats: Boolean = false,
-)
-
 data class UvcState(
     val status: UvcStatus = UvcStatus.Idle,
     val deviceName: String? = null,
@@ -74,9 +60,6 @@ data class UvcState(
     /** Percobaan ke berapa dari berapa; 0 = belum perlu mencoba format lain. */
     val attempt: Int = 0,
     val attempts: Int = 0,
-    val options: UvcOptions = UvcOptions(),
-    /** HP ini mengenali kamera USB sendiri, jadi jalur sistem bisa dipilih. */
-    val systemSupported: Boolean = false,
     /** Izin sudah diminta beberapa kali, tapi Android tidak menampilkan pertanyaannya. */
     val unasked: Boolean = false,
 )
@@ -132,11 +115,8 @@ class UvcVideoSource internal constructor(private val context: Context, private 
 
     private val _state = MutableStateFlow(
         UvcState(
-            status = if (hub.usb == null) UvcStatus.NoOtg else UvcStatus.Idle, auto = prefs.getString("format", null) == null,
-            options = UvcOptions(
-                prefs.getBoolean("rescue", true), enumOr(prefs.getString("bandwidth", null).orEmpty(), UvcBandwidth.Auto),
-                prefs.getBoolean("system", false), prefs.getBoolean("all", false),
-            ),
+            status = if (hub.usb == null) UvcStatus.NoOtg else UvcStatus.Idle,
+            auto = prefs.getString("format", null) == null,
         ),
     )
     val state: StateFlow<UvcState> = _state.asStateFlow()
@@ -155,17 +135,6 @@ class UvcVideoSource internal constructor(private val context: Context, private 
     val isReady: Boolean get() = opened
 
     // ---------------------------------------------------------------- Dari pengatur slot
-
-    /** Beri tahu begitu Android sendiri mengenali kamera USB. */
-    internal fun watchSystem(found: () -> Unit) {
-        if (context.packageManager.hasSystemFeature("android.hardware.camera.external") || system.find() != null) found()
-        system.watch(found)
-    }
-
-    internal fun systemFound() {
-        _state.update { it.copy(systemSupported = true) }
-        if (_state.value.options.system && begun) openSystem()
-    }
 
     internal fun recheckCamera() {
         if (_state.value.status == UvcStatus.NeedCamera && begun) begin()
@@ -216,7 +185,7 @@ class UvcVideoSource internal constructor(private val context: Context, private 
     }
 
     private fun blank(old: UvcState, status: UvcStatus) =
-        UvcState(status, device?.let(UvcHub::nameOf), auto = old.auto, options = old.options, systemSupported = old.systemSupported)
+        UvcState(status, device?.let(UvcHub::nameOf), auto = old.auto)
 
     // ---------------------------------------------------------------- Pilihan pengguna
 
@@ -227,17 +196,6 @@ class UvcVideoSource internal constructor(private val context: Context, private 
         _state.update { it.copy(auto = format == null, selected = format ?: it.selected, problem = null) }
         if (rawSizes.isNotEmpty() && cameraOpen) replan() else retry()
     }
-
-    fun setOptions(next: UvcOptions) {
-        val old = _state.value.options
-        if (next == old) return
-        prefs.edit().putBoolean("rescue", next.rescue).putString("bandwidth", next.bandwidth.name).putBoolean("system", next.system).putBoolean("all", next.allFormats).apply()
-        _state.update { it.copy(options = next, formats = if (cameraOpen && !old.system) readFormats(next.allFormats) else it.formats) }
-        if (next.system && !old.system) hub.systemTaken(this)
-        if (next.copy(allFormats = old.allFormats) != old) retry()
-    }
-
-    internal fun leaveSystem() = setOptions(_state.value.options.copy(system = false))
 
     /** Mulai lagi dari awal, seperti dicabut lalu dicolok. */
     fun retry() {
@@ -271,7 +229,7 @@ class UvcVideoSource internal constructor(private val context: Context, private 
 
     /** Format yang sekarang dipilih aplikasi; null = pengguna yang memilih, atau belum terbuka. */
     private fun automatic(): UvcFormat? =
-        if (!cameraOpen || !_state.value.auto || _state.value.options.system || plan.isEmpty()) null else makePlan().firstOrNull()?.format
+        if (!cameraOpen || !_state.value.auto || plan.isEmpty()) null else makePlan().firstOrNull()?.format
 
     // ---------------------------------------------------------------- Izin
 
@@ -290,11 +248,7 @@ class UvcVideoSource internal constructor(private val context: Context, private 
         _state.update { blank(it, if (allowed) UvcStatus.Opening else UvcStatus.WaitingPermission) }
         // Saat dicolok, Android bisa menampilkan "Buka OPhoneLive?" lebih dulu. Dua pertanyaan sekaligus saling menutup,
         // jadi ditunggu sebentar; menjawabnya juga memberi izin.
-        if (!_state.value.options.system) return request(d, if (allowed) 0 else ATTACH_WAIT_MS)
-        // Android perlu waktu sebentar untuk mengenali kamera yang baru dicolok.
-        hub.release(this)
-        _state.update { it.copy(status = UvcStatus.Opening) }
-        later(2_500) { if (!cameraOpen) openSystem() }
+        request(d, if (allowed) 0 else ATTACH_WAIT_MS)
     }
 
     /** Kerjakan setelah kartu lain selesai membuka. */
@@ -374,11 +328,8 @@ class UvcVideoSource internal constructor(private val context: Context, private 
 
     // ---------------------------------------------------------------- Membuka
 
-    private fun defaultFix(): Boolean = when (_state.value.options.bandwidth) {
-        UvcBandwidth.On -> true
-        UvcBandwidth.Off -> false
-        UvcBandwidth.Auto -> remembered()?.fix ?: (UVCCamera.getRecommendedPlatformQuirks() and UVCCamera.UVC_QUIRK_FIX_BANDWIDTH != 0)
-    }
+    private fun defaultFix(): Boolean =
+        remembered()?.fix ?: (UVCCamera.getRecommendedPlatformQuirks() and UVCCamera.UVC_QUIRK_FIX_BANDWIDTH != 0)
 
     private fun select() {
         turn++
@@ -415,7 +366,6 @@ class UvcVideoSource internal constructor(private val context: Context, private 
         turn++
         cameraOpen = false
         decoder = null
-        system.close()
         _fps.value = 0
         session?.let {
             shutting = it
@@ -448,11 +398,10 @@ class UvcVideoSource internal constructor(private val context: Context, private 
     private fun makePlan(): List<UvcTry> {
         val formats = readFormats(all = false)
         val saved = prefs.getString("format", null)
-        val fixed = _state.value.options.bandwidth != UvcBandwidth.Auto
         val known = remembered()?.takeIf { t -> formats.any { it == t.format } && min(t.format.width, t.format.height) <= hub.autoSide }
         val chosen = readFormats(all = true).firstOrNull { it.key == saved } ?: known?.format ?: pickUvcFormat(formats, hub.autoSide, hub.autoFps) ?: return emptyList()
-        val first = UvcTry(chosen, if (fixed) defaultFix() else known?.takeIf { it.format == chosen }?.fix ?: fixNow)
-        return if (_state.value.options.rescue) uvcPlan(formats, first, !fixed) else listOf(first)
+        val first = UvcTry(chosen, known?.takeIf { it.format == chosen }?.fix ?: fixNow)
+        return uvcPlan(formats, first)
     }
 
     private fun replan() {
@@ -519,10 +468,6 @@ class UvcVideoSource internal constructor(private val context: Context, private 
             openFailures = 0
         }
         if (flowing || settled) return
-        if (_state.value.options.system) {
-            if (surface != null && now - maxOf(last, startedAt) > 2 * FIRST_FRAME_MS) giveUp()
-            return
-        }
         if (last == 0L) {
             if (now - startedAt > FIRST_FRAME_MS) next()
         } else if (now - last > STALL_MS) {
@@ -601,42 +546,6 @@ class UvcVideoSource internal constructor(private val context: Context, private 
         }
     }
 
-    // ---------------------------------------------------------------- Lewat kamera Android
-
-    private val system: SystemUsbCamera = SystemUsbCamera(context, main, object : SystemUsbCamera.Listener {
-        override fun onOpened(size: android.util.Size) {
-            cameraOpen = true
-            settled = false
-            step = 0
-            plan = emptyList()
-            lastFrame = 0L
-            startedAt = SystemClock.elapsedRealtime()
-            opened = true
-            _state.update { it.copy(status = UvcStatus.Ready, selected = UvcFormat(size.width, size.height, 30, true), formats = emptyList(), problem = null) }
-            attachSurfaceIfReady()
-        }
-
-        override fun onFrame() = arrived()
-
-        override fun onLost() {
-            cameraOpen = false
-            // Kalau dicabut, laporannya menyusul sebentar lagi.
-            later(1_500) { fail(UvcProblem.OpenFailed) }
-        }
-    })
-
-    private fun openSystem() {
-        if (cameraOpen || device == null) return
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            _state.update { it.copy(status = UvcStatus.NeedCamera) }
-            return later(1_000, ::openSystem)
-        }
-        // Baru dilepas dari jalur USB: Android mengenalinya lagi setelah dicolok ulang.
-        val id = system.find() ?: return _state.update { it.copy(status = UvcStatus.Error, problem = UvcProblem.OpenFailed) }
-        _state.update { it.copy(status = UvcStatus.Opening, problem = null) }
-        system.open(id, hub.side)
-    }
-
     // ---------------------------------------------------------------- VideoSource
 
     override fun create(width: Int, height: Int, fps: Int, rotation: Int): Boolean = true
@@ -656,7 +565,6 @@ class UvcVideoSource internal constructor(private val context: Context, private 
         val s = surface ?: return
         surface = null
         main.post {
-            system.show(null)
             (session ?: shutting)?.detach(s) ?: s.release()
         }
     }
@@ -674,7 +582,7 @@ class UvcVideoSource internal constructor(private val context: Context, private 
         if (!cameraOpen || _state.value.status != UvcStatus.Ready) return
         // Permukaan seukuran gambar capture card, supaya tidak diperkecil dulu.
         _state.value.selected?.let { f -> runCatching { surfaceTexture?.setDefaultBufferSize(f.width, f.height) } }
-        if (_state.value.options.system) system.show(s) else session?.attach(s)
+        session?.attach(s)
     }
 
     // ---------------------------------------------------------------- Satu kali buka
@@ -806,7 +714,7 @@ class UvcVideoSource internal constructor(private val context: Context, private 
         private fun ready(sizes: List<Size>) {
             cameraOpen = true
             if (sizes.isNotEmpty()) rawSizes = sizes
-            _state.update { it.copy(formats = readFormats(it.options.allFormats)) }
+            _state.update { it.copy(formats = readFormats(all = false)) }
             if (plan.isEmpty()) plan = makePlan()
             play()
         }
@@ -834,17 +742,6 @@ class UvcVideoSource internal constructor(private val context: Context, private 
         // Colokan diurus [UvcHub].
         override fun onAttach(d: UsbDevice) = Unit
         override fun onDetach(d: UsbDevice) = Unit
-    }
-
-    /** Keadaan slot ini untuk laporan. */
-    internal fun report(): String = buildString {
-        val s = _state.value
-        appendLine("Slot ${UvcHub.usbLetter(index)}: ${s.deviceName ?: "kosong"}, ${s.status}, masalah: ${s.problem ?: "-"}, gambar: ${frames.get()} (${_fps.value} per detik)")
-        val camera = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-        appendLine("  Izin kamera: $camera, izin USB: ${device?.let(::permitted) ?: "-"}, diminta: $asks kali, pertanyaannya tampil: $questionSeen")
-        appendLine("  Setelan: ${s.options}, bandwidth dihitung ulang: $fixNow, kamera USB Android: ${s.systemSupported}")
-        appendLine("  Percobaan: ${plan.mapIndexed { i, t -> (if (i == step) "*" else "") + t.key }}")
-        appendLine("  Format: ${s.formats.joinToString { it.key }.ifEmpty { "-" }}")
     }
 
     private companion object {

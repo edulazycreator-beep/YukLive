@@ -6,17 +6,14 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.PackageManager
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import androidx.core.content.ContextCompat
-import com.yuklive.app.BuildConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.lang.ref.WeakReference
@@ -103,7 +100,6 @@ class UvcHub @Inject constructor(@ApplicationContext private val context: Contex
         val plugs = IntentFilter(UsbManager.ACTION_USB_DEVICE_ATTACHED).apply { addAction(UsbManager.ACTION_USB_DEVICE_DETACHED) }
         ContextCompat.registerReceiver(context, plug, plugs, ContextCompat.RECEIVER_EXPORTED)
         (context.applicationContext as? Application)?.registerActivityLifecycleCallbacks(screens)
-        slots[0].watchSystem { slots.forEach { it.systemFound() } }
         ticker.run()
     }
 
@@ -163,24 +159,6 @@ class UvcHub @Inject constructor(@ApplicationContext private val context: Contex
 
     private fun publish() {
         _devices.value = attached.values.map { d -> UvcDevice(d.deviceId, nameOf(d), slots.firstOrNull { it.device?.deviceId == d.deviceId }?.index) }
-    }
-
-    /** Pakai kartu [id] di [slot]. Kalau kartu itu sedang di slot lain, keduanya bertukar tempat. */
-    fun assign(slot: Int, id: Int) {
-        val target = slots[slot]
-        val old = target.device
-        if (old?.deviceId == id || id !in attached) return
-        val from = slots.firstOrNull { it.device?.deviceId == id }
-        target.remove()
-        from?.remove()
-        publish()
-        // Jalur USB lamanya harus benar-benar lepas dulu.
-        main.postDelayed({
-            attached[id]?.let { if (target.device == null) put(target, it) }
-            if (from != null && from.device == null) old?.let { attached[it.deviceId] }?.let { put(from, it) }
-            publish()
-            refresh()
-        }, SWAP_MS)
     }
 
     /** Slot untuk input baru: kartu tercolok yang belum dipakai scene mana pun, lalu yang belum ada di scene ini. */
@@ -252,15 +230,11 @@ class UvcHub @Inject constructor(@ApplicationContext private val context: Contex
     internal val shared: Boolean get() = slots.count { it.wanted && it.device != null } > 1
     internal val autoSide: Int get() = if (shared) minOf(shortSide, SHARED_SIDE) else shortSide
     internal val autoFps: Int get() = if (shared) minOf(wantedFps, SHARED_FPS) else wantedFps
-    internal val side: Int get() = shortSide
 
     internal fun othersOpen(slot: UvcVideoSource) = slots.any { it !== slot && it.isReady }
 
     /** Gambar [slot] tidak datang: kartu lain yang formatnya otomatis pindah ke yang lebih ringan. @return ada yang pindah. */
     internal fun makeRoom(slot: UvcVideoSource): Boolean = shared && slots.count { it !== slot && it.lighten() } > 0
-
-    /** Android hanya mengenali satu kamera USB, jadi jalur itu hanya untuk satu slot. */
-    internal fun systemTaken(slot: UvcVideoSource) = slots.filter { it !== slot }.forEach { it.leaveSystem() }
 
     // ---------------------------------------------------------------- Giliran membuka
 
@@ -337,30 +311,10 @@ class UvcHub @Inject constructor(@ApplicationContext private val context: Contex
         runCatching { Process.setThreadPriority(thread, if (onAir) Process.THREAD_PRIORITY_URGENT_DISPLAY else Process.THREAD_PRIORITY_DEFAULT) }
     }
 
-    // ---------------------------------------------------------------- Laporan
-
-    /** Keterangan untuk dikirim ke pengembang kalau capture card-nya tidak jalan. Tanpa data pribadi. */
-    fun report(): String = buildString {
-        appendLine("OPhoneLive ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-        appendLine("${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, ${Build.HARDWARE}")
-        appendLine("USB host: ${context.packageManager.hasSystemFeature(PackageManager.FEATURE_USB_HOST)}, dipakai scene: ${used.map(::usbLetter)}, berbagi: $shared")
-        slots.filter { it.device != null || it.index == 0 }.forEach { append(it.report()) }
-        runCatching { usb?.deviceList?.values.orEmpty() }.getOrDefault(emptyList()).forEach { d ->
-            appendLine("%04x:%04x %s, kelas %d/%d".format(d.vendorId, d.productId, nameOf(d), d.deviceClass, d.deviceSubclass))
-            for (i in 0 until d.interfaceCount) d.getInterface(i).let { f ->
-                val ends = (0 until f.endpointCount).joinToString { e ->
-                    f.getEndpoint(e).run { "${if (type == UsbConstants.USB_ENDPOINT_XFER_ISOC) "iso" else if (type == UsbConstants.USB_ENDPOINT_XFER_BULK) "bulk" else "lain"} $maxPacketSize" }
-                }
-                if (f.interfaceClass == UsbConstants.USB_CLASS_VIDEO) appendLine("  video ${f.id}.${f.alternateSetting}: $ends")
-            }
-        }
-    }
-
     companion object {
         const val SLOTS = 4
         internal const val ACTION_PERMISSION = "com.yuklive.app.USB_PERMISSION"
         private const val TICK_MS = 1_000L
-        private const val SWAP_MS = 1_500L
         private const val REST_MS = 60_000L
         private const val SHARED_SIDE = 720
         private const val SHARED_FPS = 30

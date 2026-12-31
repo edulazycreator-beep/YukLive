@@ -708,7 +708,6 @@
     <string name="tab_audio">Audio</string>
     <string name="prop_change_media">Change file</string>
     <string name="media_image_hint">Images stay still. Pick a video file for playback controls and sound.</string>
-    <string name="usb_format">Video format</string>
     <string name="screen_active">Phone screen is being captured</string>
     <string name="screen_stop">Stop screen capture</string>
     <string name="media_not_on_air">The buttons work while this input is in Program.</string>
@@ -1231,19 +1230,7 @@
     <string name="usb_waiting_picture">%1$s is open. Waiting for the picture…</string>
     <string name="usb_trying">No picture yet. Trying %1$s (%2$d of %3$d)</string>
     <string name="usb_rate">%1$s, receiving %2$d frames per second</string>
-    <string name="usb_device">Device for capture card %1$s</string>
-    <string name="usb_rescue">Try other formats automatically</string>
-    <string name="usb_rescue_hint">If no picture appears within 5 seconds, lighter formats are tried one by one. The one that works is remembered.</string>
-    <string name="usb_all_formats">Show all formats</string>
-    <string name="usb_all_formats_hint">Includes low frame rates, which are lighter on USB.</string>
-    <string name="usb_system">Through the Android camera</string>
-    <string name="usb_system_hint">Try this if the direct path does not work. After changing it, unplug and replug the capture card.</string>
-    <string name="usb_bandwidth">Recalculate USB bandwidth</string>
-    <string name="usb_bandwidth_on">On</string>
-    <string name="usb_bandwidth_hint">Only for YUYV formats. Try On or Off if the YUYV picture is black.</string>
     <string name="usb_retry">Reconnect</string>
-    <string name="usb_report">Copy report</string>
-    <string name="usb_report_hint">The report contains the phone model and technical data of the capture card. Send it to the developer if it still does not work.</string>
     <string name="pro_call">OPLCall guests</string>
     <string name="pro_call_desc">Invite remote guests with a link, straight into your stream.</string>
     <string name="second_camera_opening">Opening the second camera. The main camera may blink briefly.</string>
