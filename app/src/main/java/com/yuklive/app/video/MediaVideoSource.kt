@@ -25,6 +25,7 @@ import com.pedro.encoder.input.sources.OrientationForced
 import com.pedro.encoder.input.sources.video.VideoSource
 import com.yuklive.app.audio.AudioMixer
 import com.yuklive.app.audio.MixerPlayer
+import com.yuklive.app.core.common.runHere
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.max
@@ -217,7 +218,11 @@ class MediaVideoSource(
         }
     }.getOrNull()
 
+    override var failed = false
+        private set
+
     private fun playVideo(u: String) {
+        failed = false
         player = MixerPlayer.build(context) { shorts, count, rate, channels -> audio?.push(shorts, count, rate, channels) }.apply {
             repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             setVideoSurface(surface)
@@ -231,7 +236,10 @@ class MediaVideoSource(
                 override fun onPlaybackStateChanged(state: Int) {
                     if (state == Player.STATE_ENDED) onEnded()
                 }
-                override fun onPlayerError(error: PlaybackException) = onEnded()
+                override fun onPlayerError(error: PlaybackException) {
+                    failed = true
+                    onEnded()
+                }
             })
             playWhenReady = !held
             prepare()
@@ -246,9 +254,9 @@ class MediaVideoSource(
 
     override fun stop() {
         running = false
-        main.post {
+        main.runHere {
             main.removeCallbacks(drawImage)
-            if (running) return@post // sudah dinyalakan lagi sebelum sempat berhenti
+            if (running) return@runHere // sudah dinyalakan lagi sebelum sempat berhenti
             releasePlayer()
             audio?.close()
             audio = null

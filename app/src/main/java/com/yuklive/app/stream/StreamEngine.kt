@@ -1232,8 +1232,14 @@ class StreamEngine @Inject constructor(
     /** Tunggu sampai semua input [scene] punya gambar. Yang memang tidak bisa menyala tidak punya tempat di [videoItems] dan tidak ditunggu. */
     private suspend fun awaitInputs(scene: Scene) {
         val keys = videosOf(scene).map { it.videoKey }.distinct()
-        val limit = SystemClock.elapsedRealtime() + STAGE_TIMEOUT_MS
-        while (keys.any { videoItems[it]?.texture?.ready() == false } && SystemClock.elapsedRealtime() < limit) delay(16)
+        val start = SystemClock.elapsedRealtime()
+        // File pasti punya gambar kalau tidak rusak, jadi di HP yang lambat ditunggu lebih lama.
+        fun waiting(item: VideoItem): Boolean {
+            val file = item.source as? MediaControl
+            val limit = if (file != null) FILE_WAIT_MS else STAGE_TIMEOUT_MS
+            return !item.texture.ready() && file?.failed != true && SystemClock.elapsedRealtime() - start < limit
+        }
+        while (keys.any { key -> videoItems[key]?.let(::waiting) == true }) delay(16)
     }
 
     /** Selama [move] berjalan, permintaan pindah scene lain menunggu. Sesudahnya input scene lama dimatikan. */
@@ -1303,8 +1309,8 @@ class StreamEngine @Inject constructor(
             mixTo(target.id, TransitionType.Cut)
             delay((duration - point - MIX_TAIL_MS).coerceAtLeast(100L))
         } finally {
-            hideOver(input)
             runCatching { media.stop() }
+            hideOver(input)
         }
     }
 
@@ -2541,6 +2547,7 @@ class StreamEngine @Inject constructor(
         const val MIX_TAIL_MS = 60L
         /** Batas menunggu input scene tujuan menyala sebelum scene-nya berganti. */
         const val STAGE_TIMEOUT_MS = 1_500L
+        const val FILE_WAIT_MS = 4_000L
         const val CAMERA_WAIT_MS = 5_000L
         const val REPLAY_FADE_MS = 250L
         /** Tamu OPLCall ditunggu selama ini setelah Studio ditutup. */

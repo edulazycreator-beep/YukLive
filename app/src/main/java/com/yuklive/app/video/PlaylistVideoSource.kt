@@ -21,6 +21,7 @@ import com.pedro.encoder.input.sources.OrientationForced
 import com.pedro.encoder.input.sources.video.VideoSource
 import com.yuklive.app.audio.AudioMixer
 import com.yuklive.app.audio.MixerPlayer
+import com.yuklive.app.core.common.runHere
 import com.yuklive.app.overlay.MediaTrack
 import kotlin.math.abs
 import kotlin.math.max
@@ -29,6 +30,9 @@ import kotlin.math.max
 interface MediaControl {
     /** true = tampil di gambar pertamanya saja, tanpa diputar dan tanpa suara, sampai scene-nya tayang. */
     var held: Boolean
+
+    /** File-nya rusak atau sudah tidak ada: gambarnya tidak perlu ditunggu. */
+    val failed: Boolean
 
     /** null = belum siap, atau bukan video. */
     fun status(): MediaStatus?
@@ -94,8 +98,8 @@ class PlaylistVideoSource(
 
     override fun stop() {
         running = false
-        main.post {
-            if (running) return@post // sudah dinyalakan lagi sebelum sempat berhenti
+        main.runHere {
+            if (running) return@runHere // sudah dinyalakan lagi sebelum sempat berhenti
             release(keepPlace = true)
             audio?.close()
             audio = null
@@ -148,6 +152,9 @@ class PlaylistVideoSource(
     private var paused = false
     private var failures = 0
 
+    override var failed = false
+        private set
+
     override var held: Boolean = false
         set(value) {
             if (field == value) return
@@ -191,13 +198,17 @@ class PlaylistVideoSource(
         override fun onVideoSizeChanged(size: VideoSize) = follow()
         override fun onRenderedFirstFrame() {
             failures = 0
+            failed = false
             follow()
         }
 
         /** File yang rusak atau sudah dihapus dilewati, selama masih ada yang lain. */
         override fun onPlayerError(error: PlaybackException) {
             val p = player ?: return
-            if (++failures > tracks.size || p.mediaItemCount < 2 || !p.hasNextMediaItem()) return
+            if (++failures > tracks.size || p.mediaItemCount < 2 || !p.hasNextMediaItem()) {
+                failed = true
+                return
+            }
             p.seekToNextMediaItem()
             p.prepare()
         }
@@ -226,6 +237,7 @@ class PlaylistVideoSource(
             main.post {
                 if (player == null) return@post
                 failures = 0
+                failed = false
                 photo = bitmap
                 tries = 0
                 retryPhoto.run()

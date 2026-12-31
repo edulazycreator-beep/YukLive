@@ -32,6 +32,7 @@ import com.pedro.encoder.input.sources.OrientationForced
 import com.pedro.encoder.input.sources.video.VideoSource
 import com.yuklive.app.audio.AudioChannel
 import com.yuklive.app.audio.AudioMixer
+import com.yuklive.app.core.common.runHere
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.min
@@ -144,8 +145,8 @@ class NetworkVideoSource internal constructor(
      */
     override fun stop() {
         running = false
-        main.post {
-            if (running) return@post
+        main.runHere {
+            if (running) return@runHere
             main.removeCallbacks(reconnectRunnable)
             releasePlayer()
             audio?.close()
