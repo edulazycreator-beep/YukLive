@@ -23,12 +23,14 @@ import androidx.compose.material.icons.outlined.AlignVerticalCenter
 import androidx.compose.material.icons.outlined.AlignVerticalTop
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.FiberManualRecord
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.Rectangle
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.TextFields
@@ -46,8 +48,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -109,7 +113,7 @@ fun typeName(l: OverlayLayer): String = stringResource(
     },
 )
 
-fun iconOf(type: LayerType): ImageVector = when (type) {
+fun iconOf(type: LayerType, shape: ShapeKind = ShapeKind.Box): ImageVector = when (type) {
     LayerType.Text -> Icons.Outlined.TextFields
     LayerType.Image -> Icons.Outlined.Image
     LayerType.LowerThird -> Icons.Outlined.Badge
@@ -117,7 +121,23 @@ fun iconOf(type: LayerType): ImageVector = when (type) {
     LayerType.LiveBadge -> Icons.Outlined.FiberManualRecord
     LayerType.Ticker -> Icons.Outlined.Subtitles
     LayerType.QrCode -> Icons.Outlined.QrCode2
-    LayerType.Shape, LayerType.Graphic -> Icons.Outlined.Category
+    LayerType.Shape -> when (shape) {
+        ShapeKind.Box -> Icons.Outlined.Rectangle
+        ShapeKind.Oval -> Icons.Outlined.Circle
+        ShapeKind.Slant -> Slant
+    }
+    LayerType.Graphic -> Icons.Outlined.Category
+}
+
+/** Bidang miring; tidak ada di kumpulan ikon bawaan. */
+private val Slant: ImageVector by lazy {
+    ImageVector.Builder("Slant", 24.dp, 24.dp, 24f, 24f).path(stroke = SolidColor(Color.Black), strokeLineWidth = 2f) {
+        moveTo(7.5f, 6f)
+        lineTo(21f, 6f)
+        lineTo(16.5f, 18f)
+        lineTo(3f, 18f)
+        close()
+    }.build()
 }
 
 @Composable
@@ -171,7 +191,7 @@ private fun LayerList(model: AppModel, design: Design) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.size(3.dp, rowHeight).background(if (on) C.Accent else Color.Transparent))
-                    Icon(iconOf(l.type), null, Modifier.padding(start = 9.dp).size(20.dp), tint = if (l.visible) C.TextSoft else C.TextOff)
+                    Icon(iconOf(l.type, l.shape), null, Modifier.padding(start = 9.dp).size(20.dp), tint = if (l.visible) C.TextSoft else C.TextOff)
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         val words = l.text.lineSequence().firstOrNull().orEmpty()
                         val title = l.name.ifBlank { if (l.type != LayerType.Clock) words else "" }.ifBlank { typeName(l) }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
@@ -15,6 +16,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.wartamimi.opgdesigner.AppModel
@@ -64,15 +68,22 @@ fun PreviewScreen(model: AppModel) {
             }
             drawIntoCanvas { model.renderer.draw(it.nativeCanvas, size.width, size.height, graphic, now, shown, if (t < 1f) anim else LayerAnim.None, opened) }
         }
-        Row(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-            IconTap(Icons.Outlined.Wallpaper, stringResource(R.string.backdrop, stringResource(model.backdrop.label)), model::nextBackdrop)
-            IconTap(Icons.Outlined.Close, stringResource(R.string.close), { model.previewing = false })
+        val toggle = {
+            on = !on
+            since = SystemClock.elapsedRealtime()
         }
-        Row(Modifier.align(Alignment.BottomCenter).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillButton(stringResource(if (on) R.string.take_out else R.string.take_in), {
-                on = !on
-                since = SystemClock.elapsedRealtime()
-            })
+        val label = stringResource(if (on) R.string.take_out else R.string.take_in)
+        val tools: @Composable () -> Unit = {
+            IconTap(Icons.Outlined.Close, stringResource(R.string.close), { model.previewing = false })
+            IconTap(Icons.Outlined.Wallpaper, stringResource(R.string.backdrop, stringResource(model.backdrop.label)), model::nextBackdrop)
+        }
+        // Mendatar: semua tombol di samping gambar, supaya grafis di bagian bawah layar tidak tertutup.
+        if (LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }) Column(Modifier.align(Alignment.CenterEnd).padding(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            tools()
+            IconTap(if (on) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, label, toggle, on = true)
+        } else {
+            Row(Modifier.align(Alignment.TopEnd).padding(8.dp)) { tools() }
+            PillButton(label, toggle, Modifier.align(Alignment.BottomCenter).padding(16.dp))
         }
     }
 }
