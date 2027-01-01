@@ -11,6 +11,10 @@ enum class LayerType {
     Slideshow, QrCode, Scoreboard,
     /** Radio internet: hanya suara, berbunyi selama scene-nya tayang. */
     Radio,
+    /** Kotak, lingkaran, atau bidang miring berwarna polos atau gradasi. */
+    Shape,
+    /** Beberapa layer yang menjadi satu grafis: template siap pakai dan file .opg. Isinya di [OverlayLayer.parts]. */
+    Graphic,
 }
 
 /** Hanya terdengar, tidak ada gambarnya di panggung. */
@@ -21,7 +25,12 @@ data class MediaTrack(val id: String = UUID.randomUUID().toString(), val uri: St
 
 enum class ClockMode { Clock, Timer, Countdown, Stopwatch }
 
-enum class LayerAnim { None, Fade, Slide, Pop }
+enum class LayerAnim { None, Fade, Slide, Pop, /** Berputar masuk dalam 3D. */ Flip }
+
+/** Gerakan yang berulang selama layer tampil. */
+enum class LayerMotion { None, Swing, Spin, Float, Pulse }
+
+enum class ShapeKind { Box, Oval, Slant }
 
 /**
  * Satu layer overlay. Posisi (x, y) = titik tengah dalam koordinat 0..1 dari frame stream.
@@ -134,6 +143,25 @@ data class OverlayLayer(
     // Chat YouTube
     val chatVideo: String = "",
     val chatLines: Int = 5,
+    // 3D: miring ke atas-bawah & kiri-kanan (derajat), tebal = pecahan tinggi frame
+    val tiltX: Float = 0f,
+    val tiltY: Float = 0f,
+    val depth: Float = 0f,
+    val depthColor: Int = 0xFF2A1A22.toInt(),
+    val motion: LayerMotion = LayerMotion.None,
+    // Bentuk; warnanya [fillColor]
+    val shape: ShapeKind = ShapeKind.Box,
+    /** Warna kedua untuk gradasi; 0 = polos. */
+    val fillColor2: Int = 0,
+    /** Gradasi dari atas ke bawah; false = kiri ke kanan. */
+    val fillDown: Boolean = false,
+    /**
+     * Isi [LayerType.Graphic], dari yang paling bawah. Posisinya pecahan frame 16:9 dengan (0,5 ; 0,5) = tengah
+     * grafisnya; [w] dan [h] grafisnya = kotak yang ditempati isinya.
+     */
+    val parts: List<OverlayLayer> = emptyList(),
+    /** Di dalam grafis: teks diratakan ke kiri (-1), tengah (0), atau kanan (1) titik [x]. */
+    val align: Int = 0,
 )
 
 data class Scene(
@@ -191,6 +219,8 @@ object LayerDefaults {
             type = type, name = name, text = "TIM A", subText = "TIM B", y = 0.1f, textSize = 0.05f, bgEnabled = true,
             bgColor = 0xE614080E.toInt(),
         )
+        LayerType.Shape -> OverlayLayer(type = type, name = name, w = 0.3f, h = 0.2f, fillColor = 0xFF519D48.toInt())
+        LayerType.Graphic -> OverlayLayer(type = type, name = name, w = 0.5f, h = 0.3f)
         LayerType.Chat -> OverlayLayer(
             type = type, name = name, x = 0.2f, y = 0.6f, textSize = 0.032f, bgEnabled = true,
             bgColor = 0x99000000.toInt(), textColor = 0xFFFFFFFF.toInt(), strokeColor = 0xFFFFCC00.toInt(), fontWeight = 400,
@@ -307,7 +337,7 @@ val SourceKind.isPattern: Boolean get() = this == SourceKind.ColorBar || this ==
 val OverlayLayer.isEmptySlot: Boolean get() = type == LayerType.Video && videoSource == SourceKind.None
 
 /** Ukuran layer ditentukan lebar & tinggi kotak (bukan skala). */
-val OverlayLayer.isBox: Boolean get() = type == LayerType.Video || type == LayerType.Slideshow
+val OverlayLayer.isBox: Boolean get() = type == LayerType.Video || type == LayerType.Slideshow || type == LayerType.Shape
 
 /** Layer berbentuk kotak yang bisa diberi bingkai & sudut membulat. */
 val OverlayLayer.canFrame: Boolean get() = isBox || type == LayerType.Image || type == LayerType.QrCode
@@ -317,49 +347,6 @@ val Scene.isEmpty: Boolean get() = layers.none { !it.type.isSound }
 
 /** Ada sesuatu yang benar-benar tampil di scene. */
 val Scene.hasInput: Boolean get() = layers.any { it.visible && !it.isEmptySlot && !it.type.isSound }
-
-/** Template overlay siap pakai (sekali tap → beberapa layer tersusun). */
-enum class OverlayTemplate { Title, NameTitle, Promo, LiveClock, StartingSoon, BeRightBack, ThankYou }
-
-object Templates {
-    fun build(t: OverlayTemplate, names: (LayerType) -> String): List<OverlayLayer> = when (t) {
-        OverlayTemplate.Title -> listOf(
-            LayerDefaults.create(LayerType.Text, "Judul").copy(
-                text = "Judul Acara", y = 0.12f, textSize = 0.08f, fontWeight = 900, bgEnabled = true,
-            ),
-        )
-        OverlayTemplate.NameTitle -> listOf(LayerDefaults.create(LayerType.LowerThird, names(LayerType.LowerThird)))
-        OverlayTemplate.Promo -> listOf(
-            LayerDefaults.create(LayerType.Ticker, names(LayerType.Ticker)).copy(
-                text = "PROMO HARI INI • Diskon spesial selama live • Klik link di deskripsi",
-                bgColor = 0xE6FF3B30.toInt(),
-            ),
-        )
-        OverlayTemplate.LiveClock -> listOf(
-            LayerDefaults.create(LayerType.LiveBadge, names(LayerType.LiveBadge)),
-            LayerDefaults.create(LayerType.Clock, names(LayerType.Clock)),
-        )
-        OverlayTemplate.StartingSoon -> listOf(
-            LayerDefaults.create(LayerType.Text, "Mulai sebentar lagi").copy(
-                text = "Mulai sebentar lagi", y = 0.42f, textSize = 0.09f, fontWeight = 900,
-            ),
-            LayerDefaults.create(LayerType.Clock, "Hitung mundur").copy(
-                clockMode = ClockMode.Countdown, countdownSeconds = 300, x = 0.5f, y = 0.6f,
-                textSize = 0.07f, bgEnabled = false, timerEndText = "Segera dimulai!",
-            ),
-        )
-        OverlayTemplate.BeRightBack -> listOf(
-            LayerDefaults.create(LayerType.Text, "Segera kembali").copy(
-                text = "Segera kembali", y = 0.5f, textSize = 0.1f, fontWeight = 900, bgEnabled = true,
-            ),
-        )
-        OverlayTemplate.ThankYou -> listOf(
-            LayerDefaults.create(LayerType.Text, "Terima kasih").copy(
-                text = "Terima kasih sudah menonton!", subText = "", y = 0.5f, textSize = 0.08f, fontWeight = 900,
-            ),
-        )
-    }
-}
 
 /** Isi awal tata letak vertikal: gambar Program memenuhi tinggi (tengah terpotong). */
 fun defaultVerticalLayers(): List<OverlayLayer> = listOf(

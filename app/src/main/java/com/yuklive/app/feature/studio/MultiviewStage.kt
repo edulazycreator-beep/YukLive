@@ -92,7 +92,7 @@ fun MultiviewStage(
     onFocus: (ProgramView, Float, Float) -> Unit,
     onZoom: (Float) -> Unit,
     onTransition: () -> Unit,
-    transitionLabel: String,
+    transitionBar: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     DisposableEffect(host) {
@@ -175,9 +175,7 @@ fun MultiviewStage(
             }
         }
         if (studioMode) {
-            Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                PillButton(transitionLabel, onClick = onTransition, height = 36.dp)
-            }
+            transitionBar(Modifier.fillMaxWidth().padding(vertical = 6.dp))
         }
     }
 }

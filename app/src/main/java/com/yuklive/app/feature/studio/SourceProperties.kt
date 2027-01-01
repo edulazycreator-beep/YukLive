@@ -36,7 +36,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuklive.app.R
 import com.yuklive.app.audio.MixerState
 import com.yuklive.app.audio.MusicState
-import com.yuklive.app.overlay.OverlayTemplate
 import com.yuklive.app.overlay.chat.ChatStatus
 import com.yuklive.app.stream.gl.LutPreset
 import com.yuklive.app.ui.components.HairlineDivider
@@ -136,16 +135,6 @@ fun MusicProperties(
         if (music.tracks.isNotEmpty()) HairlineDivider()
         ListRow(title = stringResource(R.string.music_add), icon = Icons.Outlined.Add, onClick = onAdd)
     }
-}
-
-fun templateName(t: OverlayTemplate): Int = when (t) {
-    OverlayTemplate.Title -> R.string.tpl_title
-    OverlayTemplate.NameTitle -> R.string.tpl_name
-    OverlayTemplate.Promo -> R.string.tpl_promo
-    OverlayTemplate.LiveClock -> R.string.tpl_live_clock
-    OverlayTemplate.StartingSoon -> R.string.tpl_starting
-    OverlayTemplate.BeRightBack -> R.string.tpl_brb
-    OverlayTemplate.ThankYou -> R.string.tpl_thanks
 }
 
 /** Simpan & panggil preset kamera. */

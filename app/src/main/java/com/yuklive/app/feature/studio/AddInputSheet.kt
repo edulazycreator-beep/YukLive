@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import com.yuklive.app.R
 import com.yuklive.app.core.settings.SourceKind
 import com.yuklive.app.overlay.LayerType
-import com.yuklive.app.overlay.OverlayTemplate
 import com.yuklive.app.overlay.SplitLayout
 import com.yuklive.app.overlay.VideoInputs
 import com.yuklive.app.ui.components.SegmentedPills
@@ -65,7 +63,7 @@ fun AddSourceSheet(
     usedVideo: (SourceKind) -> Boolean,
     onAddVideo: (SourceKind) -> Unit,
     onAddLayer: (LayerType) -> Unit,
-    onAddTemplate: (OverlayTemplate) -> Unit,
+    scenes: SceneEditorViewModel,
     onDismiss: () -> Unit,
     showVideo: Boolean = true,
     usedLayer: (LayerType) -> Boolean = { false },
@@ -82,7 +80,7 @@ fun AddSourceSheet(
     val layerTypes = listOf(LayerType.Text, LayerType.Image, LayerType.LowerThird, LayerType.Ticker, LayerType.Subtitle) +
         LayerType.entries.filter {
             it !in setOf(
-                LayerType.Video, LayerType.Music, LayerType.Radio, LayerType.Text, LayerType.Image, LayerType.LowerThird, LayerType.Ticker, LayerType.Subtitle,
+                LayerType.Graphic, LayerType.Video, LayerType.Music, LayerType.Radio, LayerType.Text, LayerType.Image, LayerType.LowerThird, LayerType.Ticker, LayerType.Subtitle,
             )
         }
     val overlay = layerTypes.map { t ->
@@ -91,9 +89,6 @@ fun AddSourceSheet(
             layerIcon(t), stringResource(SceneEditorViewModel.layerTypeName(t)),
             note = if (used) stringResource(R.string.add_in_use) else null, enabled = !used, onPick = pick { onAddLayer(t) },
         )
-    }
-    val templates = OverlayTemplate.entries.map { t ->
-        AddItem(Icons.Outlined.AutoAwesome, stringResource(templateName(t)), onPick = pick { onAddTemplate(t) })
     }
     val audio = listOf(
         AddItem(layerIcon(LayerType.Music), stringResource(R.string.layer_music), onPick = pick { onAddLayer(LayerType.Music) }),
@@ -120,7 +115,7 @@ fun AddSourceSheet(
                 }
             }
             AddTab.Overlay -> TileGrid(overlay)
-            AddTab.Template -> TileGrid(templates)
+            AddTab.Template -> TemplateTab(scenes, onDismiss)
             AddTab.Audio -> TileGrid(audio)
         }
     }

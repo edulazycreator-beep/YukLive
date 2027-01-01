@@ -15,6 +15,7 @@ import com.yuklive.app.audio.SoundPad
 import com.yuklive.app.core.settings.SettingsRepository
 import com.yuklive.app.core.settings.SourceKind
 import com.yuklive.app.core.settings.StreamOrientation
+import com.yuklive.app.core.settings.StreamSettings
 import com.yuklive.app.core.settings.TransitionType
 import com.yuklive.app.core.settings.enumOr
 import com.yuklive.app.overlay.FontRegistry
@@ -23,6 +24,7 @@ import com.yuklive.app.overlay.OverlayDocument
 import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.OverlayRepository
 import com.yuklive.app.overlay.Scene
+import com.yuklive.app.overlay.withParts
 import com.yuklive.app.stream.StreamEngine
 import com.yuklive.app.stream.gl.LutLibrary
 import com.yuklive.app.subtitle.SubtitleRepository
@@ -132,7 +134,7 @@ class ProjectManager @Inject constructor(
     /** @return jumlah file yang sudah tidak bisa dibaca. */
     private suspend fun write(uri: Uri): Int {
         val doc = overlay.document.value
-        val layers = doc.scenes.flatMap { it.layers + it.verticalLayers }
+        val layers = doc.scenes.flatMap { it.layers + it.verticalLayers }.flatMap { it.withParts }
         val s = settings.settings.first()
         val style = subtitle.current().style
         val hasMusic = layers.any { it.type == LayerType.Music }
@@ -193,7 +195,7 @@ class ProjectManager @Inject constructor(
                 .put("music", list(tracks.map { it.uri to it.title })).put("sounds", list(pads.map { it.uri to it.title }))
                 .put(
                     "settings",
-                    JSONObject().put("orientation", s.orientation.name).put("dual", s.dualOutput).put("transition", s.transition.name)
+                    JSONObject().put("orientation", s.orientation.name).put("dual", s.dualOutput).put("transition", s.transition.name).put("transitionMs", s.transitionMs)
                         .put("stinger", s.stingerUri).put("stingerPoint", s.stingerPointMs).put("safeArea", s.safeArea).put("fallback", s.fallbackSceneId),
                 )
             put("project.json") { project.toString().byteInputStream() }
@@ -314,6 +316,7 @@ class ProjectManager @Inject constructor(
             id = UUID.randomUUID().toString(),
             imagePath = l.imagePath?.let { files[it]?.path ?: it },
             slides = l.slides.map { files[it]?.path ?: it },
+            parts = l.parts.map(::fix),
             tracks = l.tracks.map { t -> files[t.uri]?.let { t.copy(uri = Uri.fromFile(it).toString()) } ?: t },
             mediaUri = if (l.type != LayerType.Video) l.mediaUri else when (l.videoSource) {
                 SourceKind.Media -> l.mediaUri?.let { a -> files[a]?.let { Uri.fromFile(it).toString() } ?: a }
@@ -370,7 +373,8 @@ class ProjectManager @Inject constructor(
             settings.update {
                 it.copy(
                     orientation = enumOr(j.optString("orientation"), StreamOrientation.Landscape), dualOutput = j.optBoolean("dual"),
-                    transition = enumOr(j.optString("transition"), TransitionType.Fade), stingerPointMs = j.optInt("stingerPoint", it.stingerPointMs),
+                    transition = enumOr(j.optString("transition"), TransitionType.Fade),
+                    transitionMs = j.optInt("transitionMs", it.transitionMs).coerceIn(StreamSettings.TransitionRange), stingerPointMs = j.optInt("stingerPoint", it.stingerPointMs),
                     safeArea = j.optBoolean("safeArea"), fallbackSceneId = p.fallback, stingerUri = p.stinger.ifEmpty { it.stingerUri },
                 )
             }
@@ -395,7 +399,7 @@ class ProjectManager @Inject constructor(
         cleaning = scope.launch {
             val stinger = settings.settings.first().stingerUri
             withContext(Dispatchers.IO) {
-                val layers = overlay.document.value.scenes.flatMap { it.layers + it.verticalLayers }
+                val layers = overlay.document.value.scenes.flatMap { it.layers + it.verticalLayers }.flatMap { it.withParts }
                 val used = (layers.flatMap { listOfNotNull(it.mediaUri, it.imagePath) + it.slides } + music.state.value.tracks.map { it.uri } +
                     sounds.state.value.pads.map { it.uri } + stinger).map { it.substringAfterLast('/') }.toSet()
                 mediaDir.listFiles().orEmpty().filter { it.name !in used }.forEach { it.delete() }

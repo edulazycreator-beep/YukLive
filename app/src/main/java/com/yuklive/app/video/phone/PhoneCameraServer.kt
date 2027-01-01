@@ -3,10 +3,8 @@ package com.yuklive.app.video.phone
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Rect
-import android.graphics.ImageFormat
 import android.hardware.camera2.params.MeteringRectangle
 import android.hardware.camera2.params.OutputConfiguration
-import android.media.ImageReader
 import android.os.Looper
 import com.yuklive.app.video.CameraController
 import com.yuklive.app.video.CameraKnobs
@@ -15,7 +13,6 @@ import com.yuklive.app.video.CameraUiState
 import com.yuklive.app.video.LensKind
 import com.yuklive.app.video.ManualCamera
 import com.yuklive.app.video.WhiteBalance
-import com.yuklive.app.video.ndi.Ndi
 import com.yuklive.app.video.pickFpsRange
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
@@ -75,23 +72,16 @@ data class PhoneCameraState(
     val mbps: Int = 8,
     val exposureLocked: Boolean = false,
     val grid: Boolean = false,
-    val rtmp: OutputLink = OutputLink(),
-    val ndi: OutputLink = OutputLink(),
-    val micMuted: Boolean = false,
     /** Ukuran gambar yang benar-benar dipakai. */
     val width: Int = 0,
     val height: Int = 0,
     val cameraError: Boolean = false,
     /** Jaringan tidak sanggup: sebagian gambar dibuang. */
     val slow: Boolean = false,
-) {
-    /** Ukuran dan fps tidak boleh berubah di tengah siaran RTMP. */
-    val formatLocked: Boolean get() = rtmp.active
-}
+)
 
 /**
- * HP ini sebagai kamera: kamera → encoder H.264 → semua studio yang tersambung, dan server RTMP kalau dinyalakan.
- * NDI mengambil gambar utuh langsung dari kamera.
+ * HP ini sebagai kamera: kamera → encoder H.264 → semua studio yang tersambung.
  * Hanya hidup selama layar Mode Kamera terbuka. Semua fungsi publik dipanggil dari main thread.
  */
 @Singleton
@@ -155,8 +145,6 @@ class PhoneCameraServer @Inject constructor(@ApplicationContext private val cont
     }
 
     fun stopServer() {
-        stopRtmp()
-        stopNdi()
         val s = server ?: return
         server = null
         unregister()
@@ -312,7 +300,7 @@ class PhoneCameraServer @Inject constructor(@ApplicationContext private val cont
 
     private fun refreshClients() {
         val list = clients.toList()
-        _state.update { st -> st.copy(studios = list.map { it.name }, tally = maxOf(list.maxOfOrNull { it.tally } ?: Tally.Off, ndiTally)) }
+        _state.update { st -> st.copy(studios = list.map { it.name }, tally = list.maxOfOrNull { it.tally } ?: Tally.Off) }
     }
 
     // ================================================================ Kamera & encoder
@@ -354,14 +342,14 @@ class PhoneCameraServer @Inject constructor(@ApplicationContext private val cont
     }
 
     fun setFullHd(on: Boolean) {
-        if (_state.value.formatLocked || on == _state.value.fullHd) return
+        if (on == _state.value.fullHd) return
         prefs.edit().putBoolean("full_hd", on).apply()
         _state.update { it.copy(fullHd = on) }
         if (preview != null) openCamera()
     }
 
     fun setFps(fps: Int) {
-        if (_state.value.formatLocked || fps == _state.value.fps) return
+        if (fps == _state.value.fps) return
         prefs.edit().putInt("fps", fps).apply()
         _state.update { it.copy(fps = fps) }
         if (preview != null) openCamera()
@@ -428,17 +416,11 @@ class PhoneCameraServer @Inject constructor(@ApplicationContext private val cont
     private var spot: MeteringRectangle? = null
     private var rotation = 0
     private var fpsRange = Range(30, 30)
-    private var ndiReader: ImageReader? = null
-    private var ndiThread: HandlerThread? = null
-    /** Encoder ikut menerima gambar di sesi kamera sekarang. */
-    private var encoding = false
 
     private inline fun change(f: (CameraUiState) -> CameraUiState) {
         _camera.update(f)
         applyControls()
     }
-
-    private fun wantsEncoder() = !_state.value.ndi.active || rtmp != null || clients.isNotEmpty()
 
     @SuppressLint("MissingPermission")
     private fun openCamera() {
@@ -500,8 +482,6 @@ class PhoneCameraServer @Inject constructor(@ApplicationContext private val cont
             thread = t
             handler = h
             startEncoder(size, rotation, fps, h)
-            if (ndi != null) startNdiReader(size, fps)
-            encoding = wantsEncoder()
             cameras.openCamera(lens.cameraId, object : CameraDevice.StateCallback() {
                 override fun onOpened(camera: CameraDevice) {
                     if (token != opening) return camera.close()
@@ -520,7 +500,7 @@ class PhoneCameraServer @Inject constructor(@ApplicationContext private val cont
 
     @Suppress("DEPRECATION")
     private fun startSession(camera: CameraDevice, lens: CameraLens, token: Int) {
-        val targets = listOfNotNull(preview?.takeIf { it.isValid }, encoderSurface.takeIf { encoding }, ndiReader?.surface)
+        val targets = listOfNotNull(preview?.takeIf { it.isValid }, encoderSurface)
         val b = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply { targets.forEach(::addTarget) }
         request = b
         val callback = object : CameraCaptureSession.StateCallback() {
@@ -538,17 +518,13 @@ class PhoneCameraServer @Inject constructor(@ApplicationContext private val cont
         } else camera.createCaptureSession(targets, callback, handler)
     }
 
-    /** Kameranya menolak susunan ini: lepas dulu yang paling berat, baru menyerah. */
+    /** Kameranya menolak lensa ini: pindah ke kamera belakang biasa, baru menyerah. */
     private fun refused(token: Int) {
         main.post {
             if (token != opening) return@post
             val lens = _camera.value.selected
             val back = _camera.value.lenses.firstOrNull { it.physicalId == null && it.kind == LensKind.Back }
             when {
-                ndi != null -> {
-                    stopNdi()
-                    _state.update { it.copy(ndi = OutputLink(OutputStatus.Failed, detail = NDI_CAMERA_REFUSED)) }
-                }
                 lens?.physicalId != null && back != null -> {
                     // Lensa ini tidak dibuka pabriknya untuk aplikasi lain.
                     _camera.update { c -> c.copy(lenses = c.lenses - lens) }
@@ -577,10 +553,6 @@ class PhoneCameraServer @Inject constructor(@ApplicationContext private val cont
         runCatching { device?.close() }
         device = null
         _camera.update { it.copy(isOpen = false) }
-        runCatching { ndiReader?.close() }
-        ndiReader = null
-        ndiThread?.quitSafely()
-        ndiThread = null
         val e = encoder
         encoder = null
         runCatching { e?.stop() }
@@ -593,21 +565,15 @@ class PhoneCameraServer @Inject constructor(@ApplicationContext private val cont
         synchronized(streamLock) {
             config = null
             codecData = null
-            codecRaw = null
         }
     }
 
     private var maxBitrate = 0
     private var bitrate = 0
     private var lastDrop = 0L
-    private var lastCheck = 0L
-    private var codecRaw: ByteArray? = null
-    /** Selisih jam kamera terhadap jam suara (µs), dihitung di gambar pertama. */
-    private var clockShift: Long? = null
 
     private fun startEncoder(size: Size, rotation: Int, fps: Int, h: Handler) {
         maxBitrate = _state.value.mbps * 1_000_000
-        clockShift = null
         bitrate = maxBitrate
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.width, size.height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
@@ -653,28 +619,17 @@ class PhoneCameraServer @Inject constructor(@ApplicationContext private val cont
             synchronized(streamLock) {
                 val m = PhoneMessage(PhoneProtocol.CODEC, 0, 0, data)
                 codecData = m
-                codecRaw = data
                 clients.forEach { c ->
                     config?.let { c.queue.offer(it) }
                     c.queue.offer(m)
                 }
             }
-            rtmp?.let { configure(it, data) }
             return
         }
         val key = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
         val m = PhoneMessage(PhoneProtocol.FRAME, if (key) PhoneProtocol.FLAG_KEY else 0, info.presentationTimeUs, data)
         var dropped = false
         synchronized(streamLock) { clients.forEach { if (!it.queue.offer(m)) dropped = true } }
-        rtmp?.let { out ->
-            val shift = clockShift ?: clockOffset(info.presentationTimeUs).also { clockShift = it }
-            out.video(data, key, info.presentationTimeUs + shift)
-            val now = SystemClock.elapsedRealtime()
-            if (now - lastCheck > 1_000) {
-                lastCheck = now
-                if (out.congested) dropped = true
-            }
-        }
         adapt(dropped)
     }
 
@@ -697,142 +652,7 @@ class PhoneCameraServer @Inject constructor(@ApplicationContext private val cont
     private fun requestKey() = parameters { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }
 
     /** Tanpa penerima encoder diistirahatkan supaya HP tidak panas. */
-    private fun suspendEncoder() {
-        parameters { putInt(MediaCodec.PARAMETER_KEY_SUSPEND, if (clients.isEmpty() && rtmp == null) 1 else 0) }
-        // Selama hanya NDI yang menyala, encodernya tidak ikut di sesi kamera.
-        main.post { if (preview != null && device != null && !encoding && wantsEncoder()) openCamera() }
-    }
-
-    // ================================================================ Output langsung
-
-    @Volatile private var rtmp: CameraRtmp? = null
-    @Volatile private var ndi: CameraNdi? = null
-    @Volatile private var ndiTally = Tally.Off
-    private var multicast: WifiManager.MulticastLock? = null
-
-    private val mic = CameraMic { pcm, count, ts ->
-        rtmp?.sound(pcm, count, ts)
-        ndi?.sound(pcm, count)
-    }
-
-    fun setMicMuted(on: Boolean) {
-        mic.muted = on
-        _state.update { it.copy(micMuted = on) }
-    }
-
-    private fun updateMic() = if (rtmp != null || ndi != null) mic.start() else mic.stop()
-
-    private fun configure(out: CameraRtmp, data: ByteArray) = _state.value.let { out.config(data, it.width, it.height, it.fps) }
-
-    /** Siarkan kamera ini langsung ke [routes] (alamat yang sama lewat beberapa jalur). */
-    fun startRtmp(name: String, routes: List<String>) {
-        if (rtmp != null || routes.isEmpty()) return
-        lateinit var out: CameraRtmp
-        out = CameraRtmp(
-            routes,
-            onStatus = { status, detail ->
-                main.post {
-                    if (rtmp !== out) return@post
-                    if (status == OutputStatus.Failed) {
-                        rtmp = null
-                        updateMic()
-                        suspendEncoder()
-                    }
-                    _state.update { it.copy(rtmp = OutputLink(status, name, detail)) }
-                }
-            },
-            needKey = ::requestKey,
-        )
-        _state.update { it.copy(rtmp = OutputLink(OutputStatus.Connecting, name)) }
-        rtmp = out
-        synchronized(streamLock) { codecRaw }?.let { configure(out, it) }
-        updateMic()
-        suspendEncoder()
-        out.start()
-    }
-
-    fun stopRtmp() {
-        val out = rtmp
-        rtmp = null
-        out?.stop()
-        updateMic()
-        suspendEncoder()
-        _state.update { it.copy(rtmp = OutputLink()) }
-    }
-
-    /** Tampil di jaringan sebagai source NDI dengan nama kamera ini. */
-    fun startNdi() {
-        if (ndi != null) return
-        val name = _state.value.name
-        val out = CameraNdi()
-        ndi = out
-        _state.update { it.copy(ndi = OutputLink(OutputStatus.Connecting, name)) }
-        val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        multicast = wifi.createMulticastLock("OPhoneLive:ndi-out").apply { setReferenceCounted(false) }.also { runCatching { it.acquire() } }
-        Thread({
-            val ok = runCatching { out.open(name) }.getOrDefault(false)
-            main.post {
-                if (ndi !== out) {
-                    Thread { out.close() }.start()
-                    return@post
-                }
-                if (!ok) {
-                    stopNdi()
-                    _state.update { it.copy(ndi = OutputLink(OutputStatus.Failed, detail = Ndi.problem.orEmpty())) }
-                    return@post
-                }
-                _state.update { it.copy(ndi = OutputLink(OutputStatus.On, name)) }
-                updateMic()
-                if (preview != null) openCamera()
-                watchNdi(out)
-            }
-        }, "PhoneNdiOpen").start()
-    }
-
-    fun stopNdi() {
-        val out = ndi ?: return _state.update { it.copy(ndi = OutputLink()) }
-        ndi = null
-        ndiTally = Tally.Off
-        updateMic()
-        _state.update { it.copy(ndi = OutputLink()) }
-        refreshClients()
-        if (preview != null && ndiReader != null) openCamera()
-        // Menutupnya menunggu gambar terakhir selesai dikirim.
-        Thread { out.close() }.start()
-        runCatching { multicast?.release() }
-        multicast = null
-    }
-
-    private var ndiViewers = 0
-
-    private fun watchNdi(out: CameraNdi) {
-        if (ndi !== out) return
-        val n = out.viewers()
-        val t = out.tally()
-        ndiViewers = n
-        if (n != _state.value.ndi.viewers) _state.update { it.copy(ndi = it.ndi.copy(viewers = n)) }
-        if (t != ndiTally) {
-            ndiTally = t
-            refreshClients()
-        }
-        main.postDelayed({ watchNdi(out) }, 300)
-    }
-
-    private fun startNdiReader(size: Size, fps: Int) {
-        val t = HandlerThread("PhoneNdi").also { it.start() }
-        ndiThread = t
-        val turned = rotation == 180
-        ndiReader = ImageReader.newInstance(size.width, size.height, ImageFormat.YUV_420_888, 3).apply {
-            setOnImageAvailableListener({ r ->
-                runCatching {
-                    r.acquireLatestImage()?.use { img ->
-                        // Tanpa penerima tidak perlu dikompres.
-                        if (ndiViewers > 0) ndi?.video(img, fps, turned)
-                    }
-                }
-            }, Handler(t.looper))
-        }
-    }
+    private fun suspendEncoder() = parameters { putInt(MediaCodec.PARAMETER_KEY_SUSPEND, if (clients.isEmpty()) 1 else 0) }
 
     private fun parameters(fill: Bundle.() -> Unit) {
         runCatching { encoder?.setParameters(Bundle().apply(fill)) }
@@ -841,9 +661,6 @@ class PhoneCameraServer @Inject constructor(@ApplicationContext private val cont
     companion object {
         val FPS_OPTIONS = listOf(24, 25, 30, 60)
         val MBPS_OPTIONS = listOf(4, 6, 8, 12, 20)
-
-        /** Kamera HP ini tidak sanggup memberi gambar untuk NDI. */
-        const val NDI_CAMERA_REFUSED = "camera"
         private const val MIN_BITRATE = 1_000_000
         private const val APPROVAL_SEC = 60L
     }

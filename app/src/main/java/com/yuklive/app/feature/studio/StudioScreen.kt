@@ -66,6 +66,8 @@ import com.yuklive.app.core.common.asString
 import com.yuklive.app.core.device.TestNeed
 import com.yuklive.app.core.license.ProFeature
 import com.yuklive.app.core.license.proFeatureOf
+import com.yuklive.app.core.settings.Warn
+import com.yuklive.app.core.settings.StreamSettings
 import com.yuklive.app.core.settings.SourceKind
 import com.yuklive.app.core.settings.StreamOrientation
 import com.yuklive.app.feature.ai.AiStudioContent
@@ -447,10 +449,16 @@ private fun StudioContent(
         delay(if (rotated) 60 else 900)
         stageReady = true
     }
-    val transitionLabel = stringResource(
-        R.string.studio_transition_type,
-        stringResource(transitionName(engine.settings.transition)),
-    )
+    LaunchedEffect(scenes) {
+        scenes.notice.collect { (text, ok) -> message = UiMessage(UiText.res(text), if (ok) UiMessage.Level.Success else UiMessage.Level.Error) }
+    }
+    val transitionBar: @Composable (Modifier) -> Unit = { m ->
+        val tbar by scenes.tbar.collectAsStateWithLifecycle()
+        TransitionBar(
+            stringResource(R.string.studio_transition_type, stringResource(transitionName(engine.settings.transition))),
+            onTransition = scenes::transition, at = { tbar }, onPull = scenes::pullTbar, onRelease = scenes::releaseTbar, modifier = m,
+        )
+    }
 
     // Pilih input video: id = isi / ganti kotak itu, null = tambah kotak baru.
     val useVideo: (String?, SourceKind) -> Unit = { target, k ->
@@ -504,7 +512,7 @@ private fun StudioContent(
                 onFocus = { v, x, y -> vm.focusAt(v.view, x, y) },
                 onZoom = vm::zoomBy,
                 onTransition = scenes::transition,
-                transitionLabel = transitionLabel,
+                transitionBar = transitionBar,
                 modifier = Modifier.fillMaxSize(),
             )
           } else {
@@ -526,8 +534,7 @@ private fun StudioContent(
                     onDetachPvw = vm::detachPvw,
                     onFocus = { v, x, y -> vm.focusAt(v.view, x, y) },
                     onZoom = vm::zoomBy,
-                    onTransition = scenes::transition,
-                    transitionLabel = transitionLabel,
+                    transitionBar = transitionBar,
                     modifier = m,
                     onAddInput = { target ->
                         scenes.setVerticalEdit(false)
@@ -547,7 +554,7 @@ private fun StudioContent(
                 )
             }
           }
-            Banners(vm, engine.relays, engine.mainName, engine.phase, engine.problem, engine.online, isLive, engine.throttled, message, { message = null },
+            Banners(vm, engine.settings, engine.relays, engine.mainName, engine.phase, engine.problem, engine.online, isLive, engine.throttled, message, { message = null },
                 Modifier.align(Alignment.TopCenter).padding(Dimens.S1))
             if (prompter.visible) {
                 TeleprompterPanel(
@@ -795,10 +802,10 @@ private fun StudioContent(
                 scenes.addLayer(t)
                 // Layer ini kosong sebelum diisi, jadi langsung buka propertinya.
                 if (t in listOf(LayerType.Image, LayerType.Slideshow,
-                        LayerType.QrCode, LayerType.Scoreboard)
+                        LayerType.QrCode, LayerType.Scoreboard, LayerType.Shape)
                 ) scenes.selected.value?.let { openProps = it }
             },
-            onAddTemplate = scenes::addTemplate,
+            scenes = scenes,
             onDismiss = { sheet = null },
             showVideo = !verticalEdit,
             usedLayer = scenes::hasLayer,
@@ -1117,6 +1124,7 @@ private val DECK_TYPES = arrayOf(
 @Composable
 private fun Banners(
     vm: StudioViewModel,
+    settings: StreamSettings,
     relays: List<RelayState>,
     mainName: String,
     phase: StreamPhase,
@@ -1131,7 +1139,8 @@ private fun Banners(
     val stats by vm.stats.collectAsStateWithLifecycle()
     val weak = stats.weak
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
-        if (phase is StreamPhase.Reconnecting) {
+        val lost = settings.shows(Warn.LostNet)
+        if (lost && phase is StreamPhase.Reconnecting) {
             StatusBanner(
                 if (phase.waitingNetwork) stringResource(R.string.studio_waiting_network)
                 else if (relays.any { it.status == RelayStatus.Live }) stringResource(R.string.multi_retrying, mainName)
@@ -1140,12 +1149,12 @@ private fun Banners(
             )
             if (!phase.waitingNetwork) problem?.let { StatusBanner(it, YukColors.Warning) }
         }
-        if (online) relays.filter { it.status == RelayStatus.Retrying }.forEach {
+        if (online && settings.shows(Warn.Platform)) relays.filter { it.status == RelayStatus.Retrying }.forEach {
             StatusBanner(stringResource(R.string.multi_retrying, it.name), YukColors.Warning)
         }
-        if (!online && isLive) StatusBanner(stringResource(R.string.msg_network_lost), YukColors.Warning)
-        if (weak && isLive && phase is StreamPhase.Live && online) StatusBanner(stringResource(R.string.studio_weak_connection), YukColors.Warning)
-        if (throttled) StatusBanner(stringResource(R.string.studio_throttled), YukColors.Warning)
+        if (lost && !online && isLive) StatusBanner(stringResource(R.string.msg_network_lost), YukColors.Warning)
+        if (weak && settings.shows(Warn.SlowNet) && isLive && phase is StreamPhase.Live && online) StatusBanner(stringResource(R.string.studio_weak_connection), YukColors.Warning)
+        if (throttled && settings.shows(Warn.Heat)) StatusBanner(stringResource(R.string.studio_throttled), YukColors.Warning)
         AnimatedVisibility(message != null, enter = fadeIn(tween(150)), exit = fadeOut(tween(150))) {
             message?.let { m ->
                 StatusBanner(

@@ -16,6 +16,9 @@ enum class TransitionType {
     Move,
 }
 
+/** Peringatan yang boleh disembunyikan pengguna di Studio. Penjagaannya (mis. kualitas turun saat HP panas) tetap berjalan. */
+enum class Warn { Heat, SlowNet, LostNet, Platform, Battery, Input }
+
 /** Sumber video yang bisa dipilih di Studio. */
 enum class SourceKind {
     Camera, Usb, Wifi, ColorBar, Media, Screen, SecondCamera, Ndi, Color, Web, Phone, None,
@@ -42,6 +45,10 @@ data class StreamSettings(
     val codec: VideoCodecOption = VideoCodecOption.H264,
     val recordLocally: Boolean = false,
     val transition: TransitionType = TransitionType.Fade,
+    /** Lama transisi (ms); tidak berlaku untuk Cut dan Stinger. */
+    val transitionMs: Int = 500,
+    /** Peringatan yang disembunyikan. */
+    val hiddenWarnings: Set<Warn> = emptySet(),
     /** Ganti scene pakai tombol volume / remote Bluetooth saat di Studio. */
     val hotkeys: Boolean = false,
     /** API key YouTube Data v3 untuk overlay chat. */
@@ -75,6 +82,8 @@ data class StreamSettings(
     val autoQuietScene: String = "",
     val autoQuietSec: Int = 5,
 ) {
+    fun shows(w: Warn): Boolean = w !in hiddenWarnings
+
     /** Bagian pengaturan yang mempengaruhi encoder (perubahan lain tidak perlu menyiapkan ulang). */
     val encoderKey: List<Any> get() = listOf(resolution, orientation, fps, videoBitrateKbps, audioBitrateKbps, sampleRate, stereo, keyframeSec, codec, recordBitrateKbps, dualOutput, cleanRecord)
 
@@ -98,6 +107,8 @@ data class StreamSettings(
     val outputHeight: Int get() = if (orientation == StreamOrientation.Portrait) resolution.width else resolution.height
 
     companion object {
+        val TransitionOptions = listOf(300, 500, 1_000, 1_500, 2_000, 3_000)
+        val TransitionRange = 100..10_000
         val FpsOptions = listOf(15, 20, 24, 25, 30, 48, 50, 60)
         val AudioBitrateOptions = listOf(96, 128, 160, 192)
         val SampleRateOptions = listOf(44_100, 48_000)

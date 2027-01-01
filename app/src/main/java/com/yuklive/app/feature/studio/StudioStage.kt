@@ -160,8 +160,7 @@ fun StudioStage(
     onDetachPvw: (Surface) -> Unit,
     onFocus: (ProgramView, Float, Float) -> Unit,
     onZoom: (Float) -> Unit,
-    onTransition: () -> Unit,
-    transitionLabel: String,
+    transitionBar: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
     feed: ProgramFeed? = null,
     /** Putar ulang sedang tayang: overlay sudah ada di dalam rekamannya. */
@@ -207,9 +206,7 @@ fun StudioStage(
                 )
             },
         )
-        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-            PillButton(transitionLabel, onClick = onTransition, height = 36.dp)
-        }
+        transitionBar(Modifier.fillMaxWidth().padding(vertical = 6.dp))
     }
 }
 

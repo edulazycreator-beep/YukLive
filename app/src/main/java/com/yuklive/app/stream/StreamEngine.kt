@@ -47,6 +47,7 @@ import com.yuklive.app.core.settings.SourceKind
 import com.yuklive.app.core.settings.StreamOrientation
 import com.yuklive.app.core.settings.StreamSettings
 import com.yuklive.app.core.settings.TransitionType
+import com.yuklive.app.core.settings.Warn
 import com.yuklive.app.core.settings.VideoCodecOption
 import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.OverlayLayer
@@ -70,6 +71,7 @@ import com.yuklive.app.stream.gl.PipelineGate
 import com.yuklive.app.stream.gl.PreviewComposer
 import com.yuklive.app.stream.gl.PreviewPerf
 import com.yuklive.app.stream.gl.SceneFilter
+import com.yuklive.app.stream.gl.Hand
 import com.yuklive.app.stream.gl.SceneMix
 import com.yuklive.app.stream.gl.SourceTexture
 import com.yuklive.app.stream.gl.StillFrame
@@ -113,6 +115,7 @@ import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.CompletableDeferred
@@ -304,7 +307,7 @@ class StreamEngine @Inject constructor(
         scope.launch {
             deviceMonitor.online.drop(1).collect { online ->
                 _state.update { it.copy(online = online) }
-                if (_state.value.isActive) {
+                if (_state.value.isActive && _state.value.settings.shows(Warn.LostNet)) {
                     message(if (online) R.string.msg_network_back else R.string.msg_network_lost,
                         if (online) UiMessage.Level.Success else UiMessage.Level.Warning)
                 }
@@ -336,7 +339,7 @@ class StreamEngine @Inject constructor(
         // Kamera kedua ditolak HP, atau dicoba lagi: kotaknya dilepas atau dipasang lagi.
         scope.launch {
             camera.second.status.map { it == SecondStatus.Refused }.distinctUntilChanged().drop(1).collect { refused ->
-                if (refused) message(R.string.second_camera_refused, UiMessage.Level.Warning)
+                if (refused) warn(Warn.Input, R.string.second_camera_refused)
                 applyVideoLayout()
             }
         }
@@ -355,7 +358,7 @@ class StreamEngine @Inject constructor(
                 when (e) {
                     is UvcEvent.Detached -> {
                         applyVideoLayout()
-                        message(R.string.msg_usb_unplugged, UiMessage.Level.Warning)
+                        warn(Warn.Input, R.string.msg_usb_unplugged)
                     }
                     is UvcEvent.Attached -> {
                         if (e.alone) message(R.string.msg_usb_attached, UiMessage.Level.Info)
@@ -457,6 +460,7 @@ class StreamEngine @Inject constructor(
     }
 
     fun setStudioMode(on: Boolean) {
+        finishTbar()
         _studioMode.value = on
         programSnapshot.value = if (on) overlayRepo.document.value.activeScene else null
         applyVideoLayout()
@@ -1357,10 +1361,12 @@ class StreamEngine @Inject constructor(
     fun transitionToScene(sceneId: String) {
         val target = overlayRepo.document.value.scenes.firstOrNull { it.id == sceneId } ?: return
         if (moving) {
-            nextScene = sceneId
+            // T-Bar masih di tengah: perpindahannya dituntaskan dulu.
+            if (pull?.target != sceneId) nextScene = sceneId
+            finishTbar()
             return
         }
-        if (stagedScene == sceneId && transition?.isActive == true) return
+        if (stagedScene == sceneId && transition?.isActive == true) return finishTbar()
         // Yang masih disiapkan belum terlihat, jadi boleh langsung diganti tujuan baru.
         transition?.cancel()
         transition = null
@@ -1425,12 +1431,112 @@ class StreamEngine @Inject constructor(
         }
     }
 
+    // ---------------------------------------------------------------- T-Bar
+
+    /** Satu tarikan T-Bar. [go] = jari menentukan posisinya; true = tuntaskan, false = kembalikan. */
+    private class Pull(val target: String, val onTaken: (String) -> Unit) {
+        val hand = Hand()
+        var go: Boolean? = null
+    }
+
+    private var pull: Pull? = null
+    private val _tbar = MutableStateFlow(0f)
+    /** Posisi T-Bar: 0 = scene yang tayang, 1 = scene Preview sudah tayang. */
+    val tbar: StateFlow<Float> = _tbar.asStateFlow()
+
+    /**
+     * Campur Program dengan [sceneId] sejauh [at]. Berhenti di tengah = kedua scene tetap bercampur; sampai ujung =
+     * scene-nya berpindah dan [onTaken] dipanggil dengan id scene yang digantikan.
+     */
+    fun pullTbar(sceneId: String, at: Float, onTaken: (String) -> Unit) {
+        val x = at.coerceIn(0f, 1f)
+        pull?.let { p ->
+            if (p.go != null) return
+            p.hand.at = x
+            _tbar.value = x
+            if (x >= 0.985f) p.go = true
+            return
+        }
+        val target = overlayRepo.document.value.scenes.firstOrNull { it.id == sceneId } ?: return
+        val st = _state.value
+        if (x <= 0f || moving || transition?.isActive == true || isOnAir(target) || !(st.previewing || st.isActive || st.recording)) return
+        val p = Pull(sceneId, onTaken)
+        pull = p
+        p.hand.at = x
+        _tbar.value = x
+        stagedScene = sceneId
+        applyVideoLayout()
+        transition = scope.launch {
+            try {
+                awaitInputs(target)
+                during { follow(p) }
+            } finally {
+                if (pull === p) pull = null
+                _tbar.value = 0f
+            }
+        }
+    }
+
+    /** Jari diangkat: kalau sudah kembali ke awal, perpindahannya dibatalkan. */
+    fun releaseTbar() {
+        pull?.let {
+            if (it.go == null && it.hand.at <= 0.04f) it.go = false
+            if (it.go == null && it.hand.at >= 0.95f) it.go = true
+        }
+    }
+
+    /** Tuntaskan T-Bar yang masih di tengah ke scene barunya. */
+    fun finishTbar() {
+        pull?.let { if (it.go == null) it.go = true }
+    }
+
+    private suspend fun follow(p: Pull) {
+        val target = overlayRepo.document.value.scenes.firstOrNull { it.id == p.target } ?: return
+        val set = _state.value.settings
+        // Cut dan Stinger tidak punya posisi tengah.
+        val style = if (set.transition == TransitionType.Cut || set.transition == TransitionType.Stinger) TransitionType.Fade else set.transition
+        val from = programScene.value
+        val hand = p.hand
+        val mix = SceneMix(style, set.transitionMs.toLong(), from, target, waitOverlay = compositor.filter.busy, hand = hand)
+        leavingScene = from
+        newMix = mix
+        sceneMix = mix
+        compositor.move(mix)
+        vertical.move(mix)
+        setProgram(target)
+        while (p.go == null) {
+            val st = _state.value
+            if (!(st.previewing || st.isActive || st.recording)) p.go = true
+            delay(16)
+        }
+        val to = if (p.go == true) 1f else 0f
+        // Sisanya ditempuh dengan kecepatan transisi biasa.
+        val step = 16f / set.transitionMs.coerceIn(200, 1_500)
+        while (abs(hand.at - to) > step) {
+            hand.at += if (to > hand.at) step else -step
+            _tbar.value = hand.at
+            delay(16)
+        }
+        hand.at = to
+        _tbar.value = to
+        if (to == 0f) {
+            // Gambarnya sudah scene lama sepenuhnya; isinya dikembalikan di baliknya, baru campurannya dilepas.
+            val back = SceneMix(TransitionType.Cut, 0L, target, from).also { it.begin(SystemClock.elapsedRealtime()) }
+            compositor.move(back)
+            vertical.move(back)
+            setProgram(from)
+            delay(TBAR_BACK_MS)
+        }
+        hand.done = true
+        delay(MIX_TAIL_MS)
+        if (to == 1f) p.onTaken(from.id)
+    }
+
     private suspend fun mixTo(sceneId: String, style: TransitionType) {
         val target = overlayRepo.document.value.scenes.firstOrNull { it.id == sceneId } ?: return
         val ms = when (style) {
             TransitionType.Cut -> 0L
-            TransitionType.Move -> MOVE_MS
-            else -> MIX_MS
+            else -> _state.value.settings.transitionMs.toLong()
         }
         val from = programScene.value
         val mix = SceneMix(style, ms, from, target, waitOverlay = compositor.filter.busy)
@@ -2364,7 +2470,7 @@ class StreamEngine @Inject constructor(
         // Peringatan dini: HP mulai hangat (belum diturunkan kualitasnya).
         if (d.isHot && !d.isCritical && !warmWarned && !st.throttled) {
             warmWarned = true
-            message(R.string.msg_device_warm, UiMessage.Level.Warning)
+            warn(Warn.Heat, R.string.msg_device_warm)
         }
         // Baterai kritis tanpa charger: hentikan rekaman dengan aman supaya file tidak rusak.
         if (!d.isCharging && (d.batteryPercent ?: 100) <= 4 && !batteryCriticalHandled) {
@@ -2382,7 +2488,7 @@ class StreamEngine @Inject constructor(
             _state.update { it.copy(throttled = true) }
             VisionInput.slow = true
             _stats.update { it.copy(targetBitrateKbps = reduced) }
-            message(R.string.msg_device_hot, UiMessage.Level.Warning)
+            warn(Warn.Heat, R.string.msg_device_hot)
         } else if (st.throttled && !severeThrottle && d.thermalStatus >= 4) {
             // Tahap 2 (termal kritis): turunkan lagi sebelum sistem mematikan aplikasi.
             severeThrottle = true
@@ -2391,7 +2497,7 @@ class StreamEngine @Inject constructor(
             bitrateAdapter.setMaxBitrate(reduced * 1000)
             limitFps(s, min(st.settings.fps, 20))
             _stats.update { it.copy(targetBitrateKbps = reduced) }
-            message(R.string.msg_device_critical, UiMessage.Level.Error)
+            warn(Warn.Heat, R.string.msg_device_critical, UiMessage.Level.Error)
         } else if (st.throttled && d.isCool) {
             severeThrottle = false
             s.setVideoBitrateOnFly(st.settings.videoBitrateKbps * 1000)
@@ -2400,11 +2506,11 @@ class StreamEngine @Inject constructor(
             _state.update { it.copy(throttled = false) }
             VisionInput.slow = false
             _stats.update { it.copy(targetBitrateKbps = st.settings.videoBitrateKbps) }
-            message(R.string.msg_device_cooled, UiMessage.Level.Success)
+            warn(Warn.Heat, R.string.msg_device_cooled, UiMessage.Level.Success)
         }
         if (d.isBatteryLow && !batteryWarned) {
             batteryWarned = true
-            message(R.string.msg_battery_low, UiMessage.Level.Warning)
+            warn(Warn.Battery, R.string.msg_battery_low)
         }
     }
 
@@ -2723,6 +2829,11 @@ class StreamEngine @Inject constructor(
         }
     }
 
+    /** Peringatan yang boleh dimatikan pengguna di Pengaturan. */
+    private fun warn(kind: Warn, id: Int, level: UiMessage.Level = UiMessage.Level.Warning) {
+        if (_state.value.settings.shows(kind)) message(id, level)
+    }
+
     private fun message(id: Int, level: UiMessage.Level) = message(UiText.res(id), level)
 
     private fun message(text: UiText, level: UiMessage.Level) {
@@ -2746,8 +2857,8 @@ class StreamEngine @Inject constructor(
         /** Bitrate dianggap selesai diubah setelah diam selama ini. */
         const val SETTLE_MS = 600L
         /** Lama transisi pudar, geser, dan sapu. */
-        const val MIX_MS = 500L
-        const val MOVE_MS = 600L
+        /** Waktu supaya overlay scene lama selesai digambar lagi sebelum T-Bar yang dibatalkan dilepas. */
+        const val TBAR_BACK_MS = 180L
         const val MIX_TAIL_MS = 60L
         /** Batas menunggu input scene tujuan menyala sebelum scene-nya berganti. */
         const val STAGE_TIMEOUT_MS = 1_500L

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_licenses_desc">RootEncoder, UVCAndroid, Media3, srtdroid, Vosk, ZXing, OkHttp, pptx-renderer, ECharts (Apache 2.0) · mtx-decompressor (MPL 2.0) · RNNoise, ZRender (BSD) · librtmp (LGPL 2.1) · JSZip (MIT) · Google ML Kit, Play Billing · Fonts: OFL 1.1</string>
-    <string name="camera_out_mic_hint">Sent along with RTMP.</string>
     <string name="license_title">PRO plans</string>
     <string name="license_yours">Your plan</string>
     <string name="license_row_hint">See PRO features and prices</string>

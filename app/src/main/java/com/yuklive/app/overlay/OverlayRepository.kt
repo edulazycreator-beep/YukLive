@@ -285,6 +285,20 @@ class OverlayRepository @Inject constructor(
         .put("shuffle", l.shuffle).put("fillBox", l.fill)
         .put("scoreA", l.scoreA).put("scoreB", l.scoreB)
         .put("chat", l.chatVideo).put("chatLines", l.chatLines)
+        .put("tiltX", l.tiltX.toDouble()).put("tiltY", l.tiltY.toDouble()).put("depth", l.depth.toDouble()).put("depthColor", l.depthColor)
+        .put("motion", l.motion.name).put("shape", l.shape.name).put("fill2", l.fillColor2).put("fillDown", l.fillDown).put("align", l.align)
+        .also { o -> if (l.parts.isNotEmpty()) o.put("parts", layersTo(l.parts)) }
+
+    /** Untuk file grafis (.opg): hanya layernya. */
+    fun layersTo(layers: List<OverlayLayer>): JSONArray = JSONArray().apply { layers.forEach { put(layerTo(it)) } }
+    fun layersFrom(arr: JSONArray): List<OverlayLayer> = List(arr.length()) { layerFrom(arr.getJSONObject(it)) }
+
+    /** Warna sebagai angka, atau "#RRGGBB" / "#AARRGGBB" dari file buatan aplikasi lain. */
+    private fun JSONObject.color(key: String, or: Int): Int {
+        val v = opt(key) as? String ?: return optInt(key, or)
+        val hex = v.removePrefix("#").toLongOrNull(16) ?: return or
+        return if (v.length <= 7) (hex or 0xFF000000).toInt() else hex.toInt()
+    }
 
     private fun layerFrom(o: JSONObject): OverlayLayer {
         val d = OverlayLayer(type = LayerType.Text, name = "")
@@ -304,10 +318,10 @@ class OverlayRepository @Inject constructor(
             fontKey = o.optString("font", d.fontKey),
             fontWeight = o.optInt("weight", d.fontWeight),
             textSize = o.optDouble("textSize", d.textSize.toDouble()).toFloat(),
-            textColor = o.optInt("textColor", d.textColor),
-            strokeColor = o.optInt("strokeColor", d.strokeColor),
+            textColor = o.color("textColor", d.textColor),
+            strokeColor = o.color("strokeColor", d.strokeColor),
             strokeWidth = o.optDouble("strokeWidth", 0.0).toFloat(),
-            bgColor = o.optInt("bgColor", d.bgColor),
+            bgColor = o.color("bgColor", d.bgColor),
             bgEnabled = o.optBoolean("bgEnabled", false),
             imagePath = o.optString("image").ifBlank { null },
             clockMode = enumOr(o.optString("clockMode"), ClockMode.Clock),
@@ -345,10 +359,10 @@ class OverlayRepository @Inject constructor(
             cropR = o.optDouble("cr", 0.0).toFloat(),
             cropB = o.optDouble("cb", 0.0).toFloat(),
             borderWidth = o.optDouble("bw", 0.0).toFloat(),
-            borderColor = o.optInt("bc", d.borderColor),
+            borderColor = o.color("bc", d.borderColor),
             corner = o.optDouble("corner", 0.0).toFloat(),
             barStyle = o.optInt("bars", 0),
-            fillColor = o.optInt("fill", d.fillColor),
+            fillColor = o.color("fill", d.fillColor),
             slides = o.optJSONArray("slides")?.let { arr -> List(arr.length()) { arr.getString(it) } }.orEmpty(),
             slideSeconds = o.optInt("slideSec", 5).coerceIn(2, 60),
             tracks = o.optJSONArray("tracks")?.let { arr ->
@@ -360,6 +374,11 @@ class OverlayRepository @Inject constructor(
             scoreB = o.optInt("scoreB", 0),
             chatVideo = o.optString("chat"),
             chatLines = o.optInt("chatLines", 5).coerceIn(1, 10),
+            tiltX = o.optDouble("tiltX", 0.0).toFloat(), tiltY = o.optDouble("tiltY", 0.0).toFloat(),
+            depth = o.optDouble("depth", 0.0).toFloat().coerceIn(0f, 0.2f), depthColor = o.color("depthColor", d.depthColor),
+            motion = enumOr(o.optString("motion"), LayerMotion.None), shape = enumOr(o.optString("shape"), ShapeKind.Box),
+            fillColor2 = o.color("fill2", 0), fillDown = o.optBoolean("fillDown", false), align = o.optInt("align", 0).coerceIn(-1, 1),
+            parts = o.optJSONArray("parts")?.let(::layersFrom).orEmpty(),
         )
     }
 }

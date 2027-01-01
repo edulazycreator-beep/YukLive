@@ -10,17 +10,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.outlined.Podcasts
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.lifecycle.viewModelScope
-import com.yuklive.app.core.destination.Destination
-import com.yuklive.app.core.destination.DestinationRepository
-import com.yuklive.app.video.phone.OutputStatus
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -91,11 +86,7 @@ import com.yuklive.app.video.phone.PhoneCameraState
 import com.yuklive.app.video.phone.Tally
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.pow
@@ -104,21 +95,10 @@ import kotlin.math.pow
 class CameraModeViewModel @Inject constructor(
     val server: PhoneCameraServer,
     engine: StreamEngine,
-    private val destinations: DestinationRepository,
 ) : ViewModel() {
     val state: StateFlow<PhoneCameraState> = server.state
     val engineState: StateFlow<EngineState> = engine.state
-
-    /** Tujuan siaran yang sudah tersimpan dan bisa dikirimi langsung dari kamera ini. */
-    val rtmp: StateFlow<List<Destination>> = destinations.state.map { s -> s.destinations.filter { it.isRtmp && it.validate() == null } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    fun add(d: Destination) {
-        viewModelScope.launch { destinations.save(d) }
-    }
 }
-
-private enum class Side { None, Controls, Outputs }
 
 /** HP ini menjadi kamera untuk OPhoneLive di HP lain. */
 @Composable
@@ -149,11 +129,8 @@ private fun CameraModeContent(vm: CameraModeViewModel, onBack: () -> Unit) {
     KeepScreenOn(true)
     LockOrientation(portrait = false)
     CalmDisplay()
-    var side by rememberSaveable { mutableStateOf(Side.None) }
-    var leaving by remember { mutableStateOf(false) }
-    // Keluar menghentikan kiriman, jadi ditanya dulu supaya tidak tertekan tanpa sengaja.
-    val leave = { if (st.rtmp.active || st.ndi.viewers > 0) leaving = true else onBack() }
-    BackHandler { if (side != Side.None) side = Side.None else leave() }
+    var controls by rememberSaveable { mutableStateOf(false) }
+    BackHandler { if (controls) controls = false else onBack() }
 
     var denied by remember { mutableStateOf(false) }
     val withLocalNetwork = rememberLocalNetworkAccess { denied = true }
@@ -170,37 +147,24 @@ private fun CameraModeContent(vm: CameraModeViewModel, onBack: () -> Unit) {
 
     Row(Modifier.fillMaxSize().background(YukColors.Black).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Column(Modifier.width(LEFT_RAIL).fillMaxHeight().padding(vertical = 4.dp)) {
-            Box(Modifier.size(48.dp).clickable(onClick = leave), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back), tint = YukColors.TextPrimary)
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 14.dp, end = 4.dp, bottom = 4.dp), verticalArrangement = Arrangement.Bottom) {
                 CameraName(st.name, server::setName)
                 Spacer(Modifier.height(4.dp))
-                Outputs(st)
                 Connection(st, denied)
             }
         }
         Viewfinder(server, st, Modifier.weight(1f).fillMaxHeight())
-        val panel = Modifier.width(PANEL).fillMaxHeight().background(YukColors.Surface)
-        when (side) {
-            Side.Controls -> ControlsPanel(server, st, { side = Side.None }, panel)
-            Side.Outputs -> {
-                val destinations by vm.rtmp.collectAsStateWithLifecycle()
-                OutputsPanel(server, st, destinations, vm::add, { side = Side.None }, panel)
-            }
-            Side.None -> Unit
-        }
+        if (controls) ControlsPanel(server, st, { controls = false }, Modifier.width(PANEL).fillMaxHeight().background(YukColors.Surface))
         Column(
             Modifier.width(RIGHT_RAIL).fillMaxHeight().padding(vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             PillIconButton(
-                Icons.Outlined.Podcasts, stringResource(R.string.camera_out_title), { side = if (side == Side.Outputs) Side.None else Side.Outputs },
-                active = side == Side.Outputs || st.rtmp.active || st.ndi.active, size = RAIL_BUTTON,
-            )
-            PillIconButton(
-                Icons.Outlined.Tune, stringResource(R.string.cam_panel_open), { side = if (side == Side.Controls) Side.None else Side.Controls },
-                active = side == Side.Controls, size = RAIL_BUTTON,
+                Icons.Outlined.Tune, stringResource(R.string.cam_panel_open), { controls = !controls },
+                active = controls, size = RAIL_BUTTON,
             )
             if (st.canFlip) PillIconButton(Icons.Outlined.Cameraswitch, stringResource(R.string.camera_mode_flip), server::flip, size = RAIL_BUTTON)
             if (cam.torchAvailable) {
@@ -213,19 +177,6 @@ private fun CameraModeContent(vm: CameraModeViewModel, onBack: () -> Unit) {
             if (cam.zoomRange.endInclusive > cam.zoomRange.start) ZoomCapsule(server, cam.zoom)
         }
     }
-    if (leaving) AlertDialog(
-        onDismissRequest = { leaving = false },
-        shape = SharpShape, containerColor = YukColors.Surface, tonalElevation = 0.dp,
-        title = { Text(stringResource(R.string.camera_out_leave), style = YukType.Title) },
-        text = { Text(stringResource(R.string.camera_out_leave_body), style = YukType.Body, color = YukColors.TextSecondary) },
-        confirmButton = {
-            PillButton(stringResource(R.string.camera_out_stop), onClick = {
-                leaving = false
-                onBack()
-            }, height = 40.dp)
-        },
-        dismissButton = { PillButton(stringResource(R.string.action_cancel), onClick = { leaving = false }, variant = PillVariant.Secondary, height = 40.dp) },
-    )
     st.request?.let { req ->
         AlertDialog(
             onDismissRequest = {},
@@ -237,22 +188,6 @@ private fun CameraModeContent(vm: CameraModeViewModel, onBack: () -> Unit) {
                 PillButton(stringResource(R.string.camera_mode_deny), onClick = { server.answer(false) }, variant = PillVariant.Secondary, height = 40.dp)
             },
         )
-    }
-}
-
-/** Output langsung yang sedang menyala. */
-@Composable
-private fun Outputs(st: PhoneCameraState) {
-    listOf("RTMP" to st.rtmp, "NDI" to st.ndi).forEach { (label, o) ->
-        if (o.status == OutputStatus.Off) return@forEach
-        Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            BlinkingDot(outputColor(o), blinking = o.status != OutputStatus.On)
-            Spacer(Modifier.width(6.dp))
-            Text(
-                if (label == "NDI" && o.status == OutputStatus.On) "$label · ${o.viewers}" else label,
-                style = YukType.TitleSmall, color = YukColors.TextPrimary,
-            )
-        }
     }
 }
 
@@ -279,7 +214,7 @@ private fun Connection(st: PhoneCameraState, denied: Boolean) {
             if (connected) st.studios.joinToString() else st.ip.orEmpty(), style = YukType.Mono, color = YukColors.TextPrimary,
             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
         )
-        if (!connected && !st.rtmp.active && !st.ndi.active) Text(
+        if (!connected) Text(
             stringResource(R.string.camera_mode_how), style = YukType.BodySmall, color = YukColors.TextSecondary,
             modifier = Modifier.padding(top = 6.dp),
         )

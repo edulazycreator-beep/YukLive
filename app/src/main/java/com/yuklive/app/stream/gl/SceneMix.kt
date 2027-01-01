@@ -4,6 +4,12 @@ import android.os.SystemClock
 import com.yuklive.app.core.settings.TransitionType
 import com.yuklive.app.overlay.Scene
 
+/** Posisi T-Bar (0 = scene lama, 1 = scene baru), dibaca semua jalur gambar yang ikut bercampur. */
+class Hand {
+    @Volatile var at = 0f
+    @Volatile var done = false
+}
+
 /**
  * Satu perpindahan scene. Dipakai bersama oleh gambar video, overlay siaran, dan panggung di layar HP, jadi
  * semuanya bergerak menurut jam yang sama dan berganti di gambar yang sama.
@@ -14,8 +20,10 @@ import com.yuklive.app.overlay.Scene
  */
 class SceneMix(
     val style: TransitionType, val duration: Long, val from: Scene, val to: Scene, waitOverlay: Boolean = false,
+    /** T-Bar: kemajuannya mengikuti jari, bukan jam. */
+    val hand: Hand? = null,
+    private val asked: Long = SystemClock.elapsedRealtime(),
 ) {
-    private val asked = SystemClock.elapsedRealtime()
     @Volatile private var waiting = waitOverlay
 
     /** Kapan campurannya dimulai; 0 = scene lama masih tampil utuh. */
@@ -45,12 +53,17 @@ class SceneMix(
     /** Sejauh mana scene baru sudah tampil (0..1). */
     fun at(now: Long): Float = when {
         !started -> if (done(now)) 1f else 0f
+        hand != null -> if (hand.done) 1f else hand.at
         duration <= 0L -> 1f
         else -> ((now - startedAt) / duration.toFloat()).coerceIn(0f, 1f)
     }
 
     /** Selesai, atau tidak pernah dimulai karena gambarnya sudah berhenti. */
-    fun done(now: Long): Boolean = if (started) now - startedAt >= duration else now - asked > GIVE_UP_MS
+    fun done(now: Long): Boolean = when {
+        !started -> now - asked > GIVE_UP_MS
+        hand != null -> hand.done
+        else -> now - startedAt >= duration
+    }
 
     private companion object {
         /** Overlay yang terlambat tidak boleh menahan perpindahan scene. */

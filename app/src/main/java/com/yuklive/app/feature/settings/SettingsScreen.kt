@@ -55,6 +55,7 @@ import com.yuklive.app.core.settings.Resolution
 import com.yuklive.app.core.settings.SettingsRepository
 import com.yuklive.app.core.settings.StreamOrientation
 import com.yuklive.app.core.settings.StreamSettings
+import com.yuklive.app.core.settings.Warn
 import com.yuklive.app.core.settings.VideoCodecOption
 import com.yuklive.app.core.youtube.YouTubeApi
 import com.yuklive.app.feature.ai.AiQuotaCard
@@ -377,6 +378,22 @@ fun SettingsScreen(
                 )
             }
 
+            // ---------------- Peringatan
+            SettingsSection(stringResource(R.string.settings_section_warnings))
+            RowGroup {
+                Warn.entries.forEachIndexed { i, w ->
+                    if (i > 0) HairlineDivider()
+                    val (title, hint) = warnText(w)
+                    ToggleRow(
+                        stringResource(title), s.shows(w),
+                        { on -> viewModel.update { it.copy(hiddenWarnings = if (on) it.hiddenWarnings - w else it.hiddenWarnings + w) } },
+                        subtitle = stringResource(hint),
+                    )
+                }
+            }
+            Spacer(Modifier.height(Dimens.S1))
+            Text(stringResource(R.string.warn_note), style = YukType.BodySmall, color = YukColors.TextSecondary)
+
             // ---------------- AI
             SettingsSection(stringResource(R.string.builtin_credits))
             SettingsCard {
@@ -437,6 +454,15 @@ fun SettingsScreen(
             Spacer(Modifier.height(Dimens.S4))
         }
     }
+}
+
+private fun warnText(w: Warn): Pair<Int, Int> = when (w) {
+    Warn.Heat -> R.string.warn_heat to R.string.warn_heat_hint
+    Warn.SlowNet -> R.string.warn_slow to R.string.warn_slow_hint
+    Warn.LostNet -> R.string.warn_lost to R.string.warn_lost_hint
+    Warn.Platform -> R.string.warn_platform to R.string.warn_platform_hint
+    Warn.Battery -> R.string.warn_battery to R.string.warn_battery_hint
+    Warn.Input -> R.string.warn_input to R.string.warn_input_hint
 }
 
 /** Sisa kredit untuk pemilik lisensi PRO, atau tawaran paketnya. */

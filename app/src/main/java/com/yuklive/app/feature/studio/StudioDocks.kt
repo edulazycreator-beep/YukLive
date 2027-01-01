@@ -74,6 +74,7 @@ import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Scoreboard
+import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.ScreenShare
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Slideshow
@@ -762,6 +763,8 @@ fun layerIcon(type: LayerType): ImageVector = when (type) {
     LayerType.Slideshow -> Icons.Outlined.Slideshow
     LayerType.QrCode -> Icons.Outlined.QrCode2
     LayerType.Scoreboard -> Icons.Outlined.Scoreboard
+    LayerType.Shape -> Icons.Outlined.Category
+    LayerType.Graphic -> Icons.Outlined.AutoAwesome
 }
 
 fun videoIcon(kind: SourceKind): ImageVector = when (kind) {
@@ -1019,6 +1022,10 @@ fun ControlsPanel(
                 TransitionType.entries.map { stringResource(transitionName(it)) },
                 s.transition.ordinal, { i -> onUpdateSettings { it.copy(transition = TransitionType.entries[i]) } },
             )
+            if (s.transition != TransitionType.Cut && s.transition != TransitionType.Stinger) {
+                Spacer(Modifier.height(Dimens.S1))
+                TransitionLength(s.transitionMs) { ms -> onUpdateSettings { it.copy(transitionMs = ms) } }
+            }
             if (s.transition == TransitionType.Stinger) {
                 Spacer(Modifier.height(Dimens.S1))
                 Text(

@@ -2,6 +2,7 @@ package com.yuklive.app.feature.studio
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.RectF
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
@@ -23,10 +24,20 @@ import com.yuklive.app.overlay.OverlayDocument
 import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.OverlayRenderer
 import com.yuklive.app.overlay.OverlayRepository
-import com.yuklive.app.overlay.OverlayTemplate
 import com.yuklive.app.overlay.Scene
 import com.yuklive.app.overlay.SplitLayout
-import com.yuklive.app.overlay.Templates
+import com.yuklive.app.overlay.GraphicParts
+import com.yuklive.app.overlay.editPart
+import com.yuklive.app.overlay.fresh
+import com.yuklive.app.overlay.grouped
+import com.yuklive.app.overlay.isSolid
+import com.yuklive.app.overlay.ungrouped
+import com.yuklive.app.core.graphics.GraphicException
+import com.yuklive.app.core.graphics.GraphicFiles
+import com.yuklive.app.core.graphics.GraphicProblem
+import com.yuklive.app.core.graphics.SavedGraphic
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import com.yuklive.app.overlay.UsbSlots
 import com.yuklive.app.overlay.chat.YouTubeChat
 import com.yuklive.app.overlay.cropToFill
@@ -91,6 +102,7 @@ class SceneEditorViewModel @Inject constructor(
     private val fonts: FontRegistry,
     private val engine: StreamEngine,
     val renderer: OverlayRenderer,
+    private val graphics: GraphicFiles,
     liveSession: LiveSessionRepository,
     chat: YouTubeChat,
     private val luts: LutLibrary,
@@ -229,6 +241,15 @@ class SceneEditorViewModel @Inject constructor(
         _selected.value = null
     }
 
+    /** T-Bar: campur Preview ke Program sejauh [at]; di ujungnya keduanya bertukar, sama seperti tombol TRANSISI. */
+    fun pullTbar(at: Float) {
+        val pvw = _previewSceneId.value ?: return
+        engine.pullTbar(pvw, at) { old -> if (_previewSceneId.value == pvw && old != pvw) _previewSceneId.value = old }
+    }
+
+    val tbar: StateFlow<Float> = engine.tbar
+    fun releaseTbar() = engine.releaseTbar()
+
     fun addScene() {
         val doc = repo.document.value
         val name = context.getString(R.string.overlay_scene_default_name, doc.scenes.size + 1)
@@ -315,17 +336,86 @@ class SceneEditorViewModel @Inject constructor(
         return l.copy(volume = same.volume, muted = same.muted, loop = same.loop, resume = same.resume, ndiLow = same.ndiLow, tracks = same.tracks, shuffle = same.shuffle, slideSeconds = same.slideSeconds)
     }
 
-    /** Tambah template overlay (beberapa layer sekaligus). */
-    fun addTemplate(t: OverlayTemplate) {
-        val layers = Templates.build(t) { type -> context.getString(layerTypeName(type)) }
-        repo.updateSceneLayers(current.id) { it + layers }
-        _selected.value = layers.lastOrNull()?.id
+    /** Grafis dari file .opg: kabar berhasil (true) atau gagal untuk Studio. */
+    private val _notice = MutableSharedFlow<Pair<Int, Boolean>>(extraBufferCapacity = 4)
+    val notice: SharedFlow<Pair<Int, Boolean>> = _notice
+    val savedGraphics: StateFlow<List<SavedGraphic>?> = graphics.saved
+
+    fun loadGraphics() {
+        viewModelScope.launch { graphics.load() }
+    }
+
+    fun deleteGraphic(id: String) {
+        viewModelScope.launch { graphics.delete(id) }
+    }
+
+    /** Buka file .opg, simpan di Punyaku, dan pasang di scene ini. */
+    fun importGraphic(uri: Uri) {
+        viewModelScope.launch {
+            runCatching { graphics.import(uri) }.onSuccess {
+                addLayers(listOf(it))
+                _notice.tryEmit(R.string.opg_imported to true)
+            }.onFailure { e ->
+                _notice.tryEmit(
+                    when ((e as? GraphicException)?.problem) {
+                        GraphicProblem.NotOpg -> R.string.opg_not
+                        GraphicProblem.TooNew -> R.string.opg_new
+                        GraphicProblem.TooBig -> R.string.opg_big
+                        GraphicProblem.Empty -> R.string.opg_empty
+                        GraphicProblem.Failed, null -> R.string.opg_failed
+                    } to false,
+                )
+            }
+        }
+    }
+
+    /** Yang bisa disimpan sebagai satu grafis: layer [id], atau semua overlay yang tampil di scene ini (null). */
+    fun graphicOf(id: String?): OverlayLayer? {
+        val layers = if (id != null) current.layers.filter { it.id == id } else current.layers.filter { it.visible }
+        layers.singleOrNull()?.takeIf { it.type == LayerType.Graphic }?.let { return it }
+        val parts = layers.filter { it.type in GraphicParts || it.type == LayerType.Graphic }
+        if (parts.isEmpty()) return null
+        var box: RectF? = null
+        parts.forEach { l ->
+            val b = renderer.bounds(l, 1600f, 900f)
+            if (l.isSolid) b.inset(-b.width() * 0.08f, -b.height() * 0.08f)
+            box = box?.apply { union(b) } ?: RectF(b)
+        }
+        val b = box ?: return null
+        val name = if (id != null) parts.first().name else current.name
+        return grouped(
+            name, parts.flatMap { if (it.type == LayerType.Graphic) it.ungrouped() else listOf(it) },
+            floatArrayOf((b.left / 1600f).coerceAtLeast(0f), (b.top / 900f).coerceAtLeast(0f), (b.right / 1600f).coerceAtMost(1f), (b.bottom / 900f).coerceAtMost(1f)),
+        )
+    }
+
+    fun exportGraphic(uri: Uri, graphic: OverlayLayer) {
+        viewModelScope.launch {
+            val ok = runCatching { graphics.export(uri, graphic) }.isSuccess
+            _notice.tryEmit((if (ok) R.string.opg_saved else R.string.opg_save_failed) to ok)
+        }
+    }
+
+    /** Pecah grafis menjadi layer biasa yang bisa diatur satu per satu. */
+    fun ungroup(id: String) {
+        val layer = current.layers.firstOrNull { it.id == id && !it.locked } ?: return
+        val fresh = layer.ungrouped().map { p -> if (p.name.isBlank()) p.copy(name = p.text.lineSequence().first().take(24).ifBlank { context.getString(layerTypeName(p.type)) }) else p }
+        repo.updateSceneLayers(current.id) { list -> list.flatMap { if (it.id == id) fresh else listOf(it) } }
+        _selected.value = fresh.lastOrNull()?.id
+    }
+
+    fun importPartImage(id: String, part: String, uri: Uri) {
+        val sceneId = current.id
+        viewModelScope.launch {
+            val path = withContext(Dispatchers.IO) { repo.importImage(uri) } ?: return@launch
+            repo.updateLayerIn(sceneId, id) { l -> l.editPart(part) { it.copy(imagePath = path) } }
+        }
     }
 
     /** Pasang layer siap pakai (dari Asisten AI). Satu langkah Undo untuk semuanya. */
     fun addLayers(layers: List<OverlayLayer>) {
         if (layers.isEmpty()) return
-        val fresh = layers.map { it.copy(id = UUID.randomUUID().toString(), timerStartedAt = System.currentTimeMillis()) }
+        val fresh = layers.map { it.fresh() }
         repo.updateSceneLayers(current.id) { it + fresh }
         _selected.value = fresh.last().id
     }
@@ -885,6 +975,8 @@ class SceneEditorViewModel @Inject constructor(
             LayerType.Slideshow -> R.string.layer_slideshow
             LayerType.QrCode -> R.string.layer_qr
             LayerType.Scoreboard -> R.string.layer_scoreboard
+            LayerType.Shape -> R.string.layer_shape
+            LayerType.Graphic -> R.string.layer_graphic
         }
 
         fun sourceName(kind: SourceKind): Int = when (kind) {

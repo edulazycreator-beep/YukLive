@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.yuklive.app.core.security.CryptoManager
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -36,6 +37,8 @@ class SettingsRepository @Inject constructor(
         val Codec = stringPreferencesKey("codec")
         val Record = booleanPreferencesKey("record")
         val Transition = stringPreferencesKey("transition")
+        val TransitionMs = intPreferencesKey("transition_ms")
+        val HiddenWarnings = stringSetPreferencesKey("hidden_warnings")
         val Hotkeys = booleanPreferencesKey("hotkeys")
         /** Versi lama, belum terenkripsi. */
         val YoutubeKeyPlain = stringPreferencesKey("youtube_key")
@@ -82,6 +85,8 @@ class SettingsRepository @Inject constructor(
             prefs[Keys.Codec] = next.codec.name
             prefs[Keys.Record] = next.recordLocally
             prefs[Keys.Transition] = next.transition.name
+            prefs[Keys.TransitionMs] = next.transitionMs
+            prefs[Keys.HiddenWarnings] = next.hiddenWarnings.mapTo(HashSet()) { it.name }
             prefs[Keys.Hotkeys] = next.hotkeys
             if (next.youtubeApiKey != youtubeKey(prefs)) {
                 prefs[Keys.YoutubeKey] = crypto.encrypt(next.youtubeApiKey)
@@ -140,6 +145,8 @@ class SettingsRepository @Inject constructor(
             codec = enumOr(this[Keys.Codec], d.codec),
             recordLocally = this[Keys.Record] ?: d.recordLocally,
             transition = enumOr(this[Keys.Transition], d.transition),
+            transitionMs = (this[Keys.TransitionMs] ?: d.transitionMs).coerceIn(StreamSettings.TransitionRange),
+            hiddenWarnings = this[Keys.HiddenWarnings].orEmpty().mapNotNullTo(HashSet()) { n -> Warn.entries.firstOrNull { it.name == n } },
             hotkeys = this[Keys.Hotkeys] ?: d.hotkeys,
             youtubeApiKey = youtubeKey(this),
             countdown = this[Keys.Countdown] ?: d.countdown,

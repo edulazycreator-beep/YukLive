@@ -39,6 +39,7 @@ import com.yuklive.app.overlay.bgAlpha
 import com.yuklive.app.overlay.canFrame
 import com.yuklive.app.overlay.canSeePeople
 import com.yuklive.app.overlay.chat.ChatStatus
+import com.yuklive.app.overlay.canTilt
 import com.yuklive.app.overlay.isBox
 import com.yuklive.app.overlay.isPattern
 import com.yuklive.app.overlay.isSound
@@ -70,7 +71,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private typealias Edit = ((OverlayLayer) -> OverlayLayer) -> Unit
+internal typealias Edit = ((OverlayLayer) -> OverlayLayer) -> Unit
 
 /** Aksi di properti yang butuh pemilih file, layar lain, atau dialog milik Studio. */
 class LayerSheetActions(
@@ -390,6 +391,8 @@ private fun LayerInputTab(layer: OverlayLayer, upd: Edit, scenes: SceneEditorVie
             )
         }
         LayerType.Clock -> ClockInput(layer, upd)
+        LayerType.Shape -> ShapeProperties(layer, upd)
+        LayerType.Graphic -> GraphicProperties(layer, upd, scenes)
     }
 }
 
@@ -429,7 +432,7 @@ private fun ClockInput(layer: OverlayLayer, upd: Edit) {
 
 /** Mulai / jeda dan ulang untuk hitung mundur dan stopwatch. */
 @Composable
-private fun TimerButtons(layer: OverlayLayer, upd: Edit) {
+internal fun TimerButtons(layer: OverlayLayer, upd: Edit) {
     if (layer.clockMode != ClockMode.Countdown && layer.clockMode != ClockMode.Stopwatch) return
     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
         PillButton(
@@ -641,10 +644,12 @@ private fun LayerLookTab(layer: OverlayLayer, upd: Edit, scenes: SceneEditorView
         }
         if (layer.chromaKey && image != null) KeyControls(layer, upd, image)
     }
-    if (layer.canFrame) Column { FrameProperties(layer, upd) } else TextLook(layer, upd, scenes)
+    if (layer.type == LayerType.Graphic) GraphicColors(layer, upd)
+    else if (layer.canFrame) Column { FrameProperties(layer, upd) } else TextLook(layer, upd, scenes)
     OpacitySlider(layer, upd)
+    if (layer.type.canTilt) SolidProperties(layer, upd)
 
-    val animLabels = listOf(R.string.anim_none, R.string.anim_fade, R.string.anim_slide, R.string.anim_pop).map { stringResource(it) }
+    val animLabels = listOf(R.string.anim_none, R.string.anim_fade, R.string.anim_slide, R.string.anim_pop, R.string.anim_flip).map { stringResource(it) }
     YukLabel(stringResource(R.string.prop_anim_in))
     ScrollPills(animLabels, layer.animIn.ordinal, { i -> upd { it.copy(animIn = LayerAnim.entries[i]) } })
     YukLabel(stringResource(R.string.prop_anim_out))

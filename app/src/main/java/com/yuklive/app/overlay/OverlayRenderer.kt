@@ -1,12 +1,16 @@
 package com.yuklive.app.overlay
 
 import android.graphics.Bitmap
+import android.graphics.Camera
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.os.SystemClock
 import android.util.LruCache
 import com.yuklive.app.core.device.NetworkUtils
@@ -132,7 +136,8 @@ class OverlayRenderer @Inject constructor(
         private set
 
     /** Jeda sampai layer ini berubah dengan sendirinya (di luar animasi masuk / keluar). */
-    private fun waitOf(layer: OverlayLayer, now: Long): Long = when (layer.type) {
+    private fun waitOf(layer: OverlayLayer, now: Long): Long = if (layer.motion != LayerMotion.None) 0L else when (layer.type) {
+        LayerType.Graphic -> layer.parts.minOfOrNull { waitOf(it, now) } ?: Long.MAX_VALUE
         LayerType.Ticker -> 0L
         LayerType.LiveBadge -> 100L
         LayerType.Clock -> 200L
@@ -178,8 +183,10 @@ class OverlayRenderer @Inject constructor(
                 cw = max(cw, clockText(l, liveStartedAt, now).split('\n').maxOf { paint.measureText(it) } + paint.textSize)
             }
             val margin = l.textSize * height * l.scale * 0.3f + 4f
-            val hw = cw * l.scale * 0.58f + margin
-            val hh = ch * l.scale * 0.58f + margin
+            // Yang miring ke arah penonton tampak lebih besar dari kotaknya.
+            val room = if (l.isSolid || changing && (l.animIn == LayerAnim.Flip || l.animOut == LayerAnim.Flip)) 0.95f else 0.58f
+            val hw = cw * l.scale * room + margin
+            val hh = ch * l.scale * room + margin
             val a = Math.toRadians(l.rotation.toDouble())
             val c = abs(cos(a)).toFloat()
             val s = abs(sin(a)).toFloat()
@@ -237,6 +244,7 @@ class OverlayRenderer @Inject constructor(
         val alpha = (layer.opacity * when (anim) {
             LayerAnim.Fade, LayerAnim.Slide -> progress
             LayerAnim.Pop -> progress.coerceAtMost(1f)
+            LayerAnim.Flip -> (progress * 2).coerceAtMost(1f)
             LayerAnim.None -> 1f
         }).coerceIn(0f, 1f)
         if (layer.type == LayerType.Subtitle) {
@@ -259,21 +267,172 @@ class OverlayRenderer @Inject constructor(
             canvas.scale(layer.scale * pop, layer.scale * pop)
         }
         val a = (alpha * 255).toInt()
+        val turn = if (anim == LayerAnim.Flip) (1f - easeOut(progress)) * 88f else 0f
+        drawSolid(canvas, layer, w, h, h, a, liveStartedAt, now, turn)
+        canvas.restore()
+    }
+
+    // ---------------------------------------------------------------- 3D & grafis
+
+    private val lens = Camera()
+    private val lensMatrix = Matrix()
+
+    /** Gambar [content] di bidang yang diputar [rx] dan [ry] derajat, mundur [z] piksel. [u] = tinggi frame, supaya perspektifnya sama di semua resolusi. */
+    private inline fun turned(canvas: Canvas, rx: Float, ry: Float, z: Float, u: Float, content: () -> Unit) {
+        lens.save()
+        lens.setLocation(0f, 0f, -u * 2.2f / 72f)
+        lens.rotateX(rx)
+        lens.rotateY(ry)
+        lens.translate(0f, 0f, z)
+        lens.getMatrix(lensMatrix)
+        lens.restore()
+        canvas.save()
+        canvas.concat(lensMatrix)
+        content()
+        canvas.restore()
+    }
+
+    /** Satu layer beserta kemiringan, ketebalan, dan gerakannya. Titik (0, 0) kanvas = tengah layer. */
+    private fun drawSolid(canvas: Canvas, layer: OverlayLayer, w: Float, h: Float, u: Float, a: Int, liveStartedAt: Long?, now: Long, turn: Float = 0f) {
+        if (!layer.isSolid && turn == 0f) {
+            drawContent(canvas, layer, w, h, u, a, liveStartedAt, now)
+            return
+        }
+        var rx = layer.tiltX
+        var ry = layer.tiltY + turn
+        canvas.save()
+        when (layer.motion) {
+            LayerMotion.None -> Unit
+            LayerMotion.Swing -> {
+                ry += 18f * sin(now / 1300.0).toFloat()
+                rx += 5f * sin(now / 2100.0).toFloat()
+            }
+            LayerMotion.Spin -> {
+                // Sisi belakangnya ditulis lagi dari depan, jadi teksnya tidak pernah terbalik.
+                val deg = (now % SPIN_MS) * 360f / SPIN_MS
+                ry += if (deg > 90f && deg < 270f) deg - 180f else if (deg >= 270f) deg - 360f else deg
+            }
+            LayerMotion.Float -> canvas.translate(0f, u * 0.012f * sin(now / 900.0).toFloat())
+            LayerMotion.Pulse -> (1f + 0.035f * sin(now / 450.0).toFloat()).let { canvas.scale(it, it) }
+        }
+        val px = if (layer.type.canExtrude) layer.depth * u else 0f
+        if (px > 0.5f) {
+            val steps = (px / 1.4f).toInt().coerceIn(2, 14)
+            val side = flat(layer)
+            for (i in steps downTo 1) turned(canvas, rx, ry, px * i / steps, u) { drawContent(canvas, side, w, h, u, a, liveStartedAt, now) }
+        }
+        if (rx == 0f && ry == 0f) drawContent(canvas, layer, w, h, u, a, liveStartedAt, now)
+        else turned(canvas, rx, ry, 0f, u) { drawContent(canvas, layer, w, h, u, a, liveStartedAt, now) }
+        canvas.restore()
+    }
+
+    private val sides = HashMap<String, Pair<OverlayLayer, OverlayLayer>>()
+
+    /** Salinan satu warna untuk sisi layer yang tebal. */
+    private fun flat(l: OverlayLayer): OverlayLayer {
+        sides[l.id]?.let { (of, side) -> if (of === l) return side }
+        val c = l.depthColor
+        val side = l.copy(textColor = c, strokeColor = c, bgColor = c, fillColor = c, fillColor2 = 0, borderColor = c)
+        if (sides.size > 64) sides.clear()
+        sides[l.id] = l to side
+        return side
+    }
+
+    /** Bidang gambar isi sebuah grafis: lebar, tinggi, dan tinggi acuan ukuran teksnya. Di frame tegak dikecilkan supaya muat. */
+    private class Ground(val w: Float, val h: Float, val u: Float)
+
+    private fun groundOf(l: OverlayLayer, w: Float, h: Float): Ground {
+        val frame = if (w > 0f) w else h * 16 / 9
+        if (l.w >= 0.99f) return Ground(frame, h, min(h, frame * 9 / 16 * 1.6f))
+        val k = min(1f, 0.94f * frame / (l.w.coerceAtLeast(0.05f) * h * 16 / 9))
+        return Ground(h * 16 / 9 * k, h * k, h * k)
+    }
+
+    private fun drawGraphic(canvas: Canvas, layer: OverlayLayer, w: Float, h: Float, a: Int, liveStartedAt: Long?, now: Long) {
+        val g = groundOf(layer, w, h)
+        for (p in layer.parts) {
+            if (!p.visible || p.type == LayerType.Graphic) continue
+            canvas.save()
+            canvas.translate((p.x - 0.5f) * g.w, (p.y - 0.5f) * g.h)
+            if (p.type == LayerType.Text || p.type == LayerType.Clock) {
+                val (cw, _) = contentSize(p, g.w, g.u)
+                val inner = cw - p.textSize * g.u * 0.7f
+                // Teks yang lebih panjang dari tempatnya dikecilkan, bukan keluar dari grafisnya.
+                val fit = if (p.w < 1f && inner > p.w * g.w) p.w * g.w / inner else 1f
+                canvas.translate(-p.align * inner * fit * p.scale / 2, 0f)
+                canvas.scale(fit, fit)
+            }
+            canvas.rotate(p.rotation)
+            canvas.scale(p.scale, p.scale)
+            drawSolid(canvas, p, g.w, g.h, g.u, (a * p.opacity).toInt(), liveStartedAt, now)
+            canvas.restore()
+        }
+    }
+
+    private val shapePath = Path()
+    private val gradients = HashMap<String, Shader>()
+
+    private fun drawShape(canvas: Canvas, layer: OverlayLayer, w: Float, h: Float, u: Float, alpha: Int) {
+        val hw = layer.w * w / 2
+        val hh = layer.h * h / 2
+        val box = RectF(-hw, -hh, hw, hh)
+        shapePath.rewind()
+        when (layer.shape) {
+            ShapeKind.Box -> (layer.corner.coerceIn(0f, 0.5f) * min(box.width(), box.height())).let { r -> shapePath.addRoundRect(box, r, r, Path.Direction.CW) }
+            ShapeKind.Oval -> shapePath.addOval(box, Path.Direction.CW)
+            ShapeKind.Slant -> min(hh * 0.7f, hw).let { s ->
+                shapePath.moveTo(-hw + s, -hh)
+                shapePath.lineTo(hw, -hh)
+                shapePath.lineTo(hw - s, hh)
+                shapePath.lineTo(-hw, hh)
+                shapePath.close()
+            }
+        }
+        bgPaint.reset()
+        bgPaint.isAntiAlias = true
+        if (layer.fillColor2 != 0) {
+            val key = "${hw.toInt()}|${hh.toInt()}|${layer.fillColor}|${layer.fillColor2}|${layer.fillDown}"
+            if (gradients.size > 64) gradients.clear()
+            bgPaint.shader = gradients.getOrPut(key) {
+                if (layer.fillDown) LinearGradient(0f, -hh, 0f, hh, layer.fillColor, layer.fillColor2, Shader.TileMode.CLAMP)
+                else LinearGradient(-hw, 0f, hw, 0f, layer.fillColor, layer.fillColor2, Shader.TileMode.CLAMP)
+            }
+            bgPaint.alpha = alpha
+        } else {
+            bgPaint.color = layer.fillColor
+            bgPaint.alpha = Color.alpha(layer.fillColor) * alpha / 255
+        }
+        canvas.drawPath(shapePath, bgPaint)
+        bgPaint.shader = null
+        if (layer.borderWidth > 0f) {
+            bgPaint.style = Paint.Style.STROKE
+            bgPaint.strokeWidth = layer.borderWidth * u
+            bgPaint.color = layer.borderColor
+            bgPaint.alpha = Color.alpha(layer.borderColor) * alpha / 255
+            canvas.drawPath(shapePath, bgPaint)
+        }
+        bgPaint.reset()
+        bgPaint.isAntiAlias = true
+    }
+
+    /** @param h tinggi frame. @param u acuan ukuran teks; sama dengan [h] kecuali di dalam grafis. */
+    private fun drawContent(canvas: Canvas, layer: OverlayLayer, w: Float, h: Float, u: Float, a: Int, liveStartedAt: Long?, now: Long) {
         when (layer.type) {
-            LayerType.Text -> drawText(canvas, layer, h, layer.text, a)
+            LayerType.Text -> drawText(canvas, layer, u, layer.text, a)
+            LayerType.Shape -> drawShape(canvas, layer, w, h, u, a)
+            LayerType.Graphic -> drawGraphic(canvas, layer, w, h, a, liveStartedAt, now)
             LayerType.Image -> drawImage(canvas, layer, w, h, a)
             LayerType.Slideshow -> drawSlideshow(canvas, layer, w, h, a, now)
             LayerType.QrCode -> drawQr(canvas, layer, w, h, a)
-            LayerType.Scoreboard -> drawScoreboard(canvas, layer, h, a)
-            LayerType.LowerThird -> drawLowerThird(canvas, layer, h, a)
-            LayerType.Clock -> drawText(canvas, layer, h, clockText(layer, liveStartedAt, now), a)
-            LayerType.LiveBadge -> drawLiveBadge(canvas, layer, h, a, now)
-            LayerType.Ticker -> drawTicker(canvas, layer, w, h, a, now)
+            LayerType.Scoreboard -> drawScoreboard(canvas, layer, u, a)
+            LayerType.LowerThird -> drawLowerThird(canvas, layer, u, a)
+            LayerType.Clock -> drawText(canvas, layer, u, clockText(layer, liveStartedAt, now), a)
+            LayerType.LiveBadge -> drawLiveBadge(canvas, layer, u, a, now)
+            LayerType.Ticker -> drawTicker(canvas, layer, w, u, a, now)
             LayerType.Video -> if (drawVideoPlaceholders) drawVideoPlaceholder(canvas, layer, w, h, a)
             LayerType.Music, LayerType.Radio, LayerType.Subtitle -> Unit
             LayerType.Chat -> drawChat(canvas, layer, w, h, a)
         }
-        canvas.restore()
     }
 
     // ---------------------------------------------------------------- Jenis layer
@@ -578,7 +737,8 @@ class OverlayRenderer @Inject constructor(
             }
             LayerType.QrCode -> ((if (w > 0f) w else h * 16 / 9) * BASE_IMAGE_WIDTH).let { Pair(it, it) }
             LayerType.Scoreboard -> Pair(scoreWidths(layer, h).sum(), layer.textSize * h * 1.7f)
-            LayerType.Video, LayerType.Slideshow -> Pair(layer.w * (if (w > 0f) w else h * 16 / 9), layer.h * h)
+            LayerType.Graphic -> groundOf(layer, w, h).let { Pair(layer.w * it.w, layer.h * it.h) }
+            LayerType.Video, LayerType.Slideshow, LayerType.Shape -> Pair(layer.w * (if (w > 0f) w else h * 16 / 9), layer.h * h)
             LayerType.Music, LayerType.Radio, LayerType.Subtitle -> Pair(0f, 0f)
             LayerType.Chat -> {
                 preparePaint(layer, h)
@@ -679,12 +839,13 @@ class OverlayRenderer @Inject constructor(
     companion object {
         const val ANIM_MS = 350L
         const val SLIDE_FADE_MS = 500L
+        const val SPIN_MS = 6_000L
         const val BASE_IMAGE_WIDTH = 0.25f
         const val CHAT_WIDTH = 0.34f
 
         /** Overlay kecil yang tidak pernah sengaja dipotong tepi layar. */
         private val KEEP_INSIDE = setOf(
-            LayerType.Text, LayerType.Clock, LayerType.LowerThird, LayerType.LiveBadge, LayerType.Scoreboard, LayerType.QrCode, LayerType.Chat,
+            LayerType.Text, LayerType.Clock, LayerType.LowerThird, LayerType.LiveBadge, LayerType.Scoreboard, LayerType.QrCode, LayerType.Chat, LayerType.Graphic,
         )
     }
 }

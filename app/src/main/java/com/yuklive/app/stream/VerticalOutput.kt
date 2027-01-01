@@ -237,7 +237,7 @@ class VerticalOutput @Inject constructor(
     fun move(main: SceneMix) {
         if (stream?.isStreaming != true) return
         val style = if (main.duration == 0L) TransitionType.Cut else TransitionType.Fade
-        val own = SceneMix(style, main.duration, main.from, main.to, waitOverlay = compositor.filter.busy)
+        val own = SceneMix(style, main.duration, main.from, main.to, waitOverlay = compositor.filter.busy, hand = main.hand)
         mix = own
         compositor.move(own)
     }

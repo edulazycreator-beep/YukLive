@@ -1,7 +1,6 @@
 package com.yuklive.app.video.ndi
 
 import android.view.Surface
-import java.nio.ByteBuffer
 
 /**
  * Pustaka NDI lewat kode C sendiri (cpp/ndi_jni.c). Semua fungsi di bawah hanya boleh dipanggil setelah
@@ -49,20 +48,4 @@ internal object Ndi {
     @JvmStatic external fun connections(handle: Long): Int
     @JvmStatic external fun draw(handle: Long, surface: Surface): Boolean
     @JvmStatic external fun samples(handle: Long, out: ShortArray): Int
-
-    // ---- Mengirim. Gambar dan suara boleh dari dua thread berbeda.
-
-    @JvmStatic external fun openSender(name: ByteArray?): Long
-    @JvmStatic external fun closeSender(handle: Long)
-    @JvmStatic external fun viewers(handle: Long): Int
-
-    /** 0 = tidak dipakai, 1 = di Program penerima, 2 = di Preview. */
-    @JvmStatic external fun tally(handle: Long): Int
-
-    /** Gambar YUV 4:2:0 apa adanya dari kamera. */
-    @JvmStatic external fun sendVideo(
-        handle: Long, y: ByteBuffer, u: ByteBuffer, v: ByteBuffer, yStride: Int, uvStride: Int, uvPixel: Int,
-        width: Int, height: Int, fps: Int, upsideDown: Boolean,
-    )
-    @JvmStatic external fun sendAudio(handle: Long, pcm: ShortArray, samples: Int, channels: Int, rate: Int)
 }
