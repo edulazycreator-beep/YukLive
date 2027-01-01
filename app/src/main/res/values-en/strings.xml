@@ -129,7 +129,12 @@
     <string name="look_minimal">Clean Minimal</string>
     <string name="mixer_default_mic">Automatic</string>
     <string name="mixer_mic">Microphone</string>
-    <string name="mixer_mic_device">Microphone device</string>
+    <string name="mixer_mic_device">Audio Input</string>
+    <string name="input_phone">Phone microphone</string>
+    <string name="input_headset">Headset mic</string>
+    <string name="input_capture">Capture card</string>
+    <string name="input_usb">USB audio</string>
+    <string name="input_bluetooth">Bluetooth</string>
     <string name="mixer_mic_error">The microphone can\'t be opened. Make sure microphone permission is on and no other app is using it.</string>
     <string name="mixer_network">Wi-Fi audio</string>
     <string name="mixer_usb">Capture card audio</string>

@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
+import android.hardware.usb.UsbConstants
+import android.hardware.usb.UsbManager
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -51,7 +53,23 @@ data class ChannelState(
     val eqHigh: Float = 0f,
 )
 
-data class InputDevice(val id: Int, val name: String, val type: Int)
+/** Jenis masukan suara yang dipahami pengguna; nama teknis perangkatnya tidak ditampilkan. */
+enum class InputKind { Phone, Headset, Capture, Usb, Bluetooth }
+
+/** @param name nama dari Android, hanya untuk mengenali perangkatnya lagi setelah dicolok ulang. */
+data class InputDevice(val id: Int, val name: String, val kind: InputKind)
+
+/** Mikrofon HP cukup satu: Android menyebut mikrofon bawah dan belakang sebagai dua perangkat dengan nama yang sama. */
+internal fun List<InputDevice>.onePhoneMic(): List<InputDevice> {
+    val first = firstOrNull { it.kind == InputKind.Phone }
+    return listOfNotNull(first) + filter { it.kind != InputKind.Phone }
+}
+
+/** Nomor urut untuk jenis yang muncul lebih dari satu kali, mis. dua soundcard; 0 = tidak perlu nomor. */
+internal fun List<InputDevice>.numberOf(d: InputDevice): Int {
+    val same = filter { it.kind == d.kind }
+    return if (same.size < 2) 0 else same.indexOfFirst { it.id == d.id } + 1
+}
 
 data class MixerState(
     val channels: Map<AudioChannel, ChannelState> = AudioChannel.entries.associateWith { ChannelState() },
@@ -304,7 +322,11 @@ class AudioMixer @Inject constructor(
                 )
             }
             .distinctBy { it.id }
-            .map { InputDevice(it.id, it.productName?.toString().orEmpty().ifBlank { typeName(it.type) }, it.type) }
+            .map {
+                val kind = kindOf(it)
+                InputDevice(it.id, it.productName?.toString().orEmpty().ifBlank { kind.name }, kind)
+            }
+            .onePhoneMic()
         _state.update { s ->
             val micStillThere = s.micDeviceId == 0 || devices.any { it.id == s.micDeviceId }
             s.copy(inputDevices = devices, micDeviceId = if (micStillThere) s.micDeviceId else 0)
@@ -876,11 +898,20 @@ class AudioMixer @Inject constructor(
         const val MIC_RETRY = 150
     }
 
-    private fun typeName(type: Int): String = when (type) {
-        AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Mic internal"
-        AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Headset"
-        AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET -> "USB"
-        AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Bluetooth"
-        else -> "Mic"
+    private fun kindOf(d: AudioDeviceInfo): InputKind = when (d.type) {
+        AudioDeviceInfo.TYPE_BUILTIN_MIC -> InputKind.Phone
+        AudioDeviceInfo.TYPE_WIRED_HEADSET -> InputKind.Headset
+        AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> InputKind.Bluetooth
+        else -> if (isCapture(d.productName?.toString().orEmpty())) InputKind.Capture else InputKind.Usb
     }
+
+    /** Perangkat USB yang juga mengirim gambar. Android menamai suaranya "USB-Audio - " ditambah nama perangkatnya. */
+    private fun isCapture(audioName: String): Boolean = runCatching {
+        val usb = context.getSystemService(Context.USB_SERVICE) as UsbManager
+        usb.deviceList.values.any { d ->
+            val name = d.productName?.trim().orEmpty()
+            name.isNotEmpty() && audioName.contains(name, ignoreCase = true) &&
+                (0 until d.interfaceCount).any { d.getInterface(it).interfaceClass == UsbConstants.USB_CLASS_VIDEO }
+        }
+    }.getOrDefault(false)
 }

@@ -129,6 +129,9 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.yuklive.app.R
 import com.yuklive.app.audio.AudioChannel
+import com.yuklive.app.audio.InputDevice
+import com.yuklive.app.audio.InputKind
+import com.yuklive.app.audio.numberOf
 import com.yuklive.app.audio.MixerState
 import com.yuklive.app.audio.SoundBoardState
 import com.yuklive.app.core.destination.DestinationState
@@ -851,7 +854,7 @@ fun AudioPanel(
                             modifier = Modifier.width(36.dp).combinedClickable(onClick = {}, onLongClick = { onPan(ch, 0f) }))
                     }
                     if (ch == AudioChannel.Mic) {
-                        val mics = listOf(0 to stringResource(R.string.mixer_default_mic)) + mixer.inputDevices.map { it.id to it.name }
+                        val mics = listOf(0 to stringResource(R.string.mixer_default_mic)) + mixer.inputDevices.map { it.id to inputName(it, mixer.inputDevices) }
                         Text(stringResource(R.string.mixer_mic_device), style = YukType.LabelSmall, color = YukColors.TextSecondary)
                         Spacer(Modifier.height(6.dp))
                         ScrollPills(mics.map { it.second }, mics.indexOfFirst { it.first == mixer.micDeviceId }.coerceAtLeast(0), { onSelectMic(mics[it].first) })
@@ -1349,3 +1352,19 @@ private fun snapEq(v: Float): Float = if (abs(v) < 0.6f) 0f else (v * 2).roundTo
 
 private fun eqLabel(db: Float): String =
     if (db == 0f) "0 dB" else String.format(Locale.US, "%+.1f dB", db)
+
+/** Nama masukan suara yang mudah dipahami, mis. "Microphone HP" atau "Audio USB 2". */
+@Composable
+private fun inputName(d: InputDevice, all: List<InputDevice>): String {
+    val name = stringResource(
+        when (d.kind) {
+            InputKind.Phone -> R.string.input_phone
+            InputKind.Headset -> R.string.input_headset
+            InputKind.Capture -> R.string.input_capture
+            InputKind.Usb -> R.string.input_usb
+            InputKind.Bluetooth -> R.string.input_bluetooth
+        },
+    )
+    val n = all.numberOf(d)
+    return if (n > 0) "$name $n" else name
+}

@@ -135,7 +135,12 @@
     <string name="look_minimal">Rapi Minimalis</string>
     <string name="mixer_default_mic">Otomatis</string>
     <string name="mixer_mic">Mikrofon</string>
-    <string name="mixer_mic_device">Perangkat mikrofon</string>
+    <string name="mixer_mic_device">Audio Input</string>
+    <string name="input_phone">Microphone HP</string>
+    <string name="input_headset">Mic headset</string>
+    <string name="input_capture">Capture card</string>
+    <string name="input_usb">Audio USB</string>
+    <string name="input_bluetooth">Bluetooth</string>
     <string name="mixer_mic_error">Mikrofon tidak bisa dibuka. Pastikan izin mikrofon aktif dan tidak dipakai aplikasi lain.</string>
     <string name="mixer_network">Audio Wi-Fi</string>
     <string name="mixer_usb">Audio capture card</string>
