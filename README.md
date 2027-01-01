@@ -4,13 +4,13 @@ Sebelumnya bernama YukLive. Package `com.yuklive.app` sengaja dipertahankan supa
 
 Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukuran HP: scene, overlay, mixer audio, dan subtitle live.
 
-**Versi 0.2.0 (build 106, 1 Januari 2027)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
+**Versi 0.2.0 (build 107, 1 Januari 2027)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
 
 - Package: `com.yuklive.app` (build debug: `com.yuklive.app.debug`, supaya bisa terpasang berdampingan)
 - minSdk 26 · targetSdk/compileSdk 37 · ABI: arm64-v8a, armeabi-v7a
 - Kotlin 2.4 · AGP 9.5 (Kotlin bawaan) · Gradle 9.6 · Compose BOM 2026.09 · Hilt 2.60.1 · KSP 2.3.10
 
-## Yang baru di build 106
+## Yang baru di build 107
 
 - **Template bergambar:** tab Template menampilkan gambar templatenya langsung. Jumlahnya bertambah menjadi sekitar 35, dalam kategori Judul, Nama, Info, Layar penuh, dan **3D** (bisa dimiringkan, diberi ketebalan, dan bergerak).
 - **Grafis `.opg`:** impor dan ekspor grafis siap pakai. Teks, warna, gambar, dan hitung mundurnya bisa diganti setelah diimpor. Formatnya terbuka dan dijelaskan di `docs/format-opg.md`.

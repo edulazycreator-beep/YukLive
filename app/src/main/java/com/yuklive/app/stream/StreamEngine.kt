@@ -1477,11 +1477,11 @@ class StreamEngine @Inject constructor(
         }
     }
 
-    /** Jari diangkat: kalau sudah kembali ke awal, perpindahannya dibatalkan. */
+    /** Jari diangkat dekat ujung: dituntaskan. Dekat awal: dibatalkan. Di antaranya tetap bercampur. */
     fun releaseTbar() {
         pull?.let {
-            if (it.go == null && it.hand.at <= 0.04f) it.go = false
-            if (it.go == null && it.hand.at >= 0.95f) it.go = true
+            if (it.go == null && it.hand.at <= 0.08f) it.go = false
+            if (it.go == null && it.hand.at >= 0.9f) it.go = true
         }
     }
 
