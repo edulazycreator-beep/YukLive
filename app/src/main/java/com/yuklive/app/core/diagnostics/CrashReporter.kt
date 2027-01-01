@@ -1,5 +1,7 @@
 package com.yuklive.app.core.diagnostics
 
+import android.app.ApplicationExitInfo
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -47,6 +49,29 @@ object CrashReporter {
         dir(context).listFiles()?.sortedByDescending { it.lastModified() }?.drop(10)?.forEach { it.delete() }
     }
 
+    private const val KEY_EXIT = "exitSeen"
+
+    /**
+     * Sesi terakhir berakhir tidak wajar: crash, atau macet lalu ditutup Android. Yang macet tidak meninggalkan laporan,
+     * jadi ditanyakan ke Android (Android 11 ke atas).
+     */
+    fun endedBadly(context: Context): Boolean {
+        if (hasUnseen(context)) return true
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        val prefs = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        // Pertama kali setelah fitur ini ada: kejadian yang sudah lama tidak perlu diceritakan.
+        if (!prefs.contains(KEY_EXIT)) {
+            prefs.edit().putLong(KEY_EXIT, System.currentTimeMillis()).apply()
+            return false
+        }
+        val seen = prefs.getLong(KEY_EXIT, 0L)
+        val bad = setOf(ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE, ApplicationExitInfo.REASON_ANR)
+        return runCatching {
+            (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getHistoricalProcessExitReasons(context.packageName, 0, 5)
+                .any { it.timestamp > seen && it.reason in bad && it.processName == context.packageName }
+        }.getOrDefault(false)
+    }
+
     fun reports(context: Context): List<File> =
         dir(context).listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() }.orEmpty()
 
@@ -59,7 +84,7 @@ object CrashReporter {
 
     fun markSeen(context: Context) {
         context.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
-            .putLong(KEY_SEEN, System.currentTimeMillis()).apply()
+            .putLong(KEY_SEEN, System.currentTimeMillis()).putLong(KEY_EXIT, System.currentTimeMillis()).apply()
     }
 
     fun clear(context: Context) {

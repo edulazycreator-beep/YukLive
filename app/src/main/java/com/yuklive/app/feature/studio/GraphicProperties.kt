@@ -1,5 +1,12 @@
 package com.yuklive.app.feature.studio
 
+import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.runtime.mutableLongStateOf
+import android.os.SystemClock
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -150,9 +157,7 @@ private fun PreviewTile(item: Preview, renderer: OverlayRenderer, poster: suspen
             Canvas(Modifier.fillMaxSize().clipToBounds()) {
                 // Pengganti gambar kamera, supaya grafis yang transparan tetap terlihat.
                 if (item.bumper != null) picture?.let { drawImage(it, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())) } else {
-                    drawRect(Brush.verticalGradient(listOf(Color(0xFF5A6478), Color(0xFF272C38))))
-                    drawCircle(Color(0xFF8792A8), size.height * 0.15f, center.copy(y = size.height * 0.42f))
-                    drawOval(Color(0xFF8792A8), center.copy(x = center.x - size.height * 0.34f, y = size.height * 0.62f), androidx.compose.ui.geometry.Size(size.height * 0.68f, size.height * 0.8f))
+                    drawStandIn()
                 }
                 drawIntoCanvas { renderer.draw(it.nativeCanvas, size.width, size.height, item.layers, null, PREVIEW_AT, slot = null) }
             }
@@ -164,6 +169,39 @@ private fun PreviewTile(item: Preview, renderer: OverlayRenderer, poster: suspen
             item.label, style = YukType.BodySmall, color = YukColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
         )
+    }
+}
+
+/** Orang tiruan pengganti gambar kamera. */
+private fun DrawScope.drawStandIn() {
+    val u = minOf(size.height, size.width)
+    val neck = center.y + u * 0.12f
+    drawRect(Brush.verticalGradient(listOf(Color(0xFF5A6478), Color(0xFF272C38))))
+    drawCircle(Color(0xFF8792A8), u * 0.15f, center.copy(y = neck - u * 0.2f))
+    drawRoundRect(Color(0xFF8792A8), center.copy(x = center.x - u * 0.34f, y = neck), Size(u * 0.68f, size.height), CornerRadius(u * 0.34f))
+}
+
+/** Yang punya gambar sendiri di layar. Chat dan subtitle baru terisi saat siaran, jadi tidak ada yang bisa dicontohkan. */
+internal val LayerType.hasPreview: Boolean
+    get() = this !in listOf(LayerType.Video, LayerType.Subtitle, LayerType.Music, LayerType.Radio, LayerType.Chat)
+
+/** Contoh hasil satu overlay di atas gambar tiruan, digambar oleh penggambar siaran. Bergerak, supaya teks berjalan dan jam terlihat. */
+@Composable
+internal fun LayerPreview(layer: OverlayLayer, ratio: Float, renderer: OverlayRenderer, modifier: Modifier) {
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            withFrameMillis { }
+            now = SystemClock.elapsedRealtime()
+            delay(50)
+        }
+    }
+    val shown = remember(layer) { listOf(layer.copy(visible = true)) }
+    Box(modifier, contentAlignment = Alignment.TopCenter) {
+        Canvas(Modifier.aspectRatio(ratio).clipToBounds().border(1.dp, YukColors.Border)) {
+            drawStandIn()
+            drawIntoCanvas { renderer.draw(it.nativeCanvas, size.width, size.height, shown, null, now, slot = null) }
+        }
     }
 }
 

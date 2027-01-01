@@ -1,5 +1,7 @@
 package com.yuklive.app.feature.studio
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -43,12 +45,16 @@ import com.yuklive.app.ui.theme.YukType
 
 private val Required = listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
 
-private fun requested(): Array<String> =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        (Required + Manifest.permission.POST_NOTIFICATIONS).toTypedArray()
-    } else Required.toTypedArray()
+/** Menyimpan rekaman ke galeri hanya perlu izin di Android 9 ke bawah; setelahnya Android tidak memintanya lagi. */
+private val storage: Boolean = Build.VERSION.SDK_INT <= Build.VERSION_CODES.P
 
-private fun Context.hasRequired(): Boolean =
+private fun requested(): Array<String> = buildList {
+    addAll(Required)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
+    if (storage) add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+}.toTypedArray()
+
+internal fun Context.hasRequired(): Boolean =
     Required.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
 
 /** Menampilkan [content] hanya setelah izin kamera & mikrofon diberikan, dengan penjelasan. */
@@ -118,4 +124,56 @@ fun PermissionGate(content: @Composable () -> Unit) {
             )
         }
     }
+}
+
+/**
+ * Izin diminta di Beranda, sebelum Studio dibuka. Ditanyakan sendiri sekali setelah aplikasi dipasang; sesudah itu
+ * tampil sebagai kartu sampai diberikan. [onGranted] dipanggil begitu izinnya lengkap.
+ */
+@Composable
+fun HomePermissions(onGranted: () -> Unit) {
+    val context = LocalContext.current
+    var granted by remember { mutableStateOf(context.hasRequired()) }
+    var refused by remember { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) granted = context.hasRequired() }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
+    }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        granted = context.hasRequired()
+        refused = !granted
+    }
+    LaunchedEffect(granted) {
+        if (granted) return@LaunchedEffect onGranted()
+        val prefs = context.getSharedPreferences("permissions", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("asked", false)) return@LaunchedEffect
+        // Setelah animasi pembuka selesai.
+        delay(2_600)
+        prefs.edit().putBoolean("asked", true).apply()
+        launcher.launch(requested())
+    }
+    if (granted) return
+    YukCard {
+        Text(stringResource(R.string.perm_title), style = YukType.Title)
+        Spacer(Modifier.height(Dimens.S1))
+        Text(stringResource(R.string.perm_camera), style = YukType.BodySmall, color = YukColors.TextSecondary)
+        Text(stringResource(R.string.perm_mic), style = YukType.BodySmall, color = YukColors.TextSecondary)
+        Text(stringResource(R.string.perm_notif), style = YukType.BodySmall, color = YukColors.TextSecondary)
+        if (storage) Text(stringResource(R.string.perm_storage), style = YukType.BodySmall, color = YukColors.TextSecondary)
+        Spacer(Modifier.height(Dimens.S2))
+        PillButton(stringResource(R.string.perm_allow), onClick = { launcher.launch(requested()) }, modifier = Modifier.fillMaxWidth(), height = 44.dp)
+        if (refused) {
+            Spacer(Modifier.height(Dimens.S1))
+            Text(stringResource(R.string.perm_denied_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+            Spacer(Modifier.height(Dimens.S1))
+            PillButton(stringResource(R.string.perm_open_settings), onClick = {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }, variant = PillVariant.Secondary, modifier = Modifier.fillMaxWidth(), height = 44.dp)
+        }
+    }
+    Spacer(Modifier.height(Dimens.S2))
 }

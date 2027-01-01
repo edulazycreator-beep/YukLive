@@ -1,5 +1,6 @@
 package com.yuklive.app.core.project
 
+import com.yuklive.app.overlay.SceneBackup
 import android.provider.DocumentsContract
 import kotlinx.coroutines.NonCancellable
 import com.yuklive.app.video.network.NetworkInputHub
@@ -382,6 +383,17 @@ class ProjectManager @Inject constructor(
         _state.value = ProjectState.Done(R.string.project_opened, ok = true)
     }
 
+    // ---------------------------------------------------------------- Cadangan otomatis
+
+    suspend fun backups(): List<SceneBackup> = withContext(Dispatchers.IO) { overlay.backups() }
+
+    fun restore(b: SceneBackup) = work(R.string.backup_failed) {
+        if (engine.state.value.let { it.isActive || it.recording }) throw ProjectException(R.string.project_busy)
+        if (!withContext(Dispatchers.IO) { overlay.restore(b) }) throw ProjectException(R.string.backup_failed)
+        engine.showActiveScene()
+        _state.value = ProjectState.Done(R.string.backup_restored, ok = true)
+    }
+
     private fun displayName(uri: Uri): String = runCatching {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
     }.getOrNull()?.substringBeforeLast('.').orEmpty()
@@ -398,14 +410,16 @@ class ProjectManager @Inject constructor(
         if (cleaning != null) return
         cleaning = scope.launch {
             val stinger = settings.settings.first().stingerUri
+            // Yang dipakai cadangan otomatis juga disimpan, supaya cadangannya kembali utuh.
+            val kept = overlay.document.value.scenes + withContext(Dispatchers.IO) { overlay.backedUpScenes() }
             withContext(Dispatchers.IO) {
-                val layers = overlay.document.value.scenes.flatMap { it.layers + it.verticalLayers }.flatMap { it.withParts }
+                val layers = kept.flatMap { it.layers + it.verticalLayers }.flatMap { it.withParts }
                 val used = (layers.flatMap { listOfNotNull(it.mediaUri, it.imagePath) + it.slides } + music.state.value.tracks.map { it.uri } +
                     sounds.state.value.pads.map { it.uri } + stinger).map { it.substringAfterLast('/') }.toSet()
                 mediaDir.listFiles().orEmpty().filter { it.name !in used }.forEach { it.delete() }
                 File(context.cacheDir, "open.opl").delete()
             }
-            decks.keepOnly(overlay.document.value.scenes.flatMap { it.layers }.filter { it.videoSource == SourceKind.Deck }.mapNotNull { it.mediaUri }.toSet())
+            decks.keepOnly((overlay.document.value.scenes + kept).flatMap { it.layers }.filter { it.videoSource == SourceKind.Deck }.mapNotNull { it.mediaUri }.toSet())
         }
     }
 

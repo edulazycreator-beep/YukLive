@@ -4,17 +4,25 @@ Sebelumnya bernama YukLive. Package `com.yuklive.app` sengaja dipertahankan supa
 
 Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukuran HP: scene, overlay, mixer audio, dan subtitle live.
 
-**Versi 0.2.0 (build 113, 1 Januari 2027)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
+**Versi 0.2.0 (build 114, 1 Januari 2027)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
 
 - Package: `com.yuklive.app` (build debug: `com.yuklive.app.debug`, supaya bisa terpasang berdampingan)
 - minSdk 26 · targetSdk/compileSdk 37 · ABI: arm64-v8a, armeabi-v7a
 - Kotlin 2.4 · AGP 9.5 (Kotlin bawaan) · Gradle 9.6 · Compose BOM 2026.09 · Hilt 2.60.1 · KSP 2.3.10
 
+## Yang baru di build 114
+
+- **Cadangan otomatis**: scene disimpan setiap ada perubahan, ditambah cadangan berkala (paling sering tiap 2 menit, 12 terakhir) yang bisa dikembalikan dari Beranda. File scene yang rusak diganti cadangan terbaru. Setelah crash atau macet, Beranda menawarkan melanjutkan.
+- **Beranda**: kamera HP dan perangkat USB terpisah, dengan nama capture card dan audio USB yang tersambung. Buka, simpan, dan cadangan project (.opl) ada di sini. Izin kamera, mikrofon, notifikasi, dan USB diminta di sini.
+- **Mixer audio**: Audio Input di atas kanal Mikrofon. Nama kanal mengikuti masukan yang dipakai, dan perangkat USB memakai nama aslinya. Pilihannya diingat.
+- **Preview di properti overlay**: contoh hasilnya selalu terlihat selagi diatur.
+- **Konfirmasi sebelum mengakhiri rekaman.**
+
+Build ini belum diuji di emulator maupun HP; yang sudah diperiksa kompilasi dan tes unit.
+
 ## Yang baru di build 113
 
 - **Audio Input** (dulu Perangkat mikrofon) memakai nama yang mudah dipahami: Microphone HP, Mic headset, Capture card, Audio USB, Bluetooth. Nama teknis dan mikrofon HP yang muncul dua kali tidak ditampilkan lagi.
-
-Build ini belum diuji di emulator maupun HP; yang sudah diperiksa kompilasi dan tes unit.
 
 ## Yang baru di build 112
 

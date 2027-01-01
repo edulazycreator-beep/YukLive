@@ -65,9 +65,22 @@ internal fun List<InputDevice>.onePhoneMic(): List<InputDevice> {
     return listOfNotNull(first) + filter { it.kind != InputKind.Phone }
 }
 
-/** Nomor urut untuk jenis yang muncul lebih dari satu kali, mis. dua soundcard; 0 = tidak perlu nomor. */
+val InputDevice.isUsb: Boolean get() = kind == InputKind.Usb || kind == InputKind.Capture
+
+/** Nama asli perangkat USB. Android menambahkan "USB-Audio - " di depannya. */
+val InputDevice.original: String get() = name.removePrefix("USB-Audio - ").trim().ifEmpty { name }
+
+/** Masukan yang dibaca kanal Mikrofon. Dengan pilihan otomatis, soundcard punya kanal sendiri, jadi mikrofonnya tetap milik HP. */
+internal fun MixerState.micInUse(): InputDevice? = inputDevices.firstOrNull { it.id == micDeviceId }
+    ?: (if (usbInUse() == null) inputDevices.firstOrNull { it.kind == InputKind.Headset } else null)
+    ?: inputDevices.firstOrNull { it.kind == InputKind.Phone } ?: inputDevices.firstOrNull()
+
+/** Perangkat USB yang dibaca kanal USB. */
+internal fun MixerState.usbInUse(): InputDevice? = if (!usbAudioEnabled) null else inputDevices.firstOrNull { it.isUsb && it.id != micDeviceId }
+
+/** Nomor urut untuk yang namanya sama, mis. dua soundcard kembar; 0 = tidak perlu nomor. */
 internal fun List<InputDevice>.numberOf(d: InputDevice): Int {
-    val same = filter { it.kind == d.kind }
+    val same = filter { it.kind == d.kind && (!d.isUsb || it.original == d.original) }
     return if (same.size < 2) 0 else same.indexOfFirst { it.id == d.id } + 1
 }
 
@@ -161,7 +174,7 @@ class AudioMixer @Inject constructor(
     }
 
     /** Nama mikrofon pilihan pengguna. Id-nya berganti setiap kali dicolok, jadi dikenali lagi dari namanya. */
-    private var micName: String? = null
+    private var micName: String? = prefs.getString("micName", null)
     @Volatile private var micChanged = false
 
     private fun devicesChanged() {
@@ -305,6 +318,7 @@ class AudioMixer @Inject constructor(
 
     fun selectMicDevice(id: Int) {
         micName = _state.value.inputDevices.firstOrNull { it.id == id }?.name
+        prefs.edit().putString("micName", micName).apply()
         _state.update { it.copy(micDeviceId = id) }
         micChanged = true
         syncUsbReader()

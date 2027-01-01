@@ -1,5 +1,24 @@
 package com.yuklive.app.feature.home
 
+import com.yuklive.app.video.LensKind
+import com.yuklive.app.ui.theme.SharpShape
+import com.yuklive.app.overlay.SceneBackup
+import com.yuklive.app.feature.studio.HomePermissions
+import com.yuklive.app.feature.project.rememberProjectFiles
+import com.yuklive.app.core.project.ProjectManager
+import com.yuklive.app.core.device.UsbKind
+import com.yuklive.app.core.device.UsbGearMonitor
+import com.yuklive.app.core.device.UsbGear
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.runtime.produceState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.outlined.SaveAlt
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -74,14 +93,17 @@ class HomeViewModel @Inject constructor(
     private val destinations: DestinationRepository,
     device: DeviceStatusMonitor,
     camera: CameraController,
-    uvc: UvcHub,
+    private val uvc: UvcHub,
+    usb: UsbGearMonitor,
+    private val projects: ProjectManager,
 ) : ViewModel() {
     val deviceStatus: StateFlow<DeviceStatus> = device.status
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DeviceStatus())
     val online: StateFlow<Boolean> = device.online
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
-    val cameraCount: Int = camera.state.value.lenses.size
-    val usbReady: StateFlow<Set<Int>> = uvc.ready
+    val lenses: List<LensKind> = camera.state.value.lenses.map { it.kind }
+    val usbGear: StateFlow<List<UsbGear>> = usb.gear
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val isLive: StateFlow<Boolean> = liveSession.state
         .map { it.isLive }
@@ -89,6 +111,14 @@ class HomeViewModel @Inject constructor(
 
     val destinationState: StateFlow<DestinationState> = destinations.state
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DestinationState())
+
+    /** Izin kamera sudah ada: pertanyaan izin USB untuk kartu yang tercolok muncul di sini. */
+    fun prepareUsb() = uvc.prepare()
+
+    suspend fun backups(): List<SceneBackup> = projects.backups()
+    fun restore(b: SceneBackup) {
+        projects.restore(b)
+    }
 
     fun selectDestination(id: String) {
         viewModelScope.launch { destinations.pick(id) }
@@ -107,8 +137,11 @@ fun HomeScreen(
     val dests by viewModel.destinationState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var crashed by rememberSaveable {
-        mutableStateOf(CrashReporter.hasUnseen(context))
+        mutableStateOf(CrashReporter.endedBadly(context))
     }
+    val files = rememberProjectFiles()
+    var pickBackup by rememberSaveable { mutableStateOf(false) }
+    if (pickBackup) BackupDialog(viewModel::backups, onPick = { pickBackup = false; viewModel.restore(it) }, onDismiss = { pickBackup = false })
 
     LazyColumn(
         modifier = Modifier
@@ -117,17 +150,25 @@ fun HomeScreen(
         contentPadding = PaddingValues(horizontal = Dimens.ScreenPadding, vertical = Dimens.S3),
     ) {
         if (crashed) item {
-            // Aplikasi sempat tertutup tiba-tiba: tawarkan kirim laporan.
+            // Aplikasi sempat tertutup tiba-tiba: pekerjaannya masih ada, tinggal dilanjutkan.
             Column(
                 Modifier.fillMaxWidth().border(1.dp, YukColors.Warning).padding(Dimens.S2),
             ) {
                 Text(stringResource(R.string.crash_banner), style = YukType.Body, color = YukColors.TextPrimary)
                 Spacer(Modifier.height(Dimens.S1))
+                PillButton(stringResource(R.string.crash_resume), onClick = {
+                    CrashReporter.markSeen(context)
+                    crashed = false
+                    onOpenStudio()
+                }, modifier = Modifier.fillMaxWidth(), height = 40.dp)
+                Spacer(Modifier.height(Dimens.S1))
                 Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
-                    PillButton(stringResource(R.string.crash_share), onClick = {
+                    // Aplikasi yang macet tidak meninggalkan laporan.
+                    if (CrashReporter.hasUnseen(context)) PillButton(stringResource(R.string.crash_share), onClick = {
                         CrashReporter.share(context)
+                        CrashReporter.markSeen(context)
                         crashed = false
-                    }, height = 32.dp)
+                    }, variant = PillVariant.Secondary, height = 32.dp)
                     PillButton(stringResource(R.string.action_close), onClick = {
                         CrashReporter.markSeen(context)
                         crashed = false
@@ -159,6 +200,7 @@ fun HomeScreen(
                 color = YukColors.TextSecondary,
             )
             Spacer(Modifier.height(Dimens.S3))
+            HomePermissions(viewModel::prepareUsb)
             if (isLive) {
                 PillButton(
                     text = stringResource(R.string.home_back_to_studio),
@@ -199,7 +241,7 @@ fun HomeScreen(
             SectionHeader(stringResource(R.string.home_section_ready))
             val d by viewModel.deviceStatus.collectAsStateWithLifecycle()
             val online by viewModel.online.collectAsStateWithLifecycle()
-            val usb by viewModel.usbReady.collectAsStateWithLifecycle()
+            val usb by viewModel.usbGear.collectAsStateWithLifecycle()
             RowGroup {
                 ReadyRow(
                     stringResource(R.string.home_ready_destination),
@@ -214,11 +256,27 @@ fun HomeScreen(
                 )
                 HairlineDivider()
                 ReadyRow(
-                    stringResource(R.string.home_ready_camera),
-                    stringResource(R.string.home_ready_camera_value, viewModel.cameraCount) +
-                        if (usb.isEmpty()) "" else if (usb.size == 1) " · USB" else " · ${usb.size} USB",
-                    if (viewModel.cameraCount > 0 || usb.isNotEmpty()) YukColors.Success else YukColors.Warning,
+                    stringResource(R.string.home_ready_camera), lensText(viewModel.lenses),
+                    if (viewModel.lenses.isNotEmpty()) YukColors.Success else YukColors.Warning,
                 )
+                HairlineDivider()
+                ReadyRow(
+                    stringResource(R.string.home_ready_usb),
+                    if (usb.isEmpty()) stringResource(R.string.home_ready_usb_none) else stringResource(R.string.home_ready_usb_value, usb.size),
+                    if (usb.isEmpty()) YukColors.TextDisabled else YukColors.Success,
+                )
+                usb.forEach { g ->
+                    ReadyRow(
+                        stringResource(
+                            when (g.kind) {
+                                UsbKind.Capture -> R.string.home_usb_capture
+                                UsbKind.Audio -> R.string.home_usb_audio
+                                UsbKind.Other -> R.string.home_usb_other
+                            },
+                        ),
+                        g.name, color = null,
+                    )
+                }
                 HairlineDivider()
                 val batt = d.batteryPercent?.let { "$it%" } ?: "—"
                 val temp = d.temperatureC?.let { " · ${it.toInt()}°C" } ?: ""
@@ -254,6 +312,17 @@ fun HomeScreen(
         }
 
         item {
+            SectionHeader(stringResource(R.string.project_title))
+            RowGroup {
+                ListRow(title = stringResource(R.string.project_open), subtitle = stringResource(R.string.project_open_hint), icon = Icons.Outlined.FileOpen, showChevron = true, onClick = files.open)
+                HairlineDivider()
+                ListRow(title = stringResource(R.string.project_save), subtitle = stringResource(R.string.project_save_hint), icon = Icons.Outlined.SaveAlt, showChevron = true, onClick = files.save)
+                HairlineDivider()
+                ListRow(title = stringResource(R.string.backup_title), subtitle = stringResource(R.string.backup_hint), icon = Icons.Outlined.History, showChevron = true, onClick = { pickBackup = true })
+            }
+        }
+
+        item {
             SectionHeader(stringResource(R.string.home_section_tools))
             RowGroup {
                 ListRow(
@@ -277,15 +346,60 @@ fun HomeScreen(
     }
 }
 
+/** [color] null = rincian dari baris di atasnya. */
 @Composable
-private fun ReadyRow(label: String, value: String, color: Color) {
+private fun ReadyRow(label: String, value: String, color: Color?) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = Dimens.S2, vertical = 14.dp),
+        Modifier.fillMaxWidth().padding(start = Dimens.S2, end = Dimens.S2, top = if (color == null) 0.dp else 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(8.dp).background(color, PillShape))
+        Box(Modifier.size(8.dp).background(color ?: Color.Transparent, PillShape))
         Spacer(Modifier.width(Dimens.S2))
-        Text(label, style = YukType.Body, color = YukColors.TextSecondary, modifier = Modifier.weight(1f))
-        Text(value, style = YukType.Body, color = YukColors.TextPrimary, maxLines = 1)
+        val style = if (color == null) YukType.BodySmall else YukType.Body
+        Text(label, style = style, color = YukColors.TextSecondary)
+        Spacer(Modifier.width(Dimens.S2))
+        Text(value, style = style, color = YukColors.TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
     }
+}
+
+/** "Depan dan belakang", atau jumlahnya kalau ada beberapa kamera di sisi yang sama. */
+@Composable
+private fun lensText(lenses: List<LensKind>): String {
+    val front = lenses.count { it == LensKind.Front }
+    val back = lenses.size - front
+    return when {
+        lenses.isEmpty() -> stringResource(R.string.home_camera_none)
+        back == 0 -> stringResource(R.string.lens_front)
+        front == 0 && back == 1 -> stringResource(R.string.lens_back)
+        front == 0 -> stringResource(R.string.home_camera_back, back)
+        front == 1 && back == 1 -> stringResource(R.string.home_camera_both)
+        else -> stringResource(R.string.home_camera_count, front, back)
+    }
+}
+
+@Composable
+private fun BackupDialog(load: suspend () -> List<SceneBackup>, onPick: (SceneBackup) -> Unit, onDismiss: () -> Unit) {
+    val items by produceState<List<SceneBackup>?>(null) { value = load() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = SharpShape, containerColor = YukColors.Surface, tonalElevation = 0.dp,
+        title = { Text(stringResource(R.string.backup_title), style = YukType.Title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+                val list = items ?: return@Column
+                Text(stringResource(if (list.isEmpty()) R.string.backup_empty else R.string.backup_ask), style = YukType.Body, color = YukColors.TextSecondary)
+                if (list.isNotEmpty()) RowGroup {
+                    list.forEachIndexed { i, b ->
+                        if (i > 0) HairlineDivider()
+                        ListRow(
+                            title = DateUtils.formatDateTime(LocalContext.current, b.time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH),
+                            subtitle = b.scenes.joinToString(" · ") + "\n" + stringResource(R.string.backup_layers, b.layers), onClick = { onPick(b) },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { PillButton(stringResource(R.string.action_cancel), onClick = onDismiss, variant = PillVariant.Secondary, height = 40.dp) },
+    )
 }

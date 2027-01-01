@@ -138,8 +138,6 @@
     <string name="mixer_mic_device">Audio Input</string>
     <string name="input_phone">Microphone HP</string>
     <string name="input_headset">Mic headset</string>
-    <string name="input_capture">Capture card</string>
-    <string name="input_usb">Audio USB</string>
     <string name="input_bluetooth">Bluetooth</string>
     <string name="mixer_mic_error">Mikrofon tidak bisa dibuka. Pastikan izin mikrofon aktif dan tidak dipakai aplikasi lain.</string>
     <string name="mixer_network">Audio Wi-Fi</string>
@@ -342,8 +340,7 @@
     <!-- Rapikan UI -->
     <string name="home_open_studio">Buka Studio</string>
     <string name="home_ready_battery">Baterai</string>
-    <string name="home_ready_camera">Kamera</string>
-    <string name="home_ready_camera_value">%1$d lensa</string>
+    <string name="home_ready_camera">Kamera HP</string>
     <string name="home_ready_destination">Tujuan</string>
     <string name="home_ready_destination_none">Belum ada</string>
     <string name="home_ready_internet">Internet</string>
@@ -398,7 +395,7 @@
     <string name="crash_count">%1$d laporan tersimpan. Kirim ke developer agar bisa diperbaiki.</string>
     <string name="crash_share">Kirim laporan</string>
     <string name="crash_clear">Hapus</string>
-    <string name="crash_banner">OPhoneLive sempat tertutup tiba-tiba. Kirim laporannya supaya bisa diperbaiki?</string>
+    <string name="crash_banner">OPhoneLive sempat tertutup tiba-tiba. Scene dan overlay terakhirmu sudah tersimpan otomatis, jadi tinggal dilanjutkan.</string>
     <string name="action_close">Tutup</string>
     <string name="msg_pip_failed">Video kecil gagal dimulai. Pastikan sumbernya tersambung.</string>
     <string name="layer_video">Video kecil</string>
@@ -1438,4 +1435,27 @@
     <string name="motion_float">Mengambang</string>
     <string name="motion_pulse">Berdenyut</string>
     <string name="solid_reset">Tanpa 3D</string>
+    <string name="end_record_title">Akhiri rekaman?</string>
+    <string name="end_record_body">Rekaman sudah berjalan %1$s. Videonya disimpan ke galeri setelah diakhiri.</string>
+    <string name="end_record_keep">Lanjut merekam</string>
+    <string name="perm_storage">Penyimpanan: untuk menyimpan rekaman ke galeri.</string>
+    <string name="crash_resume">Lanjutkan ke Studio</string>
+    <string name="home_ready_usb">Perangkat USB</string>
+    <string name="home_ready_usb_none">Belum ada yang tersambung</string>
+    <string name="home_ready_usb_value">%1$d tersambung</string>
+    <string name="home_usb_capture">Capture card</string>
+    <string name="home_usb_audio">Audio USB</string>
+    <string name="home_usb_other">Lainnya</string>
+    <string name="home_camera_none">Tidak ditemukan</string>
+    <string name="home_camera_both">Depan dan belakang</string>
+    <string name="home_camera_back">%1$d belakang</string>
+    <string name="home_camera_count">%1$d depan, %2$d belakang</string>
+    <string name="project_open_hint">Impor scene dari file .opl.</string>
+    <string name="backup_title">Cadangan otomatis</string>
+    <string name="backup_hint">Kembalikan scene ke keadaan sebelumnya.</string>
+    <string name="backup_ask">Pilih waktunya. Semua scene sekarang diganti, dan bisa dibatalkan dengan Urungkan di Studio.</string>
+    <string name="backup_empty">Belum ada cadangan. Cadangan dibuat sendiri selama kamu mengatur scene.</string>
+    <string name="backup_layers">%1$d overlay</string>
+    <string name="backup_restored">Scene sudah dikembalikan. Bisa dibatalkan dengan Urungkan di Studio.</string>
+    <string name="backup_failed">Cadangan ini tidak bisa dibaca. Coba pilih yang lain.</string>
 </resources>

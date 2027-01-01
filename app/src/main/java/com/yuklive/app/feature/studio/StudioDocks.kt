@@ -1,5 +1,8 @@
 package com.yuklive.app.feature.studio
 
+import com.yuklive.app.audio.original
+import com.yuklive.app.audio.usbInUse
+import com.yuklive.app.audio.micInUse
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
@@ -825,13 +828,31 @@ fun AudioPanel(
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
             ToggleRow(stringResource(R.string.dock_master_mute), mixer.masterMuted, onMasterMute)
             HairlineDivider()
+            Column(Modifier.padding(horizontal = Dimens.S2, vertical = 10.dp)) {
+                val mics = listOf(0 to stringResource(R.string.mixer_default_mic)) + mixer.inputDevices.map { it.id to inputName(it, mixer.inputDevices) }
+                Text(stringResource(R.string.mixer_mic_device), style = YukType.Body, color = YukColors.TextPrimary)
+                Spacer(Modifier.height(6.dp))
+                ScrollPills(mics.map { it.second }, mics.indexOfFirst { it.first == mixer.micDeviceId }.coerceAtLeast(0), { onSelectMic(mics[it].first) })
+                if (mixer.micError) {
+                    Spacer(Modifier.height(6.dp))
+                    StatusBanner(stringResource(R.string.mixer_mic_error), YukColors.Live)
+                }
+            }
+            HairlineDivider()
             AudioChannel.entries.forEach { ch ->
                 val cs = mixer.channels.getValue(ch)
                 // Kanal yang tidak dipakai tidak perlu memenuhi daftar.
                 if (!cs.active && (ch == AudioChannel.Call || ch == AudioChannel.Usb || ch == AudioChannel.Network || ch == AudioChannel.Screen)) return@forEach
                 Column(Modifier.padding(horizontal = Dimens.S2, vertical = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(channelLabel(ch)), style = YukType.Body, modifier = Modifier.weight(1f),
+                        // Mikrofon dan USB memakai nama perangkat yang sedang dibaca, supaya jelas suara siapa yang diatur.
+                        val source = when (ch) {
+                            AudioChannel.Mic -> mixer.micInUse()
+                            AudioChannel.Usb -> mixer.usbInUse()
+                            else -> null
+                        }
+                        Text(source?.let { inputName(it, mixer.inputDevices) } ?: stringResource(channelLabel(ch)), style = YukType.Body,
+                            modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             color = if (cs.active) YukColors.TextPrimary else YukColors.TextSecondary)
                         // dB seperti OBS; tekan lama untuk kembali ke 0 dB.
                         Text(
@@ -852,16 +873,6 @@ fun AudioPanel(
                         )
                         Text(panLabel(cs.pan), style = YukType.Mono, color = YukColors.TextSecondary,
                             modifier = Modifier.width(36.dp).combinedClickable(onClick = {}, onLongClick = { onPan(ch, 0f) }))
-                    }
-                    if (ch == AudioChannel.Mic) {
-                        val mics = listOf(0 to stringResource(R.string.mixer_default_mic)) + mixer.inputDevices.map { it.id to inputName(it, mixer.inputDevices) }
-                        Text(stringResource(R.string.mixer_mic_device), style = YukType.LabelSmall, color = YukColors.TextSecondary)
-                        Spacer(Modifier.height(6.dp))
-                        ScrollPills(mics.map { it.second }, mics.indexOfFirst { it.first == mixer.micDeviceId }.coerceAtLeast(0), { onSelectMic(mics[it].first) })
-                        if (mixer.micError) {
-                            Spacer(Modifier.height(6.dp))
-                            StatusBanner(stringResource(R.string.mixer_mic_error), YukColors.Live)
-                        }
                     }
                     // Efek kanal: delay sinkron A/V + EQ 3 pita (+ reverb untuk mic).
                     val fxActive = cs.delayMs > 0 || cs.eqLow != 0f || cs.eqMid != 0f || cs.eqHigh != 0f ||
@@ -1353,18 +1364,15 @@ private fun snapEq(v: Float): Float = if (abs(v) < 0.6f) 0f else (v * 2).roundTo
 private fun eqLabel(db: Float): String =
     if (db == 0f) "0 dB" else String.format(Locale.US, "%+.1f dB", db)
 
-/** Nama masukan suara yang mudah dipahami, mis. "Microphone HP" atau "Audio USB 2". */
+/** Nama masukan suara: yang dari HP memakai nama yang mudah dipahami, yang dari USB memakai nama asli perangkatnya. */
 @Composable
 private fun inputName(d: InputDevice, all: List<InputDevice>): String {
-    val name = stringResource(
-        when (d.kind) {
-            InputKind.Phone -> R.string.input_phone
-            InputKind.Headset -> R.string.input_headset
-            InputKind.Capture -> R.string.input_capture
-            InputKind.Usb -> R.string.input_usb
-            InputKind.Bluetooth -> R.string.input_bluetooth
-        },
-    )
+    val name = when (d.kind) {
+        InputKind.Phone -> stringResource(R.string.input_phone)
+        InputKind.Headset -> stringResource(R.string.input_headset)
+        InputKind.Bluetooth -> stringResource(R.string.input_bluetooth)
+        InputKind.Capture, InputKind.Usb -> d.original
+    }
     val n = all.numberOf(d)
     return if (n > 0) "$name $n" else name
 }

@@ -132,8 +132,6 @@
     <string name="mixer_mic_device">Audio Input</string>
     <string name="input_phone">Phone microphone</string>
     <string name="input_headset">Headset mic</string>
-    <string name="input_capture">Capture card</string>
-    <string name="input_usb">USB audio</string>
     <string name="input_bluetooth">Bluetooth</string>
     <string name="mixer_mic_error">The microphone can\'t be opened. Make sure microphone permission is on and no other app is using it.</string>
     <string name="mixer_network">Wi-Fi audio</string>
@@ -336,8 +334,7 @@
     <!-- Rapikan UI -->
     <string name="home_open_studio">Open Studio</string>
     <string name="home_ready_battery">Battery</string>
-    <string name="home_ready_camera">Camera</string>
-    <string name="home_ready_camera_value">%1$d lenses</string>
+    <string name="home_ready_camera">Phone camera</string>
     <string name="home_ready_destination">Destination</string>
     <string name="home_ready_destination_none">None yet</string>
     <string name="home_ready_internet">Internet</string>
@@ -392,7 +389,7 @@
     <string name="crash_count">%1$d reports saved. Send them to the developer so they can be fixed.</string>
     <string name="crash_share">Send report</string>
     <string name="crash_clear">Clear</string>
-    <string name="crash_banner">OPhoneLive closed unexpectedly. Send the report so it can be fixed?</string>
+    <string name="crash_banner">OPhoneLive closed unexpectedly. Your latest scenes and overlays were saved automatically, so you can carry on.</string>
     <string name="action_close">Close</string>
     <string name="msg_pip_failed">Small video failed to start. Make sure the source is connected.</string>
     <string name="layer_video">Small video</string>
@@ -1435,4 +1432,27 @@
     <string name="motion_float">Float</string>
     <string name="motion_pulse">Pulse</string>
     <string name="solid_reset">Remove 3D</string>
+    <string name="end_record_title">End the recording?</string>
+    <string name="end_record_body">You have been recording for %1$s. The video is saved to your gallery when you end it.</string>
+    <string name="end_record_keep">Keep recording</string>
+    <string name="perm_storage">Storage: to save recordings to your gallery.</string>
+    <string name="crash_resume">Continue in Studio</string>
+    <string name="home_ready_usb">USB devices</string>
+    <string name="home_ready_usb_none">None connected</string>
+    <string name="home_ready_usb_value">%1$d connected</string>
+    <string name="home_usb_capture">Capture card</string>
+    <string name="home_usb_audio">USB audio</string>
+    <string name="home_usb_other">Other</string>
+    <string name="home_camera_none">Not found</string>
+    <string name="home_camera_both">Front and back</string>
+    <string name="home_camera_back">%1$d back</string>
+    <string name="home_camera_count">%1$d front, %2$d back</string>
+    <string name="project_open_hint">Import scenes from an .opl file.</string>
+    <string name="backup_title">Automatic backups</string>
+    <string name="backup_hint">Take your scenes back to an earlier state.</string>
+    <string name="backup_ask">Pick a time. All current scenes are replaced, and you can take it back with Undo in Studio.</string>
+    <string name="backup_empty">No backups yet. They are made by themselves while you set up your scenes.</string>
+    <string name="backup_layers">%1$d overlays</string>
+    <string name="backup_restored">Your scenes are back. You can take it back with Undo in Studio.</string>
+    <string name="backup_failed">This backup cannot be read. Try another one.</string>
 </resources>

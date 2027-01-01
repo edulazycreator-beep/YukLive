@@ -690,9 +690,11 @@ private fun StudioContent(
             bigStage, setBigStage, undoState, scenes::undo, scenes::redo,
         )
     }
+    var confirmRecordEnd by remember { mutableStateOf(false) }
+    val onRecord = { if (engine.recording) confirmRecordEnd = true else vm.toggleRecording() }
     val footer: @Composable () -> Unit = {
         val recordElapsed by vm.recordElapsed.collectAsStateWithLifecycle()
-        StudioFooter(engine, recordElapsed, vm::toggleRecording, onGoLive)
+        StudioFooter(engine, recordElapsed, onRecord, onGoLive)
     }
     val chips: @Composable (Modifier) -> Unit = { m ->
         SceneChips(
@@ -743,7 +745,7 @@ private fun StudioContent(
                     }
                 },
                 rail = { m ->
-                    DockRail(engine, tabLabels, onExpand = pickTab, onRecord = vm::toggleRecording, onGoLive = onGoLive, modifier = m)
+                    DockRail(engine, tabLabels, onExpand = pickTab, onRecord = onRecord, onGoLive = onGoLive, modifier = m)
                 },
                 dock = { control, m ->
                     Column(m) {
@@ -845,8 +847,11 @@ private fun StudioContent(
                 val title = when (item) {
                     is SourceItem.Layer -> stringResource(R.string.overlay_section_properties, item.layer.name)
                 }
-                StudioSheet(title, onDismiss = { sheet = null }) {
-                    val layer = (item as SourceItem.Layer).layer
+                val layer = (item as SourceItem.Layer).layer
+                val preview: (@Composable (Modifier) -> Unit)? = if (!layer.type.hasPreview) null else { m ->
+                    LayerPreview(layer, if (verticalEdit) 9f / 16f else outputRatio, scenes.renderer, m)
+                }
+                StudioSheet(title, onDismiss = { sheet = null }, preview = preview) {
                     LayerSheet(
                         layer = layer, verticalFeed = verticalEdit, scenes = scenes, vm = vm,
                         actions = LayerSheetActions(
@@ -1070,6 +1075,26 @@ private fun StudioContent(
             onDismiss = { deletingScene = null },
         )
     }
+
+    // Rekamannya sudah berhenti dari tempat lain (remote, suara): tidak ada lagi yang perlu ditanyakan.
+    if (confirmRecordEnd && engine.recording) {
+        val recorded by vm.recordElapsed.collectAsStateWithLifecycle()
+        AlertDialog(
+            onDismissRequest = { confirmRecordEnd = false },
+            shape = SharpShape, containerColor = YukColors.Surface, tonalElevation = 0.dp,
+            title = { Text(stringResource(R.string.end_record_title), style = YukType.Title) },
+            text = { Text(stringResource(R.string.end_record_body, formatDuration(recorded)), style = YukType.Body, color = YukColors.TextSecondary) },
+            confirmButton = {
+                PillButton(stringResource(R.string.action_end_live), onClick = {
+                    confirmRecordEnd = false
+                    if (engine.recording) vm.toggleRecording()
+                }, height = 40.dp)
+            },
+            dismissButton = {
+                PillButton(stringResource(R.string.end_record_keep), onClick = { confirmRecordEnd = false }, variant = PillVariant.Secondary, height = 40.dp)
+            },
+        )
+    } else if (confirmRecordEnd) LaunchedEffect(Unit) { confirmRecordEnd = false }
 
     if (confirmEnd) {
         AlertDialog(

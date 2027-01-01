@@ -103,6 +103,13 @@ class UvcHub @Inject constructor(@ApplicationContext private val context: Contex
         ticker.run()
     }
 
+    /** Dari Beranda: izin USB ditanyakan di sini, bukan saat siaran mau dimulai. Kartunya dimatikan lagi kalau Studio tidak dibuka. */
+    fun prepare() {
+        if (started) return
+        startMonitoring()
+        if (started) rest()
+    }
+
     private val plug = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) = scan()
     }

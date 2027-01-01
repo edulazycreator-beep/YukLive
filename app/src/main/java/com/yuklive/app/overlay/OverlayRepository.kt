@@ -1,5 +1,7 @@
 package com.yuklive.app.overlay
 
+import kotlinx.coroutines.launch
+import java.io.FileOutputStream
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -32,7 +34,16 @@ import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Menyimpan scene & layer di filesDir/overlay.json. Gambar disalin ke filesDir/overlay_images. */
+/** Satu cadangan otomatis. [layers] = jumlah overlay di semua scene-nya. */
+data class SceneBackup(val time: Long, val scenes: List<String>, val layers: Int, val file: File)
+
+/** "1798813233000.json" → 1798813233000; nama lain = 0. */
+internal fun String.timeOfCopy(): Long = if (endsWith(".json")) removeSuffix(".json").toLongOrNull() ?: 0L else 0L
+
+private const val BACKUP_EVERY_MS = 2 * 60_000L
+private const val BACKUPS = 12
+
+/** Menyimpan scene & layer di filesDir/overlay.json, dengan cadangan berkala di filesDir/overlay_backup. Gambar disalin ke filesDir/overlay_images. */
 @OptIn(FlowPreview::class)
 @Singleton
 class OverlayRepository @Inject constructor(
@@ -40,13 +51,19 @@ class OverlayRepository @Inject constructor(
 ) {
     private val file = File(context.filesDir, "overlay.json")
     private val imageDir = File(context.filesDir, "overlay_images").apply { mkdirs() }
+    private val backupDir = File(context.filesDir, "overlay_backup").apply { mkdirs() }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _doc = MutableStateFlow(load())
     val document: StateFlow<OverlayDocument> = _doc.asStateFlow()
 
     init {
-        _doc.drop(1).debounce(400).onEach { save(it) }.launchIn(scope)
+        _doc.drop(1).debounce(400).onEach {
+            save(it)
+            backUp(it)
+        }.launchIn(scope)
+        // Keadaan terakhir kali aplikasi dipakai, sebelum ada yang diubah lagi.
+        if (file.exists()) scope.launch { backUp(_doc.value, now = true) }
     }
 
     private val history = EditHistory()
@@ -90,6 +107,40 @@ class OverlayRepository @Inject constructor(
     private fun step(move: (OverlayDocument) -> OverlayDocument?) = synchronized(history) {
         move(_doc.value)?.let { _doc.value = it }
         _undoState.value = history.canUndo to history.canRedo
+    }
+
+    // ---------------------------------------------------------------- Cadangan otomatis
+
+    /** Cadangan scene, terbaru dulu. */
+    fun backups(): List<SceneBackup> = copies().mapNotNull { f ->
+        read(f)?.let { SceneBackup(f.name.timeOfCopy(), it.scenes.map { s -> s.name }, it.scenes.sumOf { s -> s.layers.size }, f) }
+    }
+
+    /** Scene di semua cadangan; file yang masih dipakai di sini jangan dibuang. */
+    fun backedUpScenes(): List<Scene> = copies().mapNotNull(::read).flatMap { it.scenes }
+
+    /** Kembalikan isi [b]. Yang sekarang dicadangkan dulu, dan bisa dibatalkan dengan Urungkan. @return false = filenya tidak bisa dibaca. */
+    fun restore(b: SceneBackup): Boolean {
+        val doc = read(b.file) ?: return false
+        backUp(_doc.value, now = true)
+        update { doc }
+        return true
+    }
+
+    private fun copies(): List<File> = backupDir.listFiles().orEmpty().filter { it.name.timeOfCopy() > 0 }.sortedByDescending { it.name.timeOfCopy() }
+
+    /** Paling sering sekali tiap [BACKUP_EVERY_MS], dan hanya kalau isinya berubah. */
+    private fun backUp(doc: OverlayDocument, now: Boolean = false) = synchronized(backupDir) {
+        runCatching {
+            val time = System.currentTimeMillis()
+            val newest = copies().firstOrNull()
+            if (!now && newest != null && time - newest.name.timeOfCopy() in 0 until BACKUP_EVERY_MS) return@runCatching
+            if (doc.scenes.all { it.layers.isEmpty() }) return@runCatching
+            val text = textOf(doc)
+            if (newest != null && newest.readText() == text) return@runCatching
+            write(File(backupDir, "$time.json"), text)
+            copies().drop(BACKUPS).forEach { it.delete() }
+        }
     }
 
     /** Untuk file project: scene ke dan dari JSON, alamat filenya apa adanya. */
@@ -168,25 +219,34 @@ class OverlayRepository @Inject constructor(
 
     // ---------------------------------------------------------------- JSON
 
-    private fun load(): OverlayDocument = runCatching {
-        if (!file.exists()) return OverlayDocument()
-        val root = JSONObject(file.readText())
+    /** File utama yang rusak (mis. HP mati mendadak saat menyimpan) diganti cadangan terbaru yang masih bisa dibaca. */
+    private fun load(): OverlayDocument = (if (file.exists()) read(file) else null) ?: copies().firstNotNullOfOrNull(::read) ?: OverlayDocument()
+
+    private fun read(from: File): OverlayDocument? = runCatching {
+        val root = JSONObject(from.readText())
         val scenes = root.getJSONArray("scenes").let { arr ->
             (0 until arr.length()).map { sceneFrom(arr.getJSONObject(it)) }
         }
-        if (scenes.isEmpty()) OverlayDocument()
+        if (scenes.isEmpty()) null
         else OverlayDocument(scenes = scenes, activeSceneId = root.optString("active").ifBlank { null })
-    }.getOrDefault(OverlayDocument())
+    }.getOrNull()
+
+    private fun textOf(doc: OverlayDocument) = JSONObject()
+        .put("active", doc.activeSceneId ?: "")
+        .put("scenes", JSONArray().apply { doc.scenes.forEach { put(sceneTo(it)) } }).toString()
+
+    /** Ditulis ke file lain dan dipastikan sampai ke penyimpanan sebelum menggantikan yang lama. */
+    private fun write(to: File, text: String) {
+        val tmp = File(to.parentFile, to.name + ".tmp")
+        FileOutputStream(tmp).use {
+            it.write(text.toByteArray())
+            it.fd.sync()
+        }
+        tmp.renameTo(to)
+    }
 
     private fun save(doc: OverlayDocument) {
-        runCatching {
-            val root = JSONObject()
-                .put("active", doc.activeSceneId ?: "")
-                .put("scenes", JSONArray().apply { doc.scenes.forEach { put(sceneTo(it)) } })
-            val tmp = File(file.parentFile, "overlay.json.tmp")
-            tmp.writeText(root.toString())
-            tmp.renameTo(file)
-        }
+        runCatching { write(file, textOf(doc)) }
     }
 
     private fun sceneTo(s: Scene) = JSONObject()

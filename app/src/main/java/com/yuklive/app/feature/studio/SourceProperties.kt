@@ -1,5 +1,9 @@
 package com.yuklive.app.feature.studio
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,10 +53,13 @@ import com.yuklive.app.ui.theme.SharpShape
 import com.yuklive.app.ui.theme.YukColors
 import com.yuklive.app.ui.theme.YukType
 
-/** Bottom sheet bersudut tajam untuk properti source / tambah source. */
+/**
+ * Bottom sheet bersudut tajam untuk properti source / tambah source.
+ * @param preview gambar yang tetap terlihat selagi isinya digulir: di kiri pada layar mendatar, di atas pada layar tegak.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StudioSheet(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+fun StudioSheet(title: String, onDismiss: () -> Unit, preview: (@Composable (Modifier) -> Unit)? = null, content: @Composable () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -65,7 +72,27 @@ fun StudioSheet(title: String, onDismiss: () -> Unit, content: @Composable () ->
             Box(Modifier.padding(top = 12.dp, bottom = 4.dp).size(width = 32.dp, height = 2.dp).background(YukColors.BorderStrong))
         },
     ) {
-        Column(
+        if (preview != null) BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Dimens.ScreenPadding)) {
+            val body: @Composable (Modifier) -> Unit = { m ->
+                Column(m.verticalScroll(rememberScrollState()).padding(bottom = Dimens.S4)) { content() }
+            }
+            val (w, h) = maxWidth to maxHeight
+            if (w > 480.dp && h < 480.dp) Row {
+                Column(Modifier.width(w * 0.4f)) {
+                    Text(title, style = YukType.Title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(Dimens.S1))
+                    preview(Modifier.fillMaxWidth().heightIn(max = (h - 84.dp).coerceAtLeast(96.dp)))
+                }
+                Spacer(Modifier.width(Dimens.S2))
+                body(Modifier.weight(1f))
+            } else Column {
+                Text(title, style = YukType.Title)
+                Spacer(Modifier.height(Dimens.S1))
+                preview(Modifier.fillMaxWidth().heightIn(max = 210.dp))
+                Spacer(Modifier.height(Dimens.S2))
+                body(Modifier.weight(1f, fill = false).fillMaxWidth())
+            }
+        } else Column(
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
