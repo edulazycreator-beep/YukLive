@@ -1,0 +1,176 @@
+Success
+Success
+
+com.wartamimi.opgdesigner.CekJari:.....
+
+Time: 43.166
+
+OK (5 tests)
+
+
+KANVAS Rect(0, 283 - 1080, 924) FRAME Rect(39, 321 - 1040, 885)
+TEMPLATE title_bar [0, 0, 0]
+TEMPLATE title_two [0, 0, 0]
+TEMPLATE title_slant [0, 0, 0]
+TEMPLATE title_glow [0, 0, 0]
+TEMPLATE title_line [0, 0, 0]
+TEMPLATE title_topic [0, 0, 0]
+TEMPLATE name_clean [0, 0, 0]
+TEMPLATE name_slant [0, 0, 0]
+TEMPLATE name_pill [0, 0, 0]
+TEMPLATE name_line [0, 0, 0]
+TEMPLATE name_card [0, 0, 0]
+TEMPLATE name_two [0, 0, 0]
+TEMPLATE promo [0, 0, 0]
+TEMPLATE news [0, 0, 0]
+TEMPLATE live_clock [0, 0, 0]
+TEMPLATE quote [0, 0, 0]
+TEMPLATE follow [0, 0, 0]
+TEMPLATE social [0, 0, 0]
+TEMPLATE contact [0, 0, 0]
+TEMPLATE price [0, 0, 0]
+TEMPLATE schedule [0, 0, 0]
+TEMPLATE frame [0, 0, 0]
+TEMPLATE starting [0, 0, 0]
+TEMPLATE brb [0, 0, 0]
+TEMPLATE thanks [0, 0, 0]
+TEMPLATE break [0, 0, 0]
+TEMPLATE next [0, 0, 0]
+TEMPLATE offline [0, 0, 0]
+TEMPLATE 3d_title [0, 0, 0]
+TEMPLATE 3d_gold [0, 0, 0]
+TEMPLATE 3d_name [0, 0, 0]
+TEMPLATE 3d_card [0, 0, 0]
+TEMPLATE 3d_coin [0, 0, 0]
+TEMPLATE 3d_live [0, 0, 0]
+TEMPLATE 3d_count [0, 0, 0]
+TEMPLATE 3d_versus [0, 0, 0]
+TEMPLATE 3d_wall [0, 0, 0]
+KANVAS Rect(0, 283 - 1080, 924) FRAME Rect(39, 321 - 1040, 885)
+KANVAS Rect(0, 283 - 1080, 924) FRAME Rect(39, 321 - 1040, 885)
+GESER 0.49995744 0.500125
+TARIK OverlayLayer(id=630c2977-1b37-401e-a53e-b356aef34310, type=Shape, name=, x=0.54993665, y=0.55018747, scale=1.0, rotation=0.0, opacity=1.0, visible=true, locked=false, text=, subText=, fontKey=hostgrotesk, fontWeight=700, textSize=0.06, textColor=-1, stro
+CUBIT OverlayLayer(id=630c2977-1b37-401e-a53e-b356aef34310, type=Shape, name=, x=0.5, y=0.5, scale=1.0, rotation=0.0, opacity=1.0, visible=true, locked=false, text=, subText=, fontKey=hostgrotesk, fontWeight=700, textSize=0.06, textColor=-1, strokeColor=-16777
+PUTAR 82.0 0.40066716
+KANVAS Rect(0, 283 - 1080, 924) FRAME Rect(39, 321 - 1040, 885)
+PNG 1920x1080 tengah ffff0000 tepi 0 kabar true
+KANVAS Rect(0, 283 - 1080, 924) FRAME Rect(39, 321 - 1040, 885)
+SETELAH ZOOM 8c53b2df-bc75-4f5b-8932-43a67d9d28e5
+total 2104
+drwxr-xr-x  2 runner runner    4096 Jan  1 05:12 .
+drwxrwxrwt 17 root   root      4096 Jan  1 05:14 ..
+-rw-r--r--  1 runner runner 2142616 Jan  1 05:12 designer-release.apk
+Success
+V2 Signer: certificate DN: CN=wartamimi, O=OPhoneLive, C=BN
+V2 Signer: certificate SHA-256 digest: b5a73afbab53474cff90c933b8900989e2db18041c430915ce2cc24a299c3723
+V2 Signer: certificate SHA-1 digest: 0c9a0de5a23826580fe1a7179a903fb849c59ce9
+Success
+.github/opg/contoh-grafis.opg: 1 file pushed, 0 skipped. 6.8 MB/s (2111 bytes in 0.000s)
+pid 6136
+ketuk 3D
+ketuk Judul
+ketuk Buat baru
+ketuk Tambah
+ketuk Kotak
+ketuk Tambah
+ketuk Teks
+ketuk Gaya
+ketuk Warna teks
+ketuk #FFC21A
+ketuk Selesai
+ketuk Posisi
+ketuk 3D
+ketuk Lapisan
+ketuk Grafis
+ketuk Berputar 3D
+ketuk Lapisan
+ketuk Tambah
+ketuk Dari template
+ketuk Tutup
+ketuk Pratinjau
+ketuk Tutup
+ketuk Ekspor
+ketuk Simpan .opg
+ketuk SAVE
+ketuk Kembali
+ketuk Nama
+ketuk Nama miring
+ketuk Ekspor
+ketuk Simpan .opg
+ketuk SAVE
+ketuk Kembali
+ketuk Buka .opg
+ketuk contoh-grafis.opg
+ketuk Kembali
+ketuk Menu Nama miring
+pid akhir 6136 SAMA
+ketuk Nama miring
+total 24
+-rw-rw---- 1 u0_a176 media_rw 1011 2027-01-01 05:17 Grafis 1.opg
+-rw-rw---- 1 u0_a176 media_rw 1217 2027-01-01 05:18 Nama miring.opg
+-rw-rw---- 1 u0_a176 media_rw 2111 2027-01-01 05:10 contoh-grafis.opg
+
+ketuk Studio
+ketuk Add input
+ketuk Templates
+ketuk Import .opg
+ketuk Nama miring.opg
+ketuk Overlay
+ketuk Add input
+ketuk Templates
+ketuk Import .opg
+ketuk Grafis 1.opg
+01-01 05:15:43.727 D/AndroidRuntime( 6227): Shutting down VM
+01-01 05:15:47.243 D/AndroidRuntime( 6265): Shutting down VM
+01-01 05:15:50.458 D/AndroidRuntime( 6306): Shutting down VM
+01-01 05:15:54.688 D/AndroidRuntime( 6337): Shutting down VM
+01-01 05:15:58.419 D/AndroidRuntime( 6369): Shutting down VM
+01-01 05:16:02.179 D/AndroidRuntime( 6412): Shutting down VM
+01-01 05:16:05.377 D/AndroidRuntime( 6438): Shutting down VM
+01-01 05:16:09.155 D/AndroidRuntime( 6469): Shutting down VM
+01-01 05:16:11.162 D/AndroidRuntime( 6490): Shutting down VM
+01-01 05:16:21.267 D/AndroidRuntime( 6667): Shutting down VM
+01-01 05:16:24.711 D/AndroidRuntime( 6705): Shutting down VM
+01-01 05:16:28.229 D/AndroidRuntime( 6737): Shutting down VM
+01-01 05:16:31.737 D/AndroidRuntime( 6782): Shutting down VM
+01-01 05:16:34.927 D/AndroidRuntime( 6819): Shutting down VM
+01-01 05:16:38.491 D/AndroidRuntime( 6852): Shutting down VM
+01-01 05:16:42.042 D/AndroidRuntime( 6902): Shutting down VM
+01-01 05:16:45.532 D/AndroidRuntime( 6927): Shutting down VM
+01-01 05:16:49.194 D/AndroidRuntime( 6956): Shutting down VM
+01-01 05:16:52.642 D/AndroidRuntime( 6991): Shutting down VM
+01-01 05:16:56.114 D/AndroidRuntime( 7022): Shutting down VM
+01-01 05:17:00.833 D/AndroidRuntime( 7059): Shutting down VM
+01-01 05:17:04.062 D/AndroidRuntime( 7089): Shutting down VM
+01-01 05:17:07.232 D/AndroidRuntime( 7115): Shutting down VM
+01-01 05:17:10.925 D/AndroidRuntime( 7146): Shutting down VM
+01-01 05:17:14.150 D/AndroidRuntime( 7184): Shutting down VM
+01-01 05:17:27.854 D/AndroidRuntime( 7265): Shutting down VM
+01-01 05:17:39.557 D/AndroidRuntime( 7315): Shutting down VM
+01-01 05:17:43.266 D/AndroidRuntime( 7348): Shutting down VM
+01-01 05:17:49.473 D/AndroidRuntime( 7502): Shutting down VM
+01-01 05:17:54.686 D/AndroidRuntime( 7611): Shutting down VM
+01-01 05:17:58.894 D/AndroidRuntime( 7650): Shutting down VM
+01-01 05:18:02.382 D/AndroidRuntime( 7680): Shutting down VM
+01-01 05:18:06.633 D/AndroidRuntime( 7726): Shutting down VM
+01-01 05:18:10.113 D/AndroidRuntime( 7752): Shutting down VM
+01-01 05:18:16.127 D/AndroidRuntime( 7791): Shutting down VM
+01-01 05:18:21.163 D/AndroidRuntime( 7821): Shutting down VM
+01-01 05:18:25.134 D/AndroidRuntime( 7849): Shutting down VM
+01-01 05:18:31.431 D/AndroidRuntime( 7890): Shutting down VM
+01-01 05:18:37.678 D/AndroidRuntime( 7935): Shutting down VM
+01-01 05:18:41.681 D/AndroidRuntime( 7962): Shutting down VM
+01-01 05:18:45.198 D/AndroidRuntime( 8009): Shutting down VM
+01-01 05:19:15.645 D/AndroidRuntime( 8191): Shutting down VM
+01-01 05:19:17.597 D/AndroidRuntime( 8213): Shutting down VM
+01-01 05:19:19.550 D/AndroidRuntime( 8233): Shutting down VM
+01-01 05:19:21.763 D/AndroidRuntime( 8261): Shutting down VM
+01-01 05:19:32.250 D/AndroidRuntime( 8331): Shutting down VM
+01-01 05:19:37.912 D/AndroidRuntime( 8364): Shutting down VM
+01-01 05:19:43.531 D/AndroidRuntime( 8397): Shutting down VM
+01-01 05:19:51.288 D/AndroidRuntime( 8472): Shutting down VM
+01-01 05:20:00.215 D/AndroidRuntime( 8512): Shutting down VM
+01-01 05:20:04.681 D/AndroidRuntime( 8541): Shutting down VM
+01-01 05:20:10.258 D/AndroidRuntime( 8568): Shutting down VM
+01-01 05:20:15.688 D/AndroidRuntime( 8599): Shutting down VM
+01-01 05:20:23.455 D/AndroidRuntime( 8657): Shutting down VM
