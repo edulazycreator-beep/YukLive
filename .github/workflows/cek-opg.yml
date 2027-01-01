@@ -18,6 +18,8 @@ jobs:
       - uses: android-actions/setup-android@v3
         with: { packages: platform-tools }
       - uses: gradle/actions/setup-gradle@v5
+      - run: |
+          ID=$(gh run list -b opg-designer -w "OPG Designer" -s success -L 1 --json databaseId -q '.[0].databaseId'); echo "APK dari run $ID"; gh run download $ID -D /tmp/unduh; mkdir -p /tmp/apk; find /tmp/unduh -name '*.apk' -exec cp {} /tmp/apk/ \;
       - run: gh run download 53082586864 -n OPhoneLive-release-107 -D /tmp/opl && ls -R /tmp/opl
       - env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -26,7 +28,7 @@ jobs:
           YUKLIVE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"; export YUKLIVE_KEYSTORE_PATH=$RUNNER_TEMP/release.jks; trap 'rm -f "$RUNNER_TEMP/release.jks"' EXIT
-          chmod +x ./gradlew && ./gradlew :designer:testDebugUnitTest :designer:assembleDebug :designer:assembleDebugAndroidTest :designer:assembleRelease --stacktrace > /tmp/build.log 2>&1 || { grep -E "^e: |error:|ERROR|went wrong|FAILED|Assert|R8|Missing" /tmp/build.log | head -40; exit 1; }
+          chmod +x ./gradlew && ./gradlew :designer:testDebugUnitTest :designer:assembleDebug :designer:assembleDebugAndroidTest --stacktrace > /tmp/build.log 2>&1 || { grep -E "^e: |error:|ERROR|went wrong|FAILED|Assert|R8|Missing" /tmp/build.log | head -40; exit 1; }
           grep -E "^w: " /tmp/build.log | sort -u | head -30 || true
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

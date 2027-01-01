@@ -76,7 +76,7 @@ Q='com.yuklive.app'
 putar(0); sh('am','start','-n',Q+'/.MainActivity'); time.sleep(14)
 for _ in range(3):
     if find('Wait') is not None: tap('Wait',6)
-shot('opl-beranda'); tap('Studio',8) or tap('Buka Studio',8)
-for nama in ('Nama miring.opg','Grafis 1.opg'):
-    tap('Tambah input',3); tap('TEMPLATE',2) or tap('Template',2); shot('opl-template'); tap('IMPOR .OPG',4) or tap('Impor .opg',4); shot('opl-pilih'); tap(nama,5); shot('opl-hasil')
-sh('input','keyevent','4')
+shot('opl-beranda'); tap('Studio',8)
+for i,nama in enumerate(('Nama miring.opg','Grafis 1.opg')):
+    tap('Add input',3); tap('Templates',2); shot('opl-template'); tap('Import .opg',5); shot('opl-pilih'); tap(nama,6); shot('opl-hasil')
+putar(1); shot('opl-datar')
