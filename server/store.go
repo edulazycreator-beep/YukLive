@@ -80,6 +80,7 @@ type Config struct {
 	Packs       []Pack         `json:"packs"`
 	Custom      *Custom        `json:"custom"`
 	Prices      map[int]Price  `json:"prices"`
+	Trial       *TrialSet      `json:"trial,omitempty"` // tidak ada = aturan bawaan
 }
 
 // Sale mencatat kode yang dibuat di halaman pengaturan. Kodenya hanya berlaku di HP itu; kunci rahasianya tidak pernah
@@ -127,6 +128,7 @@ type State struct {
 	Sales     []Sale              `json:"sales,omitempty"`
 	Vouchers  map[string]*Voucher `json:"vouchers,omitempty"`
 	Promos    map[string]*Promo   `json:"promos,omitempty"`
+	Trials    map[string]*Trial   `json:"trials,omitempty"` // uji coba PRO per ID HP
 	App       *App                `json:"app,omitempty"`
 	Site      *Site               `json:"site,omitempty"`
 	Downloads map[int]int         `json:"downloads,omitempty"` // unduhan APK per nomor versi
@@ -162,7 +164,7 @@ func defaults() State {
 			Prices: map[int]Price{planMonth: {Rupiah: 29_000, Usd: 1.99}, planYear: {Rupiah: 199_000, Usd: 12.99}, planLifetime: {Rupiah: 399_000, Usd: 24.99}},
 		},
 		Plans:   []PlanSet{{Plans: map[int]Quota{planMonth: {60, 120}, planYear: {60, 120}, planLifetime: {500, 600}}}},
-		Devices: map[string]*Device{}, Vouchers: map[string]*Voucher{}, Promos: map[string]*Promo{},
+		Devices: map[string]*Device{}, Vouchers: map[string]*Voucher{}, Promos: map[string]*Promo{}, Trials: map[string]*Trial{},
 	}
 }
 
@@ -191,6 +193,9 @@ func openStore(path string) (*Store, error) {
 	}
 	if st.s.Promos == nil {
 		st.s.Promos = map[string]*Promo{}
+	}
+	if st.s.Trials == nil {
+		st.s.Trials = map[string]*Trial{}
 	}
 	// Data dari versi yang belum mengenal harga dolar AS: dihitung dari rupiahnya, supaya tidak tampil US$0.
 	for id, p := range st.s.Config.Prices {
@@ -254,6 +259,9 @@ func (st *Store) config() Config {
 
 // quota: kenaikan langsung berlaku untuk semua, penurunan hanya untuk kode yang dibuat setelahnya.
 func (st *Store) quota(l License) Quota {
+	if t := st.s.Trials[l.Device]; l.Plan == planTrial && t != nil {
+		return Quota{Credits: t.Credits, Minutes: t.Minutes}
+	}
 	sets := st.s.Plans
 	q := sets[len(sets)-1].Plans[l.Plan]
 	for i, set := range sets {
@@ -430,7 +438,14 @@ func (st *Store) device(id string) *Device {
 }
 
 func (st *Store) usage(l License) (*Device, *Usage) {
-	d := st.device(l.Device)
+	var d *Device
+	if t := st.s.Trials[l.Device]; l.Plan == planTrial && t != nil { // tidak ikut tampil di daftar pembeli
+		if d = &t.Use; d.Codes == nil {
+			d.Codes = map[string]*Usage{}
+		}
+	} else {
+		d = st.device(l.Device)
+	}
 	u := d.Codes[l.ID]
 	if u == nil {
 		u = &Usage{Plan: l.Plan, Start: l.Start, Days: l.Days}

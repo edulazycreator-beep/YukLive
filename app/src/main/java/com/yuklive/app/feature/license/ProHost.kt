@@ -6,6 +6,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -30,6 +33,8 @@ fun ProHost(onOpenPlans: () -> Unit) {
         onPauseOrDispose { }
     }
     val asked by license.asked.collectAsStateWithLifecycle()
+    var started by remember { mutableStateOf(false) }
+    if (started) Started(license) { started = false }
     val f = asked ?: return
     AlertDialog(
         onDismissRequest = license::dismissAsk,
@@ -39,6 +44,10 @@ fun ProHost(onOpenPlans: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(f.description), style = YukType.Body, color = YukColors.TextPrimary)
                 Text(stringResource(R.string.pro_ask_body), style = YukType.BodySmall, color = YukColors.TextSecondary)
+                TrialOffer(license, onDone = {
+                    license.dismissAsk()
+                    started = true
+                })
             }
         },
         confirmButton = {
@@ -48,6 +57,18 @@ fun ProHost(onOpenPlans: () -> Unit) {
             }, height = 40.dp)
         },
         dismissButton = { PillButton(stringResource(R.string.pro_later), onClick = license::dismissAsk, variant = PillVariant.Secondary, height = 40.dp) },
+    )
+}
+
+/** Kabar setelah uji coba dimulai dari tawaran fitur. */
+@Composable
+private fun Started(license: LicenseManager, onDismiss: () -> Unit) {
+    val state by license.state.collectAsStateWithLifecycle()
+    AlertDialog(
+        onDismissRequest = onDismiss, shape = SharpShape, containerColor = YukColors.Surface, tonalElevation = 0.dp,
+        title = { Text(stringResource(R.string.redeem_done, planName(state)), style = YukType.Title) },
+        text = { Text(planDetail(state), style = YukType.Body, color = YukColors.TextPrimary) },
+        confirmButton = { PillButton(stringResource(R.string.action_close), onClick = onDismiss, height = 40.dp) },
     )
 }
 

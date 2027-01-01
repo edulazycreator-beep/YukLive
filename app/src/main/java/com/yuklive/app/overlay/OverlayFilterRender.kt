@@ -2,6 +2,7 @@ package com.yuklive.app.overlay
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.RectF
 import android.opengl.GLES20
 import android.opengl.GLUtils
 import android.os.SystemClock
@@ -79,6 +80,14 @@ class OverlayFilterRender(
     /** Diisi bila hasil untuk encoder boleh dipakai lagi untuk layar HP di frame yang sama. */
     var reuse: FrameMark.Reuse? = null
 
+    /** Watermark paket Gratis; null = tidak ada. Bukan bagian overlay, jadi tidak ikut bergeser saat scene berganti. */
+    @Volatile var watermark: Watermark? = null
+    private var stamped: Watermark? = null
+    private val stamp = IntArray(1)
+    private val stampAt = RectF()
+    private var stampSize = 0 to 0
+    private var stampProgram = 0
+
     private var sheet = Sheet()
     private var leaving = Sheet()
     private var mix: SceneMix? = null
@@ -86,6 +95,9 @@ class OverlayFilterRender(
     /** Gambar di GPU berasal dari sebelum jeda panjang: jangan ditampilkan sampai kiriman utuh yang baru tiba. */
     private var stale = true
     private var pass = false
+
+    /** Tidak ada overlay yang boleh digambar; yang ditempel hanya watermark. */
+    private var bare = true
 
     private val target = GlTarget()
     private var program = 0
@@ -126,7 +138,8 @@ class OverlayFilterRender(
             leaving.release()
         }
         if (stale) onNeedFrame()
-        pass = stale || sheet.empty && (mix == null || leaving.empty)
+        bare = stale || sheet.empty && (mix == null || leaving.empty)
+        pass = bare && watermark == null
         if (!pass) target.ensure(width, height)
     }
 
@@ -181,9 +194,9 @@ class OverlayFilterRender(
         val pos = GLES20.glGetAttribLocation(program, "aPosition")
         GLES20.glVertexAttribPointer(pos, 2, GLES20.GL_FLOAT, false, 8, quad)
         GLES20.glEnableVertexAttribArray(pos)
-        val m = mix
+        val m = if (bare) null else mix
         texture(2, "uOld", if (m == null) 0 else leaving.tex[0])
-        texture(1, "uNew", sheet.tex[0])
+        texture(1, "uNew", if (bare) 0 else sheet.tex[0])
         texture(0, "uVideo", previousTexId)
         val style = when (m?.style) {
             null, TransitionType.Cut -> 0f
@@ -195,8 +208,42 @@ class OverlayFilterRender(
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uAt"), if (m == null) 1f else if (style > 1.5f) ease(m.progress) else m.progress)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         GLES20.glDisableVertexAttribArray(pos)
+        watermark?.let(::stamp)
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         GlUtil.checkGlError("overlay end")
+    }
+
+    /** Tempelkan watermark di atas gambar yang sudah jadi. Hanya kotak kecilnya yang digambar. */
+    private fun stamp(w: Watermark) {
+        if (stamp[0] == 0 || stamped !== w || stampSize != width to height) {
+            if (stamp[0] == 0) GLES20.glGenTextures(1, stamp, 0)
+            stampAt.set(w.place(width.toFloat(), height.toFloat()))
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, stamp[0])
+            smoothTexture()
+            val b = w.bitmap(stampAt)
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0)
+            b.recycle()
+            stamped = w
+            stampSize = width to height
+        }
+        if (stampProgram == 0) stampProgram = GlUtil.createProgram(STAMP_VERTEX, STAMP_FRAGMENT)
+        GLES20.glUseProgram(stampProgram)
+        quad.position(0)
+        val pos = GLES20.glGetAttribLocation(stampProgram, "aPosition")
+        GLES20.glVertexAttribPointer(pos, 2, GLES20.GL_FLOAT, false, 8, quad)
+        GLES20.glEnableVertexAttribArray(pos)
+        GLES20.glUniform4f(
+            GLES20.glGetUniformLocation(stampProgram, "uBox"), stampAt.left / width, stampAt.top / height, stampAt.right / width, stampAt.bottom / height,
+        )
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(stampProgram, "uStamp"), 0)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, stamp[0])
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glDisableVertexAttribArray(pos)
     }
 
     private fun texture(unit: Int, name: String, id: Int) {
@@ -229,8 +276,14 @@ class OverlayFilterRender(
         clear[0] = 0
         if (program != 0) GLES20.glDeleteProgram(program)
         program = 0
+        if (stamp[0] != 0) GLES20.glDeleteTextures(1, stamp, 0)
+        stamp[0] = 0
+        stamped = null
+        if (stampProgram != 0) GLES20.glDeleteProgram(stampProgram)
+        stampProgram = 0
         mix = null
         pass = false
+        bare = true
         stale = true
         pending.getAndSet(null)?.release()
     }
@@ -242,6 +295,24 @@ class OverlayFilterRender(
 attribute vec2 aPosition;
 varying vec2 vUv;
 void main() { gl_Position = vec4(aPosition, 0.0, 1.0); vUv = aPosition * 0.5 + 0.5; }
+"""
+
+        /** uBox = kiri, atas, kanan, bawah; pecahan gambar dengan (0, 0) di kiri atas. */
+        const val STAMP_VERTEX = """
+attribute vec2 aPosition;
+uniform vec4 uBox;
+varying vec2 vUv;
+void main() {
+  vUv = vec2(aPosition.x * 0.5 + 0.5, 0.5 - aPosition.y * 0.5);
+  vec2 at = mix(uBox.xy, uBox.zw, vUv);
+  gl_Position = vec4(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0);
+}
+"""
+        const val STAMP_FRAGMENT = """
+precision mediump float;
+uniform sampler2D uStamp;
+varying vec2 vUv;
+void main() { gl_FragColor = texture2D(uStamp, vUv); }
 """
 
         /** Warna bitmap Android sudah dikalikan alpha-nya, jadi tinggal dijumlahkan; kalau dikalikan lagi, bagian tembus pandang jadi gelap. */

@@ -90,6 +90,7 @@ internal fun dateOf(day: Long): String = DateFormat.getDateInstance(DateFormat.L
 fun planName(s: LicenseState): String = when {
     !s.pro -> stringResource(Plan.Free.label)
     s.unnamed -> "PRO"
+    s.trial -> stringResource(R.string.plan_trial)
     s.promo && s.lastDay != null -> stringResource(R.string.plan_promo)
     else -> "PRO " + stringResource(s.plan.label)
 }
@@ -103,6 +104,7 @@ fun planDetail(s: LicenseState): String {
         last != null -> stringResource(R.string.license_until, dateOf(last))
         s.pro -> stringResource(R.string.license_forever)
         s.removed -> stringResource(R.string.license_removed)
+        s.trialEnded -> stringResource(R.string.trial_ended)
         s.ended != null -> stringResource(R.string.license_ended, stringResource(s.ended.label))
         else -> stringResource(R.string.license_free_desc)
     }
@@ -145,6 +147,7 @@ fun LicenseScreen(onBack: () -> Unit) {
                     }
                 }
                 if (state.open) StatusBanner(stringResource(R.string.license_open), YukColors.AccentSoft)
+                TrialOffer(license)
 
                 // ---------------- Pilih paket
                 if (!Edition.WEB) PlayPlans(license, state) else {

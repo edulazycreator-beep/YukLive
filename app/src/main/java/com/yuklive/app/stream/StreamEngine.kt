@@ -52,6 +52,7 @@ import com.yuklive.app.core.settings.VideoCodecOption
 import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.OverlayRepository
+import com.yuklive.app.overlay.Watermark
 import com.yuklive.app.overlay.Scene
 import com.yuklive.app.overlay.canSeePeople
 import com.yuklive.app.overlay.holding
@@ -287,6 +288,11 @@ class StreamEngine @Inject constructor(
         scope.launch { state.map { it.isActive || it.recording }.distinctUntilChanged().collect { license.busy = it } }
         // Lisensi baru aktif atau habis: input yang dikunci ikut muncul atau hilang.
         scope.launch { license.state.map { it.pro || it.open }.distinctUntilChanged().drop(1).collect { applyVideoLayout() } }
+        // Output 9:16 dan rekaman bersih hanya ada di PRO, jadi watermark cukup di jalur utama.
+        scope.launch {
+            combine(settingsRepo.settings, license.state) { s, l -> s.watermark.takeIf { l.marked } }.distinctUntilChanged()
+                .collect { c -> compositor.filter.watermark = c?.let { Watermark(context, it) } }
+        }
         scope.launch {
             var last: Boolean? = null
             allowed.collect { st ->

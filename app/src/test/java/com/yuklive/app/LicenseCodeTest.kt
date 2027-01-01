@@ -4,6 +4,7 @@ import com.yuklive.app.core.license.DeviceCode
 import com.yuklive.app.core.license.LicenseCode
 import com.yuklive.app.core.license.Plan
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -127,5 +128,21 @@ class LicenseCodeTest {
         val key = LicenseCode.publicKey(com.yuklive.app.core.license.LICENSE_PUBLIC_KEY)
         assertEquals("EC", key.algorithm)
         assertNull(LicenseCode.read(make(code()), key))
+    }
+
+    @Test fun `uji coba hanya ditawarkan kalau servernya menyebut`() {
+        assertEquals(7, com.yuklive.app.core.license.PriceList.trialOf("""{"prices":{},"trial":7}"""))
+        assertEquals(0, com.yuklive.app.core.license.PriceList.trialOf("""{"prices":{}}"""))
+        assertEquals(0, com.yuklive.app.core.license.PriceList.trialOf("""{"trial":900}"""))
+        assertEquals(0, com.yuklive.app.core.license.PriceList.trialOf("rusak"))
+    }
+
+    @Test fun `watermark hanya di paket Gratis`() {
+        val free = com.yuklive.app.core.license.LicenseState("OPL-0000-0000-0001")
+        assertTrue(free.marked)
+        assertFalse(free.copy(plan = Plan.Month, trial = true).marked)
+        assertFalse(free.copy(plan = Plan.Lifetime).marked)
+        assertFalse(free.copy(open = true).marked)
+        assertTrue(free.copy(trialEnded = true).marked)
     }
 }

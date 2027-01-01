@@ -34,6 +34,13 @@ object LicenseServer {
         return runCatching { answer(status, text) }.getOrDefault(Answer(0, 0, "server"))
     }
 
+    /** Uji coba PRO. [check] = hanya menanyakan yang sudah berjalan. @return null = server tidak bisa dihubungi. */
+    suspend fun trial(device: String, check: Boolean): Answer? {
+        if (!Edition.WEB) return null
+        val (status, text) = call("/v1/trial", JSONObject().put("device", device).put("check", check).toString()) ?: return null
+        return runCatching { answer(status, text) }.getOrDefault(Answer(0, 0, "server"))
+    }
+
     fun answer(status: Int, text: String): Answer {
         val o = JSONObject(text)
         if (status != 200) return Answer(0, 0, o.optJSONObject("error")?.optString("code")?.ifEmpty { null } ?: "server")

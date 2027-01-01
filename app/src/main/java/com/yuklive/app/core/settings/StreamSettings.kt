@@ -30,6 +30,9 @@ enum class SourceKind {
     Playlist,
 }
 
+/** Sudut gambar. */
+enum class Corner(val right: Boolean, val bottom: Boolean) { TopLeft(false, false), TopRight(true, false), BottomLeft(false, true), BottomRight(true, true) }
+
 data class StreamSettings(
     val resolution: Resolution = Resolution.FHD1080,
     val orientation: StreamOrientation = StreamOrientation.Landscape,
@@ -57,6 +60,8 @@ data class StreamSettings(
     val countdown: Boolean = true,
     /** Tampilkan garis safe area di Studio. */
     val safeArea: Boolean = false,
+    /** Sudut watermark di paket Gratis. */
+    val watermark: Corner = Corner.TopRight,
     /** Video stinger (content URI) & titik ganti scene (ms). */
     val stingerUri: String = "",
     val stingerPointMs: Int = 600,

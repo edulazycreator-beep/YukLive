@@ -114,7 +114,7 @@ internal fun LicenseRow(onOpen: () -> Unit) {
         Spacer(Modifier.width(Dimens.S2))
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.license_row, planName(state)), style = YukType.TitleSmall, color = YukColors.TextPrimary)
-            Text(if (state.pro || state.ended != null) planDetail(state) else stringResource(R.string.license_row_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+            Text(if (state.pro || state.ended != null || state.trialEnded) planDetail(state) else stringResource(R.string.license_row_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
         }
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = YukColors.TextSecondary)
     }

@@ -45,9 +45,21 @@ data class LicenseState(
     val unnamed: Boolean = false,
     /** Selamanya sudah dibeli, tapi langganan lamanya masih ditagih. */
     val doubled: Boolean = false,
+    /** PRO dari uji coba; [plan] hanya menandai bahwa PRO aktif. */
+    val trial: Boolean = false,
+    /** Uji cobanya sudah habis. */
+    val trialEnded: Boolean = false,
+    /** HP ini belum pernah memakai PRO, sejauh yang diketahui aplikasi. Yang memutuskan tetap server. */
+    val canTry: Boolean = false,
 ) {
     val pro: Boolean get() = plan != Plan.Free
+
+    /** Siaran dan rekamannya memakai watermark. */
+    val marked: Boolean get() = !pro && !open
 }
+
+/** Jawaban saat uji coba PRO dimulai. */
+enum class TrialResult { Done, Used, Full, Off, Blocked, Wait, Offline, Server }
 
 enum class RedeemResult { Done, NotCode, OtherPhone, Ended, NotOpenYet, Used, Blocked, Forever, Offline, Server, NotPromo, PromoOver, PromoFull, PromoUsed, Wait }
 
@@ -130,7 +142,7 @@ class LicenseManager @Inject constructor(@ApplicationContext private val context
             if (now) shop.refresh()
             return
         }
-        val message = prefs.getString("code", null) ?: return
+        val message = prefs.getString("code", null) ?: return verifyTrial(now)
         if (busy || prefs.getString("bound", null) == null) return
         val last = prefs.getLong("checked", 0L)
         val time = System.currentTimeMillis()
@@ -155,11 +167,55 @@ class LicenseManager @Inject constructor(@ApplicationContext private val context
         }
     }
 
+    /** Uji coba yang berjalan ditanyakan lagi ke server, paling sering dua kali sehari. */
+    private fun verifyTrial(now: Boolean) {
+        if (busy || !_state.value.trial) return
+        val time = System.currentTimeMillis()
+        if (!now && time - prefs.getLong("trialChecked", 0L) in 0 until CHECK_EVERY_MS) return
+        scope.launch {
+            val a = LicenseServer.trial(device, check = true) ?: return@launch
+            val edit = prefs.edit().putLong("trialChecked", time)
+            when (a.problem) {
+                null -> edit.putString("trial", bound(a))
+                // Habis, diblokir, atau tidak pernah tercatat di server.
+                "ended", "blocked", "license" -> edit.putString("trial", "$device|${a.start}|0")
+                else -> return@launch
+            }
+            edit.apply()
+            if (!busy) _state.value = read()
+        }
+    }
+
+    /** Mulai uji coba PRO. Satu HP hanya sekali; setelah aplikasi dipasang ulang, sisa harinya kembali. */
+    suspend fun startTrial(): TrialResult {
+        if (_state.value.pro) return TrialResult.Done
+        val a = gate.withLock { LicenseServer.trial(device, check = false) } ?: return TrialResult.Offline
+        when (a.problem) {
+            null -> {
+                // Jam HP yang tertinggal tidak memperpanjang uji cobanya.
+                prefs.edit().putString("trial", bound(a)).putLong("trialChecked", System.currentTimeMillis()).putLong("seen", maxOf(prefs.getLong("seen", 0L), a.start)).apply()
+                _state.value = read()
+                return if (_state.value.pro) TrialResult.Done else TrialResult.Used
+            }
+            "trialUsed", "ended" -> {
+                prefs.edit().putBoolean("tried", true).apply()
+                _state.value = read()
+                return TrialResult.Used
+            }
+            "trialFull" -> return TrialResult.Full
+            "trialOff" -> return TrialResult.Off
+            "blocked" -> return TrialResult.Blocked
+            "wait" -> return TrialResult.Wait
+            else -> return TrialResult.Server
+        }
+    }
+
     private fun bound(a: LicenseServer.Answer) = "$device|${a.start}|${a.days}"
 
     /** Kode lisensi yang sedang berlaku, tanpa isi pesan di sekitarnya; null = paket Gratis. */
     fun code(): String? =
         if (!Edition.WEB) OwnedNote.read(prefs.getString("play", null), System.currentTimeMillis())?.pass
+        else if (_state.value.trial) TRIAL_CODE
         else if (_state.value.pro) prefs.getString("code", null)?.let(LicenseCode::find)?.let { "${LicenseCode.PREFIX}-$it" } else null
 
     /** @param message kode, atau seluruh isi pesan yang memuat kodenya. */
@@ -214,7 +270,7 @@ class LicenseManager @Inject constructor(@ApplicationContext private val context
         val message = a.code ?: return RedeemResult.Server
         if (LicenseCode.read(message, k)?.voucher != true) return RedeemResult.Server
         // Ditukarkan lagi setelah membeli lisensi yang lebih lama: yang dibeli tidak boleh tertimpa.
-        if (now.lastDay != null && a.days != 0 && prefs.getString("code", null) != message && a.start + a.days <= now.lastDay + 1) return RedeemResult.PromoUsed
+        if (now.lastDay != null && !now.trial && a.days != 0 && prefs.getString("code", null) != message && a.start + a.days <= now.lastDay + 1) return RedeemResult.PromoUsed
         prefs.edit().putString("code", message).remove("removed").putBoolean("promo", true)
             .putString("bound", bound(a)).putLong("checked", System.currentTimeMillis()).apply()
         _state.value = read()
@@ -226,10 +282,18 @@ class LicenseManager @Inject constructor(@ApplicationContext private val context
             val o = OwnedNote.read(prefs.getString("play", null), System.currentTimeMillis()) ?: return LicenseState(device)
             return LicenseState(device, o.plan ?: Plan.Month, store = true, renews = o.renews, unnamed = o.plan == null, doubled = o.doubled)
         }
-        val free = LicenseState(device, open = key == null, removed = prefs.getBoolean("removed", false))
+        val tried = prefs.getString("trial", null)?.split('|')?.takeIf { it.size == 3 && it[0] == device }
+        val fresh = tried == null && !prefs.getBoolean("tried", false) && prefs.getString("code", null) == null && !prefs.getBoolean("removed", false)
+        val trialEnd = tried?.let { (it[1].toLongOrNull() ?: 0L) + (it[2].toIntOrNull() ?: 0) }
+        val none = LicenseState(device, open = key == null, removed = prefs.getBoolean("removed", false), canTry = fresh && key != null)
+        val free = when {
+            trialEnd == null -> none
+            trialEnd > today() -> none.copy(plan = Plan.Month, lastDay = trialEnd - 1, trial = true, removed = false)
+            else -> none.copy(trialEnded = true)
+        }
         val code = prefs.getString("code", null)?.let { m -> key?.let { LicenseCode.read(m, it) } }?.let(::mine) ?: return free
         val end = code.endDay
-        return if (end != null && end <= today()) free.copy(ended = code.plan) else free.copy(plan = code.plan, lastDay = end?.minus(1), promo = prefs.getBoolean("promo", false))
+        return if (end != null && end <= today()) none.copy(ended = code.plan) else none.copy(plan = code.plan, lastDay = end?.minus(1), promo = prefs.getBoolean("promo", false))
     }
 
     /** Kode dengan masa berlakunya di HP ini; null = bukan untuk HP ini. */
@@ -280,5 +344,8 @@ class LicenseManager @Inject constructor(@ApplicationContext private val context
 
     private companion object {
         const val CHECK_EVERY_MS = 12 * 3_600_000L
+
+        /** Pengganti kode lisensi selama uji coba; server mencocokkan ID HP-nya. */
+        const val TRIAL_CODE = "TRY1"
     }
 }

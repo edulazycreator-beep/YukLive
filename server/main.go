@@ -28,6 +28,7 @@ func (s *Server) routes() http.Handler {
 	m.HandleFunc("GET /v1/prices", s.prices)
 	m.HandleFunc("POST /v1/redeem", s.redeem)
 	m.HandleFunc("POST /v1/promo", s.promo)
+	m.HandleFunc("POST /v1/trial", s.trial)
 	m.HandleFunc("GET /v1/app", s.app)
 	m.HandleFunc("GET /v1/live", s.live)
 	m.HandleFunc("GET /unduh", s.downloads)

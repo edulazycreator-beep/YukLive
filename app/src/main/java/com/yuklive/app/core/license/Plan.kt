@@ -28,6 +28,8 @@ enum class Plan(val id: Int, val days: Int, val label: Int) {
 
 /** Fitur yang memerlukan lisensi. Semua yang lain terbuka di paket Gratis. */
 enum class ProFeature(val label: Int, val description: Int) {
+    /** Siaran dan rekaman tanpa watermark OPhoneLive. */
+    NoWatermark(R.string.pro_mark, R.string.pro_mark_desc),
     /** Live ke beberapa platform pada saat yang sama. */
     Multi(R.string.pro_multi, R.string.pro_multi_desc),
     Both(R.string.pro_both, R.string.pro_both_desc),

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -52,6 +53,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -80,6 +82,7 @@ import com.yuklive.app.feature.project.rememberProjectFiles
 import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.Scene
+import com.yuklive.app.overlay.Watermark
 import com.yuklive.app.overlay.usbSlot
 import com.yuklive.app.stream.SessionSummary
 import com.yuklive.app.stream.RelayState
@@ -143,6 +146,7 @@ private fun StudioContent(
     val vm: StudioViewModel = hiltViewModel()
     val scenes: SceneEditorViewModel = hiltViewModel()
     val license = LocalLicense.current
+    val appContext = LocalContext.current.applicationContext
 
     val engine by vm.engineState.collectAsStateWithLifecycle()
     // Level suara, statistik, dan zoom kamera berubah berkali-kali per detik: dibaca di bagian yang
@@ -485,8 +489,10 @@ private fun StudioContent(
     val onAddInput: (String?) -> Unit = { target -> sheet = if (target == null) Sheet.AddOverlay else Sheet.PickInput(target) }
 
     // ------------------------------------------------------------ Panel
+    val plan by license.state.collectAsStateWithLifecycle()
+    val watermark = remember(plan.marked, engine.settings.watermark) { if (plan.marked) Watermark(appContext, engine.settings.watermark) else null }
     val stage: @Composable (Modifier, Boolean) -> Unit = { m, landscape ->
-        Box(m) {
+        CompositionLocalProvider(LocalWatermark provides watermark) { Box(m) {
           if (!stageReady) {
             Box(Modifier.fillMaxSize().background(YukColors.Black))
           } else if (multiview) {
@@ -562,7 +568,7 @@ private fun StudioContent(
                     modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(0.5f),
                 )
             }
-        }
+        } }
     }
     val scenesPanel: @Composable (Modifier) -> Unit = { m ->
         ScenesPanel(

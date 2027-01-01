@@ -51,6 +51,7 @@ import com.yuklive.app.core.device.EncoderSupport
 import com.yuklive.app.core.diagnostics.CrashReporter
 import com.yuklive.app.core.license.LicenseManager
 import com.yuklive.app.core.license.ProFeature
+import com.yuklive.app.core.settings.Corner
 import com.yuklive.app.core.settings.Resolution
 import com.yuklive.app.core.settings.SettingsRepository
 import com.yuklive.app.core.settings.StreamOrientation
@@ -376,6 +377,22 @@ fun SettingsScreen(
                     stringResource(R.string.settings_hotkeys), s.hotkeys, { on -> viewModel.update { it.copy(hotkeys = on) } },
                     subtitle = stringResource(R.string.settings_hotkeys_hint),
                 )
+            }
+
+            // ---------------- Watermark, hanya di paket Gratis
+            val plan by license.state.collectAsStateWithLifecycle()
+            if (plan.marked) {
+                SettingsSection(stringResource(R.string.settings_section_watermark))
+                SettingsCard {
+                    Column(Modifier.padding(horizontal = Dimens.S2, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
+                        Text(stringResource(R.string.watermark_note), style = YukType.BodySmall, color = YukColors.TextSecondary)
+                        ScrollPills(
+                            listOf(R.string.corner_top_left, R.string.corner_top_right, R.string.corner_bottom_left, R.string.corner_bottom_right).map { stringResource(it) },
+                            s.watermark.ordinal, { i -> viewModel.update { it.copy(watermark = Corner.entries[i]) } },
+                        )
+                        PillButton(stringResource(R.string.watermark_remove), onClick = { license.need(ProFeature.NoWatermark) {} }, variant = PillVariant.Secondary, height = 36.dp)
+                    }
+                }
             }
 
             // ---------------- Peringatan

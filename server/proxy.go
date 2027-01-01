@@ -72,6 +72,10 @@ func (s *Server) license(w http.ResponseWriter, r *http.Request) (License, bool)
 		l, err := s.playLicense(r.Context(), code, caller(r))
 		return l, s.accepted(w, err)
 	}
+	if code == trialCode {
+		l, err := s.st.tried(r.Header.Get("X-OPL-Device"))
+		return l, s.accepted(w, err)
+	}
 	l, err := s.st.check(code, r.Header.Get("X-OPL-Device"))
 	return l, s.accepted(w, err)
 }
@@ -147,7 +151,12 @@ func (s *Server) redeem(w http.ResponseWriter, r *http.Request) {
 
 // prices terbuka untuk siapa saja: sama dengan yang tampil di layar Lisensi.
 func (s *Server) prices(w http.ResponseWriter, _ *http.Request) {
-	reply(w, 200, map[string]any{"prices": s.st.config().Prices})
+	c := s.st.config()
+	trial := 0 // lama uji coba PRO dalam hari; 0 = tidak ditawarkan
+	if t := c.trial(); t.On {
+		trial = t.Days
+	}
+	reply(w, 200, map[string]any{"prices": c.Prices, "trial": trial})
 }
 
 // ---------------------------------------------------------------- AI teks

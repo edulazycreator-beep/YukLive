@@ -8,7 +8,7 @@
 | JSZip 3.10.2 | Membaca file PowerPoint | MIT (`JSZip-MIT.md`) | https://github.com/Stuk/jszip |
 | Apache ECharts 6.1.0, ZRender 6.1.0 | Grafik di slide | Apache 2.0 (`ECharts-NOTICE.txt`), BSD 3-Clause (`ZRender-BSD-3-Clause.txt`) | https://github.com/apache/echarts |
 | Carlito, Liberation Sans, Liberation Serif | Pengganti font Office di slide | OFL 1.1 (`Carlito-OFL.txt`, `Liberation-OFL.txt`) | https://github.com/googlefonts/carlito, https://github.com/liberationfonts/liberation-fonts |
-| Host Grotesk, Poppins, Montserrat, Bebas Neue, Anton | Tampilan aplikasi dan overlay | OFL 1.1 | berkas `*-OFL.txt` |
+| Host Grotesk, Poppins, Montserrat, Bebas Neue, Anton, Playfair Display, Cinzel, Great Vibes | Tampilan aplikasi dan overlay | OFL 1.1 | berkas `*-OFL.txt` |
 | RNNoise 0.1.1 | Peredam bising | BSD 3-Clause (`RNNoise.txt`) | https://github.com/xiph/rnnoise |
 | librtmp, LibRtmp-Client-for-Android | Input RTMP (`cpp/rtmp`, dibangun sendiri) | LGPL 2.1 dan Apache 2.0 (`librtmp-NOTICE.txt`, `LibRtmp-Client-Apache-2.0.txt`) | https://github.com/ant-media/LibRtmp-Client-for-Android |
 | Pustaka NDI® (`libndi.so`, dibawa Devolay) | Input NDI | ketentuan Vizrt NDI AB | https://ndi.video |

@@ -32,6 +32,9 @@ class PriceList @Inject constructor(@ApplicationContext context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _prices = MutableStateFlow(prefs.getString(KEY, null)?.let(::parse))
     val prices: StateFlow<Map<Plan, Price>?> = _prices.asStateFlow()
+    private val _trial = MutableStateFlow(prefs.getString(KEY, null)?.let(::trialOf) ?: 0)
+    /** Lama uji coba PRO yang ditawarkan server (hari); 0 = tidak ada. */
+    val trial: StateFlow<Int> = _trial.asStateFlow()
     @Volatile private var asking = false
 
     private val _failed = MutableStateFlow(false)
@@ -49,6 +52,7 @@ class PriceList @Inject constructor(@ApplicationContext context: Context) {
                 if (fresh == null) return@launch
                 prefs.edit().putString(KEY, body).apply()
                 _prices.value = fresh
+                _trial.value = trialOf(body)
             } finally {
                 asking = false
             }
@@ -70,6 +74,9 @@ class PriceList @Inject constructor(@ApplicationContext context: Context) {
 
     companion object {
         private const val KEY = "last"
+
+        /** Server lama tidak menyebutnya: uji cobanya tidak ditawarkan. */
+        fun trialOf(body: String): Int = runCatching { JSONObject(body).optInt("trial").takeIf { it in 1..30 } }.getOrNull() ?: 0
 
         /** @return null kalau ada harga yang kurang atau tidak masuk akal; semuanya diabaikan, bukan sebagian. */
         fun parse(body: String): Map<Plan, Price>? = runCatching {

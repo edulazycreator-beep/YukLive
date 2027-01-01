@@ -147,6 +147,8 @@ func (s *Server) state(w http.ResponseWriter, _ *http.Request) {
 	app := s.st.s.App
 	site := s.st.s.Site
 	downloads, now, pro := s.st.downloads(), 0, s.st.everPro()
+	tried, trying := s.st.trials()
+	trial := c.trial()
 	if app != nil {
 		now = s.st.s.Downloads[app.Code]
 	}
@@ -195,7 +197,7 @@ func (s *Server) state(w http.ResponseWriter, _ *http.Request) {
 	}
 	live := len(s.talking)
 	s.mu.Unlock()
-	reply(w, 200, map[string]any{"config": c, "plans": last, "hasAiKey": hasAi, "hasElevenKey": hasEleven, "playMail": playMail, "buyers": list, "problems": problems, "live": live, "today": today, "sales": sales, "vouchers": vouchers, "promos": promos, "app": app, "site": site, "downloads": downloads, "downloadsNow": now, "pro": pro})
+	reply(w, 200, map[string]any{"config": c, "plans": last, "hasAiKey": hasAi, "hasElevenKey": hasEleven, "playMail": playMail, "buyers": list, "problems": problems, "live": live, "today": today, "sales": sales, "vouchers": vouchers, "promos": promos, "app": app, "site": site, "downloads": downloads, "downloadsNow": now, "pro": pro, "trial": trial, "tried": tried, "trying": trying})
 }
 
 func goodURL(v string, secure bool) bool {
@@ -210,6 +212,7 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request) {
 		Packs       *[]Pack        `json:"packs"`
 		Prices      map[int]Price  `json:"prices"`
 		Custom      *Custom        `json:"custom"`
+		Trial       *TrialSet      `json:"trial"`
 		PublicKey   *string        `json:"publicKey"`
 		AiBase      *string        `json:"aiBase"`
 		AiModel     *string        `json:"aiModel"`
@@ -256,6 +259,10 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request) {
 	if c := in.Custom; c != nil && (c.CreditRupiah < 0 || c.CreditRupiah > 10_000_000 || c.HourRupiah < 0 || c.HourRupiah > 10_000_000 ||
 		c.CreditUsd < 0 || c.CreditUsd > 10_000 || c.HourUsd < 0 || c.HourUsd > 10_000) {
 		bad("Harga jumlah bebas harus Rp0 sampai Rp10.000.000 dan US$0 sampai US$10.000.")
+		return
+	}
+	if t := in.Trial; t != nil && (t.Days < 1 || t.Days > 30 || t.Credits < 0 || t.Credits > 1_000 || t.Minutes < 0 || t.Minutes > 600 || t.PerDay < 1 || t.PerDay > 10_000) {
+		bad("Uji coba: 1 sampai 30 hari, kredit sampai 1.000, subtitle sampai 600 menit, dan 1 sampai 10.000 HP per hari.")
 		return
 	}
 	if in.AiBase != nil && !goodURL(strings.TrimSpace(*in.AiBase), s.secure) {
@@ -306,6 +313,9 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Custom != nil {
 		next.Custom = in.Custom
+	}
+	if in.Trial != nil {
+		next.Trial = in.Trial
 	}
 	s.st.s.Config, s.st.key = next, key
 	if in.Plans != nil {

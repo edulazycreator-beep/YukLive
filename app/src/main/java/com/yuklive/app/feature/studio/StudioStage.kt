@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,8 +58,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -67,14 +71,17 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.withClip
 import androidx.core.graphics.withTranslation
 import com.yuklive.app.R
+import com.yuklive.app.core.license.ProFeature
 import com.yuklive.app.core.settings.SourceKind
 import com.yuklive.app.core.settings.TransitionType
 import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.OverlayLayer
 import com.yuklive.app.overlay.OverlayRenderer
 import com.yuklive.app.overlay.Scene
+import com.yuklive.app.overlay.Watermark
 import com.yuklive.app.overlay.isBox
 import com.yuklive.app.overlay.isSound
+import com.yuklive.app.feature.license.LocalLicense
 import com.yuklive.app.stream.gl.SceneMix
 import com.yuklive.app.stream.gl.ease
 import com.yuklive.app.stream.ProgramView
@@ -91,6 +98,25 @@ import kotlinx.coroutines.delay
 internal fun fit(maxW: Dp, maxH: Dp, ratio: Float): Pair<Dp, Dp> {
     val wByH = maxH * ratio
     return if (wByH <= maxW) wByH to maxH else maxW to (maxW / ratio)
+}
+
+/** Watermark paket Gratis untuk panggung Program; null = tidak ada. */
+val LocalWatermark = compositionLocalOf<Watermark?> { null }
+
+/** Watermark di tempat yang sama dengan di siaran. Disentuh = cara menghapusnya. */
+@Composable
+private fun WatermarkSpot(w: Dp, h: Dp) {
+    val mark = LocalWatermark.current ?: return
+    val license = LocalLicense.current
+    val density = LocalDensity.current
+    val at = with(density) { mark.place(w.toPx(), h.toPx()) }
+    val hint = stringResource(R.string.watermark_remove)
+    Canvas(
+        Modifier.offset { IntOffset(at.left.roundToInt(), at.top.roundToInt()) }
+            .size(with(density) { at.width().toDp() }, with(density) { at.height().toDp() })
+            .clickable(onClickLabel = hint, role = Role.Button) { license.need(ProFeature.NoWatermark) {} }
+            .semantics { contentDescription = hint },
+    ) { drawIntoCanvas { mark.draw(it.nativeCanvas, RectF(0f, 0f, size.width, size.height)) } }
 }
 
 /** Aksi edit di panggung (kotak merah ala OBS). */
@@ -598,6 +624,7 @@ internal fun ProgramPanel(
                     drawGuides(editor)
                 }
             }
+            WatermarkSpot(w, h)
             if (onAddInput != null) AddInputButtons(scene, w, h, onAddInput)
             if (editable) StageLock(scene, selectedKey, renderer, editor, w, h)
             if (label != null) PanelLabel(label, live = isLive, modifier = Modifier.align(Alignment.TopStart))

@@ -45,6 +45,7 @@ class SettingsRepository @Inject constructor(
         val YoutubeKey = stringPreferencesKey("youtube_key_v2")
         val Countdown = booleanPreferencesKey("countdown")
         val SafeArea = booleanPreferencesKey("safe_area")
+        val WatermarkAt = stringPreferencesKey("watermark_corner")
         val Stinger = stringPreferencesKey("stinger")
         val StingerPoint = intPreferencesKey("stinger_point")
         val DualOutput = booleanPreferencesKey("dual_output")
@@ -97,6 +98,7 @@ class SettingsRepository @Inject constructor(
             }
             prefs[Keys.Countdown] = next.countdown
             prefs[Keys.SafeArea] = next.safeArea
+            prefs[Keys.WatermarkAt] = next.watermark.name
             prefs[Keys.Stinger] = next.stingerUri
             prefs[Keys.StingerPoint] = next.stingerPointMs
             prefs[Keys.DualOutput] = next.dualOutput
@@ -151,6 +153,7 @@ class SettingsRepository @Inject constructor(
             youtubeApiKey = youtubeKey(this),
             countdown = this[Keys.Countdown] ?: d.countdown,
             safeArea = this[Keys.SafeArea] ?: d.safeArea,
+            watermark = enumOr(this[Keys.WatermarkAt], d.watermark),
             stingerUri = this[Keys.Stinger] ?: d.stingerUri,
             stingerPointMs = this[Keys.StingerPoint] ?: d.stingerPointMs,
             dualOutput = this[Keys.DualOutput] ?: d.dualOutput,
