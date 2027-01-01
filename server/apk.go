@@ -240,6 +240,9 @@ func (s *Server) app(w http.ResponseWriter, _ *http.Request) {
 	reply(w, 200, map[string]any{"code": a.Code, "name": a.Name, "size": a.Size, "notes": a.Notes})
 }
 
+// release adalah sebutan versinya di website, mis. tombol "Unduh APK V3". Ganti keduanya bersamaan.
+const release = "V3"
+
 func (s *Server) apk(w http.ResponseWriter, r *http.Request) {
 	a := s.st.app()
 	if a == nil {
@@ -255,7 +258,7 @@ func (s *Server) apk(w http.ResponseWriter, r *http.Request) {
 	defer f.Close()
 	h := w.Header()
 	h.Set("Content-Type", "application/vnd.android.package-archive")
-	h.Set("Content-Disposition", fmt.Sprintf(`attachment; filename="OPhoneLive-%d.apk"`, a.Code))
+	h.Set("Content-Disposition", `attachment; filename="OPhoneLive-`+release+`.apk"`)
 	h.Set("Cache-Control", "no-cache")
 	h.Set("ETag", `"`+a.Sha[:16]+`"`) // unduhan yang terputus bisa dilanjutkan
 	h.Set("X-Content-Type-Options", "nosniff")

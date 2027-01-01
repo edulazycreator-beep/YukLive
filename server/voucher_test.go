@@ -270,6 +270,9 @@ func TestPembaruanAplikasi(t *testing.T) {
 	if n, s := get("/unduh/OPhoneLive.apk"); n != 200 || s != string(first) {
 		t.Fatal(n, len(s))
 	}
+	if a, err := http.Get(g.srv.URL + "/unduh/OPhoneLive.apk"); err != nil || a.Header.Get("Content-Disposition") != `attachment; filename="OPhoneLive-V3.apk"` {
+		t.Fatal(err, a)
+	}
 	if n, s := get("/unduh/OPhoneLive.apk", "Range", "bytes=10-"); n != 206 || s != string(first[10:]) {
 		t.Fatal(n, len(s))
 	}
