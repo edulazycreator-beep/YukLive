@@ -183,6 +183,10 @@ func (s *Server) hosts(next http.Handler) http.Handler {
 		if d := s.st.site().Domain; d != "" {
 			switch host {
 			case d:
+				if p := strings.TrimSuffix(r.URL.Path, "/"); p == "/unduh" {
+					http.Redirect(w, r, "/#unduh", 302)
+					return
+				}
 				s.website(w, r, r.URL.Path)
 				return
 			case "www." + d:
@@ -198,7 +202,7 @@ func (s *Server) hosts(next http.Handler) http.Handler {
 // halaman pengaturan yang domainnya sama.
 func (s *Server) preview(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
-	h.Set("Content-Security-Policy", "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms")
+	h.Set("Content-Security-Policy", "sandbox allow-scripts allow-downloads allow-popups allow-popups-to-escape-sandbox allow-forms")
 	h.Set("Access-Control-Allow-Origin", "*") // huruf dan modul diminta tanpa asal
 	h.Set("X-Robots-Tag", "noindex")
 	s.website(w, r, strings.TrimPrefix(r.URL.Path, "/pratinjau"))

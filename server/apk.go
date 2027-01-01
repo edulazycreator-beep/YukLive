@@ -178,7 +178,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	next := &App{Code: code, Name: name, Size: size, Sha: hex.EncodeToString(hash.Sum(nil)), At: s.st.now()}
 	if old != nil && old.Code == code {
-		next.Notes = old.Notes
+		next.Notes, next.NotesEn = old.Notes, old.NotesEn
 	}
 	s.st.s.App = next
 	if err := s.st.save(); err != nil {
@@ -194,7 +194,8 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) notes(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Notes string `json:"notes"`
+		Notes   string  `json:"notes"`
+		NotesEn *string `json:"notesEn"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in) != nil {
 		fail(w, 400, "request", "Isiannya tidak terbaca.")
@@ -206,9 +207,15 @@ func (s *Server) notes(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "apk", "Unggah APK-nya dulu.")
 		return
 	}
-	n := []rune(strings.TrimSpace(in.Notes))
+	trim := func(text string) string {
+		n := []rune(strings.TrimSpace(text))
+		return string(n[:min(len(n), 2000)])
+	}
 	next := *s.st.s.App
-	next.Notes = string(n[:min(len(n), 2000)])
+	next.Notes = trim(in.Notes)
+	if in.NotesEn != nil {
+		next.NotesEn = trim(*in.NotesEn)
+	}
 	s.st.s.App = &next
 	if err := s.st.save(); err != nil {
 		fail(w, 500, "server", "Server tidak bisa menyimpan data.")
@@ -266,8 +273,14 @@ var months = []string{"Januari", "Februari", "Maret", "April", "Mei", "Juni", "J
 
 var downloadView = template.Must(template.New("unduh").Parse(downloadPage))
 
-func (s *Server) downloads(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) downloads(w http.ResponseWriter, r *http.Request) {
 	a := s.st.app()
+	// Kalau websitenya sudah terpasang, unduhannya ada di sana. Alamat lama ini tetap dibuka oleh tombol Cek pembaruan.
+	if site := s.st.site(); a != nil && site.Domain != "" && site.Dir != "" {
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, "https://"+site.Domain+"/#unduh", 302)
+		return
+	}
 	view := map[string]any{}
 	if a != nil {
 		t := a.At.In(zone)

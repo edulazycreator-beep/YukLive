@@ -23,10 +23,12 @@ type livePromo struct {
 }
 
 type liveApp struct {
-	Code int    `json:"code"`
-	Name string `json:"name"`
-	Size int64  `json:"size"`
-	At   int64  `json:"at"`
+	Code    int    `json:"code"`
+	Name    string `json:"name"`
+	Size    int64  `json:"size"`
+	At      int64  `json:"at"`
+	Notes   string `json:"notes,omitempty"`
+	NotesEn string `json:"notesEn,omitempty"`
 }
 
 type liveData struct {
@@ -46,7 +48,7 @@ func (st *Store) live() liveData {
 		d.Prices[id] = p
 	}
 	if a := st.s.App; a != nil {
-		d.App = &liveApp{a.Code, a.Name, a.Size, a.At.Unix()}
+		d.App = &liveApp{a.Code, a.Name, a.Size, a.At.Unix(), a.Notes, a.NotesEn}
 	}
 	if st.s.WebPromo == nil {
 		return d

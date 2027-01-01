@@ -109,14 +109,15 @@ type Voucher struct {
 	Promo  string    `json:"promo,omitempty"` // dibagikan lewat kode promo ini
 }
 
-// App adalah APK yang ditawarkan di halaman unduh dan tombol Cek pembaruan.
+// App adalah APK yang ditawarkan di website dan tombol Cek pembaruan.
 type App struct {
-	Code  int       `json:"code"`
-	Name  string    `json:"name"`
-	Size  int64     `json:"size"`
-	Sha   string    `json:"sha"`
-	Notes string    `json:"notes"`
-	At    time.Time `json:"at"`
+	Code    int       `json:"code"`
+	Name    string    `json:"name"`
+	Size    int64     `json:"size"`
+	Sha     string    `json:"sha"`
+	Notes   string    `json:"notes"`
+	NotesEn string    `json:"notesEn,omitempty"` // untuk website bahasa Inggris
+	At      time.Time `json:"at"`
 }
 
 type State struct {

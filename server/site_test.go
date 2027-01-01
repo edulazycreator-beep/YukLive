@@ -123,6 +123,20 @@ func TestWebsite(t *testing.T) {
 	if r := ask("ai.contoh.id", "/pratinjau/privasi.html"); r.StatusCode != 200 || !strings.HasPrefix(r.Header.Get("Content-Security-Policy"), "sandbox") || strings.Contains(r.Header.Get("Content-Security-Policy"), "same-origin") {
 		t.Fatal(r.StatusCode, r.Header)
 	}
+	// Halaman unduh yang lama mengarah ke website; APK-nya sendiri tetap diberikan langsung.
+	if r := ask("ai.contoh.id", "/unduh"); r.StatusCode != 200 {
+		t.Fatal("belum ada APK, tetapi sudah dialihkan", r.StatusCode)
+	}
+	g.st.s.App = &App{Code: 111, Name: "0.2.0", Size: 5, Notes: "- satu", NotesEn: "- one"}
+	if r := ask("ai.contoh.id", "/unduh"); r.StatusCode != 302 || r.Header.Get("Location") != "https://contoh.id/#unduh" {
+		t.Fatal(r.StatusCode, r.Header)
+	}
+	if r := ask("contoh.id", "/unduh"); r.StatusCode != 302 || r.Header.Get("Location") != "/#unduh" {
+		t.Fatal(r.StatusCode, r.Header)
+	}
+	if s := text(ask("ai.contoh.id", "/v1/live")); !strings.Contains(s, `"notes":"- satu","notesEn":"- one"`) {
+		t.Fatal(s)
+	}
 	for host, ok := range map[string]bool{"ai.contoh.id": true, "contoh.id": true, "www.contoh.id": true, "jahat.id": false, "x.contoh.id": false, "": false} {
 		if (g.st.allowed(context.Background(), host) == nil) != ok {
 			t.Fatal("sertifikat", host)
