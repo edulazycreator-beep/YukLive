@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Logo OPG Designer: kotak dan lingkaran bertumpuk, irisannya hijau. Grid dan paletnya sama dengan logo OPhoneLive. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M26,14H50A12,12 0,0 1,62,26V50A12,12 0,0 1,50,62H26A12,12 0,0 1,14,50V26A12,12 0,0 1,26,14ZM38,62A24,24 0,1 1,86,62A24,24 0,1 1,38,62Z" />
+    <path
+        android:fillColor="#FF519D48"
+        android:pathData="M38,62A24,24 0,0 1,62,38V50A12,12 0,0 1,50,62Z" />
+</vector>

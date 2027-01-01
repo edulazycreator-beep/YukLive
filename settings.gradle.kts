@@ -24,3 +24,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "YukLive"
 include(":app")
+// OPG Designer: perancang grafis .opg, aplikasi terpisah
+include(":designer")
