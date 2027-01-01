@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wartamimi.opgdesigner.AppModel
@@ -144,7 +145,7 @@ private fun Properties(model: AppModel, modifier: Modifier) = Column(modifier) {
         PropTab.entries.forEach { t ->
             val on = t == model.tab
             val enabled = !t.needsLayer || model.selected != null
-            Column(Modifier.clickable(enabled = enabled, role = Role.Tab) { model.tab = t }.padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.clickable(enabled = enabled, role = Role.Tab) { model.tab = t }.padding(horizontal = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.height(42.dp), contentAlignment = Alignment.Center) { Text(stringResource(t.label), style = T.Button, color = if (on) C.Text else if (enabled) C.TextSoft else C.TextOff, maxLines = 1) }
                 Box(Modifier.size(20.dp, 2.dp).background(if (on) C.Accent else Color.Transparent))
             }
@@ -176,8 +177,8 @@ private fun shape(kind: ShapeKind) = { _: (Int) -> String, accent: Int -> Overla
 private val Parts = listOf(
     New(R.string.type_text, iconOf(LayerType.Text)) { t, _ -> OverlayLayer(type = LayerType.Text, name = "", text = t(R.string.new_text), textSize = 0.09f, fontWeight = 800) },
     New(R.string.shape_box, iconOf(LayerType.Shape), shape(ShapeKind.Box)),
-    New(R.string.shape_oval, iconOf(LayerType.Shape), shape(ShapeKind.Oval)),
-    New(R.string.shape_slant, iconOf(LayerType.Shape), shape(ShapeKind.Slant)),
+    New(R.string.shape_oval, iconOf(LayerType.Shape, ShapeKind.Oval), shape(ShapeKind.Oval)),
+    New(R.string.shape_slant, iconOf(LayerType.Shape, ShapeKind.Slant), shape(ShapeKind.Slant)),
     // Gambar dipilih dulu dari galeri.
     New(R.string.type_image, iconOf(LayerType.Image)) { _, _ -> null },
     New(R.string.type_lower, iconOf(LayerType.LowerThird)) { t, _ -> OverlayLayer(type = LayerType.LowerThird, name = "", text = t(R.string.new_name), subText = t(R.string.new_role), x = 0.28f, y = 0.8f, textSize = 0.05f, bgEnabled = true) },
@@ -211,7 +212,7 @@ private fun AddSheet(model: AppModel, shown: Boolean, onClose: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { n ->
                     Column(
-                        Modifier.weight(1f).height(84.dp).background(C.Surface).border(1.dp, C.Line).clickable(role = Role.Button) {
+                        Modifier.weight(1f).height(92.dp).background(C.Surface).border(1.dp, C.Line).clickable(role = Role.Button) {
                             // Warna yang paling sering dipakai di grafis ini, supaya bentuk barunya langsung serasi.
                             val accent = paletteOf(model.design?.layers.orEmpty().filter { it.type == LayerType.Shape }).firstOrNull() ?: 0xFF519D48.toInt()
                             val made = n.make(names, accent)
@@ -221,7 +222,7 @@ private fun AddSheet(model: AppModel, shown: Boolean, onClose: () -> Unit) {
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                     ) {
                         Icon(n.icon, null, Modifier.size(24.dp), tint = C.AccentSoft)
-                        Text(stringResource(n.label), Modifier.padding(top = 8.dp), style = T.Label, color = C.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(n.label), Modifier.padding(top = 8.dp), style = T.Label, color = C.Text, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 repeat(3 - row.size) { Box(Modifier.weight(1f)) }
