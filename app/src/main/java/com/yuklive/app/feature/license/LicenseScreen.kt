@@ -51,6 +51,7 @@ import com.yuklive.app.R
 import com.yuklive.app.core.license.LicenseManager
 import com.yuklive.app.core.license.LicenseState
 import com.yuklive.app.core.license.Plan
+import com.yuklive.app.core.license.PlanQuota
 import com.yuklive.app.core.license.Price
 import com.yuklive.app.core.license.ProFeature
 import com.yuklive.app.core.license.RedeemResult
@@ -116,6 +117,7 @@ fun LicenseScreen(onBack: () -> Unit) {
     val license = LocalLicense.current
     val state by license.state.collectAsStateWithLifecycle()
     val prices by license.prices.prices.collectAsStateWithLifecycle()
+    val quotas by license.prices.quotas.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val noPrices by license.prices.failed.collectAsStateWithLifecycle()
     LaunchedEffect(license, prices == null) {
@@ -150,22 +152,27 @@ fun LicenseScreen(onBack: () -> Unit) {
                 TrialOffer(license)
 
                 // ---------------- Pilih paket
+                val today = TimeUnit.MILLISECONDS.toDays(System.currentTimeMillis().let { it + TimeZone.getDefault().getOffset(it) })
+                val plans = state.showsPlans(today)
                 if (!Edition.WEB) PlayPlans(license, state) else {
+                if (plans) {
                 Text(stringResource(R.string.license_pick), style = YukType.TitleSmall, color = YukColors.TextPrimary)
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
-                    Plan.Paid.forEach { p -> PlanRow(p, prices, p == picked) { picked = p } }
+                    Plan.Paid.forEach { p -> PlanRow(p, prices, quotas[p], p == picked) { picked = p } }
                 }
                 if (prices == null) StatusBanner(stringResource(if (noPrices) R.string.price_offline else R.string.price_loading), if (noPrices) YukColors.Warning else YukColors.TextSecondary)
                 SellerButtons { order(context, picked, prices?.get(picked), state) }
-                PillButton(
+                }
+                // Kode perpanjangan tetap bisa ditukarkan kapan saja; yang sudah Selamanya tidak memerlukannya.
+                if (!state.bought || state.lastDay != null) PillButton(
                     stringResource(R.string.license_redeem), onClick = { redeeming = true }, variant = PillVariant.Secondary, modifier = Modifier.fillMaxWidth(),
                     icon = Icons.Outlined.Redeem,
                 )
-                PillButton(
+                if (!state.bought) PillButton(
                     stringResource(R.string.promo_redeem), onClick = { promo = true }, variant = PillVariant.Secondary, modifier = Modifier.fillMaxWidth(),
                     icon = Icons.Outlined.LocalOffer,
                 )
-                Text(stringResource(R.string.license_how), style = YukType.BodySmall, color = YukColors.TextSecondary)
+                if (plans) Text(stringResource(R.string.license_how), style = YukType.BodySmall, color = YukColors.TextSecondary)
                 }
 
                 // ---------------- Isi paket
@@ -180,7 +187,7 @@ fun LicenseScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun PlanRow(p: Plan, prices: Map<Plan, Price>?, on: Boolean, onPick: () -> Unit) {
+private fun PlanRow(p: Plan, prices: Map<Plan, Price>?, quota: PlanQuota?, on: Boolean, onPick: () -> Unit) {
     val price = prices?.get(p)
     val month = prices?.get(Plan.Month)
     val saved = if (price != null && month != null) 100 - (price.rupiah * 100L / (month.rupiah * 12L)).toInt() else 0
@@ -204,6 +211,7 @@ private fun PlanRow(p: Plan, prices: Map<Plan, Price>?, on: Boolean, onPick: () 
                 },
                 style = YukType.BodySmall, color = if (p == Plan.Year) YukColors.AccentSoft else YukColors.TextSecondary,
             )
+            if (quota != null) Text(quotaText(p, quota), style = YukType.BodySmall, color = YukColors.TextPrimary)
         }
         if (price == null) return@Row
         Spacer(Modifier.width(Dimens.S1))
@@ -215,6 +223,16 @@ private fun PlanRow(p: Plan, prices: Map<Plan, Price>?, on: Boolean, onPick: () 
             Text(usd(price.dollars), style = YukType.BodySmall, color = YukColors.TextSecondary)
         }
     }
+}
+
+/** "60 kredit AI + 2 jam subtitle AI per bulan" */
+@Composable
+private fun quotaText(p: Plan, q: PlanQuota): String {
+    val parts = buildList {
+        if (q.credits > 0) add(stringResource(R.string.quota_credits, q.credits))
+        if (q.minutes > 0) add(if (q.minutes % 60 == 0) stringResource(R.string.quota_hours, q.minutes / 60) else stringResource(R.string.quota_minutes, q.minutes))
+    }.joinToString(" + ")
+    return if (p == Plan.Year) stringResource(R.string.quota_monthly, parts) else parts
 }
 
 /** Perbandingan isi paket Gratis dan PRO. */

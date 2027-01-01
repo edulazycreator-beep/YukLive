@@ -4,18 +4,24 @@ Sebelumnya bernama YukLive. Package `com.yuklive.app` sengaja dipertahankan supa
 
 Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukuran HP: scene, overlay, mixer audio, dan subtitle live.
 
-**Versi 0.2.0 (build 110, 1 Januari 2027)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
+**Versi 0.2.0 (build 111, 1 Januari 2027)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
 
 - Package: `com.yuklive.app` (build debug: `com.yuklive.app.debug`, supaya bisa terpasang berdampingan)
 - minSdk 26 · targetSdk/compileSdk 37 · ABI: arm64-v8a, armeabi-v7a
 - Kotlin 2.4 · AGP 9.5 (Kotlin bawaan) · Gradle 9.6 · Compose BOM 2026.09 · Hilt 2.60.1 · KSP 2.3.10
 
+## Yang baru di build 111
+
+- **Jatah AI tiap paket** tampil di halaman Lisensi: kredit AI dan lama subtitle AI, diambil dari server (`quota` di `/v1/prices`). Memerlukan server versi terbaru.
+- **Daftar paket disembunyikan** setelah membeli lisensi, dan muncul lagi 7 hari sebelum habis supaya bisa diperpanjang.
+- **Tawaran PRO di layar mendatar** lebih lebar dan bisa digulir, jadi keterangannya tidak terpotong.
+
+Build ini belum diuji di emulator maupun HP; yang sudah diperiksa kompilasi, tes unit, dan tes server.
+
 ## Yang baru di build 110
 
 - **Watermark kecil di paket Gratis**, di siaran dan rekaman. Sudutnya bisa dipilih di Pengaturan, dan menyentuhnya di Studio membuka tawaran PRO. Dengan PRO watermark-nya hilang, juga di tengah siaran (`overlay/Watermark.kt`).
 - **Uji coba PRO 7 hari** untuk HP yang belum pernah memakai PRO, sekali untuk setiap HP. Hanya di edisi web, dan memerlukan server versi terbaru (`server/trial.go`): tanpa itu tombolnya tidak muncul. Lama, kredit AI, dan jumlah HP per hari diatur di /admin.
-
-Build ini belum diuji di emulator maupun HP; yang sudah diperiksa kompilasi, tes unit, dan tes server.
 
 ## Yang baru di build 109
 

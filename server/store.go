@@ -275,6 +275,17 @@ func (st *Store) quota(l License) Quota {
 	return q
 }
 
+// offer: kuota AI yang didapat pembeli baru, untuk ditampilkan di samping harganya.
+func (st *Store) offer() map[int]Quota {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	q := map[int]Quota{}
+	for id, v := range st.s.Plans[len(st.s.Plans)-1].Plans {
+		q[id] = v
+	}
+	return q
+}
+
 var (
 	errEnded   = errors.New("masa berlaku lisensinya sudah habis")
 	errBlocked = errors.New("lisensi ini diblokir penjual")

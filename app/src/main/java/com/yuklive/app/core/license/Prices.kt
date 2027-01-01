@@ -21,6 +21,9 @@ import javax.inject.Singleton
 /** @param was harga coret untuk promo; null = tidak ada. */
 data class Price(val rupiah: Int, val dollars: Double, val was: Int? = null)
 
+/** Jatah AI satu paket. Paket 1 Tahun mendapatkannya tiap bulan, Selamanya hanya sekali. */
+data class PlanQuota(val credits: Int, val minutes: Int)
+
 /**
  * Harga yang tampil di layar Lisensi. Bisa diubah di server tanpa memperbarui aplikasi: online, lalu yang terakhir
  * tersimpan. Sebelum pernah tersambung harganya tidak ditampilkan (null), supaya tidak ada harga lama. Hanya harga yang dibaca dari internet; lama paket, nomor penjual, dan kunci
@@ -35,6 +38,9 @@ class PriceList @Inject constructor(@ApplicationContext context: Context) {
     private val _trial = MutableStateFlow(prefs.getString(KEY, null)?.let(::trialOf) ?: 0)
     /** Lama uji coba PRO yang ditawarkan server (hari); 0 = tidak ada. */
     val trial: StateFlow<Int> = _trial.asStateFlow()
+    private val _quotas = MutableStateFlow(prefs.getString(KEY, null)?.let(::quotasOf).orEmpty())
+    /** Kredit AI dan subtitle AI yang didapat tiap paket; kosong = server belum menyebutnya. */
+    val quotas: StateFlow<Map<Plan, PlanQuota>> = _quotas.asStateFlow()
     @Volatile private var asking = false
 
     private val _failed = MutableStateFlow(false)
@@ -53,6 +59,7 @@ class PriceList @Inject constructor(@ApplicationContext context: Context) {
                 prefs.edit().putString(KEY, body).apply()
                 _prices.value = fresh
                 _trial.value = trialOf(body)
+                _quotas.value = quotasOf(body)
             } finally {
                 asking = false
             }
@@ -74,6 +81,16 @@ class PriceList @Inject constructor(@ApplicationContext context: Context) {
 
     companion object {
         private const val KEY = "last"
+
+        /** Yang kosong atau tidak masuk akal tidak ditampilkan. */
+        fun quotasOf(body: String): Map<Plan, PlanQuota> = runCatching {
+            val all = JSONObject(body).getJSONObject("quota")
+            Plan.Paid.mapNotNull { p ->
+                val o = all.optJSONObject(p.id.toString()) ?: return@mapNotNull null
+                val q = PlanQuota(o.optInt("credits"), o.optInt("minutes"))
+                if (q.credits in 0..100_000 && q.minutes in 0..100_000 && q.credits + q.minutes > 0) p to q else null
+            }.toMap()
+        }.getOrDefault(emptyMap())
 
         /** Server lama tidak menyebutnya: uji cobanya tidak ditawarkan. */
         fun trialOf(body: String): Int = runCatching { JSONObject(body).optInt("trial").takeIf { it in 1..30 } }.getOrNull() ?: 0

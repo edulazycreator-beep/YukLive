@@ -1107,7 +1107,11 @@
     <string name="plan_month">1 Month</string>
     <string name="plan_year">1 Year</string>
     <string name="plan_lifetime">Lifetime</string>
-    <string name="plan_month_hint">Good for a single event</string>
+    <string name="plan_month_hint">A good pick for trying it out</string>
+    <string name="quota_credits">%1$d AI credits</string>
+    <string name="quota_hours">%1$d h of AI subtitles</string>
+    <string name="quota_minutes">%1$d min of AI subtitles</string>
+    <string name="quota_monthly">%1$s per month</string>
     <string name="plan_year_hint">Save %1$d%% compared to monthly</string>
     <string name="plan_lifetime_hint">Pay once, new versions included</string>
     <string name="pro_both">Landscape and Portrait together</string>

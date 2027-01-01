@@ -145,4 +145,20 @@ class LicenseCodeTest {
         assertFalse(free.copy(open = true).marked)
         assertTrue(free.copy(trialEnded = true).marked)
     }
+
+    @Test fun `daftar paket hilang setelah membeli dan muncul lagi menjelang habis`() {
+        val free = com.yuklive.app.core.license.LicenseState("OPL-0000-0000-0001")
+        assertTrue(free.showsPlans(100))
+        assertTrue(free.copy(plan = Plan.Month, trial = true, lastDay = 200).showsPlans(100))
+        assertTrue(free.copy(plan = Plan.Month, promo = true, lastDay = 200).showsPlans(100))
+        assertFalse(free.copy(plan = Plan.Year, lastDay = 200).showsPlans(100))
+        assertTrue(free.copy(plan = Plan.Year, lastDay = 106).showsPlans(100))
+        assertFalse(free.copy(plan = Plan.Lifetime).showsPlans(100))
+    }
+
+    @Test fun `kredit AI tiap paket dibaca dari server`() {
+        val q = com.yuklive.app.core.license.PriceList.quotasOf("""{"quota":{"1":{"credits":60,"minutes":120},"2":{"credits":0,"minutes":0}}}""")
+        assertEquals(mapOf(Plan.Month to com.yuklive.app.core.license.PlanQuota(60, 120)), q)
+        assertTrue(com.yuklive.app.core.license.PriceList.quotasOf("{}").isEmpty())
+    }
 }

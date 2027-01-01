@@ -1110,7 +1110,11 @@
     <string name="plan_month">1 Bulan</string>
     <string name="plan_year">1 Tahun</string>
     <string name="plan_lifetime">Selamanya</string>
-    <string name="plan_month_hint">Cocok untuk satu acara</string>
+    <string name="plan_month_hint">Pilihan pas untuk Uji Coba</string>
+    <string name="quota_credits">%1$d kredit AI</string>
+    <string name="quota_hours">%1$d jam subtitle AI</string>
+    <string name="quota_minutes">%1$d menit subtitle AI</string>
+    <string name="quota_monthly">%1$s per bulan</string>
     <string name="plan_year_hint">Hemat %1$d%% dibanding bulanan</string>
     <string name="plan_lifetime_hint">Sekali bayar, termasuk versi baru</string>
     <string name="pro_both">Landscape dan Portrait sekaligus</string>

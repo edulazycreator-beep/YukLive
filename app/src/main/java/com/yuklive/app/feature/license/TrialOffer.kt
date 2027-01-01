@@ -53,7 +53,7 @@ fun TrialOffer(license: LicenseManager, onDone: () -> Unit = {}) {
                     }
                 }
             },
-            enabled = !busy, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.CardGiftcard,
+            enabled = !busy, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.CardGiftcard, height = 44.dp,
         )
         val done = result == TrialResult.Done
         Text(

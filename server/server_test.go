@@ -435,7 +435,7 @@ func TestPengaturan(t *testing.T) {
 	eq(t, "harga baru", n, 200)
 	_, o, _ = g.do("GET", "/v1/prices", "", nil)
 	raw, _ = json.Marshal(o)
-	eq(t, "harga terbuka untuk umum", string(raw), `{"prices":{"1":{"rupiah":25000,"usd":2.5,"was":29000},"2":{"rupiah":199000,"usd":16},"3":{"rupiah":399000,"usd":32}},"trial":7}`)
+	eq(t, "harga terbuka untuk umum", string(raw), `{"prices":{"1":{"rupiah":25000,"usd":2.5,"was":29000},"2":{"rupiah":199000,"usd":16},"3":{"rupiah":399000,"usd":32}},"quota":{"1":{"credits":40,"minutes":120},"2":{"credits":40,"minutes":120},"3":{"credits":500,"minutes":600}},"trial":7}`)
 	n, _ = call("test?what=ai", map[string]any{})
 	eq(t, "tes AI", n, 200)
 	n, _ = call("test?what=subtitle", map[string]any{})

@@ -56,6 +56,16 @@ data class LicenseState(
 
     /** Siaran dan rekamannya memakai watermark. */
     val marked: Boolean get() = !pro && !open
+
+    /** PRO yang dibeli, bukan dari uji coba atau kode promo. */
+    val bought: Boolean get() = pro && !trial && !promo
+
+    /** Daftar paket disembunyikan setelah membeli, lalu muncul lagi menjelang habis supaya bisa diperpanjang. */
+    fun showsPlans(today: Long): Boolean = !bought || lastDay?.let { it - today < RENEW_DAYS } == true
+
+    private companion object {
+        const val RENEW_DAYS = 7
+    }
 }
 
 /** Jawaban saat uji coba PRO dimulai. */

@@ -156,7 +156,7 @@ func (s *Server) prices(w http.ResponseWriter, _ *http.Request) {
 	if t := c.trial(); t.On {
 		trial = t.Days
 	}
-	reply(w, 200, map[string]any{"prices": c.Prices, "trial": trial})
+	reply(w, 200, map[string]any{"prices": c.Prices, "trial": trial, "quota": s.st.offer()})
 }
 
 // ---------------------------------------------------------------- AI teks
