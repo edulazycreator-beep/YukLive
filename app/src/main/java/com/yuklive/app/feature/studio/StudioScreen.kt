@@ -519,6 +519,7 @@ private fun StudioContent(
                 onZoom = vm::zoomBy,
                 onTransition = scenes::transition,
                 transitionBar = transitionBar,
+                readMaster = vm::readMaster,
                 modifier = Modifier.fillMaxSize(),
             )
           } else {

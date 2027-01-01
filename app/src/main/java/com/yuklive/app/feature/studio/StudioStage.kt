@@ -817,4 +817,4 @@ private fun Modifier.editFrame(editing: Boolean) = border(if (editing) 2.dp else
 
 /** Tebal meter dan sela tempatnya. */
 internal val METER_SIZE = 7.dp
-private val METER_GAP = 13.dp
+internal val METER_GAP = 13.dp

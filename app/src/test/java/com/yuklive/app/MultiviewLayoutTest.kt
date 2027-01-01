@@ -2,6 +2,7 @@ package com.yuklive.app
 
 import com.yuklive.app.feature.studio.MvRect
 import com.yuklive.app.feature.studio.multiviewLayout
+import com.yuklive.app.feature.studio.withMeter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,5 +37,20 @@ class MultiviewLayoutTest {
 
     @Test fun kotakBesarSelaluLebihBesar() {
         for (n in 1..8) multiviewLayout(1500f, 900f, 16f / 9f, 1, n, gap, label).let { l -> assertTrue(l.big.first().w > l.scenes.first().w) }
+    }
+
+    /** Meter suara di kanan Program: tidak menimpa kotak scene dan tidak keluar layar. */
+    @Test fun `meter suara punya tempat sendiri`() {
+        val room = 40f
+        for ((w, h) in listOf(1500f to 900f, 900f to 1700f, 2200f to 700f)) for (ratio in listOf(16f / 9f, 9f / 16f)) for (big in 1..2) for (n in 1..8) {
+            val l = multiviewLayout(w - room, h, ratio, big, n, 12f, 50f).withMeter(room)
+            val p = l.big.last()
+            val right = p.x + p.w + room
+            assertTrue(right <= w + 0.5f)
+            l.scenes.forEach { s ->
+                assertTrue("$w x $h, $big, $n", s.x >= right || s.y >= p.y + p.h)
+                assertTrue(s.x + s.w <= w + 0.5f)
+            }
+        }
     }
 }

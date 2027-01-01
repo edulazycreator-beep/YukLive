@@ -93,6 +93,8 @@ fun MultiviewStage(
     onZoom: (Float) -> Unit,
     onTransition: () -> Unit,
     transitionBar: @Composable (Modifier) -> Unit,
+    /** Membaca level suara keluar, untuk meter di samping Program. */
+    readMaster: (FloatArray) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     DisposableEffect(host) {
@@ -121,8 +123,9 @@ fun MultiviewStage(
             val hPx = constraints.maxHeight.toFloat()
             val gap = with(density) { 6.dp.toPx() }
             val label = with(density) { TILE_LABEL.toPx() }
-            val layout = remember(wPx, hPx, outputRatio, studioMode, scenes.size, gap, label) {
-                multiviewLayout(wPx, hPx, outputRatio, if (studioMode) 2 else 1, scenes.size, gap, label)
+            val meter = with(density) { METER_GAP.toPx() }
+            val layout = remember(wPx, hPx, outputRatio, studioMode, scenes.size, gap, label, meter) {
+                multiviewLayout(wPx - meter, hPx, outputRatio, if (studioMode) 2 else 1, scenes.size, gap, label).withMeter(meter)
             }
             if (layout.scenes.isEmpty()) return@BoxWithConstraints
 
@@ -157,6 +160,9 @@ fun MultiviewStage(
                 label = stringResource(R.string.studio_program_short), isLive = isLive,
                 onAttach, onDetach, onFocus, onZoom, layout.big.last().place(), feed = feed, inWindow = true,
             )
+            // Setinggi gambar Program dan menempel di kanannya, sama seperti di Studio.
+            val bar = with(density) { METER_SIZE.toPx() }
+            MasterMeter(readMaster, vertical = true, layout.big.last().let { MvRect(it.x + it.w + meter - bar, it.y, bar, it.h) }.place())
             scenes.zip(layout.scenes).forEachIndexed { i, (scene, rect) ->
                 val onAir = scene.id == programScene.id
                 SceneTile(

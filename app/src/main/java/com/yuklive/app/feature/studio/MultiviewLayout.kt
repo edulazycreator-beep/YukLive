@@ -10,6 +10,16 @@ data class MvRect(val x: Float, val y: Float, val w: Float, val h: Float)
 /** [big] = Preview & Program (atau Program saja), [scenes] = gambar tiap scene (namanya di bawahnya), semuanya dalam piksel. */
 data class MultiviewLayout(val big: List<MvRect>, val scenes: List<MvRect>)
 
+/**
+ * Memberi tempat selebar [room] di kanan Program (kotak besar terakhir) untuk meter suara. Susunannya dihitung dulu
+ * dengan lebar yang sudah dikurangi [room]; kotak scene di sebelah kanan Program bergeser supaya tidak tertimpa.
+ */
+internal fun MultiviewLayout.withMeter(room: Float): MultiviewLayout {
+    val program = big.lastOrNull() ?: return this
+    val edge = program.x + program.w
+    return if (scenes.any { it.x < edge }) this else copy(scenes = scenes.map { it.copy(x = it.x + room) })
+}
+
 private val BIG_SCALES = floatArrayOf(1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
 
 /**
