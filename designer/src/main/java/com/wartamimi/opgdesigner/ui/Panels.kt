@@ -140,7 +140,6 @@ fun Panel(model: AppModel, tab: PropTab) {
                 PropTab.Look -> LookPanel(layer, edit, used)
                 PropTab.Place -> PlacePanel(model, layer, edit)
                 PropTab.Solid -> SolidPanel(layer, edit, used)
-                else -> Unit
             }
         }
     }
