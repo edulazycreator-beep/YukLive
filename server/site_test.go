@@ -134,8 +134,16 @@ func TestWebsite(t *testing.T) {
 	if r := ask("contoh.id", "/unduh"); r.StatusCode != 302 || r.Header.Get("Location") != "/#unduh" {
 		t.Fatal(r.StatusCode, r.Header)
 	}
-	if s := text(ask("ai.contoh.id", "/v1/live")); !strings.Contains(s, `"notes":"- satu","notesEn":"- one"`) {
+	if s := text(ask("ai.contoh.id", "/v1/live")); !strings.Contains(s, `"notes":"- satu","notesEn":"- one","release":"V3"`) {
 		t.Fatal(s)
+	}
+	for bad, n := range map[string]int{"V 4": 400, `V4"`: 400, "../V4": 400, "V4": 200} {
+		if got, _ := g.admin(jar, "apk/notes", map[string]any{"notes": "- satu", "release": bad, "label": " 4.0  (build 111) "}); got != n {
+			t.Fatal(bad, got)
+		}
+	}
+	if a := g.st.live().App; a.Release != "V4" || a.Label != "4.0 (build 111)" || a.NotesEn != "- one" {
+		t.Fatal(a)
 	}
 	for host, ok := range map[string]bool{"ai.contoh.id": true, "contoh.id": true, "www.contoh.id": true, "jahat.id": false, "x.contoh.id": false, "": false} {
 		if (g.st.allowed(context.Background(), host) == nil) != ok {

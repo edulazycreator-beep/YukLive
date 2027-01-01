@@ -117,6 +117,8 @@ type App struct {
 	Sha     string    `json:"sha"`
 	Notes   string    `json:"notes"`
 	NotesEn string    `json:"notesEn,omitempty"` // untuk website bahasa Inggris
+	Release string    `json:"release,omitempty"` // sebutan di tombol website dan nama filenya; kosong = V3
+	Label   string    `json:"label,omitempty"`   // tulisan versi di website; kosong = nama dan nomor build APK-nya
 	At      time.Time `json:"at"`
 }
 

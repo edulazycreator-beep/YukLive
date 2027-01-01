@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"unicode/utf16"
 )
@@ -180,6 +181,9 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	if old != nil && old.Code == code {
 		next.Notes, next.NotesEn = old.Notes, old.NotesEn
 	}
+	if old != nil {
+		next.Release, next.Label = old.Release, old.Label
+	}
 	s.st.s.App = next
 	if err := s.st.save(); err != nil {
 		s.st.s.App = old
@@ -196,6 +200,8 @@ func (s *Server) notes(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Notes   string  `json:"notes"`
 		NotesEn *string `json:"notesEn"`
+		Release *string `json:"release"`
+		Label   *string `json:"label"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in) != nil {
 		fail(w, 400, "request", "Isiannya tidak terbaca.")
@@ -215,6 +221,18 @@ func (s *Server) notes(w http.ResponseWriter, r *http.Request) {
 	next.Notes = trim(in.Notes)
 	if in.NotesEn != nil {
 		next.NotesEn = trim(*in.NotesEn)
+	}
+	if in.Release != nil {
+		if next.Release = strings.TrimSpace(*in.Release); next.Release != "" && !releaseName.MatchString(next.Release) {
+			fail(w, 400, "value", "Sebutan versi hanya boleh huruf, angka, titik, dan garis, tanpa spasi. Contoh: V3")
+			return
+		}
+	}
+	if in.Label != nil {
+		if next.Label = strings.Join(strings.Fields(*in.Label), " "); len([]rune(next.Label)) > 60 {
+			fail(w, 400, "value", "Tulisan versinya paling panjang 60 huruf.")
+			return
+		}
 	}
 	s.st.s.App = &next
 	if err := s.st.save(); err != nil {
@@ -240,8 +258,17 @@ func (s *Server) app(w http.ResponseWriter, _ *http.Request) {
 	reply(w, 200, map[string]any{"code": a.Code, "name": a.Name, "size": a.Size, "notes": a.Notes})
 }
 
-// release adalah sebutan versinya di website, mis. tombol "Unduh APK V3". Ganti keduanya bersamaan.
-const release = "V3"
+const firstRelease = "V3"
+
+// Sebutannya masuk ke nama file, jadi hanya huruf, angka, titik, dan garis.
+var releaseName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$`)
+
+func (a *App) release() string {
+	if a.Release == "" {
+		return firstRelease
+	}
+	return a.Release
+}
 
 func (s *Server) apk(w http.ResponseWriter, r *http.Request) {
 	a := s.st.app()
@@ -258,7 +285,7 @@ func (s *Server) apk(w http.ResponseWriter, r *http.Request) {
 	defer f.Close()
 	h := w.Header()
 	h.Set("Content-Type", "application/vnd.android.package-archive")
-	h.Set("Content-Disposition", `attachment; filename="OPhoneLive-`+release+`.apk"`)
+	h.Set("Content-Disposition", `attachment; filename="OPhoneLive-`+a.release()+`.apk"`)
 	h.Set("Cache-Control", "no-cache")
 	h.Set("ETag", `"`+a.Sha[:16]+`"`) // unduhan yang terputus bisa dilanjutkan
 	h.Set("X-Content-Type-Options", "nosniff")

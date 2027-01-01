@@ -29,6 +29,8 @@ type liveApp struct {
 	At      int64  `json:"at"`
 	Notes   string `json:"notes,omitempty"`
 	NotesEn string `json:"notesEn,omitempty"`
+	Release string `json:"release"`
+	Label   string `json:"label,omitempty"`
 }
 
 type liveData struct {
@@ -48,7 +50,7 @@ func (st *Store) live() liveData {
 		d.Prices[id] = p
 	}
 	if a := st.s.App; a != nil {
-		d.App = &liveApp{a.Code, a.Name, a.Size, a.At.Unix(), a.Notes, a.NotesEn}
+		d.App = &liveApp{a.Code, a.Name, a.Size, a.At.Unix(), a.Notes, a.NotesEn, a.release(), a.Label}
 	}
 	if st.s.WebPromo == nil {
 		return d
