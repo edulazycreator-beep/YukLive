@@ -1364,6 +1364,11 @@
     <string name="tpl_kind_info">Info</string>
     <string name="tpl_kind_screen">Layar penuh</string>
     <string name="tpl_kind_3d">3D</string>
+    <string name="tpl_kind_wedding">Pernikahan</string>
+    <string name="tpl_kind_islamic">Pengajian</string>
+    <string name="tpl_kind_church">Gereja</string>
+    <string name="tpl_bumper_hint">Latarnya bergerak dan berulang tanpa putus. Pasang di scene kosong, lalu ubah teksnya di properti.</string>
+    <string name="bumper_failed">Latar bergeraknya gagal disiapkan. Periksa sisa penyimpanan HP.</string>
     <string name="tpl_kind_mine">Punyaku</string>
     <string name="tpl_hint">Sentuh satu untuk memasangnya. Teks, warna, dan ukurannya bisa diubah di properti.</string>
     <string name="tpl_mine_hint">Grafis dari file .opg yang pernah kamu impor.</string>

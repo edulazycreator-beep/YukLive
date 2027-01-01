@@ -72,6 +72,7 @@ import com.yuklive.app.stream.gl.PreviewComposer
 import com.yuklive.app.stream.gl.PreviewPerf
 import com.yuklive.app.stream.gl.SceneFilter
 import com.yuklive.app.stream.gl.Hand
+import com.yuklive.app.stream.gl.PullGate
 import com.yuklive.app.stream.gl.SceneMix
 import com.yuklive.app.stream.gl.SourceTexture
 import com.yuklive.app.stream.gl.StillFrame
@@ -1440,6 +1441,7 @@ class StreamEngine @Inject constructor(
     }
 
     private var pull: Pull? = null
+    private val pullGate = PullGate()
     private val _tbar = MutableStateFlow(0f)
     /** Posisi T-Bar: 0 = scene yang tayang, 1 = scene Preview sudah tayang. */
     val tbar: StateFlow<Float> = _tbar.asStateFlow()
@@ -1452,6 +1454,7 @@ class StreamEngine @Inject constructor(
         val x = at.coerceIn(0f, 1f)
         pull?.let { p ->
             if (p.go != null) return
+            pullGate.spend()
             p.hand.at = x
             _tbar.value = x
             if (x >= 0.985f) p.go = true
@@ -1459,9 +1462,10 @@ class StreamEngine @Inject constructor(
         }
         val target = overlayRepo.document.value.scenes.firstOrNull { it.id == sceneId } ?: return
         val st = _state.value
-        if (x <= 0f || moving || transition?.isActive == true || isOnAir(target) || !(st.previewing || st.isActive || st.recording)) return
+        if (!pullGate.opens(x) || moving || transition?.isActive == true || isOnAir(target) || !(st.previewing || st.isActive || st.recording)) return
         val p = Pull(sceneId, onTaken)
         pull = p
+        pullGate.spend()
         p.hand.at = x
         _tbar.value = x
         stagedScene = sceneId
@@ -1479,6 +1483,7 @@ class StreamEngine @Inject constructor(
 
     /** Jari diangkat dekat ujung: dituntaskan. Dekat awal: dibatalkan. Di antaranya tetap bercampur. */
     fun releaseTbar() {
+        pullGate.lifted()
         pull?.let {
             if (it.go == null && it.hand.at <= 0.08f) it.go = false
             if (it.go == null && it.hand.at >= 0.9f) it.go = true

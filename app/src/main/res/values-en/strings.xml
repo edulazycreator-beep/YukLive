@@ -1361,6 +1361,11 @@
     <string name="tpl_kind_info">Info</string>
     <string name="tpl_kind_screen">Full screen</string>
     <string name="tpl_kind_3d">3D</string>
+    <string name="tpl_kind_wedding">Wedding</string>
+    <string name="tpl_kind_islamic">Islamic</string>
+    <string name="tpl_kind_church">Church</string>
+    <string name="tpl_bumper_hint">The background moves and loops without a break. Add it to an empty scene, then change the text in the properties.</string>
+    <string name="bumper_failed">The moving background could not be prepared. Check your phone\'s free storage.</string>
     <string name="tpl_kind_mine">Mine</string>
     <string name="tpl_hint">Tap one to add it. You can change its text, colors, and size in the properties.</string>
     <string name="tpl_mine_hint">Graphics from .opg files you have imported.</string>

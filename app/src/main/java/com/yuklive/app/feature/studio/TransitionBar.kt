@@ -76,12 +76,15 @@ private fun TBar(at: () -> Float, onPull: (Float) -> Unit, onRelease: () -> Unit
                 // Dihitung dari titik sentuh pertama, supaya gagangnya tidak tertinggal dari jari.
                 val start = now() * travel
                 fun to(x: Float) = pull(((start + x - down.position.x) / travel).coerceIn(0f, 1f))
-                to(first.position.x)
-                horizontalDrag(first.id) {
-                    it.consume()
-                    to(it.position.x)
+                try {
+                    to(first.position.x)
+                    horizontalDrag(first.id) {
+                        it.consume()
+                        to(it.position.x)
+                    }
+                } finally {
+                    release()
                 }
-                release()
             }
         },
     ) {

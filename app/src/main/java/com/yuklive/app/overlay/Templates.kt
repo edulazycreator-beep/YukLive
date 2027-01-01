@@ -4,10 +4,16 @@ import com.yuklive.app.R
 
 enum class TemplateKind(val label: Int) {
     Title(R.string.tpl_kind_title), Name(R.string.tpl_kind_name), Info(R.string.tpl_kind_info), Screen(R.string.tpl_kind_screen), Solid(R.string.tpl_kind_3d),
+    Wedding(R.string.tpl_kind_wedding), Islamic(R.string.tpl_kind_islamic), Church(R.string.tpl_kind_church),
 }
 
 /** Template siap pakai. Gambar kecilnya di menu dibuat dari isinya sendiri, jadi selalu sama dengan hasilnya. */
-class Template(val id: String, val kind: TemplateKind, private val name: Words, private val make: ((Words) -> String) -> List<OverlayLayer>) {
+class Template(
+    val id: String, val kind: TemplateKind, private val name: Words,
+    /** Latar bergerak di assets/bumper (tanpa .mp4) yang dipasang di bawah grafisnya. */
+    val bumper: String? = null,
+    private val make: ((Words) -> String) -> List<OverlayLayer>,
+) {
     /** Satu teks dalam dua bahasa. */
     class Words(val id: String, val en: String)
 
@@ -76,6 +82,23 @@ object Templates {
     private val I = TemplateKind.Info
     private val S = TemplateKind.Screen
     private val D = TemplateKind.Solid
+    private val P = TemplateKind.Wedding
+    private val M = TemplateKind.Islamic
+    private val G = TemplateKind.Church
+
+    private const val FOIL = 0xFFF3D796.toInt()
+    private const val CREAM = 0xFFFFF4DC.toInt()
+    private const val ROSE = 0xFF8A3A48.toInt()
+    private const val MAUVE = 0xFF7A5A5C.toInt()
+    private const val PINE = 0xFF0B4A3F.toInt()
+    private const val BRONZE = 0xFF8A6320.toInt()
+    private const val SKY = 0xFFD5E0FF.toInt()
+    private const val VIBES = FontRegistry.KEY_VIBES
+    private const val SERIF = FontRegistry.KEY_PLAYFAIR
+    private const val CAPS = FontRegistry.KEY_CINZEL
+
+    /** Grafis selebar layar di atas latar bergerak. */
+    private fun cover(vararg parts: OverlayLayer) = graphic(0.5f, 0.5f, 1f, 1f, *parts)
 
     val All: List<Template> = listOf(
         // ---------------------------------------------------------------- Judul
@@ -318,6 +341,85 @@ object Templates {
                 box(0.33f, 0.43f, 0.26f, 0.36f, clear(WHITE, 16), corner = 0.1f, depth = 0.03f, side = clear(DARK, 40), tiltX = 12f, tiltY = -32f, motion = LayerMotion.Float),
                 box(0.67f, 0.43f, 0.26f, 0.36f, GREEN, corner = 0.1f, depth = 0.05f, side = 0xFF234A1E.toInt(), tiltX = 12f, tiltY = 32f, motion = LayerMotion.Float),
                 text(t(w("SIARAN LANGSUNG", "LIVE BROADCAST")), 0.5f, 0.45f, 0.17f, width = 0.84f, font = FontRegistry.KEY_ANTON, depth = 0.045f, side = 0xFF5B5660.toInt(), tiltX = 12f), text(t(w("Bersama kami, malam ini", "Join us tonight")), 0.5f, 0.72f, 0.05f, LIME, 600, 0.7f),
+            )
+        },
+
+        // ---------------------------------------------------------------- Pernikahan (latar bergerak)
+        Template("wed_gold", P, w("Emas klasik", "Classic gold"), bumper = "nikah_emas") { t ->
+            cover(
+                text(t(w("PERNIKAHAN", "THE WEDDING OF")), 0.5f, 0.31f, 0.048f, FOIL, 600, 0.6f, font = CAPS), text("Raka & Sinta", 0.5f, 0.49f, 0.2f, CREAM, 400, 0.74f, font = VIBES),
+                box(0.5f, 0.635f, 0.16f, 0.003f, FOIL), text(t(w("Sabtu, 12 Juni 2027", "Saturday, June 12, 2027")), 0.5f, 0.705f, 0.045f, CREAM, 500, 0.6f, font = SERIF),
+            )
+        },
+        Template("wed_petals", P, w("Kelopak bunga (hitung mundur)", "Petals (countdown)"), bumper = "nikah_kelopak") { t ->
+            cover(
+                text("Raka & Sinta", 0.5f, 0.3f, 0.17f, ROSE, 400, 0.6f, font = VIBES), text(t(w("Acara segera dimulai", "The ceremony starts soon")), 0.5f, 0.46f, 0.045f, MAUVE, 500, 0.6f, font = SERIF),
+                countdown(0.5f, 0.61f, 0.17f, t(w("Dimulai!", "It's time!")), ROSE, CAPS), text(t(w("Terima kasih sudah hadir bersama kami", "Thank you for being here with us")), 0.5f, 0.76f, 0.034f, MAUVE, 500, 0.6f, font = SERIF),
+            )
+        },
+        Template("wed_rings", P, w("Cincin", "Rings"), bumper = "nikah_cincin") { t ->
+            cover(
+                text("Raka & Sinta", 0.5f, 0.57f, 0.18f, CREAM, 400, 0.8f, font = VIBES), text(t(w("LIVE AKAD & RESEPSI", "LIVE CEREMONY & RECEPTION")), 0.5f, 0.73f, 0.046f, FOIL, 600, 0.8f, font = CAPS),
+                text(t(w("12 Juni 2027 · 09.00 WIB", "June 12, 2027 · 9:00 AM")), 0.5f, 0.815f, 0.038f, CREAM, 500, 0.7f, font = SERIF),
+            )
+        },
+        Template("wed_batik", P, w("Batik (penutup)", "Batik (closing)"), bumper = "nikah_batik") { t ->
+            cover(
+                text(t(w("Terima Kasih", "Thank You")), 0.5f, 0.38f, 0.16f, FOIL, 400, 0.54f, font = VIBES), text(t(w("atas doa dan restu Bapak, Ibu,\ndan Saudara sekalian", "for your blessings\nand kind wishes")), 0.5f, 0.55f, 0.044f, CREAM, 500, 0.54f, font = SERIF),
+                text("RAKA & SINTA", 0.5f, 0.72f, 0.044f, FOIL, 600, 0.5f, font = CAPS),
+            )
+        },
+
+        // ---------------------------------------------------------------- Pengajian (latar bergerak)
+        Template("isl_pattern", M, w("Kajian rutin", "Weekly study"), bumper = "ngaji_geometri") { t ->
+            cover(
+                text(t(w("KAJIAN RUTIN", "WEEKLY STUDY")), 0.5f, 0.36f, 0.058f, FOIL, 600, 0.5f, font = CAPS), text(t(w("Tulis tema kajian\ndi sini", "Write the topic\nhere")), 0.5f, 0.52f, 0.085f, CREAM, 700, 0.5f, font = SERIF),
+                text(t(w("Bersama Ustaz Nama Pemateri", "With Ustadh Speaker Name")), 0.5f, 0.68f, 0.036f, FOIL, 500, 0.46f, font = SERIF),
+            )
+        },
+        Template("isl_lantern", M, w("Lentera malam (hitung mundur)", "Night lanterns (countdown)"), bumper = "ngaji_lentera") { t ->
+            cover(
+                text(t(w("PENGAJIAN MALAM", "EVENING GATHERING")), 0.5f, 0.37f, 0.064f, FOIL, 600, 0.5f, font = CAPS), countdown(0.5f, 0.52f, 0.17f, t(w("Dimulai!", "Starting!")), CREAM, CAPS),
+                text(t(w("Sebentar lagi dimulai", "Starting shortly")), 0.5f, 0.65f, 0.042f, CREAM, 500, 0.5f, font = SERIF),
+            )
+        },
+        Template("isl_mihrab", M, w("Mihrab", "Mihrab arch"), bumper = "ngaji_mihrab") { t ->
+            cover(
+                text(t(w("LIVE", "LIVE")), 0.5f, 0.3f, 0.04f, BRONZE, 700, 0.4f, font = CAPS), text(t(w("Majelis Taklim", "Islamic Gathering")), 0.5f, 0.42f, 0.105f, PINE, 700, 0.54f, font = SERIF),
+                box(0.5f, 0.515f, 0.12f, 0.004f, BRONZE), text(t(w("Masjid Nama Masjid", "Your Mosque Name")), 0.5f, 0.59f, 0.05f, PINE, 500, 0.52f, font = SERIF),
+                text(t(w("Ba'da Isya · 19.30 WIB", "After Isha · 7:30 PM")), 0.5f, 0.68f, 0.042f, BRONZE, 600, 0.52f, font = SERIF),
+            )
+        },
+        Template("isl_dawn", M, w("Kajian subuh", "Dawn study"), bumper = "ngaji_fajar") { t ->
+            cover(
+                text(t(w("Kajian Subuh", "Dawn Study")), 0.5f, 0.24f, 0.14f, CREAM, 700, 0.62f, font = SERIF), text(t(w("BERSAMA USTAZ NAMA PEMATERI", "WITH USTADH SPEAKER NAME")), 0.5f, 0.37f, 0.04f, CREAM, 600, 0.6f, font = CAPS),
+            )
+        },
+
+        // ---------------------------------------------------------------- Gereja (latar bergerak)
+        Template("chr_light", G, w("Selamat datang", "Welcome"), bumper = "gereja_cahaya") { t ->
+            cover(
+                text(t(w("Selamat Datang", "Welcome")), 0.5f, 0.45f, 0.16f, WHITE, 700, 0.84f, font = SERIF), text(t(w("IBADAH RAYA MINGGU", "SUNDAY SERVICE")), 0.5f, 0.6f, 0.056f, SKY, 600, 0.8f, font = CAPS),
+                text(t(w("Nama Gereja", "Your Church Name")), 0.5f, 0.7f, 0.042f, WHITE, 500, 0.7f, font = SERIF),
+            )
+        },
+        Template("chr_cross", G, w("Salib di bukit", "Cross on the hill"), bumper = "gereja_salib") { t ->
+            cover(
+                text(t(w("Ibadah", "Sunday")), 0.07f, 0.31f, 0.15f, WHITE, 700, 0.52f, -1, SERIF), text(t(w("Minggu", "Service")), 0.07f, 0.47f, 0.15f, WHITE, 700, 0.52f, -1, SERIF),
+                text(t(w("PUKUL 09.00 WIB", "9:00 AM")), 0.07f, 0.63f, 0.05f, 0xFF2A1B3D.toInt(), 700, 0.5f, -1, CAPS),
+                text(t(w("Nama Gereja", "Your Church Name")), 0.07f, 0.705f, 0.04f, 0xFF2A1B3D.toInt(), 600, 0.5f, -1, SERIF),
+            )
+        },
+        Template("chr_glass", G, w("Kaca patri (hitung mundur)", "Stained glass (countdown)"), bumper = "gereja_kaca") { t ->
+            cover(
+                text(t(w("IBADAH SEGERA DIMULAI", "SERVICE STARTS SOON")), 0.5f, 0.34f, 0.056f, CREAM, 600, 0.66f, font = CAPS), countdown(0.5f, 0.52f, 0.24f, t(w("Mari beribadah", "Let's worship")), WHITE, CAPS),
+                text(t(w("Silakan mengambil tempat duduk", "Please take your seats")), 0.5f, 0.705f, 0.042f, CREAM, 500, 0.6f, font = SERIF),
+            )
+        },
+        Template("chr_candles", G, w("Lilin (penutup)", "Candles (closing)"), bumper = "gereja_lilin") { t ->
+            cover(
+                text(t(w("Tuhan Memberkati", "God Bless You")), 0.5f, 0.32f, 0.14f, CREAM, 700, 0.84f, font = SERIF),
+                text(t(w("Terima kasih sudah beribadah bersama kami", "Thank you for worshipping with us")), 0.5f, 0.46f, 0.044f, 0xFFFFD79A.toInt(), 500, 0.7f, font = SERIF),
             )
         },
     )

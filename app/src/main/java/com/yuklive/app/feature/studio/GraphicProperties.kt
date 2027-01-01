@@ -1,5 +1,6 @@
 package com.yuklive.app.feature.studio
 
+import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -25,6 +26,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,12 +37,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuklive.app.R
@@ -104,7 +110,8 @@ internal fun TemplateTab(scenes: SceneEditorViewModel, onDone: () -> Unit) {
         if (showMine) kinds.size else tab.coerceIn(0, kinds.lastIndex), { tab = it },
     )
     Spacer(Modifier.height(Dimens.S1))
-    Text(stringResource(if (showMine) R.string.tpl_mine_hint else R.string.tpl_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
+    val moving = !showMine && kinds[tab.coerceIn(0, kinds.lastIndex)] in listOf(TemplateKind.Wedding, TemplateKind.Islamic, TemplateKind.Church)
+    Text(stringResource(if (showMine) R.string.tpl_mine_hint else if (moving) R.string.tpl_bumper_hint else R.string.tpl_hint), style = YukType.BodySmall, color = YukColors.TextSecondary)
     Spacer(Modifier.height(Dimens.S1))
     if (showMine) PreviewGrid(
         mine.map { g -> Preview(g.id, g.layer.name, listOf(g.layer), onDelete = { scenes.deleteGraphic(g.id) }) { scenes.addLayers(listOf(g.layer)); onDone() } }, scenes.renderer,
@@ -113,22 +120,22 @@ internal fun TemplateTab(scenes: SceneEditorViewModel, onDone: () -> Unit) {
         val items = remember(kind, indonesian) {
             Templates.All.filter { it.kind == kind }.map { t ->
                 val layers = t.build(indonesian)
-                Preview(t.id, t.name(indonesian), layers) { scenes.addLayers(layers); onDone() }
+                Preview(t.id, t.name(indonesian), layers, bumper = t.bumper) { scenes.addTemplate(t, t.name(indonesian), layers); onDone() }
             }
         }
-        PreviewGrid(items, scenes.renderer)
+        PreviewGrid(items, scenes.renderer, scenes::poster)
     }
 }
 
-private class Preview(val id: String, val label: String, val layers: List<OverlayLayer>, val onDelete: (() -> Unit)? = null, val onPick: () -> Unit)
+private class Preview(val id: String, val label: String, val layers: List<OverlayLayer>, val onDelete: (() -> Unit)? = null, val bumper: String? = null, val onPick: () -> Unit)
 
 @Composable
-private fun PreviewGrid(items: List<Preview>, renderer: OverlayRenderer) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+private fun PreviewGrid(items: List<Preview>, renderer: OverlayRenderer, poster: suspend (String) -> Bitmap? = { null }) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val cols = (maxWidth / 150.dp).toInt().coerceIn(2, 5)
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.S1)) {
         items.chunked(cols).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.S1)) {
-                row.forEach { PreviewTile(it, renderer, Modifier.weight(1f)) }
+                row.forEach { key(it.id) { PreviewTile(it, renderer, poster, Modifier.weight(1f)) } }
                 repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
@@ -136,14 +143,17 @@ private fun PreviewGrid(items: List<Preview>, renderer: OverlayRenderer) = BoxWi
 }
 
 @Composable
-private fun PreviewTile(item: Preview, renderer: OverlayRenderer, modifier: Modifier) =
+private fun PreviewTile(item: Preview, renderer: OverlayRenderer, poster: suspend (String) -> Bitmap?, modifier: Modifier) {
+    val picture by produceState<ImageBitmap?>(null, item.bumper) { value = item.bumper?.let { poster(it) }?.asImageBitmap() }
     Column(modifier.background(YukColors.Black).border(1.dp, YukColors.Border).clickable(role = Role.Button, onClick = item.onPick)) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
             Canvas(Modifier.fillMaxSize().clipToBounds()) {
                 // Pengganti gambar kamera, supaya grafis yang transparan tetap terlihat.
-                drawRect(Brush.verticalGradient(listOf(Color(0xFF5A6478), Color(0xFF272C38))))
-                drawCircle(Color(0xFF8792A8), size.height * 0.15f, center.copy(y = size.height * 0.42f))
-                drawOval(Color(0xFF8792A8), center.copy(x = center.x - size.height * 0.34f, y = size.height * 0.62f), androidx.compose.ui.geometry.Size(size.height * 0.68f, size.height * 0.8f))
+                if (item.bumper != null) picture?.let { drawImage(it, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())) } else {
+                    drawRect(Brush.verticalGradient(listOf(Color(0xFF5A6478), Color(0xFF272C38))))
+                    drawCircle(Color(0xFF8792A8), size.height * 0.15f, center.copy(y = size.height * 0.42f))
+                    drawOval(Color(0xFF8792A8), center.copy(x = center.x - size.height * 0.34f, y = size.height * 0.62f), androidx.compose.ui.geometry.Size(size.height * 0.68f, size.height * 0.8f))
+                }
                 drawIntoCanvas { renderer.draw(it.nativeCanvas, size.width, size.height, item.layers, null, PREVIEW_AT, slot = null) }
             }
             if (item.onDelete != null) Box(
@@ -155,6 +165,7 @@ private fun PreviewTile(item: Preview, renderer: OverlayRenderer, modifier: Modi
             modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
         )
     }
+}
 
 /** Simpan [graphic] sebagai file .opg di tempat pilihan pengguna. */
 @Composable

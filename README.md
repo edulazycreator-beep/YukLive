@@ -4,11 +4,19 @@ Sebelumnya bernama YukLive. Package `com.yuklive.app` sengaja dipertahankan supa
 
 Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukuran HP: scene, overlay, mixer audio, dan subtitle live.
 
-**Versi 0.2.0 (build 107, 1 Januari 2027)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
+**Versi 0.2.0 (build 108, 1 Januari 2027)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
 
 - Package: `com.yuklive.app` (build debug: `com.yuklive.app.debug`, supaya bisa terpasang berdampingan)
 - minSdk 26 · targetSdk/compileSdk 37 · ABI: arm64-v8a, armeabi-v7a
 - Kotlin 2.4 · AGP 9.5 (Kotlin bawaan) · Gradle 9.6 · Compose BOM 2026.09 · Hilt 2.60.1 · KSP 2.3.10
+
+## Yang baru di build 108
+
+- **Template dengan latar bergerak**, 12 buah dalam tiga kategori baru: **Pernikahan** (emas klasik, kelopak bunga, cincin, batik), **Pengajian** (kajian rutin, lentera malam, mihrab, kajian subuh), dan **Gereja** (selamat datang, salib di bukit, kaca patri, lilin). Latarnya video 10 detik yang menyambung tanpa putus (`assets/bumper`, digambar sendiri), dan teksnya grafis biasa yang bisa diubah.
+- **Font baru** untuk semua teks: Playfair Display, Cinzel, dan Great Vibes.
+- **T-Bar diperbaiki:** jari yang masih menahan di ujung tidak lagi membuat kedua scene bertukar terus-menerus. Satu tarikan sekarang selalu satu perpindahan.
+
+Build ini belum diuji di emulator maupun HP; yang sudah diperiksa hanya kompilasi, tes unit, dan videonya.
 
 ## Yang baru di build 107
 
@@ -18,8 +26,6 @@ Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukur
 - **Durasi transisi:** 0,3 sampai 3 detik, atau diketik sendiri dari 0,1 sampai 10 detik.
 - **Peringatan di Studio** bisa dimatikan satu per satu: HP panas, internet lambat, internet terputus, satu platform terputus, baterai sedikit, dan input terputus. Yang dimatikan hanya pesannya; perlindungannya tetap jalan.
 - **Jadikan HP ini kamera** kembali hanya mengirim ke HP studio lewat Wi-Fi. Kirim output ke RTMP dan NDI dihapus.
-
-Diuji di emulator Android 14, belum diuji di HP asli.
 
 ## Yang baru di build 105
 

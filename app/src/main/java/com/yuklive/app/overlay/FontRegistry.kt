@@ -17,7 +17,7 @@ data class FontOption(val key: String, val label: String, val custom: Boolean = 
 
 /**
  * Font untuk teks yang "dibakar" ke stream (overlay & subtitle).
- * Bawaan: Host Grotesk, Poppins, Montserrat, Bebas Neue, Anton (OFL, di assets/fonts).
+ * Bawaan: Host Grotesk, Poppins, Montserrat, Bebas Neue, Anton, Playfair Display, Cinzel, Great Vibes (OFL, di assets/fonts).
  * Font .ttf/.otf pengguna disalin ke filesDir/fonts.
  */
 @Singleton
@@ -49,6 +49,9 @@ class FontRegistry @Inject constructor(
             key == KEY_HOST -> variable("fonts/HostGrotesk-Variable.ttf", weight.coerceIn(300, 800))
             key == KEY_BEBAS -> Typeface.createFromAsset(context.assets, "fonts/BebasNeue-Regular.ttf")
             key == KEY_ANTON -> Typeface.createFromAsset(context.assets, "fonts/Anton-Regular.ttf")
+            key == KEY_PLAYFAIR -> variable("fonts/PlayfairDisplay-Variable.ttf", weight.coerceIn(400, 900))
+            key == KEY_CINZEL -> variable("fonts/Cinzel-Variable.ttf", weight.coerceIn(400, 900))
+            key == KEY_VIBES -> Typeface.createFromAsset(context.assets, "fonts/GreatVibes-Regular.ttf")
             key.startsWith(CUSTOM_PREFIX) -> {
                 val f = File(customDir, key.removePrefix(CUSTOM_PREFIX))
                 Typeface.Builder(f).setFontVariationSettings("'wght' $weight").build()
@@ -102,6 +105,9 @@ class FontRegistry @Inject constructor(
         const val KEY_MONTSERRAT = "montserrat"
         const val KEY_BEBAS = "bebasneue"
         const val KEY_ANTON = "anton"
+        const val KEY_PLAYFAIR = "playfair"
+        const val KEY_CINZEL = "cinzel"
+        const val KEY_VIBES = "greatvibes"
         const val CUSTOM_PREFIX = "custom:"
 
         val builtIn = listOf(
@@ -110,6 +116,9 @@ class FontRegistry @Inject constructor(
             FontOption(KEY_BEBAS, "Bebas Neue"),
             FontOption(KEY_ANTON, "Anton"),
             FontOption(KEY_HOST, "Host Grotesk"),
+            FontOption(KEY_PLAYFAIR, "Playfair Display"),
+            FontOption(KEY_CINZEL, "Cinzel"),
+            FontOption(KEY_VIBES, "Great Vibes"),
         )
     }
 }

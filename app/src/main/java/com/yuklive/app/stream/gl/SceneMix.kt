@@ -11,6 +11,23 @@ class Hand {
 }
 
 /**
+ * Satu tarikan jari hanya boleh memulai satu perpindahan. Tanpa ini, jari yang masih menahan T-Bar di ujung setelah
+ * scene-nya berpindah langsung memindahkannya balik, lalu balik lagi, terus-menerus.
+ */
+class PullGate {
+    private var spent = false
+
+    /** Boleh mulai? Dari dekat ujung tidak: itu sisa tarikan sebelumnya. */
+    fun opens(at: Float): Boolean = !spent && at > 0f && at <= 0.6f
+    fun spend() {
+        spent = true
+    }
+    fun lifted() {
+        spent = false
+    }
+}
+
+/**
  * Satu perpindahan scene. Dipakai bersama oleh gambar video, overlay siaran, dan panggung di layar HP, jadi
  * semuanya bergerak menurut jam yang sama dan berganti di gambar yang sama.
  *

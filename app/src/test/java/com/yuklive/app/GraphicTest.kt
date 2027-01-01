@@ -13,6 +13,7 @@ import com.yuklive.app.overlay.recolored
 import com.yuklive.app.overlay.ungrouped
 import com.yuklive.app.overlay.withParts
 import com.yuklive.app.stream.gl.Hand
+import com.yuklive.app.stream.gl.PullGate
 import com.yuklive.app.stream.gl.SceneMix
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,6 +61,26 @@ class GraphicTest {
         assertEquals(0.005f, l.textSize, 0f)
         assertEquals(80f, l.tiltY, 0f)
         assertEquals(null, l.mediaUri)
+    }
+
+    @Test fun `latar bergerak tiap template ada filenya`() {
+        val dir = listOf(java.io.File("src/main/assets/bumper"), java.io.File("app/src/main/assets/bumper")).first { it.isDirectory }
+        val used = Templates.All.mapNotNull { it.bumper }
+        assertEquals(12, used.toSet().size)
+        for (b in used) for (ext in listOf("mp4", "webp")) assertTrue("$b.$ext", java.io.File(dir, "$b.$ext").length() > 1_000)
+    }
+
+    @Test fun `satu tarikan T-Bar hanya satu perpindahan`() {
+        val gate = PullGate()
+        assertFalse(gate.opens(0f))
+        assertTrue(gate.opens(0.1f))
+        gate.spend()
+        // Jari masih menahan di ujung setelah scene berpindah.
+        assertFalse(gate.opens(1f))
+        assertFalse(gate.opens(0.3f))
+        gate.lifted()
+        assertFalse(gate.opens(1f))
+        assertTrue(gate.opens(0.1f))
     }
 
     @Test fun `T-Bar mengikuti jari, bukan jam`() {

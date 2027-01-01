@@ -21,7 +21,9 @@ import com.yuklive.app.overlay.LayerDefaults
 import com.yuklive.app.overlay.LayerType
 import com.yuklive.app.overlay.MediaTrack
 import com.yuklive.app.overlay.OverlayDocument
+import com.yuklive.app.overlay.Bumpers
 import com.yuklive.app.overlay.OverlayLayer
+import com.yuklive.app.overlay.Template
 import com.yuklive.app.overlay.OverlayRenderer
 import com.yuklive.app.overlay.OverlayRepository
 import com.yuklive.app.overlay.Scene
@@ -419,6 +421,20 @@ class SceneEditorViewModel @Inject constructor(
         repo.updateSceneLayers(current.id) { it + fresh }
         _selected.value = fresh.last().id
     }
+
+    /** Template dengan latar bergerak: videonya di bawah, teksnya grafis biasa yang bisa diubah. */
+    fun addTemplate(t: Template, name: String, layers: List<OverlayLayer>) {
+        val bumper = t.bumper
+        // Tata letak vertikal hanya berisi gambar Program, jadi di sana cukup grafisnya.
+        if (bumper == null || repo.editVertical) return addLayers(layers)
+        viewModelScope.launch {
+            val uri = withContext(Dispatchers.IO) { runCatching { Bumpers.file(context, bumper) }.getOrNull() }
+            if (uri == null) _notice.tryEmit(R.string.bumper_failed to false)
+            addLayers(if (uri == null) layers else listOf(inherit(Bumpers.layer(name, uri, frameRatio))) + layers)
+        }
+    }
+
+    suspend fun poster(name: String): android.graphics.Bitmap? = withContext(Dispatchers.IO) { Bumpers.poster(context, name) }
 
     /** Ikut wajah butuh ruang untuk bergeser, jadi gambar yang masih utuh diperbesar sedikit. */
     fun setFollowFace(id: String, on: Boolean, verticalFeed: Boolean) {
