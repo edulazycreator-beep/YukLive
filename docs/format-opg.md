@@ -10,6 +10,8 @@ judul.opg
 └── fonts/    font TTF atau OTF (boleh tidak ada)
 ```
 
+Cara termudah membuatnya: aplikasi OPG Designer (folder `designer/`).
+
 ## manifest.json
 
 ```json

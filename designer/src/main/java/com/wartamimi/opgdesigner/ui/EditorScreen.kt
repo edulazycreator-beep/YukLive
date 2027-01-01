@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.wartamimi.opgdesigner.AppModel
 import com.wartamimi.opgdesigner.R
 import com.wartamimi.opgdesigner.core.ClockMode
@@ -141,7 +142,8 @@ private fun Tools(model: AppModel, view: StageView, onAdd: () -> Unit) = Row(
 private fun Properties(model: AppModel, modifier: Modifier) = Column(modifier) {
     val scroll = rememberScrollState()
     LaunchedEffect(model.tab, model.selected) { scroll.scrollTo(0) }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+    // Di atas isi yang digulir, supaya tabnya tidak dianggap tertutup oleh pembaca layar.
+    Row(Modifier.fillMaxWidth().zIndex(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
         PropTab.entries.forEach { t ->
             val on = t == model.tab
             val enabled = !t.needsLayer || model.selected != null
