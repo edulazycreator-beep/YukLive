@@ -17,6 +17,7 @@ android {
         targetSdk = 37
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "1.0.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -64,6 +65,8 @@ dependencies {
     implementation(libs.zxing.core)
 
     testImplementation(libs.junit)
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation(libs.junit)
     // Di uji lokal, JSONObject bawaan Android hanya kerangka kosong.
     testImplementation(libs.org.json)
 }
