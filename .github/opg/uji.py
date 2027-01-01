@@ -78,5 +78,6 @@ for _ in range(3):
     if find('Wait') is not None: tap('Wait',6)
 shot('opl-beranda'); tap('Studio',8)
 for i,nama in enumerate(('Nama miring.opg','Grafis 1.opg')):
+    if i: tap('Overlay',2)
     tap('Add input',3); tap('Templates',2); shot('opl-template'); tap('Import .opg',5); shot('opl-pilih'); tap(nama,6); shot('opl-hasil')
 putar(1); shot('opl-datar')
