@@ -381,7 +381,7 @@ private fun LookPanel(l: OverlayLayer, edit: Edit, used: List<Int>) {
             if (l.bgEnabled) ColorRow(stringResource(R.string.back_color), l.bgColor, used, { c -> edit("bg") { it.copy(bgColor = c) } })
         }
     }
-    if (l.type.canFrame) {
+    if (l.canFrame) {
         SlideRow(stringResource(R.string.border), if (l.borderWidth <= 0f) stringResource(R.string.off) else "${(l.borderWidth * 1080).roundToInt()} px", l.borderWidth, { v -> edit("border") { it.copy(borderWidth = if (v < 0.0008f) 0f else v) } }, 0f..0.04f)
         if (l.borderWidth > 0f) ColorRow(stringResource(R.string.border_color), l.borderColor, used, { c -> edit("borderColor") { it.copy(borderColor = c) } })
     }
