@@ -59,6 +59,20 @@ class MainActivity : AppCompatActivity() {
         val bars = if (light) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         super.onCreate(savedInstanceState)
+        Thread {
+            val r = try {
+                val c = com.serenegiant.usb.UVCCamera(com.serenegiant.usb.UVCParam())
+                val get = com.yuklive.app.video.UsbShare::class.java.getDeclaredMethod("get", Int::class.java).apply { isAccessible = true }
+                val set = com.yuklive.app.video.UsbShare::class.java.getDeclaredMethod("set", Int::class.java, Int::class.java, Int::class.java).apply { isAccessible = true }
+                set.invoke(null, 5, 1800, 500)
+                val v = get.invoke(null, 5)
+                val open = com.serenegiant.usb.UVCCamera::class.java.getDeclaredMethod("nativeConnect", Long::class.java, Int::class.java, Int::class.java).apply { isAccessible = true }
+                val ptr = com.serenegiant.usb.UVCCamera::class.java.declaredFields.first { it.name == "mNativePtr" }.apply { isAccessible = true }.getLong(c)
+                val fd = android.os.ParcelFileDescriptor.open(java.io.File("/dev/null"), android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+                "OK jatah=" + v + " sambung=" + open.invoke(c, ptr, fd.fd, 0)
+            } catch (t: Throwable) { "GAGAL " + android.util.Log.getStackTraceString(t) }
+            android.util.Log.i("USBLIB", r)
+        }.start()
         SystemLook.applyTheme(this, YukColors.chosen)
         // Bukan saat activity dibuat ulang: file yang sama jangan dibuka dua kali.
         if (savedInstanceState == null) {
