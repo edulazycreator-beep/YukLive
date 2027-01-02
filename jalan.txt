@@ -1,0 +1,82 @@
+-rw-r--r-- 1 runner runner 60871705 Jan  2 11:51 app/build/outputs/apk/web/release/app-web-release.apk
+-rw-r--r-- 1 runner runner      721 Jan  2 11:51 app/build/outputs/apk/web/release/output-metadata.json
+
+app/build/outputs/apk/web/release/baselineProfiles:
+total 16
+drwxr-xr-x 4 runner runner 4096 Jan  2 11:51 .
+drwxr-xr-x 3 runner runner 4096 Jan  2 11:51 ..
+drwxr-xr-x 2 runner runner 4096 Jan  2 11:51 0
+drwxr-xr-x 2 runner runner 4096 Jan  2 11:51 1
+Success
+    primaryCpuAbi=arm64-v8a
+    versionCode=24 minSdk=26 targetSdk=37
+    versionName=0.2.0
+.github/tembus.png: 1 file pushed, 0 skipped. 5.4 MB/s (6066 bytes in 0.001s)
+pid 4286
+LAYAR awal | OPhoneLive ~ OFFLINE ~ Ready to broadcast. Pick a source, set up the look, then tap Start Live. ~ ADD DESTINATION ~ OPEN STUDIO ~ READINESS ~ Destination ~ None yet ~ Internet ~ Connected ~ Phone camera ~ Front and back ~ USB devices ~ None connected ~ Battery ~ 100% · 25°C ~ PROJECT ~ Open project (.opl) ~ Import scenes from an .opl file. ~ Save project (.opl) ~ Every scene with its pictures, videos, slides, and music in one file. ~ Home ~ HOME ~ Studio ~ STUDIO ~ Settings ~ SETTINGS
+--------- beginning of main
+01-02 11:53:33.874  4286  4423 I USBLIB  : OK jatah=-1 sambung=-1
+
+ketuk Studio
+ketuk Add input
+LAYAR tambah | Close sheet ~ Add input ~ CAMERA & VIDEO ~ TEXT & IMAGES ~ TEMPLATES ~ SOUND ~ Phone camera ~ Image / Video ~ Media playlist ~ PowerPoint / PDF ~ Phone screen ~ Web page ~ OPLCall ~ PRO ~ Another phone as camera ~ USB capture card ~ NDI® ~ PRO
+ketuk Phone camera
+ketuk Overlay
+LAYAR overlay | Back ~ Multiview ~ Camera ~ AI ~ Enlarge ~ Undo ~ Redo ~ Offline ~ 25° ~ 100% ~ Remove watermark ~ Lock ~ Drag to resize the panel ~ SCENES ~ OVERLAY ~ AUDIO ~ CONTROLS ~ Enlarge panel ~ Shrink panel ~ OVERLAY · SCENE 1 ~ Move up ~ Move down ~ Input menu ~ Add input ~ Show/hide ~ Phone camera ~ Back · 1080p · 30 fps ~ Lock ~ Properties ~ RECORD ~ GO LIVE
+ketuk Add input
+ketuk Image / Video
+LAYAR pemilih | Images ~ Videos ~ Large files ~ This week ~ Recent files ~ List view ~ Show roots ~ Recent ~ Search ~ More options ~ No items
+ketuk tembus.png
+LAYAR png | Back ~ Multiview ~ Camera ~ AI ~ Enlarge ~ Undo ~ Redo ~ Offline ~ 25° ~ 100% ~ Remove watermark ~ Lock ~ Drag to resize the panel ~ SCENES ~ OVERLAY ~ AUDIO ~ CONTROLS ~ Enlarge panel ~ Shrink panel ~ OVERLAY · SCENE 1 ~ Move up ~ Move down ~ Input menu ~ Add input ~ Show/hide ~ tembus ~ Image / Video ~ Lock ~ Properties ~ Show/hide ~ Phone camera ~ Back · 1080p · 30 fps ~ Lock ~ Properties ~ RECORD ~ GO LIVE
+ketuk Multiview
+ketuk Multiview
+ketuk Controls
+ketuk Studio Mode
+ketuk Studio Mode
+ketuk Record
+LAYAR rekam | Back ~ Multiview ~ Camera ~ AI ~ Enlarge ~ Undo ~ Redo ~ Offline ~ 25° ~ 100% ~ Remove watermark ~ Add marker ~ Save replay ~ Show replay on stream ~ Drag to resize the panel ~ SCENES ~ OVERLAY ~ AUDIO ~ CONTROLS ~ Enlarge panel ~ Shrink panel ~ View & transitions ~ Collapse ~ Studio Mode ~ Prepare a scene in PREVIEW, then tap TRANSITION to put it on PROGRAM. ~ SOURCE TRANSITION ~ CUT ~ FADE ~ SLIDE ~ WIPE ~ STINGER ~ 00:00:12 ~ GO LIVE
+ketuk Scenes
+ketuk Overlay
+ketuk Audio
+ketuk Controls
+pid akhir 4286 sama
+01-02 11:53:29.176 E/TaskWorkerFactory( 1909): java.lang.NoSuchMethodException: com.android.devicelockcontroller.provision.worker.DeviceCheckInWorker.<init> [class android.content.Context, class androidx.work.WorkerParameters, interface com.google.common.util.concurrent.ListeningExecutorService]
+01-02 11:53:48.453 D/AndroidRuntime( 4927): Shutting down VM
+01-02 11:53:50.671 D/AndroidRuntime( 4990): Shutting down VM
+01-02 11:53:51.396 E/VS.BluetoothShim( 1838): java.lang.NoSuchMethodException: android.bluetooth.BluetoothHeadset.startScoUsingVirtualVoiceCall [class android.bluetooth.BluetoothDevice]
+01-02 11:53:53.092 D/AndroidRuntime( 5071): Shutting down VM
+01-02 11:53:55.216 D/AndroidRuntime( 5120): Shutting down VM
+01-02 11:53:56.966 W/SliceDataConverter( 1155): Caused by: java.lang.ClassNotFoundException: com.android.settings.applications.appinfo.ManageAppLocalePreferenceController
+01-02 11:53:56.966 W/SliceDataConverter( 1155): Caused by: java.lang.ClassNotFoundException: com.android.settings.applications.appinfo.ManageAppLocalePreferenceController
+01-02 11:53:57.000 W/SliceDataConverter( 1155): Caused by: java.lang.NoSuchMethodException: com.android.settings.network.telephony.CallsDefaultSubscriptionController.<init> [class android.content.Context, class java.lang.String]
+01-02 11:53:57.003 W/SliceDataConverter( 1155): Caused by: java.lang.ClassNotFoundException: com.android.settings.applications.appinfo.ManageAppLocalePreferenceController
+01-02 11:53:57.003 W/SliceDataConverter( 1155): Caused by: java.lang.ClassNotFoundException: com.android.settings.applications.appinfo.ManageAppLocalePreferenceController
+01-02 11:53:57.005 W/SliceDataConverter( 1155): Caused by: java.lang.NoSuchMethodException: com.android.settings.network.NetworkProviderSimsCategoryController.<init> [class android.content.Context, class java.lang.String]
+01-02 11:53:57.015 W/SliceDataConverter( 1155): Caused by: java.lang.NoSuchMethodException: com.android.settings.network.telephony.CallsDefaultSubscriptionController.<init> [class android.content.Context, class java.lang.String]
+01-02 11:53:57.018 W/SliceDataConverter( 1155): Caused by: java.lang.NoSuchMethodException: com.android.settings.fuelgauge.batteryusage.BatteryChartPreferenceController.<init> [class android.content.Context, class java.lang.String]
+01-02 11:53:57.024 W/SliceDataConverter( 1155): Caused by: java.lang.ClassNotFoundException: com.android.settings.development.DevelopmentMemtagFooterPreferenceController
+01-02 11:53:57.024 W/SliceDataConverter( 1155): Caused by: java.lang.ClassNotFoundException: com.android.settings.development.DevelopmentMemtagFooterPreferenceController
+01-02 11:53:57.682 D/AndroidRuntime( 5200): Shutting down VM
+01-02 11:54:05.028 D/AndroidRuntime( 5406): Shutting down VM
+01-02 11:54:17.466 D/AndroidRuntime( 5571): Shutting down VM
+01-02 11:54:23.735 D/AndroidRuntime( 5686): Shutting down VM
+01-02 11:54:27.011 D/AndroidRuntime( 5759): Shutting down VM
+01-02 11:54:44.252 D/AndroidRuntime( 6187): Shutting down VM
+01-02 11:54:49.813 D/AndroidRuntime( 6270): Shutting down VM
+01-02 11:54:52.844 D/AndroidRuntime( 6290): Shutting down VM
+01-02 11:55:00.926 D/AndroidRuntime( 6326): Shutting down VM
+01-02 11:55:04.671 W/NativeCrashHandlerImpl( 6436): java.lang.UnsatisfiedLinkError: dlopen failed: library "libnative_crash_handler_jni.so" not found
+01-02 11:55:10.161 D/AndroidRuntime( 6623): Shutting down VM
+01-02 11:55:14.151 D/AndroidRuntime( 6693): Shutting down VM
+01-02 11:55:17.889 D/AndroidRuntime( 6734): Shutting down VM
+01-02 11:55:30.805 D/AndroidRuntime( 6832): Shutting down VM
+01-02 11:55:36.392 D/AndroidRuntime( 6862): Shutting down VM
+01-02 11:55:48.403 D/AndroidRuntime( 6979): Shutting down VM
+01-02 11:55:54.689 D/AndroidRuntime( 7028): Shutting down VM
+01-02 11:56:00.979 D/AndroidRuntime( 7104): Shutting down VM
+01-02 11:56:12.816 D/AndroidRuntime( 7205): Shutting down VM
+01-02 11:56:20.278 D/AndroidRuntime( 7256): Shutting down VM
+01-02 11:56:34.107 D/AndroidRuntime( 7394): Shutting down VM
+01-02 11:56:37.384 D/AndroidRuntime( 7435): Shutting down VM
+01-02 11:56:42.475 D/AndroidRuntime( 7548): Shutting down VM
+01-02 11:56:47.359 D/AndroidRuntime( 7630): Shutting down VM
