@@ -76,6 +76,9 @@ private fun Slots(slot: Int, hub: UvcHub, onSlot: (Int) -> Unit) {
     Spacer(Modifier.height(Dimens.S1))
 }
 
+/** Byte per mikroframe menjadi MB per detik (8000 mikroframe per detik). */
+private fun usbSpeed(packet: Int) = (packet * 8 + 500) / 1000
+
 /** Pilihan resolusi sampai 4K dan fps sampai 60. Yang tidak ditawarkan capture card-nya redup. */
 @Composable
 private fun Mode(card: UvcVideoSource, uvc: UvcState) {
@@ -99,6 +102,9 @@ private fun Mode(card: UvcVideoSource, uvc: UvcState) {
         Spacer(Modifier.height(6.dp))
         val arriving by card.frameRate.collectAsStateWithLifecycle()
         Text(stringResource(R.string.usb_rate, now.label, arriving), style = YukType.Mono, color = YukColors.TextSecondary)
+        if (uvc.share in 1 until uvc.need) {
+            Text(stringResource(R.string.usb_share, usbSpeed(uvc.share), usbSpeed(uvc.need)), style = YukType.BodySmall, color = YukColors.TextSecondary)
+        }
     }
     if (size != null) {
         Spacer(Modifier.height(Dimens.S1))

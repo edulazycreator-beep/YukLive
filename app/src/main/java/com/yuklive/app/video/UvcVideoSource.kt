@@ -62,6 +62,9 @@ data class UvcState(
     val attempts: Int = 0,
     /** Izin sudah diminta beberapa kali, tapi Android tidak menampilkan pertanyaannya. */
     val unasked: Boolean = false,
+    /** Jatah jalur USB yang didapat dan yang diminta kartunya, byte per mikroframe; 0 = belum diketahui. */
+    val share: Int = 0,
+    val need: Int = 0,
 )
 
 /**
@@ -104,6 +107,10 @@ class UvcVideoSource internal constructor(private val context: Context, private 
     private var stalls = 0
     /** Kartu lain sudah pernah diminta memakai format yang lebih ringan. */
     private var roomAsked = false
+    /** Batas pesanan jalur USB di sesi ini; 0 = bebas. */
+    private var limit = 0
+    /** Batas tambahan setelah kartu ini tidak kebagian, di HP yang baru menolak setelah kartunya mulai dikirim. */
+    private var squeeze = 0
     /** Bandwidth yang dipakai saat capture card ini dibuka; hanya bisa diganti dengan membukanya lagi. */
     private var fixNow = false
     private var startedAt = 0L
@@ -227,6 +234,24 @@ class UvcVideoSource internal constructor(private val context: Context, private 
         return true
     }
 
+    /** Beri tempat untuk kartu lain: format lebih ringan, atau pesanan jalur USB yang lebih kecil. */
+    internal fun giveRoom(): Boolean {
+        if (!cameraOpen) return false
+        if (lighten()) return true
+        val allowed = hub.limit
+        if (allowed == 0 || _state.value.share <= allowed) return false
+        reopen()
+        return true
+    }
+
+    /** Kartu lain sudah dicabut: jatah yang lebih besar boleh dipakai lagi. */
+    internal fun relax() {
+        if (cameraOpen && limit != 0 && (hub.limit == 0 || hub.limit > limit) && _state.value.run { share < need }) {
+            squeeze = 0
+            reopen()
+        }
+    }
+
     /** Format yang sekarang dipilih aplikasi; null = pengguna yang memilih, atau belum terbuka. */
     private fun automatic(): UvcFormat? =
         if (!cameraOpen || !_state.value.auto || plan.isEmpty()) null else makePlan().firstOrNull()?.format
@@ -243,6 +268,7 @@ class UvcVideoSource internal constructor(private val context: Context, private 
         openFailures = 0
         stalls = 0
         roomAsked = false
+        squeeze = 0
         asks = 0
         val allowed = permitted(d)
         _state.update { blank(it, if (allowed) UvcStatus.Opening else UvcStatus.WaitingPermission) }
@@ -340,6 +366,9 @@ class UvcVideoSource internal constructor(private val context: Context, private 
     private fun open() {
         val d = device ?: return
         fixNow = plan.getOrNull(step)?.fix ?: defaultFix()
+        limit = listOf(hub.limit, squeeze).filter { it > 0 }.minOrNull() ?: 0
+        // Selama kartu lain masih bisa mengalah, sisa yang terlalu sempit tidak diambil.
+        UsbShare.assign(d, limit, if (!hub.shared) 0 else if (roomAsked) LEAST else COMFORTABLE)
         session = runCatching { Session(d) }.getOrNull() ?: return fail(UvcProblem.OpenFailed)
         later(OPEN_MS) { if (!cameraOpen) openFailed(UvcProblem.OpenFailed) }
     }
@@ -453,6 +482,10 @@ class UvcVideoSource internal constructor(private val context: Context, private 
         counted = total
         countedAt = now
         if (!cameraOpen || _state.value.status != UvcStatus.Ready) return
+        val share = device?.let(UsbShare::result)
+        if (share != null && (share.first != _state.value.share || share.second != _state.value.need)) {
+            _state.update { it.copy(share = share.first, need = share.second) }
+        }
         val last = lastFrame
         val flowing = last != 0L && now - last < STALL_MS
         if (flowing != _state.value.receiving) {
@@ -469,18 +502,26 @@ class UvcVideoSource internal constructor(private val context: Context, private 
         }
         if (flowing || settled) return
         if (last == 0L) {
-            if (now - startedAt > FIRST_FRAME_MS) next()
+            // Tidak kebagian jalur USB: gambarnya pasti tidak datang, jadi tidak perlu ditunggu.
+            val full = share?.first == 0
+            if (full || now - startedAt > FIRST_FRAME_MS) next(full)
         } else if (now - last > STALL_MS) {
             // Tadinya jalan lalu berhenti, mis. kabel goyang atau sumber HDMI-nya mati.
             if (++stalls <= 3) reopen() else giveUp()
         }
     }
 
-    private fun next() {
+    private fun next(full: Boolean = false) {
         // Jalur USB dipakai bersama: kartu lain yang formatnya otomatis diringankan dulu, sekali saja.
         if (!roomAsked && hub.makeRoom(this)) {
             roomAsked = true
             return reopen(ROOM_MS)
+        }
+        roomAsked = true
+        // Pesanan yang lebih kecil dicoba dulu dengan gambar yang sama; mengecilkan gambar tidak mengubah pesanannya.
+        if (full && squeeze != LEAST) {
+            squeeze = (if (squeeze == 0) minOf(hub.limit.takeIf { it > 0 } ?: 1_800, 1_800) * 2 / 3 else squeeze * 2 / 3).coerceAtLeast(LEAST)
+            return reopen()
         }
         if (step + 1 < plan.size) {
             step++
@@ -761,6 +802,10 @@ class UvcVideoSource internal constructor(private val context: Context, private 
         /** Waktu untuk kartu lain pindah ke format yang lebih ringan. */
         const val ROOM_MS = 4_000L
         const val LINGER_MS = 10_000L
+
+        /** Jatah USB terkecil yang masih berguna (4 MB per detik, 480p), dan yang cukup untuk 720p. */
+        const val LEAST = 500
+        const val COMFORTABLE = 1_000
 
         /** Bagian dalam pustaka; null = tidak ada, mis. karena pustakanya berganti versi. */
         fun Any.part(name: String): Any? {

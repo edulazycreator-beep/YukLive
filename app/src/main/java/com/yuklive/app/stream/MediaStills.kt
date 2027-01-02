@@ -49,7 +49,8 @@ class MediaStills(
         val src = (if (video) videoFrame(uri) else image(uri)) ?: return null
         val out = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        canvas.drawColor(Color.BLACK)
+        // Foto dibiarkan tembus pandang di bagian yang memang kosong (PNG).
+        if (video) canvas.drawColor(Color.BLACK)
         val dst = if (video) {
             RectF(0f, 0f, W.toFloat(), H.toFloat()) // sama seperti pemutar: memenuhi frame
         } else {

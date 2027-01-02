@@ -199,7 +199,10 @@ class UvcHub @Inject constructor(@ApplicationContext private val context: Contex
         }
         slots.forEach { it.wanted = it.index in on }
         // Tinggal satu kartu: kualitasnya kembali seperti semula, kecuali sedang tayang.
+        if (!shared) full = false
         if (sharing && !shared) slots.forEach { if (!it.onAir) it.preferenceChanged() }
+        if (cards < counted) slots.forEach { if (!it.onAir) it.relax() }
+        counted = cards
         sharing = shared
     }
 
@@ -234,14 +237,26 @@ class UvcHub @Inject constructor(@ApplicationContext private val context: Contex
     }
 
     /** Lebih dari satu kartu berbagi satu jalur USB dan satu CPU, jadi format otomatisnya diringankan. */
-    internal val shared: Boolean get() = slots.count { it.wanted && it.device != null } > 1
+    private val cards: Int get() = slots.count { it.wanted && it.device != null }
+    internal val shared: Boolean get() = cards > 1
+
+    private var counted = 0
+
+    /** Ada kartu yang tidak kebagian jalur USB. */
+    private var full = false
+    /** Paling besar yang boleh dipesan satu kartu di jalur USB; 0 = bebas. */
+    internal val limit: Int get() = usbLimit(cards, full)
     internal val autoSide: Int get() = if (shared) minOf(shortSide, SHARED_SIDE) else shortSide
     internal val autoFps: Int get() = if (shared) minOf(wantedFps, SHARED_FPS) else wantedFps
 
     internal fun othersOpen(slot: UvcVideoSource) = slots.any { it !== slot && it.isReady }
 
-    /** Gambar [slot] tidak datang: kartu lain yang formatnya otomatis pindah ke yang lebih ringan. @return ada yang pindah. */
-    internal fun makeRoom(slot: UvcVideoSource): Boolean = shared && slots.count { it !== slot && it.lighten() } > 0
+    /** Gambar [slot] tidak datang: kartu lain mengurangi pesanannya. @return ada yang mengalah. */
+    internal fun makeRoom(slot: UvcVideoSource): Boolean {
+        if (!shared) return false
+        full = true
+        return slots.count { it !== slot && it.giveRoom() } > 0
+    }
 
     // ---------------------------------------------------------------- Giliran membuka
 

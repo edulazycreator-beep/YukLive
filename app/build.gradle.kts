@@ -111,6 +111,8 @@ android {
         jniLibs.useLegacyPackaging = true
         // Jembatan bawaan devolay tidak bisa dimuat di Android; yang dipakai hanya libndi.so-nya (lihat cpp/ndi_jni.c).
         jniLibs.excludes += "**/libdevolay-natives.so"
+        // libuvc buatan sendiri (cpp/uvc) menggantikan yang ada di AAR UVCAndroid.
+        jniLibs.pickFirsts += "**/libuvc.so"
     }
 }
 

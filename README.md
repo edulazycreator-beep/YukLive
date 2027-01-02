@@ -4,19 +4,24 @@ Sebelumnya bernama YukLive. Package `com.yuklive.app` sengaja dipertahankan supa
 
 Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukuran HP: scene, overlay, mixer audio, dan subtitle live.
 
-**Versi 0.2.0 (build 115, 2 Januari 2027)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
+**Versi 0.2.0 (build 116, 2 Januari 2027)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
 
 - Package: `com.yuklive.app` (build debug: `com.yuklive.app.debug`, supaya bisa terpasang berdampingan)
 - minSdk 26 · targetSdk/compileSdk 37 · ABI: arm64-v8a, armeabi-v7a
 - Kotlin 2.4 · AGP 9.5 (Kotlin bawaan) · Gradle 9.6 · Compose BOM 2026.09 · Hilt 2.60.1 · KSP 2.3.10
+
+## Yang baru di build 116
+
+- **Tiga dan empat capture card**: kartu murah memesan jatah USB terbesar untuk resolusi apa pun, jadi kartu ketiga selalu ditolak. Sekarang jatahnya dibagi dan diturunkan sendiri (libuvc buatan sendiri di `cpp/uvc`, lihat `budget.c`).
+- **PNG tembus pandang** di input Gambar / Video tidak lagi berlatar hitam.
+
+Build ini belum diuji di emulator maupun HP; yang sudah diperiksa kompilasi dan tes unit.
 
 ## Yang baru di build 115
 
 - **Audio Input dipisah**: mikrofon dan soundcard di satu kelompok, capture card di kelompok lain. Jenisnya dicocokkan dengan daftar perangkat USB, dan tombolnya turun ke baris berikutnya supaya tidak ada yang tersembunyi.
 - **Soundcard yang baru dicolok** dicari sendiri tiap 1,5 detik selama mixer menyala. Kalau HP belum membuka suaranya, masukan lain dilepas sebentar (tidak saat live atau merekam), lalu ada penjelasannya.
 - **Otomatis** dengan soundcard dan capture card sekaligus: soundcard menjadi mikrofon, capture card di kanalnya sendiri.
-
-Build ini belum diuji di emulator maupun HP; yang sudah diperiksa kompilasi dan tes unit.
 
 ## Yang baru di build 114
 
@@ -198,7 +203,7 @@ Audio: Mic / USB / Wi-Fi ─> AudioMixer (gain, mute, VU) ─> AAC encoder
 | Kebutuhan | Library |
 |---|---|
 | Encoder + RTMP/RTMPS/SRT/RTSP + pipeline GL | RootEncoder 2.8.2 (pedroSG94, JitPack) |
-| Capture card UVC | UVCAndroid 1.0.13 (libuvc) |
+| Capture card UVC | UVCAndroid 1.0.13, dengan libuvc yang diubah di `app/src/main/cpp/uvc` (BSD) |
 | Input jaringan | Media3 ExoPlayer 1.11.0 (+ RTSP, RTMP) |
 | Input SRT | srtdroid 1.10.1 |
 | STT offline | Vosk 0.3.75 |

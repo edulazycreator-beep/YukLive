@@ -36,8 +36,10 @@ class DrawItem(
     val cutout: Cutout = Cutout.Off,
     /** Potongan gambar bergeser mengikuti wajah. */
     val follow: Boolean = false,
+    /** Gambarnya bisa punya bagian tembus pandang (mis. PNG). Video dan kamera tidak, dan isinya tidak bisa dipercaya. */
+    val sheer: () -> Boolean = { false },
 ) {
-    fun at(p: VideoPlacement) = DrawItem(key, source, p, still, lut, lutMix, vision, cutout, follow)
+    fun at(p: VideoPlacement) = DrawItem(key, source, p, still, lut, lutMix, vision, cutout, follow, sheer)
 
     /** Tidak ada warna, bentuk, atau latar yang diubah: cukup disalin ke tempatnya. */
     internal val isPlain: Boolean get() = lut == null && cutout == Cutout.Off && placement.run {
@@ -128,7 +130,7 @@ class ItemPainter(
         if (texId <= 0) return
         val external = s?.isExternal == true
         if (item.isPlain) {
-            drawPlain(p, s, texId, external, frameW, frameH)
+            drawPlain(p, s, texId, external, frameW, frameH, item.sheer())
             return
         }
         // Unggah LUT sebelum tekstur video diikat, supaya ikatan unit 0 tidak tertimpa.
@@ -152,6 +154,7 @@ class ItemPainter(
         GLES20.glUniform1f(prog.u("uRot"), ((p.rotation / 90) % 4).toFloat())
         GLES20.glUniform1f(prog.u("uMirror"), if (p.mirror) 1f else 0f)
         GLES20.glUniform1f(prog.u("uAlpha"), p.alpha)
+        GLES20.glUniform1f(prog.u("uSheer"), if (item.sheer()) 1f else 0f)
         GLES20.glUniform1f(prog.u("uBright"), p.brightness)
         GLES20.glUniform1f(prog.u("uContrast"), p.contrast)
         GLES20.glUniform1f(prog.u("uSat"), p.saturation)
@@ -196,7 +199,7 @@ class ItemPainter(
      * Kotak tanpa filter. Letak titik gambarnya dihitung sekali per sudut, bukan per piksel, dan shader-nya hanya
      * mengambil warna: jauh lebih ringan untuk GPU, hasilnya sama persis.
      */
-    private fun drawPlain(p: VideoPlacement, s: SourceTexture?, texId: Int, external: Boolean, frameW: Int, frameH: Int) {
+    private fun drawPlain(p: VideoPlacement, s: SourceTexture?, texId: Int, external: Boolean, frameW: Int, frameH: Int, sheer: Boolean) {
         val prog = if (external) plainOes ?: Program(GlUtil.createProgram(PLAIN_VERTEX, plainFragment(true, smooth))).also { plainOes = it }
         else plainFlat ?: Program(GlUtil.createProgram(PLAIN_VERTEX, plainFragment(false, smooth))).also { plainFlat = it }
         GLES20.glUseProgram(prog.id)
@@ -233,6 +236,7 @@ class ItemPainter(
         GLES20.glVertexAttribPointer(prog.uv, 2, GLES20.GL_FLOAT, false, 16, verts)
         GLES20.glEnableVertexAttribArray(prog.uv)
         GLES20.glUniform1f(prog.u("uAlpha"), p.alpha)
+        GLES20.glUniform1f(prog.u("uSheer"), if (sheer) 1f else 0f)
         if (smooth) {
             // Seperempat piksel layar ke arah x dan y, dinyatakan dalam koordinat gambar sumber.
             val bw = ((p.right - p.left) * frameW).coerceAtLeast(1f)
@@ -246,9 +250,10 @@ class ItemPainter(
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(if (external) GLES11Ext.GL_TEXTURE_EXTERNAL_OES else GLES20.GL_TEXTURE_2D, texId)
         // Tanpa tembus pandang tidak perlu dicampur dengan yang di bawahnya.
-        if (p.alpha >= 1f) GLES20.glDisable(GLES20.GL_BLEND)
+        val solid = p.alpha >= 1f && !sheer
+        if (solid) GLES20.glDisable(GLES20.GL_BLEND)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-        if (p.alpha >= 1f) GLES20.glEnable(GLES20.GL_BLEND)
+        if (solid) GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glDisableVertexAttribArray(prog.position)
         GLES20.glDisableVertexAttribArray(prog.uv)
     }
@@ -292,13 +297,16 @@ ${if (external) "#extension GL_OES_EGL_image_external : require" else ""}
 precision mediump float;
 ${if (external) "uniform samplerExternalOES uObject;" else "uniform sampler2D uObject;"}
 uniform float uAlpha;
+uniform float uSheer;
 ${if (smooth) "uniform FINE vec4 uSoft;" else ""}
 varying FINE vec2 vUv;
 void main() {
   ${if (smooth) """FINE vec2 a = uSoft.xy + uSoft.zw;
   FINE vec2 b = uSoft.xy - uSoft.zw;
-  vec3 c = 0.25 * (texture2D(uObject, vUv + a).rgb + texture2D(uObject, vUv - a).rgb + texture2D(uObject, vUv + b).rgb + texture2D(uObject, vUv - b).rgb);""" else "vec3 c = texture2D(uObject, vUv).rgb;"}
-  gl_FragColor = vec4(c, uAlpha);
+  vec4 c = 0.25 * (texture2D(uObject, vUv + a) + texture2D(uObject, vUv - a) + texture2D(uObject, vUv + b) + texture2D(uObject, vUv - b));""" else "vec4 c = texture2D(uObject, vUv);"}
+  // Warna gambar tembus pandang sudah dikalikan alpha-nya oleh Android.
+  float t = mix(1.0, c.a, uSheer);
+  gl_FragColor = vec4(c.rgb / max(t, 0.004), uAlpha * t);
 }
 """
 
@@ -322,6 +330,7 @@ uniform vec4 uCrop;
 uniform float uRot;
 uniform float uMirror;
 uniform float uAlpha;
+uniform float uSheer;
 uniform float uBright;
 uniform float uContrast;
 uniform float uSat;
@@ -383,7 +392,9 @@ void main() {
   if (uSoft.x > 0.0) {
     c = 0.25 * (source(uv + uSoft) + source(uv - uSoft) + source(uv + vec2(uSoft.x, -uSoft.y)) + source(uv + vec2(-uSoft.x, uSoft.y)));
   } else c = source(uv);
-  float a = uAlpha;
+  float t = mix(1.0, c.a, uSheer);
+  c.rgb = min(c.rgb / max(t, 0.004), 1.0);
+  float a = uAlpha * t;
   if (uCut > 0.5) {
     // Baris pertama mask = tepi atas gambar.
     float person = smoothstep(0.35, 0.75, texture2D(uMask, vec2(uv.x, 1.0 - uv.y)).r);

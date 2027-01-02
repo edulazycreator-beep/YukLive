@@ -610,6 +610,7 @@ class StreamEngine @Inject constructor(
             l.videoKey, item?.texture, placementOf(shown(l, item)), still, luts.get(l.lut), l.lutMix,
             vision = if (item != null && (l.cutout != Cutout.Off || l.followFace)) visions[l.videoKey] else null,
             cutout = l.cutout, follow = l.followFace,
+            sheer = { l.videoSource == SourceKind.Media && l.mediaUri?.let(MediaVideoSource::isPhoto) == true },
         )
 
     /** Nyalakan AI hanya untuk input yang memakainya, dan hanya bagian yang diperlukan. */

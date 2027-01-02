@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.PorterDuff
 import android.graphics.RectF
 import android.graphics.SurfaceTexture
 import android.media.ExifInterface
@@ -190,7 +191,8 @@ class MediaVideoSource(
             if (shape >= 1f) texture?.setDefaultBufferSize(barW, (barW / shape).roundToInt()) else texture?.setDefaultBufferSize((barW * shape).roundToInt(), barW)
             val canvas = runCatching { s.lockCanvas(null) }.getOrNull() ?: return
             try {
-                canvas.drawColor(Color.BLACK)
+                // PNG tembus pandang: yang ada di belakangnya harus terlihat, bukan hitam.
+                if (bitmap == null) canvas.drawColor(Color.BLACK) else canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
                 bitmap?.let { b ->
                     // "Cover": isi seluruh frame, potong sisi yang berlebih.
                     val scale = max(canvas.width / b.width.toFloat(), canvas.height / b.height.toFloat())
@@ -322,6 +324,9 @@ class MediaVideoSource(
         }
 
         private val kinds = ConcurrentHashMap<String, Boolean>()
+
+        /** Sudah dikenali sebagai foto. Tidak membaca file, jadi boleh dipanggil di thread gambar. */
+        fun isPhoto(u: String): Boolean = kinds[u] == false
 
         fun isVideo(context: Context, u: String): Boolean = kindOf(context, u) == true
 

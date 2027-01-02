@@ -79,6 +79,12 @@ jobs:
             [ "$(basename $S)" = libndi.so ] && continue
             readelf -lW "$S" | awk '/LOAD/{ if (strtonum($NF) < 16384) x=1 } END{ exit x }' || { echo "::error::$(basename $S) belum mendukung halaman 16 KB"; exit 1; }
           done
+          # libuvc yang dipakai harus yang bisa membagi jalur USB, bukan bawaan AAR.
+          unzip -q -o "$APK" 'lib/armeabi-v7a/libuvc.so' -d so
+          for ABI in arm64-v8a armeabi-v7a; do
+            readelf --dyn-syms -W so/lib/$ABI/libuvc.so | grep -q Java_com_yuklive_app_video_UsbShare_set || { echo "::error::libuvc $ABI masih bawaan AAR"; exit 1; }
+          done
+          ada "^com.yuklive.app.video.UsbShare -> com.yuklive.app.video.UsbShare:" $MAP
           # Fungsi yang dipanggil dari JavaScript tidak boleh berganti nama.
           for M in exchange event opened; do ada " $M\(.* -> $M$" $MAP; done
           # Halaman pengaturan server harus bisa membaca nomor versi APK yang diunggah.

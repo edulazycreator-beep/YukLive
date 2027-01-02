@@ -1263,7 +1263,8 @@
     <string name="usb_resolution">Resolution</string>
     <string name="usb_fps">Fps</string>
     <string name="usb_standby">%1$s is plugged in. It turns on once a scene uses it.</string>
-    <string name="usb_crowded">This capture card sends no picture, probably because the other capture cards fill the USB link. Choose 720p 30 fps for all of them, or unplug one.</string>
+    <string name="usb_crowded">This capture card sends no picture, probably because the phone\'s USB link is full. The app already tried to share it. Choose 720p 30 fps for all of them, try another USB hub, or unplug one.</string>
+    <string name="usb_share">USB link shared: this card gets %1$d of %2$d MB per second.</string>
     <string name="usb_heavy">This is heavy for the USB link and the phone. If the picture stutters or disappears, go down to 1080p 30 fps. For several capture cards at once, use 720p 30 fps.</string>
     <string name="usb_dimmed">This capture card does not send the dimmed choices over USB. Many capture cards accept 4K HDMI but send 1080p at most.</string>
     <string name="usb_picture">Picture format</string>

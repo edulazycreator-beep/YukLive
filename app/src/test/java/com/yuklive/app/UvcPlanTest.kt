@@ -3,6 +3,7 @@ package com.yuklive.app
 import com.yuklive.app.video.UvcFormat
 import com.yuklive.app.video.UvcTry
 import com.yuklive.app.video.pickUvcFormat
+import com.yuklive.app.video.usbLimit
 import com.yuklive.app.video.uvcPlan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -17,6 +18,13 @@ class UvcPlanTest {
     private val y1080 = UvcFormat(1920, 1080, 5, false)
     private val y480 = UvcFormat(640, 480, 30, false)
     private val card = listOf(f1080fast, f1080, y1080, f720fast, f720, f480, y480)
+
+    /** Semua kartu bersama-sama harus muat di satu jalur USB 2.0. */
+    @Test fun jatahJalurUsb() {
+        assertEquals(0, usbLimit(1, full = true))
+        assertEquals(0, usbLimit(2, full = false))
+        for (n in 2..4) assertTrue(n * usbLimit(n, full = true) <= 5_500)
+    }
 
     /** Makin lama makin ringan, tidak ada yang diulang, dan berhenti di jumlah yang wajar. */
     @Test fun daftarPercobaan() {

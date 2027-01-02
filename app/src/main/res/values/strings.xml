@@ -1266,7 +1266,8 @@
     <string name="usb_resolution">Resolusi</string>
     <string name="usb_fps">Fps</string>
     <string name="usb_standby">%1$s tercolok. Menyala setelah dipakai di salah satu scene.</string>
-    <string name="usb_crowded">Gambar capture card ini tidak datang, kemungkinan karena jalur USB penuh oleh capture card lain. Pilih 720p 30 fps untuk semuanya, atau cabut salah satu.</string>
+    <string name="usb_crowded">Gambar capture card ini tidak datang, kemungkinan karena jalur USB HP sudah penuh. Aplikasi sudah mencoba membaginya. Pilih 720p 30 fps untuk semuanya, coba hub USB lain, atau cabut salah satu.</string>
+    <string name="usb_share">Jalur USB dibagi: kartu ini mendapat %1$d dari %2$d MB per detik.</string>
     <string name="usb_heavy">Pilihan ini berat untuk jalur USB dan HP. Kalau gambarnya tersendat atau hilang, turunkan ke 1080p 30 fps. Untuk beberapa capture card sekaligus, pakai 720p 30 fps.</string>
     <string name="usb_dimmed">Pilihan yang redup tidak dikirim oleh capture card ini lewat USB. Banyak capture card menerima HDMI 4K, tapi mengirim paling tinggi 1080p.</string>
     <string name="usb_picture">Format gambar</string>
