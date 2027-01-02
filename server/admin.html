@@ -1,156 +1,198 @@
 <!DOCTYPE html>
-<html lang="id"><head><meta charset="utf-8"><title>Server AI OPhoneLive</title>
-<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<html lang="id"><head><meta charset="utf-8"><title>Admin OPhoneLive</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#F5F3F4,#14080E);--card:light-dark(#fff,#20131A);--line:light-dark(#E2DCDF,#34242C);--line2:light-dark(#B9AFB5,#6F5F67);--ink:light-dark(#1B1216,#fff);--dim:light-dark(#675B61,#B0A3A9);--go:light-dark(#3B8033,#519D48);--on:light-dark(#fff,#14080E);--soft:light-dark(#2F6B28,#9BD192);--bad:light-dark(#D42A20,#FF6A61)}
+@font-face{font-family:"Host Grotesk";src:url(/r/font.ttf);font-weight:300 800;font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#F5F3F4,#14080E);--card:light-dark(#fff,#20131A);--line:light-dark(#E2DCDF,#34242C);--line2:light-dark(#B9AFB5,#6F5F67);--ink:light-dark(#1B1216,#fff);--dim:light-dark(#675B61,#B0A3A9);--go:light-dark(#3B8033,#519D48);--on:light-dark(#fff,#14080E);--soft:light-dark(#2F6B28,#9BD192);--bad:light-dark(#D42A20,#FF6A61);--warn:light-dark(#8A5A00,#FFCC00)}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Host Grotesk",system-ui,sans-serif}
-main{max-width:860px;margin:auto;padding:24px 16px 64px}
-header{display:flex;align-items:center;gap:14px;margin-bottom:20px}header svg{width:48px;height:48px;flex:none}header p{margin:2px 0 0}header button{margin-left:auto}
-h1{font-size:28px;line-height:1.1;margin:0}h2{font-size:20px;line-height:1.25;margin:0 0 4px}p{margin:0 0 12px}
-.dim{color:var(--dim)}.err{color:var(--bad);margin:10px 0 0}.ok{color:var(--soft);margin:10px 0 0}.err:empty,.ok:empty{display:none}
-form,section{background:var(--card);border:1px solid var(--line);padding:18px;margin-bottom:16px}
-label{display:block;font-weight:500;margin:12px 0 6px}
-input,textarea,select{width:100%;font-family:inherit;font-size:16px;line-height:1.4;color:var(--ink);background:var(--bg);border:1px solid var(--line2);padding:10px 12px;min-height:46px;border-radius:0}
-button{font-family:inherit;font-size:16px;font-weight:600;line-height:1.2;min-height:46px;padding:10px 18px;border-radius:99px;border:1px solid var(--line2);background:none;color:var(--ink);cursor:pointer}
+html{scroll-padding:20px 0 100px}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Host Grotesk",system-ui,sans-serif;overflow-wrap:break-word}
+h1{font-size:26px;line-height:1.15;margin:0 0 18px;font-weight:600}h2{font-size:18px;line-height:1.3;margin:0 0 4px;font-weight:600}p{margin:0 0 12px}a{color:var(--soft)}
+.dim{color:var(--dim)}.sm{font-size:14px}.err{color:var(--bad);margin:12px 0 0}.ok{color:var(--soft);margin:12px 0 0}.err:empty,.ok:empty{display:none}.hint{color:var(--dim);font-size:14px;margin:6px 0 0}
+form{margin:0}.card{background:var(--card);border:1px solid var(--line);padding:18px;margin-bottom:16px}
+label{display:block;font-weight:500;margin:16px 0 6px}
+input,textarea,select{width:100%;font:inherit;line-height:1.4;color:var(--ink);background:var(--bg);border:1px solid var(--line2);padding:10px 12px;min-height:48px;border-radius:0}textarea{resize:vertical}
+input[type=checkbox]{width:24px;min-height:24px;height:24px;flex:none;margin:0;accent-color:var(--go)}.check{display:flex;gap:10px;align-items:flex-start}
+input[type=file]{padding:6px;color:var(--dim)}input::file-selector-button{font:inherit;font-weight:600;min-height:34px;padding:4px 14px;margin-right:12px;border:1px solid var(--line2);border-radius:99px;background:none;color:var(--ink)}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;font:inherit;font-weight:600;line-height:1.2;min-height:48px;padding:10px 20px;border-radius:99px;border:1px solid var(--line2);background:none;color:var(--ink);cursor:pointer;text-decoration:none;text-align:center}
 .go{background:var(--go);border-color:var(--go);color:var(--on)}button:disabled{opacity:.45}.small{min-height:44px;font-size:15px;padding:8px 14px}
 :focus-visible{outline:3px solid var(--soft);outline-offset:2px}
-.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;align-items:center}
-.grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center}.grid b{font-weight:500}.grid.h{color:var(--dim);font-size:14px;margin:12px 0 6px}.grid+.grid{margin-top:8px}
-.grid.p{grid-template-columns:78px minmax(0,1.2fr) minmax(0,.95fr) minmax(0,1.2fr);gap:5px;font-size:15px}.grid.p input{padding:10px 5px;font-size:15px}.grid.u{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.8fr)}details>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;margin-top:10px}progress{width:100%;accent-color:var(--go);margin-top:12px}
-.pack{display:grid;grid-template-columns:minmax(0,.75fr) minmax(0,.7fr) minmax(0,1.15fr) minmax(0,.8fr) 44px;gap:5px;margin-top:8px}.pack input{padding:10px 6px}.pack button{padding:0;border-radius:0}
-.buyer{border-top:1px solid var(--line);padding:14px 0}.buyer p{margin:2px 0 0}
-</style></head><body><main>
-<header><svg viewBox="0 0 100 100" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M26,14H50A12,12 0,0 1,62,26V50A12,12 0,0 1,50,62H26A12,12 0,0 1,14,50V26A12,12 0,0 1,26,14ZM38,26H62A12,12 0,0 1,74,38V62A12,12 0,0 1,62,74H38A12,12 0,0 1,26,62V38A12,12 0,0 1,38,26ZM50,38H74A12,12 0,0 1,86,50V74A12,12 0,0 1,74,86H50A12,12 0,0 1,38,74V50A12,12 0,0 1,50,38ZM50,38H62V50A12,12 0,0 1,50,62H38V50A12,12 0,0 1,50,38Z"/><path fill="#519D48" d="M50,38H62V50A12,12 0,0 1,50,62H38V50A12,12 0,0 1,50,38Z"/></svg>
-<div><h1>Server AI</h1><p class="dim" id="status">OPhoneLive</p></div><button class="small" id="out" hidden>Keluar</button></header>
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px;align-items:center}progress{width:100%;accent-color:var(--go);margin-top:12px}
+.two,.three{display:grid;gap:0 10px;align-items:end}.two{grid-template-columns:repeat(2,minmax(0,1fr))}.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.set{border:0;border-top:1px solid var(--line);padding:0 0 16px;margin:16px 0 0}.set legend{grid-column:1/-1;padding:0;float:left;width:100%;font-weight:600;padding-top:14px}.set legend+*{clear:both}.set label{margin-top:8px;font-weight:400;font-size:14px;color:var(--dim)}.set input{padding-inline:10px}
+/* Kerangka: menu di bawah untuk HP, di samping untuk layar lebar. */
+main{max-width:760px;margin:auto;padding:24px 16px calc(104px + env(safe-area-inset-bottom))}
+#nav{position:fixed;z-index:5;inset:auto 0 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+#nav .brand{display:none}#nav a{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 2px 8px;min-height:60px;font-size:12px;font-weight:500;color:var(--dim);text-decoration:none;box-shadow:inset 0 2px transparent}#nav a svg{width:24px;height:24px}#nav a[aria-current]{color:var(--ink);box-shadow:inset 0 2px var(--go)}#nav a[aria-current] svg{color:var(--soft)}#nav a:focus-visible{outline-offset:-3px}
+.sub{display:flex;gap:22px;border-bottom:1px solid var(--line);margin:-4px 0 18px;overflow-x:auto}.sub a{white-space:nowrap;padding:11px 0;min-height:46px;color:var(--dim);text-decoration:none;font-weight:500;border-bottom:2px solid transparent}.sub a[aria-current]{color:var(--ink);border-color:var(--go)}.sub a:focus-visible{outline-offset:-3px}
+@media(min-width:900px){#app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}#nav{position:sticky;inset:0 auto auto;height:100vh;display:flex;flex-direction:column;gap:2px;border:0;border-right:1px solid var(--line);padding:24px 12px}#nav .brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:18px;padding:0 12px 22px}#nav .brand svg{width:32px;height:32px}#nav a{flex-direction:row;gap:12px;font-size:16px;min-height:48px;padding:10px 12px}#nav a[aria-current]{background:var(--bg);box-shadow:inset 3px 0 var(--go)}main{width:100%;padding:40px 40px 64px;max-width:840px;margin:0}html{scroll-padding:24px 0}h1{font-size:30px}}
+/* Ringkasan */
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-bottom:16px}.stats div{background:var(--card);padding:14px 16px}.stats b{display:block;font-size:28px;line-height:1.2;font-weight:600;font-variant-numeric:tabular-nums}.stats span{display:block}
+@media(min-width:700px){.stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:24px}@media(min-width:700px){.acts{grid-template-columns:repeat(4,minmax(0,1fr))}}.acts .btn{padding-inline:10px}
+.list{background:var(--card);border:1px solid var(--line);margin-bottom:16px}.list>*+*{border-top:1px solid var(--line)}
+.list>a{display:flex;gap:12px;align-items:center;padding:13px 16px;min-height:56px;color:inherit;text-decoration:none}.list>a>b{font-weight:500;flex:none}.list>a>span{margin-left:auto;text-align:right;color:var(--dim)}.list>a>.need{color:var(--warn)}.list>a>.fail{color:var(--bad)}
+/* Baris yang dibuka untuk melihat rinciannya */
+details>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:12px;min-height:56px;padding:12px 16px}details>summary::-webkit-details-marker{display:none}details>summary::after{content:"";flex:none;width:9px;height:9px;margin:-4px 4px 0 auto;border:solid var(--dim);border-width:0 2px 2px 0;transform:rotate(45deg)}details[open]>summary::after{transform:rotate(225deg);margin-top:4px}summary:focus-visible{outline-offset:-3px}
+summary>span:first-child{flex:1}summary b{display:block;font-weight:600}summary small{display:block;font-size:14px;color:var(--dim)}.body{padding:0 16px 18px}.body>p:first-child{margin-top:0}.body .row{margin-top:14px}
+.tag{flex:none;font-size:13px;font-weight:600;line-height:1;padding:6px 9px;border:1px solid var(--line2);border-radius:99px;color:var(--dim)}.tag.on{color:var(--soft);border-color:currentColor}.tag.off{color:var(--bad);border-color:currentColor}
+.fold{border-top:1px solid var(--line);margin-top:18px}.fold>summary{padding-inline:0;font-weight:500}.fold>*:last-child{margin-bottom:0}.fold label:first-of-type{margin-top:0}
+.head{font-size:14px;font-weight:600;color:var(--dim);margin:24px 0 8px}
+.plan{display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr));border:0;padding:0;margin:0}.plan legend{font-weight:500;padding:4px 0 6px}.plan label{margin:0;border:1px solid var(--line2);padding:14px 6px;cursor:pointer;text-align:center;position:relative}.plan input{position:absolute;opacity:0;width:1px;min-height:1px;padding:0}.plan label:has(:checked){border-color:var(--go);box-shadow:inset 0 0 0 1px var(--go)}.plan label:has(:focus-visible){outline:3px solid var(--soft)}
+.more{width:84px;min-height:44px;padding:8px 10px}.pack{border-top:1px solid var(--line);padding:12px 0 14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}.pack label{margin:6px 0 4px;font-weight:400;font-size:14px;color:var(--dim)}.pack button{grid-column:1/-1;justify-self:start;margin-top:10px}@media(min-width:620px){.pack{grid-template-columns:repeat(4,minmax(0,1fr)) auto;align-items:end}.pack button{grid-column:auto;margin:0}}
+#login{max-width:400px;margin:12vh auto 0;padding:0 20px}#login>svg{width:52px;height:52px;margin-bottom:16px}#login .go{width:100%}
+dialog{width:min(560px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:1px solid var(--line2);background:var(--card);color:var(--ink);padding:20px}dialog::backdrop{background:#0009}#reply{height:min(380px,52dvh);margin-top:10px}
+@media(max-width:350px){#nav a{font-size:11px}}
+@media(max-width:380px){.card{padding:16px 14px}main{padding-inline:12px}.sub{gap:18px}button,.btn{padding-inline:16px}}
+</style></head><body>
+<svg hidden><symbol id="logo" viewBox="0 0 100 100"><path fill="currentColor" fill-rule="evenodd" d="M26,14H50A12,12 0,0 1,62,26V50A12,12 0,0 1,50,62H26A12,12 0,0 1,14,50V26A12,12 0,0 1,26,14ZM38,26H62A12,12 0,0 1,74,38V62A12,12 0,0 1,62,74H38A12,12 0,0 1,26,62V38A12,12 0,0 1,38,26ZM50,38H74A12,12 0,0 1,86,50V74A12,12 0,0 1,74,86H50A12,12 0,0 1,38,74V50A12,12 0,0 1,50,38ZM50,38H62V50A12,12 0,0 1,50,62H38V50A12,12 0,0 1,50,38Z"/><path fill="#519D48" d="M50,38H62V50A12,12 0,0 1,50,62H38V50A12,12 0,0 1,50,38Z"/></symbol></svg>
 
-<form id="login" hidden style="max-width:440px"><h2>Masuk</h2><label for="pw">Kata sandi</label><input id="pw" type="password" autocomplete="current-password"><p class="err" role="alert"></p><div class="row"><button class="go">Masuk</button></div></form>
+<form id="login" hidden><svg aria-hidden="true"><use href="#logo"/></svg><h1 style="margin:0">Admin OPhoneLive</h1><label for="pw">Kata sandi</label><input id="pw" type="password" autocomplete="current-password"><p class="err" role="alert"></p><div class="row"><button class="go">Masuk</button></div></form>
 
 <div id="app" hidden>
-<section id="todo" hidden><h2>Belum siap dipakai</h2><p class="dim" id="todo-t" style="margin:0"></p></section>
+<nav id="nav" aria-label="Menu"><div class="brand"><svg aria-hidden="true"><use href="#logo"/></svg>OPhoneLive</div>
+<a href="#ringkasan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>Ringkasan</a>
+<a href="#lisensi/buat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M13.5 9.5l2 2"/></svg>Lisensi</a>
+<a href="#pembeli/daftar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.5-6 8-6s8 2 8 6"/></svg>Pembeli</a>
+<a href="#rilis/aplikasi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 15v5h16v-5"/></svg>Rilis</a>
+<a href="#atur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg>Pengaturan</a></nav>
+<main>
 
-<style>.plan{display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr));border:0;padding:0;margin:0}.plan legend{font-weight:500;padding:14px 0 6px}.plan label{margin:0;border:1px solid var(--line2);padding:12px 7px;font-size:15px;cursor:pointer;text-align:center}.plan input{position:absolute;opacity:0;width:1px;min-height:1px;padding:0}.plan label:has(:checked){border:2px solid var(--go);padding:11px 6px}.plan label:has(:focus-visible){outline:3px solid var(--soft)}#f-make,#f-open,#f-key{border:0;padding:0;margin:0}.more{width:92px;min-height:44px;padding:8px 10px}#reply{min-height:220px;margin-top:6px}</style>
-<section id="lisensi"><h2>Buat kode lisensi</h2>
-<form id="f-key" hidden><p class="dim">Pakai file cadangan <b>kunci-lisensi-ophonelive.txt</b>. Cukup sekali di browser ini. Kuncinya tetap di HP-mu dan tidak dikirim ke server.</p>
-<label for="k-file">Pilih file cadangan</label><input id="k-file" type="file" accept=".txt,.json,text/plain,application/json"><label for="k-text">Atau tempel isinya</label><textarea id="k-text" rows="3" spellcheck="false" autocomplete="off"></textarea>
+<section data-p="ringkasan"><h1>Ringkasan</h1>
+<div class="stats" id="stats"></div>
+<div class="acts"><a class="btn go" href="#lisensi/buat">Buat kode</a><a class="btn" href="#pembeli/kredit">Tambah kredit</a><a class="btn" href="#lisensi/promo">Kode promo</a><a class="btn" href="#rilis/aplikasi">Unggah APK</a></div>
+<h2 class="head">Keadaan sekarang</h2><div class="list" id="now"></div></section>
+
+<section data-p="lisensi" hidden><h1>Lisensi</h1><nav class="sub" aria-label="Lisensi"><a href="#lisensi/buat">Buat kode</a><a href="#lisensi/kode">Kode terjual</a><a href="#lisensi/promo">Promo</a></nav>
+
+<div data-p="lisensi/buat">
+<form id="f-key" class="card" hidden><h2>Pasang kunci lisensi</h2><p class="dim">Cukup sekali di browser ini. Kuncinya tetap di HP-mu dan tidak dikirim ke server.</p>
+<label for="k-file">File cadangan (kunci-lisensi-ophonelive.txt)</label><input id="k-file" type="file" accept=".txt,.json,text/plain,application/json"><label for="k-text">Atau tempel isinya</label><textarea id="k-text" rows="3" spellcheck="false" autocomplete="off"></textarea>
 <label for="k-pw">Kata sandi kunci lisensi</label><input id="k-pw" type="password" autocomplete="off"><p class="err" role="alert"></p><div class="row"><button class="go">Pakai kunci ini</button></div></form>
-<form id="f-open" hidden><label for="o-pw">Kata sandi kunci lisensi</label><input id="o-pw" type="password" autocomplete="off"><p class="dim" style="margin:8px 0 0">Yang kamu buat bersama kunci lisensinya, bukan kata sandi halaman ini.</p><p class="err" role="alert"></p><div class="row"><button class="go">Buka</button><button type="button" id="k-other">Pakai file lain</button></div></form>
-<form id="f-make" hidden><p class="dim">Kodenya terkunci ke HP pertama yang menukarkannya, dan masa berlakunya mulai saat itu. Kirim setelah pembayarannya masuk.</p><fieldset class="plan"><legend>Paket</legend><label><input type="radio" name="plan" id="p1" value="1">1 Bulan</label><label><input type="radio" name="plan" id="p2" value="2">1 Tahun</label><label><input type="radio" name="plan" id="p3" value="3">Selamanya</label></fieldset>
-<div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,2fr)"><label for="m-count">Jumlah</label><label for="m-name">Nama pembeli, boleh kosong</label><input id="m-count" inputmode="numeric" value="1"><input id="m-name" maxlength="60" autocomplete="off"></div>
-<details><summary>HP pembeli tidak bisa terhubung ke server?</summary><p class="dim">Isi ID HP-nya. Kodenya langsung terikat ke HP itu dan bisa ditukarkan tanpa internet.</p><label for="m-dev">ID HP</label><input id="m-dev" placeholder="OPL-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" spellcheck="false"></details><label id="m-more" hidden style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" id="m-add" checked style="width:24px;min-height:24px;flex:none"><span id="m-left"></span></label>
-<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Buat kode</button></div></form>
-<div id="answer" hidden><label for="reply" id="reply-t">Balasan untuk pembeli</label><textarea id="reply" readonly></textarea><div class="row"><button type="button" class="go" id="m-copy">Salin balasan</button></div></div>
-<details id="sold" hidden><summary>Kode yang sudah dibuat</summary><input id="c-find" type="search" placeholder="Cari nama, kode, atau ID HP" aria-label="Cari kode"><div id="sales"></div></details></section>
+<form id="f-open" class="card" hidden><h2>Buka kunci lisensi</h2><label for="o-pw">Kata sandi kunci lisensi</label><input id="o-pw" type="password" autocomplete="off"><p class="hint">Yang kamu buat bersama kunci lisensinya, bukan kata sandi halaman ini.</p><p class="err" role="alert"></p><div class="row"><button class="go">Buka</button><button type="button" id="k-other">Pakai file lain</button></div></form>
+<form id="f-make" class="card" hidden><fieldset class="plan"><legend>Paket</legend><label><input type="radio" name="plan" id="p1" value="1">1 Bulan</label><label><input type="radio" name="plan" id="p2" value="2">1 Tahun</label><label><input type="radio" name="plan" id="p3" value="3">Selamanya</label></fieldset>
+<div style="display:grid;grid-template-columns:96px minmax(0,1fr);gap:0 10px"><label for="m-count">Jumlah</label><label for="m-name">Nama pembeli</label><input id="m-count" inputmode="numeric" value="1"><input id="m-name" placeholder="Boleh kosong" maxlength="60" autocomplete="off"></div>
+<p class="hint">Kode terkunci ke HP pertama yang menukarkannya, dan masa berlakunya mulai saat itu.</p>
+<details class="fold"><summary>HP pembeli tanpa internet?</summary><label for="m-dev">ID HP</label><input id="m-dev" placeholder="OPL-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" spellcheck="false"><p class="hint">Kodenya langsung terikat ke HP itu dan bisa ditukarkan tanpa internet.</p></details><label id="m-more" class="check" hidden><input type="checkbox" id="m-add" checked><span id="m-left"></span></label>
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Buat kode</button></div></form></div>
 
-<section id="promo"><h2>Kode promo</h2><p class="dim">Kode singkat yang bisa kamu bagikan, misalnya 2027_baru. Satu HP hanya bisa memakainya sekali.</p>
-<p class="dim" id="p-lock" style="margin:0">Buka kunci lisensimu dulu di bagian Buat kode lisensi.</p>
-<form id="f-promo" hidden style="border:0;padding:0;margin:0"><label for="q-name">Kode promo</label><input id="q-name" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="2027_baru">
-<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label for="q-days">Lama PRO</label><label for="q-max">Untuk berapa HP</label><select id="q-days"><option value="3">3 hari</option><option value="7" selected>7 hari</option><option value="14">14 hari</option><option value="30">30 hari</option><option value="90">90 hari</option><option value="365">1 tahun</option><option value="0">Selamanya</option></select><input id="q-max" inputmode="numeric" value="1"></div>
-<label for="q-until">Terakhir bisa ditukarkan, boleh kosong</label><input id="q-until" type="date"><p class="dim" id="q-cost" style="margin:10px 0 0"></p>
-<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Buat kode promo</button></div></form><div id="promos" style="margin-top:16px"></div></section>
+<div data-p="lisensi/kode" hidden><input id="c-find" type="search" placeholder="Cari nama, kode, atau ID HP" aria-label="Cari kode" style="margin-bottom:14px"><p class="dim" id="c-none"></p><div class="list" id="sales"></div></div>
 
-<section id="web"><h2>Website</h2><p class="dim">Website OPhoneLive bisa disajikan dari VPS ini juga, dengan domainnya sendiri. Untuk halaman statis: HTML, CSS, JavaScript, dan gambar.</p>
-<form id="f-zip" style="border:0;padding:0;margin:0"><label for="zip">1. File website (ZIP)</label><input id="zip" type="file" accept=".zip,application/zip"><p class="dim" id="zip-now" style="margin:8px 0 0"></p><progress id="zip-p" max="100" value="0" hidden></progress>
-<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Unggah</button><a id="zip-see" href="/pratinjau/" target="_blank" rel="noopener" style="color:var(--soft)" hidden>Lihat pratinjau</a></div></form>
-<form id="f-dom" style="border:0;padding:0;margin:20px 0 0"><label for="dom">2. Domain website</label><input id="dom" autocapitalize="none" autocomplete="off" spellcheck="false" inputmode="url" placeholder="ophonelive.web.id">
-<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button><button type="button" id="dom-c">3. Cek arah domain</button></div><div id="dom-r" role="status"></div></form></section>
+<div data-p="lisensi/promo" hidden><p class="card" id="p-lock">Untuk membuat kode promo, <a href="#lisensi/buat">buka kunci lisensimu dulu</a>.</p>
+<form id="f-promo" class="card" hidden><h2>Kode promo baru</h2><p class="dim">Kode singkat untuk dibagikan. Satu HP hanya bisa memakainya sekali.</p><label for="q-name">Kode promo</label><input id="q-name" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="2027_baru">
+<div class="two"><label for="q-days">Lama PRO</label><label for="q-max">Untuk berapa HP</label><select id="q-days"><option value="3">3 hari</option><option value="7" selected>7 hari</option><option value="14">14 hari</option><option value="30">30 hari</option><option value="90">90 hari</option><option value="365">1 tahun</option><option value="0">Selamanya</option></select><input id="q-max" inputmode="numeric" value="1"></div>
+<label for="q-until">Terakhir bisa ditukarkan (boleh kosong)</label><input id="q-until" type="date"><p class="hint" id="q-cost"></p>
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Buat kode promo</button></div></form><p class="dim" id="p-none">Belum ada kode promo.</p><div class="list" id="promos"></div></div></section>
 
-<form id="f-apk"><h2>Pembaruan aplikasi</h2><p class="dim" id="apk-now"></p><p class="dim" id="apk-n2" hidden></p>
-<label for="apk">File APK</label><input id="apk" type="file"><p class="dim" style="margin:8px 0 0">Pakai APK dari OPhoneLive-release. Nomor versinya dibaca sendiri.</p><progress id="apk-p" max="100" value="0" hidden></progress>
-<label for="apk-r">Sebutan versi</label><input id="apk-r" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="V3"><p class="dim" style="margin:8px 0 0">Tampil di tombol unduh website dan nama file, mis. OPhoneLive-V3.apk.</p>
-<label for="apk-l">Tulisan versi di website</label><input id="apk-l" maxlength="60" autocomplete="off" spellcheck="false"><p class="dim" style="margin:8px 0 0">Kosongkan supaya mengikuti APK-nya. Kalau diisi, tulisannya tetap sampai kamu ganti. Kata "versi" ditambahkan sendiri.</p>
-<label for="apk-n">Yang baru</label><textarea id="apk-n" rows="4" maxlength="2000"></textarea>
-<label for="apk-e">Yang baru, bahasa Inggris (boleh kosong)</label><textarea id="apk-e" rows="4" maxlength="2000"></textarea><p class="dim" style="margin:8px 0 0">Satu baris satu perubahan. Tampil di bagian Unduh di website.</p>
-<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button><a href="/unduh" target="_blank" rel="noopener" style="color:var(--soft)">Lihat halaman unduh</a></div></form>
+<section data-p="pembeli" hidden><h1>Pembeli</h1><nav class="sub" aria-label="Pembeli"><a href="#pembeli/daftar">Daftar</a><a href="#pembeli/kredit">Tambah kredit</a></nav>
+<div data-p="pembeli/daftar"><input id="find" type="search" placeholder="Cari nama atau nomor pelanggan" aria-label="Cari pembeli" style="margin-bottom:14px"><p class="dim" id="none"></p><div class="list" id="buyers"></div></div>
+<form id="f-buyer" class="card" data-p="pembeli/kredit" hidden><p class="dim">Isi setelah pembayarannya masuk. Kredit tambahan tidak hangus saat kuota bulanan diperbarui.</p>
+<label for="dev">Tempel pesan pembeli, atau nomor pelanggannya</label><textarea id="dev" rows="4" placeholder="OPL-XXXX-XXXX-XXXX"></textarea><p class="hint" id="b-price" hidden></p>
+<div class="two"><label for="b-c">Kredit AI</label><label for="b-h">Subtitle (jam)</label><input id="b-c" inputmode="numeric" placeholder="0"><input id="b-h" inputmode="decimal" placeholder="0"></div>
+<label for="b-n">Nama pembeli (boleh kosong)</label><input id="b-n" maxlength="60" autocomplete="off">
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Tambahkan</button></div></form></section>
 
-<form id="f-plans"><h2>Kuota tiap paket</h2><p class="dim">Kenaikan langsung berlaku untuk semua pembeli. Penurunan hanya untuk lisensi yang dibuat setelahnya.</p>
-<div class="grid h"><span>Paket</span><span>Kredit AI</span><span>Subtitle (jam)</span></div>
-<div class="grid"><b>1 Bulan</b><input id="c1" inputmode="numeric" aria-label="Kredit 1 Bulan"><input id="h1" inputmode="decimal" aria-label="Jam subtitle 1 Bulan"></div>
-<div class="grid"><b>1 Tahun<br><span class="dim" style="font-size:14px">per bulan</span></b><input id="c2" inputmode="numeric" aria-label="Kredit 1 Tahun"><input id="h2" inputmode="decimal" aria-label="Jam subtitle 1 Tahun"></div>
-<div class="grid"><b>Selamanya<br><span class="dim" style="font-size:14px">sekali saja</span></b><input id="c3" inputmode="numeric" aria-label="Kredit Selamanya"><input id="h3" inputmode="decimal" aria-label="Jam subtitle Selamanya"></div>
-<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan kuota</button></div></form>
+<section data-p="rilis" hidden><h1>Rilis</h1><nav class="sub" aria-label="Rilis"><a href="#rilis/aplikasi">Aplikasi</a><a href="#rilis/website">Website</a></nav>
+<form id="f-apk" class="card" data-p="rilis/aplikasi"><p id="apk-now" style="margin:0"></p><p class="hint" id="apk-n2" hidden></p>
+<label for="apk">File APK baru</label><input id="apk" type="file"><p class="hint">Pakai APK dari OPhoneLive-release. Kosongkan kalau hanya mengubah tulisan di bawah.</p><progress id="apk-p" max="100" value="0" hidden></progress>
+<label for="apk-r">Sebutan versi</label><input id="apk-r" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="V3"><p class="hint">Tampil di tombol unduh dan nama file, mis. OPhoneLive-V3.apk.</p>
+<label for="apk-n">Yang baru</label><textarea id="apk-n" rows="5" maxlength="2000"></textarea><p class="hint">Satu baris satu perubahan. Tampil di bagian Unduh di website.</p>
+<details class="fold" id="apk-x"><summary>Bahasa Inggris dan tulisan versi</summary><label for="apk-e">Yang baru, bahasa Inggris (boleh kosong)</label><textarea id="apk-e" rows="5" maxlength="2000"></textarea>
+<label for="apk-l">Tulisan versi di website</label><input id="apk-l" maxlength="60" autocomplete="off" spellcheck="false"><p class="hint">Kosongkan supaya mengikuti APK-nya. Kalau diisi, tulisannya tetap sampai kamu ganti. Kata "versi" ditambahkan sendiri.</p></details>
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button><a class="btn" href="/unduh" target="_blank" rel="noopener">Lihat halaman unduh</a></div></form>
+<div data-p="rilis/website" hidden><form id="f-zip" class="card"><h2>Isi website</h2><p class="dim" id="zip-now"></p><label for="zip">File website baru (ZIP)</label><input id="zip" type="file" accept=".zip,application/zip"><progress id="zip-p" max="100" value="0" hidden></progress>
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Unggah</button><a id="zip-see" class="btn" href="/pratinjau/" target="_blank" rel="noopener" hidden>Lihat pratinjau</a></div></form>
+<form id="f-dom" class="card"><h2>Domain</h2><label for="dom">Domain website</label><input id="dom" autocapitalize="none" autocomplete="off" spellcheck="false" inputmode="url" placeholder="ophonelive.web.id">
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button><button type="button" id="dom-c">Cek arah domain</button></div><div id="dom-r" role="status"></div></form></div></section>
 
-<form id="f-price"><h2>Harga lisensi</h2><p class="dim">Tampil di aplikasi begitu layar Lisensi dibuka. Kode yang sudah terjual tidak terpengaruh. Harga coret untuk promo, boleh kosong.</p>
-<div class="grid p h"><span>Paket</span><span>Rupiah</span><span>US$</span><span>Coret (Rp)</span></div>
-<div class="grid p"><b>1 Bulan</b><input id="r1" inputmode="numeric" aria-label="Rupiah 1 Bulan"><input id="d1" inputmode="decimal" aria-label="Dolar AS 1 Bulan"><input id="w1" inputmode="numeric" aria-label="Harga coret 1 Bulan"></div>
-<div class="grid p"><b>1 Tahun</b><input id="r2" inputmode="numeric" aria-label="Rupiah 1 Tahun"><input id="d2" inputmode="decimal" aria-label="Dolar AS 1 Tahun"><input id="w2" inputmode="numeric" aria-label="Harga coret 1 Tahun"></div>
-<div class="grid p"><b>Selamanya</b><input id="r3" inputmode="numeric" aria-label="Rupiah Selamanya"><input id="d3" inputmode="decimal" aria-label="Dolar AS Selamanya"><input id="w3" inputmode="numeric" aria-label="Harga coret Selamanya"></div>
-<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan harga</button></div></form>
+<section data-p="atur" hidden><h1>Pengaturan</h1>
+<h2 class="head" style="margin-top:0">Harga dan paket</h2><div class="list">
+<details name="atur" id="s-price"><summary><span><b>Harga lisensi</b><small></small></span></summary><form id="f-price" class="body"><p class="dim">Langsung tampil di aplikasi dan website. Kode yang sudah terjual tidak terpengaruh. Harga coret boleh kosong.</p>
+<fieldset class="set three"><legend>1 Bulan</legend><div><label for="r1">Rupiah</label><input id="r1" inputmode="numeric"></div><div><label for="d1">US$</label><input id="d1" inputmode="decimal"></div><div><label for="w1">Coret (Rp)</label><input id="w1" inputmode="numeric"></div></fieldset>
+<fieldset class="set three"><legend>1 Tahun</legend><div><label for="r2">Rupiah</label><input id="r2" inputmode="numeric"></div><div><label for="d2">US$</label><input id="d2" inputmode="decimal"></div><div><label for="w2">Coret (Rp)</label><input id="w2" inputmode="numeric"></div></fieldset>
+<fieldset class="set three"><legend>Selamanya</legend><div><label for="r3">Rupiah</label><input id="r3" inputmode="numeric"></div><div><label for="d3">US$</label><input id="d3" inputmode="decimal"></div><div><label for="w3">Coret (Rp)</label><input id="w3" inputmode="numeric"></div></fieldset>
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan harga</button></div></form></details>
+<details name="atur" id="s-plans"><summary><span><b>Kuota tiap paket</b><small></small></span></summary><form id="f-plans" class="body"><p class="dim">Kenaikan berlaku untuk semua pembeli. Penurunan hanya untuk lisensi yang dibuat setelahnya.</p>
+<fieldset class="set two"><legend>1 Bulan</legend><div><label for="c1">Kredit AI</label><input id="c1" inputmode="numeric"></div><div><label for="h1">Subtitle (jam)</label><input id="h1" inputmode="decimal"></div></fieldset>
+<fieldset class="set two"><legend>1 Tahun, per bulan</legend><div><label for="c2">Kredit AI</label><input id="c2" inputmode="numeric"></div><div><label for="h2">Subtitle (jam)</label><input id="h2" inputmode="decimal"></div></fieldset>
+<fieldset class="set two"><legend>Selamanya, sekali saja</legend><div><label for="c3">Kredit AI</label><input id="c3" inputmode="numeric"></div><div><label for="h3">Subtitle (jam)</label><input id="h3" inputmode="decimal"></div></fieldset>
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan kuota</button></div></form></details>
+<details name="atur" id="s-try2"><summary><span><b>Uji coba PRO</b><small></small></span></summary><form id="f-try" class="body"><p class="dim"><span id="s-try"></span> Hanya untuk HP yang belum pernah memakai PRO, sekali saja. Kredit dan subtitlenya memakai biayamu.</p>
+<label class="check"><input id="t-on" type="checkbox"> Tawarkan uji coba di aplikasi</label>
+<div class="two"><div><label for="t-d">Lama (hari)</label><input id="t-d" inputmode="numeric"></div><div><label for="t-n">HP baru per hari</label><input id="t-n" inputmode="numeric"></div><div><label for="t-c">Kredit AI</label><input id="t-c" inputmode="numeric"></div><div><label for="t-m">Subtitle (menit)</label><input id="t-m" inputmode="numeric"></div></div>
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button></div></form></details>
+<details name="atur" id="s-packs"><summary><span><b>Isi ulang kredit</b><small></small></span></summary><form id="f-packs" class="body"><p class="dim">Pilihan ini tampil di aplikasi dan mengarah ke WhatsApp atau Telegram-mu.</p><div id="packs"></div><button type="button" class="small" id="add">Tambah pilihan</button>
+<h2 style="margin-top:26px">Jumlah bebas</h2><p class="dim">Saat pembeli memilih jumlahnya sendiri. Isi rupiah 0 untuk menyembunyikannya.</p>
+<fieldset class="set two"><legend>100 kredit</legend><div><label for="u-cr">Rupiah</label><input id="u-cr" inputmode="numeric"></div><div><label for="u-cd">US$</label><input id="u-cd" inputmode="decimal"></div></fieldset>
+<fieldset class="set two"><legend>1 jam subtitle</legend><div><label for="u-hr">Rupiah</label><input id="u-hr" inputmode="numeric"></div><div><label for="u-hd">US$</label><input id="u-hd" inputmode="decimal"></div></fieldset>
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button></div></form></details>
+<details name="atur" id="s-cost"><summary><span><b>Kredit tiap fitur</b><small></small></span></summary><form id="f-cost" class="body"><p class="dim">Sekali tekan. Saran klip dihitung kira-kira per jam rekaman.</p>
+<div class="two"><div><label for="k-titles">Judul</label><input id="k-titles" inputmode="numeric"></div><div><label for="k-clips">Saran klip</label><input id="k-clips" inputmode="numeric"></div><div><label for="k-chat">Asisten chat</label><input id="k-chat" inputmode="numeric"></div><div><label for="k-overlay">Buat overlay</label><input id="k-overlay" inputmode="numeric"></div></div>
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button></div></form></details></div>
 
-<form id="f-try"><h2>Uji coba PRO</h2><p class="dim" id="s-try"></p><p class="dim">Untuk HP yang belum pernah memakai PRO, sekali saja. Kredit AI dan subtitle memakai biayamu, jadi jatahnya sebaiknya kecil.</p>
-<label style="display:flex;gap:10px;align-items:center"><input id="t-on" type="checkbox" style="width:auto;min-height:0"> Tawarkan uji coba di aplikasi</label>
-<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label for="t-d">Lama (hari)</label><input id="t-d" inputmode="numeric"><label for="t-c">Kredit AI</label><input id="t-c" inputmode="numeric"><label for="t-m">Subtitle AI (menit)</label><input id="t-m" inputmode="numeric"><label for="t-n">HP baru per hari, paling banyak</label><input id="t-n" inputmode="numeric"></div>
-<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button></div></form>
-
-<form id="f-cost"><h2>Kredit yang dipakai tiap fitur</h2><p class="dim">Sekali tekan. Saran klip dihitung kira-kira per jam rekaman.</p>
-<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label for="k-titles">Judul</label><input id="k-titles" inputmode="numeric"><label for="k-clips">Saran klip</label><input id="k-clips" inputmode="numeric"><label for="k-chat">Asisten chat</label><input id="k-chat" inputmode="numeric"><label for="k-overlay">Buat overlay</label><input id="k-overlay" inputmode="numeric"></div>
-<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button></div></form>
-
-<form id="f-packs"><h2>Isi ulang kredit</h2><p class="dim">Pilihan ini tampil di aplikasi dan mengarah ke WhatsApp atau Telegram-mu.</p>
-<div class="pack dim" style="font-size:14px;margin:0"><span>Kredit</span><span>Jam subtitle</span><span>Rupiah</span><span>US$</span></div><div id="packs"></div>
-<h2 style="margin-top:22px">Jumlah bebas</h2><p class="dim">Dipakai saat pembeli memilih jumlahnya sendiri. Isi rupiah 0 untuk menyembunyikan pilihannya.</p>
-<div class="grid u h"><span></span><span>Rupiah</span><span>US$</span></div>
-<div class="grid u"><b>100 kredit</b><input id="u-cr" inputmode="numeric" aria-label="Rupiah per 100 kredit"><input id="u-cd" inputmode="decimal" aria-label="Dolar AS per 100 kredit"></div>
-<div class="grid u"><b>1 jam subtitle</b><input id="u-hr" inputmode="numeric" aria-label="Rupiah per jam subtitle"><input id="u-hd" inputmode="decimal" aria-label="Dolar AS per jam subtitle"></div>
-<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button><button type="button" id="add">Tambah pilihan</button></div></form>
-
-<form id="f-buyer"><h2>Tambah kredit pembeli</h2><p class="dim">Isi setelah pembayarannya masuk. Tidak hangus saat kuota bulanan diperbarui.</p>
-<label for="dev">Tempel pesan pembeli, atau nomor pelanggannya</label><textarea id="dev" rows="4" placeholder="OPL-XXXX-XXXX-XXXX"></textarea><p class="dim" id="b-price" style="margin:8px 0 0" hidden></p>
-<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label for="b-c">Tambah kredit AI</label><label for="b-h">Tambah subtitle (jam)</label><input id="b-c" inputmode="numeric" placeholder="0"><input id="b-h" inputmode="decimal" placeholder="0"></div>
-<label for="b-n">Nama pembeli, boleh kosong</label><input id="b-n" maxlength="60" autocomplete="off">
-<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Tambahkan</button></div></form>
-
-<section><h2>Pembeli</h2><input id="find" type="search" placeholder="Cari nama atau nomor pelanggan" aria-label="Cari pembeli" style="margin:8px 0 14px"><p class="dim" id="none">Belum ada yang memakai AI bawaan.</p><div id="buyers"></div></section>
-
-<form id="f-ai"><h2>AI teks</h2><p class="dim" id="s-ai"></p>
-<label for="a-base">Alamat</label><input id="a-base" inputmode="url" autocapitalize="none" spellcheck="false"><label for="a-model">Model</label><input id="a-model" autocapitalize="none" spellcheck="false">
-<label for="a-key">API key baru</label><input id="a-key" type="password" autocomplete="off" placeholder="Kosongkan kalau tidak diganti">
-<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button><button type="button" data-test="ai">Tes sambungan</button></div></form>
-
-<form id="f-el"><h2>Subtitle ElevenLabs</h2><p class="dim" id="s-el"></p>
-<label for="e-model">Model</label><input id="e-model" autocapitalize="none" spellcheck="false">
-<label for="e-key">API key baru</label><input id="e-key" type="password" autocomplete="off" placeholder="Kosongkan kalau tidak diganti">
-<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button><button type="button" data-test="subtitle">Tes sambungan</button></div></form>
-
-<form id="f-gp"><h2>Google Play</h2><p class="dim" id="s-gp"></p><p class="dim">Untuk pembeli dari Play Store: server menanyakan pembeliannya ke Google sebelum membuka AI dan remote online. Filenya dibuat di Google Cloud, dan alamat email di dalamnya diundang di Play Console.</p>
+<h2 class="head">Sambungan</h2><div class="list">
+<details name="atur" id="s-ai2"><summary><span><b>AI teks</b><small></small></span></summary><form id="f-ai" class="body"><p class="dim" id="s-ai"></p>
+<label for="a-key">API key baru</label><input id="a-key" type="password" autocomplete="off" placeholder="Kosongkan kalau tidak diganti"><label for="a-model">Model</label><input id="a-model" autocapitalize="none" spellcheck="false"><label for="a-base">Alamat</label><input id="a-base" inputmode="url" autocapitalize="none" spellcheck="false">
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button><button type="button" data-test="ai">Tes sambungan</button></div></form></details>
+<details name="atur" id="s-el2"><summary><span><b>Subtitle ElevenLabs</b><small></small></span></summary><form id="f-el" class="body"><p class="dim" id="s-el"></p>
+<label for="e-key">API key baru</label><input id="e-key" type="password" autocomplete="off" placeholder="Kosongkan kalau tidak diganti"><label for="e-model">Model</label><input id="e-model" autocapitalize="none" spellcheck="false">
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button><button type="button" data-test="subtitle">Tes sambungan</button></div></form></details>
+<details name="atur" id="s-gp2"><summary><span><b>Google Play</b><small></small></span></summary><form id="f-gp" class="body"><p class="dim" id="s-gp"></p><p class="dim">Dipakai untuk memeriksa pembelian dari Play Store. Filenya dibuat di Google Cloud, dan alamat email di dalamnya diundang di Play Console.</p>
 <label for="g-key">File kunci service account (.json)</label><input id="g-key" type="file" accept=".json,application/json">
-<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button><button type="button" data-test="play">Tes sambungan</button></div></form>
+<p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button><button type="button" data-test="play">Tes sambungan</button></div></form></details>
+<details name="atur" id="s-pub"><summary><span><b>Kunci publik lisensi</b><small></small></span></summary><form id="f-pub" class="body"><p class="dim">Supaya server mengenali kodemu. Jangan diganti setelah ada yang terjual, dan jangan tempel file cadangan kuncinya di sini.</p>
+<label for="pub">Kunci publik</label><textarea id="pub" rows="4" spellcheck="false"></textarea><p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button></div></form></details></div>
+<div class="row" style="margin-top:24px"><button id="out">Keluar</button></div></section>
+</main></div>
 
-<form id="f-pub"><h2>Kunci publik lisensi</h2><p class="dim">Pasangan dari kunci lisensimu, supaya server mengenali kodenya. Jangan diganti setelah ada yang terjual, dan jangan tempel file cadangan kuncinya di sini.</p>
-<label for="pub">Kunci publik</label><textarea id="pub" rows="4" spellcheck="false"></textarea><p class="err" role="alert"></p><p class="ok" role="status"></p><div class="row"><button class="go">Simpan</button></div></form>
-</div></main>
+<dialog id="answer" aria-labelledby="reply-t"><h2 id="reply-t">Balasan untuk pembeli</h2><textarea id="reply" readonly aria-labelledby="reply-t"></textarea><div class="row"><button type="button" class="go" id="m-copy">Salin balasan</button><button type="button" id="m-close">Tutup</button></div></dialog>
 <script>{
 const $=i=>document.getElementById(i),F=['titles','clips','chat','overlay'],P={1:'1 Bulan',2:'1 Tahun',3:'Selamanya'};let S=null
 const api=async(path,body)=>{let r;try{r=await fetch('/admin/api/'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-OPL-Admin':'1'},body:body===undefined?undefined:JSON.stringify(body)})}catch{throw Error('Server tidak bisa dihubungi.')}
  const o=await r.json().catch(()=>({}));if(r.ok)return o;if(r.status===401&&path!=='login')gate();throw Error(o.error?.message||'Gagal. Coba lagi.')}
-const gate=()=>{sign=null;$('answer').hidden=true;$('reply').value='';$('app').hidden=$('out').hidden=true;$('login').hidden=false;$('status').textContent='OPhoneLive'}
+const gate=()=>{sign=null;$('answer').close();$('reply').value='';$('app').hidden=true;$('login').hidden=false}
 const num=(v,name)=>{const s=String(v).trim().replace(/\s/g,'');if(s==='')return 0;const n=Number(/^\d{1,3}(\.\d{3})+$/.test(s)?s.replace(/\./g,''):s.replace(',','.'));if(!Number.isFinite(n)||n<0)throw Error(name+' harus berupa angka.');return n}
 const int=(v,n)=>Math.round(num(v,n)),mins=(v,n)=>Math.round(num(v,n)*60)
 const hours=m=>(m/60).toLocaleString('id-ID',{maximumFractionDigits:2,useGrouping:false}),show=s=>{const m=Math.round(s/60);return m<60?m+' menit':hours(m)+' jam'}
 const dec=v=>v?String(v).replace('.',','):'',cents=(v,n)=>Math.round(num(v,n)*100)/100,rp=v=>'Rp'+v.toLocaleString('id-ID')
 const day=n=>new Date(n*864e5).toLocaleDateString('id-ID',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'})
-function on(id,job,done){$(id).onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('.row button'),t=b.textContent,er=f.querySelector('.err'),ok=f.querySelector('.ok');er.textContent='';if(ok)ok.textContent='';b.disabled=true;b.textContent='Sebentar…'
+function on(id,job,done){$(id).onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('.go'),t=b.textContent,er=f.querySelector('.err'),ok=f.querySelector('.ok');er.textContent='';if(ok)ok.textContent='';b.disabled=true;b.textContent='Sebentar…'
  try{const m=await job();if(ok)ok.textContent=m||'Tersimpan. Langsung berlaku.'}catch(x){er.textContent=x.message}b.disabled=false;b.textContent=t}}
-function pack(p={credits:0,minutes:0,rupiah:0,usd:0}){const d=document.createElement('div');d.className='pack';for(const[v,l]of[[p.credits||'','Kredit AI'],[p.minutes?hours(p.minutes):'','Jam subtitle'],[p.rupiah||'','Harga rupiah'],[dec(p.usd),'Harga dolar AS']]){const i=document.createElement('input');i.value=v;i.setAttribute('aria-label',l);i.inputMode='decimal';d.append(i)}
- const x=document.createElement('button');x.type='button';x.textContent='✕';x.setAttribute('aria-label','Hapus pilihan');x.onclick=()=>d.remove();d.append(x);$('packs').append(d)}
-async function load(fill=true){S=await api('state');$('login').hidden=true;$('app').hidden=$('out').hidden=false;const c=S.config
- const miss=[];if(!c.publicKey)miss.push('kunci publik lisensi');if(!S.hasAiKey)miss.push('API key AI teks');if(!S.hasElevenKey)miss.push('API key ElevenLabs');$('todo').hidden=!miss.length;$('todo-t').textContent='Masih perlu diisi di bawah: '+miss.join(', ')+'.'
- $('status').textContent=S.buyers.length+' HP terdaftar'+(S.live?', '+S.live+' memakai subtitle sekarang':'')
+let packNo=0
+function pack(p={credits:0,minutes:0,rupiah:0,usd:0}){const d=document.createElement('div');d.className='pack';for(const[v,l]of[[p.credits||'','Kredit AI'],[p.minutes?hours(p.minutes):'','Subtitle (jam)'],[p.rupiah||'','Rupiah'],[dec(p.usd),'US$']]){const g=document.createElement('div'),t=document.createElement('label'),i=document.createElement('input');i.id='pk'+packNo++;t.htmlFor=i.id;t.textContent=l;i.value=v;i.inputMode='decimal';g.append(t,i);d.append(g)}
+ const x=document.createElement('button');x.type='button';x.className='small';x.textContent='Hapus';x.onclick=()=>d.remove();d.append(x);$('packs').append(d)}
+/* Halaman dipilih dari alamatnya (#lisensi/promo), jadi tombol kembali di HP tetap berfungsi. */
+const FIRST={lisensi:'buat',pembeli:'daftar',rilis:'aplikasi'}
+function page(){let[a,b]=location.hash.slice(1).split('/');if(!['ringkasan','lisensi','pembeli','rilis','atur'].includes(a))a='ringkasan';if(FIRST[a]&&!document.querySelector(`[data-p="${a}/${b}"]`))b=FIRST[a]
+ document.querySelectorAll('[data-p]').forEach(e=>{const p=e.dataset.p;e.hidden=p.includes('/')?p!==a+'/'+b:p!==a})
+ document.querySelectorAll('#nav a,.sub a').forEach(e=>{const h=e.getAttribute('href').slice(1),on=e.closest('.sub')?h===a+'/'+b:h.split('/')[0]===a;on?e.setAttribute('aria-current','page'):e.removeAttribute('aria-current')})
+ const d=a==='atur'&&b&&$(b);if(d&&d.tagName==='DETAILS'){d.open=true;d.scrollIntoView()}else scrollTo(0,0)}
+addEventListener('hashchange',page);page()
+/* Baris daftar: nama dan keterangan, rinciannya dibuka kalau disentuh. Yang terbuka tetap terbuka setelah daftar diperbarui. */
+const opened=new Set()
+function item(key,title,sub,tag,tone){const d=document.createElement('details'),s=document.createElement('summary'),t=document.createElement('span'),h=document.createElement('b'),m=document.createElement('small'),body=document.createElement('div'),row=document.createElement('div');h.textContent=title;m.textContent=sub;t.append(h,m);s.append(t);if(tag){const g=document.createElement('span');g.className='tag '+(tone||'');g.textContent=tag;s.append(g)}
+ body.className='body';row.className='row';d.append(s,body);body.append(row);d.open=opened.has(key);d.ontoggle=()=>d.open?opened.add(key):opened.delete(key)
+ return{d,line(x,c){const p=document.createElement('p');p.textContent=x;p.className=c||'dim';if(!c)p.style.margin='0 0 4px';body.insertBefore(p,row);return p},btn(x,f){const b=document.createElement('button');b.type='button';b.className='small';b.textContent=x;if(f)b.onclick=()=>f(b);row.append(b);return b},row,body}}
+function home(){const c=S.config,n=v=>v.toLocaleString('id-ID'),p=S.problems,stat=(v,l,x)=>{const d=document.createElement('div');for(const[t,c,y]of[['b','',v],['span','',l],['span','dim sm',x]]){const e=document.createElement(t);e.className=c;e.textContent=y;d.append(e)}return d}
+ $('stats').replaceChildren(stat(n(S.downloads),'Unduhan',`versi ini ${n(S.downloadsNow)}`),stat(n(S.pro),'HP pernah PRO',`${n(S.buyers.length)} terdaftar`),stat(n(S.trying),'Uji coba berjalan',`dari ${n(S.tried)} HP`),stat(n(S.live),'Memakai subtitle','sekarang'))
+ const row=(t,h,v,k)=>{const a=document.createElement('a'),b=document.createElement('b'),s=document.createElement('span');a.href='#'+h;b.textContent=t;s.textContent=v;s.className=k||'';a.append(b,s);return a},link=(has,bad)=>bad?['Ada masalah','fail']:has?['Siap']:['Belum diisi','need'],conn={ai:link(S.hasAiKey,p.ai),el:link(S.hasElevenKey,p.subtitle),gp:link(S.playMail,p.play),pub:c.publicKey?['Siap']:['Belum diisi','need']}
+ $('now').replaceChildren(row('Aplikasi','rilis/aplikasi',...(S.app?[`${S.app.release||'V3'}, build ${S.app.code}`]:['Belum diunggah','need'])),row('Website','rilis/website',...(S.site?.dir?[S.site.domain||'Domain belum diisi',S.site.domain?'':'need']:['Belum diunggah','need'])),row('AI teks','atur/s-ai2',...conn.ai),row('Subtitle ElevenLabs','atur/s-el2',...conn.el),row('Google Play','atur/s-gp2',...conn.gp),row('Kunci publik lisensi','atur/s-pub',...conn.pub))
+ const say=(i,t)=>{$(i).querySelector('small').textContent=t},three=f=>[1,2,3].map(f).join(' / ')
+ say('s-price','Rp'+three(i=>n(c.prices[i].rupiah)));say('s-plans',three(i=>S.plans[i].credits)+' kredit, '+three(i=>hours(S.plans[i].minutes))+' jam');say('s-try2',S.trial.on?`${S.trial.days} hari, ${S.trial.credits} kredit`:'Mati');say('s-packs',(c.packs||[]).length+' pilihan');say('s-cost',`Judul ${c.cost.titles??0}, klip ${c.cost.clips??0}, chat ${c.cost.chat??0}, overlay ${c.cost.overlay??0}`);say('s-ai2',conn.ai[0]);say('s-el2',conn.el[0]);say('s-gp2',conn.gp[0]);say('s-pub',conn.pub[0])}
+async function load(fill=true){S=await api('state');$('login').hidden=true;$('app').hidden=false;const c=S.config
  const st=(k,p)=>(k?'API key sudah tersimpan.':'API key belum diisi.')+(p?' Kesalahan terakhir, '+p+'.':'');$('s-ai').textContent=st(S.hasAiKey,S.problems.ai);$('s-el').textContent=st(S.hasElevenKey,S.problems.subtitle);$('s-gp').textContent=(S.playMail?'Tersimpan: '+S.playMail+'.':'Belum diisi. Tanpa ini pembeli Play Store tidak bisa memakai AI dan remote online.')+(S.problems.play?' Kesalahan terakhir, '+S.problems.play+'.':'')
  $('s-try').textContent=S.tried?`${S.tried} HP sudah mencoba, ${S.trying} masih berjalan.`:'Belum ada yang mencoba.'
- if(fill){for(const i of[1,2,3]){$('c'+i).value=S.plans[i].credits;$('h'+i).value=hours(S.plans[i].minutes);const p=c.prices[i];$('r'+i).value=p.rupiah;$('d'+i).value=dec(p.usd);$('w'+i).value=p.was||''}for(const k of F)$('k-'+k).value=c.cost[k]??0;const t=S.trial;$('t-on').checked=t.on;$('t-d').value=t.days;$('t-c').value=t.credits;$('t-m').value=t.minutes;$('t-n').value=t.perDay;$('packs').replaceChildren();(c.packs||[]).forEach(p=>pack(p));const u=c.custom||{};$('u-cr').value=u.creditRupiah||0;$('u-cd').value=dec(u.creditUsd)||0;$('u-hr').value=u.hourRupiah||0;$('u-hd').value=dec(u.hourUsd)||0;$('apk-n').value=S.app?.notes||'';$('apk-e').value=S.app?.notesEn||'';$('apk-r').value=S.app?.release||'V3';$('apk-l').value=S.app?.label||'';$('apk-l').placeholder=S.app?`${S.app.name} (build ${S.app.code})`:'';$('a-base').value=c.aiBase;$('a-model').value=c.aiModel;$('e-model').value=c.elevenModel;$('pub').value=c.publicKey}
+ if(fill){for(const i of[1,2,3]){$('c'+i).value=S.plans[i].credits;$('h'+i).value=hours(S.plans[i].minutes);const p=c.prices[i];$('r'+i).value=p.rupiah;$('d'+i).value=dec(p.usd);$('w'+i).value=p.was||''}for(const k of F)$('k-'+k).value=c.cost[k]??0;const t=S.trial;$('t-on').checked=t.on;$('t-d').value=t.days;$('t-c').value=t.credits;$('t-m').value=t.minutes;$('t-n').value=t.perDay;$('packs').replaceChildren();(c.packs||[]).forEach(p=>pack(p));const u=c.custom||{};$('u-cr').value=u.creditRupiah||0;$('u-cd').value=dec(u.creditUsd)||0;$('u-hr').value=u.hourRupiah||0;$('u-hd').value=dec(u.hourUsd)||0;$('apk-n').value=S.app?.notes||'';$('apk-e').value=S.app?.notesEn||'';$('apk-x').open=!!(S.app?.notesEn||S.app?.label);$('apk-r').value=S.app?.release||'V3';$('apk-l').value=S.app?.label||'';$('apk-l').placeholder=S.app?`${S.app.name} (build ${S.app.code})`:'';$('a-base').value=c.aiBase;$('a-model').value=c.aiModel;$('e-model').value=c.elevenModel;$('pub').value=c.publicKey}
  if(fill)$('dom').value=S.site?.domain||'';$('zip-see').hidden=!S.site?.dir;$('zip-now').textContent=S.site?.dir?`Sekarang: ${S.site.files} berkas, ${(S.site.size/1048576).toLocaleString('id-ID',{maximumFractionDigits:1})} MB, diunggah ${new Date(S.site.at).toLocaleString('id-ID',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}.`:'Belum ada. index.html harus ada di dalam ZIP-nya.'
  $('apk-n2').hidden=!S.app;$('apk-n2').textContent=`Diunduh ${S.downloads.toLocaleString('id-ID')} kali, versi ini ${S.downloadsNow.toLocaleString('id-ID')}. Dihitung kalau unduhannya selesai. HP yang pernah memakai PRO: ${S.pro.toLocaleString('id-ID')}.`
  $('apk-now').textContent=S.app?`Sekarang: versi ${S.app.name} (${S.app.code}), ${Math.round(S.app.size/1048576)} MB, diunggah ${new Date(S.app.at).toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'})}.`:'Belum ada. Tombol Cek pembaruan di aplikasi dan halaman unduh memakai file ini.'
- draw();license();promos()}
+ home();draw();license();promos()}
 /* Dua kali tekan untuk yang tidak bisa dibatalkan. */
 function sure(x,ask,job){const t=x.textContent;x.onclick=async()=>{if(!x.dataset.sure){x.dataset.sure=1;x.textContent=ask;setTimeout(()=>{delete x.dataset.sure;if(!x.disabled)x.textContent=t},4000);return}x.disabled=true;try{await job();await load(false)}catch(e){x.disabled=false;x.textContent=e.message}}}
-function draw(){const q=$('find').value.trim().toLowerCase(),l=S.buyers.filter(b=>!q||(b.name+' '+b.id).toLowerCase().includes(q));$('none').hidden=l.length>0;$('none').textContent=S.buyers.length?'Tidak ada yang cocok.':'Belum ada yang memakai AI bawaan.'
- $('buyers').replaceChildren(...l.slice(0,100).map(b=>{const d=document.createElement('div');d.className='buyer';const line=(t,c)=>{const p=document.createElement('p');p.textContent=t;if(c)p.className=c;d.append(p)}
-  const h=document.createElement('b');h.textContent=b.name||b.id;d.append(h);if(b.name)line(b.id,'dim');line(b.plan?`${P[b.plan]}, ${b.until?(b.until<S.today?'berakhir ':'sampai ')+day(b.until):'tanpa batas waktu'}`:'Belum memakai lisensinya','dim')
-  if(b.plan)line(`Kredit terpakai ${b.used} dari ${b.total}, subtitle ${show(b.usedSec)} dari ${show(b.totalSec)}`);if(b.extra||b.extraSec)line(`Sisa isi ulang: ${b.extra} kredit, ${show(b.extraSec)} subtitle`);line(`Sejak awal: ${b.everCredits} kredit, ${show(b.everSec)} subtitle`,'dim');if(b.blocked)line('Diblokir','err')
-  const r=document.createElement('div');r.className='row';r.style.marginTop='10px';const btn=(t,f)=>{const x=document.createElement('button');x.type='button';x.className='small';x.textContent=t;if(f)x.onclick=()=>f(x);r.append(x);return x}
-  btn('Tambah kredit',()=>{$('dev').value=b.id;$('b-n').value=b.name;$('f-buyer').scrollIntoView();$('b-c').focus()});btn(b.blocked?'Buka blokir':'Blokir',async x=>{x.disabled=true;try{await api('buyer',{device:b.id,blocked:!b.blocked});await load(false)}catch(e){x.disabled=false;x.textContent=e.message}});sure(btn('Hapus data'),'Lisensinya ikut mati. Tekan lagi',()=>api('buyer',{device:b.id,forget:true}));d.append(r);return d}))}
+function draw(){const q=$('find').value.trim().toLowerCase(),l=S.buyers.filter(b=>!q||(b.name+' '+b.id).toLowerCase().includes(q));$('none').hidden=l.length>0;$('buyers').hidden=!l.length;$('none').textContent=S.buyers.length?'Tidak ada yang cocok.':'Belum ada pembeli yang terdaftar.'
+ $('buyers').replaceChildren(...l.slice(0,100).map(b=>{const over=b.until&&b.until<S.today,x=item('b'+b.id,b.name||b.id,b.plan?P[b.plan]+(b.until?(over?', berakhir ':', sampai ')+day(b.until):''):'Belum memakai lisensi',b.blocked?'Diblokir':!b.plan?'':over?'Habis':'Aktif',b.blocked?'off':over?'':'on')
+  if(b.name)x.line(b.id);if(b.plan)x.line(`Terpakai ${b.used} dari ${b.total} kredit, ${show(b.usedSec)} dari ${show(b.totalSec)} subtitle`);if(b.extra||b.extraSec)x.line(`Sisa isi ulang: ${b.extra} kredit, ${show(b.extraSec)} subtitle`);x.line(`Sejak awal: ${b.everCredits} kredit, ${show(b.everSec)} subtitle`)
+  x.btn('Tambah kredit',()=>{$('dev').value=b.id;$('b-n').value=b.name;location.hash='pembeli/kredit';setTimeout(()=>$('b-c').focus(),60)});x.btn(b.blocked?'Buka blokir':'Blokir',async y=>{y.disabled=true;try{await api('buyer',{device:b.id,blocked:!b.blocked});await load(false)}catch(e){y.disabled=false;y.textContent=e.message}});sure(x.btn('Hapus data'),'Lisensinya ikut mati. Tekan lagi',()=>api('buyer',{device:b.id,forget:true}));return x.d}))
+ if(l.length>100){const m=document.createElement('p');m.className='dim body';m.style.cssText='margin:0;padding-top:14px';m.textContent=`${l.length-100} lagi tidak ditampilkan. Pakai pencarian di atas.`;$('buyers').append(m)}}
 $('find').oninput=draw;
 $('add').onclick=()=>pack()
 on('login',async()=>{await api('login',{password:$('pw').value});$('pw').value='';await load()})
@@ -196,17 +238,19 @@ const picked=()=>+(document.querySelector('[name=plan]:checked')?.value||0),unti
 function rest(){const v=parseDev($('m-dev').value),d=v===null?'':devText(v);$('m-count').disabled=!!$('m-dev').value.trim();const n=Math.max(0,...S.sales.filter(s=>s.device===d&&s.days).map(s=>s.start+s.days-S.today)),on=n>0&&picked()&&picked()!==3;$('m-more').hidden=!on;$('m-left').textContent=`Tambahkan sisa ${n} hari dari lisensi HP ini yang masih aktif`;return on&&$('m-add').checked?n:0}
 const how='Cara memakai:\n1. Salin seluruh pesan ini.\n2. Buka OPhoneLive > Pengaturan > Lisensi > Tukarkan lisensi.\n3. Tempel, lalu aktifkan. HP harus terhubung ke internet.\n\n'
 const span=v=>v.plan===3?'berlaku selamanya':`${v.days} hari sejak diaktifkan`
-function tell(text,many){$('reply').value=text;$('reply-t').textContent=many?'Semua kode':'Balasan untuk pembeli';$('m-copy').textContent=many?'Salin semua':'Salin balasan';$('answer').hidden=false}
+function tell(text,many){$('reply').value=text;$('reply-t').textContent=many?'Semua kode':'Balasan untuk pembeli';$('m-copy').textContent=many?'Salin semua':'Salin balasan';if(!$('answer').open)$('answer').showModal();$('reply').scrollTop=0}
+$('m-close').onclick=()=>$('answer').close()
 const letter=v=>`Terima kasih sudah membeli OPhoneLive!\n\nPaket: ${P[v.plan]}, ${span(v)}\n\n${how}Kode ini hanya bisa dipakai di satu HP.\n\n${v.code}`
 const old=s=>`Terima kasih sudah membeli OPhoneLive!\n\nPaket: ${P[s.plan]}, ${until(s)}\nHP: ${s.device}\n\n${how.replace(' HP harus terhubung ke internet.','')}Kode ini hanya berlaku untuk HP di atas.\n\n${s.code}`
-function license(){$('f-key').hidden=!!box;$('f-open').hidden=!box||!!sign;$('f-make').hidden=!sign;$('sold').hidden=!S.sales.length&&!S.vouchers.length;const names=Object.fromEntries(S.buyers.map(b=>[b.id,b.name])),q=$('c-find').value.trim().toLowerCase()
+function license(){$('f-key').hidden=!!box;$('f-open').hidden=!box||!!sign;$('f-make').hidden=!sign;const names=Object.fromEntries(S.buyers.map(b=>[b.id,b.name])),q=$('c-find').value.trim().toLowerCase()
  const all=[...S.vouchers.map(v=>({...v,when:Date.parse(v.at)})),...S.sales.map(s=>({...s,when:Date.parse(s.at),fixed:true}))].sort((a,b)=>b.when-a.when).filter(v=>!q||[v.name,names[v.device],v.device,v.code,v.promo].join(' ').toLowerCase().includes(q))
- $('sales').replaceChildren(...all.slice(0,150).map(v=>{const d=document.createElement('div'),h=document.createElement('b'),p=document.createElement('p'),r=document.createElement('div');d.className='buyer';r.className='row';r.style.marginTop='10px';const btn=(n,f)=>{const x=document.createElement('button');x.type='button';x.className='small';x.textContent=n;if(f)x.onclick=f;r.append(x);return x}
-  const user=v.name||names[v.device];h.textContent=user||(v.promo?'Promo '+v.promo:P[v.plan]+' '+v.code.slice(-11));p.className='dim'
-  p.textContent=v.fixed?`${user?v.device+', ':''}${P[v.plan]}, ${until(v)}`:[v.promo?'Promo '+v.promo:P[v.plan],v.void?'Dimatikan':v.device?`Aktif di ${v.device}, ${until(v)}`:v.start?`Dilepas dari HP lama, ${until(v)}`:'Belum dipakai'].join('. ')+'.'
-  if(!v.promo)btn('Tampilkan balasan',()=>{tell(v.fixed?old(v):letter(v));$('reply').scrollIntoView({block:'center'})})
-  if(!v.fixed){if(v.device)sure(btn('Lepas HP'),'HP lama jadi Gratis. Tekan lagi',()=>api('voucher',{id:v.id,do:'release'}));if(v.void)sure(btn('Aktifkan lagi'),'Tekan lagi',()=>api('voucher',{id:v.id,do:'restore'}));else sure(btn('Matikan'),'Tekan lagi untuk mematikan',()=>api('voucher',{id:v.id,do:'void'}))}
-  d.append(h,p,r);return d}))}
+ $('c-none').hidden=all.length>0;$('sales').hidden=!all.length;$('c-none').textContent=S.sales.length||S.vouchers.length?'Tidak ada yang cocok.':'Belum ada kode yang dibuat.'
+ $('sales').replaceChildren(...all.slice(0,150).map(v=>{const user=v.name||names[v.device],over=v.days&&v.start&&v.start+v.days<=S.today,used=v.fixed||v.device
+  const x=item('v'+(v.id||v.code),user||(v.promo?'Promo '+v.promo:P[v.plan]+' '+v.code.slice(-11)),(user?(v.promo?'Promo '+v.promo:P[v.plan])+', ':'')+(used||v.start?v.days?until(v):'sudah ditukarkan':'dibuat '+new Date(v.when).toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'})),v.void?'Dimatikan':over?'Habis':used?'Aktif':v.start?'Dilepas':'Belum dipakai',v.void?'off':used&&!over?'on':'')
+  if(v.device)x.line('Di HP '+v.device);x.line('Kode berakhiran '+v.code.slice(-11))
+  if(!v.promo)x.btn('Tampilkan balasan',()=>tell(v.fixed?old(v):letter(v)))
+  if(!v.fixed){if(v.device)sure(x.btn('Lepas HP'),'HP lama jadi Gratis. Tekan lagi',()=>api('voucher',{id:v.id,do:'release'}));if(v.void)sure(x.btn('Aktifkan lagi'),'Tekan lagi',()=>api('voucher',{id:v.id,do:'restore'}));else sure(x.btn('Matikan'),'Tekan lagi untuk mematikan',()=>api('voucher',{id:v.id,do:'void'}))}
+  return x.d}))}
 $('c-find').oninput=license
 $('k-file').onchange=async e=>{const f=e.target.files[0];if(f)$('k-text').value=await f.text()}
 on('f-key',async()=>{const b=parseBox($('k-text').value);if(S.config.publicKey&&!same(b.publik,S.config.publicKey))throw Error('Kunci ini bukan pasangan kunci publik di halaman ini, jadi aplikasi tidak akan mengenali kodenya.');sign=await unlock(b,$('k-pw').value);box=b;keep(JSON.stringify(b));$('k-text').value=$('k-pw').value=$('k-file').value='';license();promos()})
@@ -215,24 +259,24 @@ $('k-other').onclick=()=>{box=sign=null;license();promos()}
 $('m-dev').oninput=rest;$('f-make').addEventListener('change',rest)
 const serial=()=>crypto.getRandomValues(new BigUint64Array(1))[0]
 on('f-make',async()=>{const p=picked(),dev=$('m-dev').value.trim(),name=$('m-name').value;if(!p)throw Error('Pilih paketnya dulu.');await load(false);let note
- if(dev){const v=parseDev(dev);if(v===null)throw Error('ID HP belum benar. Bentuknya OPL-XXXX-XXXX-XXXX.');const days=p===3?0:DAYS[p]+rest(),s={device:devText(v),plan:p,start:S.today,days,code:await code(p,v,S.today,days)};await api('sale',{code:s.code,name});tell(old(s));note='Kodenya siap. Salin balasan di bawah, lalu kirim ke pembeli.'}
+ if(dev){const v=parseDev(dev);if(v===null)throw Error('ID HP belum benar. Bentuknya OPL-XXXX-XXXX-XXXX.');const days=p===3?0:DAYS[p]+rest(),s={device:devText(v),plan:p,start:S.today,days,code:await code(p,v,S.today,days)};await api('sale',{code:s.code,name});tell(old(s));note='Kodenya siap. Salin balasannya, lalu kirim ke pembeli.'}
  else{const n=int($('m-count').value,'Jumlah');if(n<1||n>200)throw Error('Jumlahnya 1 sampai 200.');const codes=[];for(let i=0;i<n;i++)codes.push(await code(p,serial(),S.today,DAYS[p],true));await api('voucher',{codes,name})
-  if(n===1){tell(letter({plan:p,days:DAYS[p],code:codes[0]}));note='Kodenya siap. Salin balasan di bawah, lalu kirim ke pembeli.'}else{tell(codes.join('\n\n'),true);note=n+' kode siap. Kirim satu kode untuk satu pembeli.'}}
- for(const i of['m-dev','m-name'])$(i).value='';$('m-count').value=1;$('p'+p).checked=false;await load(false);rest();$('answer').scrollIntoView({block:'nearest'});return note})
+  if(n===1){tell(letter({plan:p,days:DAYS[p],code:codes[0]}));note='Kodenya siap. Salin balasannya, lalu kirim ke pembeli.'}else{tell(codes.join('\n\n'),true);note=n+' kode siap. Kirim satu kode untuk satu pembeli.'}}
+ for(const i of['m-dev','m-name'])$(i).value='';$('m-count').value=1;$('p'+p).checked=false;await load(false);rest();return note})
 $('m-copy').onclick=async e=>{const b=e.target,was=$('reply-t').textContent==='Semua kode'?'Salin semua':'Salin balasan';try{await navigator.clipboard.writeText($('reply').value);b.textContent='Tersalin'}catch{$('reply').select();b.textContent='Tekan lama untuk menyalin'}setTimeout(()=>b.textContent=was,1800)}
 /* Kode promo: satu kode lisensi untuk tiap HP, ditandatangani di sini juga. */
 const len=n=>n===0?'PRO selamanya':n===365?'PRO 1 tahun':`PRO ${n} hari`,planOf=n=>n===0?3:n>=365?2:1
 async function stock(n,days){const l=[];for(let i=0;i<n;i++)l.push(await code(planOf(days),serial(),S.today,days,true));return l}
 function cost(){const n=+$('q-days').value,q=S.plans[planOf(n)],m=+$('q-max').value||0;$('q-cost').textContent=`Tiap HP mendapat ${q.credits} kredit AI dan ${hours(q.minutes)} jam subtitle${n>30?', diperbarui tiap 30 hari':''}.`+(m>1?` Kalau ${m} HP memakai semuanya: ${(q.credits*m).toLocaleString('id-ID')} kredit dan ${hours(q.minutes*m)} jam.`:'')}
 $('f-promo').addEventListener('input',cost)
-function promos(){$('f-promo').hidden=!sign;$('p-lock').hidden=!!sign;cost();$('promos').replaceChildren(...(S.promos||[]).map(p=>{const d=document.createElement('div'),h=document.createElement('b'),t=document.createElement('p'),e=document.createElement('p'),r=document.createElement('div');d.className='buyer';r.className='row';r.style.marginTop='10px';e.className='err';e.setAttribute('role','alert');h.textContent=p.name;t.className='dim'
- const over=p.until&&p.until<S.today;t.textContent=[len(p.days),`dipakai ${p.used} dari ${p.max} HP`,p.void?'dimatikan':over?'berakhir '+day(p.until):p.used>=p.max?'habis':p.until?'sampai '+day(p.until):'tanpa batas tanggal',...(p.web?['tampil di website']:[])].join(', ')+'.'
- const btn=n=>{const x=document.createElement('button');x.type='button';x.className='small';x.textContent=n;r.append(x);return x}
- if(!p.void&&!over&&p.used<p.max){const c=btn('Salin ajakan');c.onclick=async()=>{const m=`Kode promo OPhoneLive: ${p.name}\n\n${len(p.days)}, gratis. Untuk ${p.max-p.used} HP lagi${p.until?', sampai '+day(p.until):''}.\n\nBuka OPhoneLive > Pengaturan > Lisensi > Tukarkan kode promo.`;try{await navigator.clipboard.writeText(m);c.textContent='Tersalin'}catch{c.textContent='Tidak bisa menyalin'}setTimeout(()=>c.textContent='Salin ajakan',1800)}}
+function promos(){$('f-promo').hidden=!sign;$('p-lock').hidden=!!sign;cost();$('p-none').hidden=(S.promos||[]).length>0;$('promos').hidden=!(S.promos||[]).length;$('promos').replaceChildren(...(S.promos||[]).map(p=>{
+ const over=p.until&&p.until<S.today,out=p.used>=p.max,x=item('p'+p.name,p.name,[len(p.days),`dipakai ${p.used} dari ${p.max} HP`].join(', '),p.void?'Dimatikan':over?'Berakhir':out?'Habis':'Aktif',p.void?'off':over||out?'':'on'),btn=x.btn
+ x.line([p.until?(over?'Berakhir ':'Sampai ')+day(p.until):'Tanpa batas tanggal',...(p.web?['tampil di website']:[])].join(', ')+'.');const e=document.createElement('p');e.className='err';e.setAttribute('role','alert');x.body.append(e)
+ if(!p.void&&!over&&!out){const c=btn('Salin ajakan');c.onclick=async()=>{const m=`Kode promo OPhoneLive: ${p.name}\n\n${len(p.days)}, gratis. Untuk ${p.max-p.used} HP lagi${p.until?', sampai '+day(p.until):''}.\n\nBuka OPhoneLive > Pengaturan > Lisensi > Tukarkan kode promo.`;try{await navigator.clipboard.writeText(m);c.textContent='Tersalin'}catch{c.textContent='Tidak bisa menyalin'}setTimeout(()=>c.textContent='Salin ajakan',1800)}}
  const w=btn(p.web?'Sembunyikan dari website':'Tampilkan di website');w.onclick=async()=>{w.disabled=true;try{await api('promo',{name:p.name,do:p.web?'hide':'show'});await load(false)}catch(y){e.textContent=y.message;w.disabled=false}}
  sure(btn(p.void?'Aktifkan lagi':'Matikan'),'Tekan lagi',()=>api('promo',{name:p.name,do:p.void?'restore':'void'}));if(!p.used)sure(btn('Hapus'),'Tekan lagi untuk menghapus',()=>api('promo',{name:p.name,do:'delete'}))
- if(sign&&!p.void&&!over&&p.max<500){const i=document.createElement('input');i.className='more';i.inputMode='numeric';i.placeholder='10';i.setAttribute('aria-label','Tambah berapa HP untuk '+p.name);r.append(i);const x=btn('Tambah HP');x.onclick=async()=>{e.textContent='';x.disabled=true;try{const n=int(i.value,'Jumlahnya');if(n<1||p.max+n>500)throw Error('Satu kode promo paling banyak untuk 500 HP.');await api('promo',{name:p.name,do:'add',codes:await stock(n,p.days)});await load(false)}catch(y){e.textContent=y.message;x.disabled=false}}}
- d.append(h,t,r,e);return d}))}
+ if(sign&&!p.void&&!over&&p.max<500){const r=document.createElement('div');r.className='row';const i=document.createElement('input');i.className='more';i.inputMode='numeric';i.placeholder='10';i.setAttribute('aria-label','Tambah berapa HP untuk '+p.name);const b=document.createElement('button');b.type='button';b.className='small';b.textContent='Tambah HP';r.append(i,b);x.body.insertBefore(r,e);b.onclick=async()=>{e.textContent='';b.disabled=true;try{const n=int(i.value,'Jumlahnya');if(n<1||p.max+n>500)throw Error('Satu kode promo paling banyak untuk 500 HP.');await api('promo',{name:p.name,do:'add',codes:await stock(n,p.days)});await load(false)}catch(y){e.textContent=y.message;b.disabled=false}}}
+ return x.d}))}
 on('f-promo',async()=>{const name=$('q-name').value.trim(),days=+$('q-days').value,n=int($('q-max').value,'Jumlah HP'),u=$('q-until').value;if(!/^[a-z0-9][a-z0-9_-]{2,23}$/i.test(name))throw Error('Kode promonya 3 sampai 24 huruf atau angka, boleh memakai _ dan -, tanpa spasi.');if(n<1||n>500)throw Error('Satu kode promo untuk 1 sampai 500 HP.');await load(false)
  await api('promo',{do:'create',name,until:u?Date.parse(u+'T00:00Z')/864e5:0,codes:await stock(n,days)});$('q-name').value=$('q-until').value='';$('q-max').value=1;await load(false);return`${name} siap dibagikan.`})
 try{box=parseBox(keep()||'')}catch{}
