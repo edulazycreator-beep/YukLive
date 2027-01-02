@@ -43,7 +43,10 @@ foreach (lib usb1.0 jpeg-turbo212)
     if (failed)
         message(FATAL_ERROR "stub ${lib}: ${failed}")
     endif ()
-    target_link_libraries(uvc ${stub})
+    # Lewat -L dan -l, bukan alamat filenya: pustaka yang ditautkan dengan alamat ikut dimasukkan Gradle ke APK dan
+    # menggantikan yang asli (build 116 crash karena ini).
+    target_link_options(uvc PRIVATE -L${CMAKE_CURRENT_BINARY_DIR}/stub)
+    target_link_libraries(uvc -l${lib})
 endforeach ()
 target_link_libraries(uvc log)
 target_link_options(uvc PRIVATE -Wl,-z,max-page-size=16384)

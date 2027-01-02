@@ -4,18 +4,20 @@ Sebelumnya bernama YukLive. Package `com.yuklive.app` sengaja dipertahankan supa
 
 Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukuran HP: scene, overlay, mixer audio, dan subtitle live.
 
-**Versi 0.2.0 (build 116, 2 Januari 2027)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
+**Versi 0.2.0 (build 117, 2 Januari 2027)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
 
 - Package: `com.yuklive.app` (build debug: `com.yuklive.app.debug`, supaya bisa terpasang berdampingan)
 - minSdk 26 · targetSdk/compileSdk 37 · ABI: arm64-v8a, armeabi-v7a
 - Kotlin 2.4 · AGP 9.5 (Kotlin bawaan) · Gradle 9.6 · Compose BOM 2026.09 · Hilt 2.60.1 · KSP 2.3.10
 
+## Yang baru di build 117
+
+- **Crash saat capture card dibuka** (hanya build 116) diperbaiki: dua pustaka kosong untuk menautkan `libuvc` ikut masuk ke APK dan menggantikan `libusb` dan `libjpeg-turbo` yang asli. Build sekarang gagal sendiri kalau pustakanya tidak lengkap.
+
 ## Yang baru di build 116
 
 - **Tiga dan empat capture card**: kartu murah memesan jatah USB terbesar untuk resolusi apa pun, jadi kartu ketiga selalu ditolak. Sekarang jatahnya dibagi dan diturunkan sendiri (libuvc buatan sendiri di `cpp/uvc`, lihat `budget.c`).
 - **PNG tembus pandang** di input Gambar / Video tidak lagi berlatar hitam.
-
-Build ini belum diuji di emulator maupun HP; yang sudah diperiksa kompilasi dan tes unit.
 
 ## Yang baru di build 115
 

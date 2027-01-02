@@ -80,9 +80,18 @@ jobs:
             readelf -lW "$S" | awk '/LOAD/{ if (strtonum($NF) < 16384) x=1 } END{ exit x }' || { echo "::error::$(basename $S) belum mendukung halaman 16 KB"; exit 1; }
           done
           # libuvc yang dipakai harus yang bisa membagi jalur USB, bukan bawaan AAR.
-          unzip -q -o "$APK" 'lib/armeabi-v7a/libuvc.so' -d so
+          unzip -q -o "$APK" 'lib/armeabi-v7a/*' -d so
           for ABI in arm64-v8a armeabi-v7a; do
-            readelf --dyn-syms -W so/lib/$ABI/libuvc.so | grep -q Java_com_yuklive_app_video_UsbShare_set || { echo "::error::libuvc $ABI masih bawaan AAR"; exit 1; }
+            L=so/lib/$ABI
+            readelf --dyn-syms -W $L/libuvc.so | grep -q Java_com_yuklive_app_video_UsbShare_set || { echo "::error::libuvc $ABI masih bawaan AAR"; exit 1; }
+            # Semua yang dipanggil pustaka capture card harus benar-benar ada isinya di APK.
+            # Pustaka kosong untuk menautkan (cpp/uvc/stub) hanya beberapa KB.
+            for S in usb1.0 jpeg-turbo212; do [ $(stat -c%s $L/lib$S.so) -gt 50000 ] || { echo "::error::lib$S $ABI yang masuk APK cuma pustaka kosong"; exit 1; }; done
+            for S in UVCCamera uvc usb1.0 jpeg-turbo212 yuv; do readelf --dyn-syms -W $L/lib$S.so; done > simbol.txt
+            awk '$7!="UND" {sub(/@.*/,"",$8); print $8}' simbol.txt | sort -u > ada.txt
+            awk '$7=="UND" {sub(/@.*/,"",$8); print $8}' simbol.txt | grep -E '^(uvc_|_uvc_|libusb_|jpeg_|tj|ABGR|ARGB|MJPG|NV21)' | sort -u > perlu.txt
+            KURANG=$(comm -23 perlu.txt ada.txt | tr '\n' ' '); wc -l < perlu.txt
+            [ -z "$KURANG" ] || { echo "::error::Pustaka capture card $ABI tidak lengkap: $KURANG"; exit 1; }
           done
           ada "^com.yuklive.app.video.UsbShare -> com.yuklive.app.video.UsbShare:" $MAP
           # Fungsi yang dipanggil dari JavaScript tidak boleh berganti nama.
