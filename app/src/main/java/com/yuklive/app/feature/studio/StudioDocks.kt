@@ -167,6 +167,7 @@ import com.yuklive.app.ui.components.PillToggle
 import com.yuklive.app.ui.components.PillVariant
 import com.yuklive.app.ui.components.RecordLiveButtons
 import com.yuklive.app.ui.components.ScrollPills
+import com.yuklive.app.ui.components.SegmentedPills
 import com.yuklive.app.ui.components.SectionHeader
 import com.yuklive.app.ui.components.StatusBadge
 import com.yuklive.app.ui.components.StatusBanner
@@ -829,10 +830,21 @@ fun AudioPanel(
             ToggleRow(stringResource(R.string.dock_master_mute), mixer.masterMuted, onMasterMute)
             HairlineDivider()
             Column(Modifier.padding(horizontal = Dimens.S2, vertical = 10.dp)) {
-                val mics = listOf(0 to stringResource(R.string.mixer_default_mic)) + mixer.inputDevices.map { it.id to inputName(it, mixer.inputDevices) }
+                // Mikrofon dan capture card dipisah, karena dari namanya saja sering tidak jelas.
+                val (cards, mics) = mixer.inputDevices.partition { it.kind == InputKind.Capture }
                 Text(stringResource(R.string.mixer_mic_device), style = YukType.Body, color = YukColors.TextPrimary)
-                Spacer(Modifier.height(6.dp))
-                ScrollPills(mics.map { it.second }, mics.indexOfFirst { it.first == mixer.micDeviceId }.coerceAtLeast(0), { onSelectMic(mics[it].first) })
+                InputGroup(
+                    R.string.input_group_mic,
+                    listOf(0 to stringResource(R.string.mixer_default_mic)) + mics.map { it.id to inputName(it, mixer.inputDevices) },
+                    mixer.micDeviceId, onSelectMic,
+                )
+                if (cards.isNotEmpty()) {
+                    InputGroup(R.string.home_usb_capture, cards.map { it.id to inputName(it, mixer.inputDevices) }, mixer.micDeviceId, onSelectMic)
+                }
+                mixer.missingUsb.forEach {
+                    Spacer(Modifier.height(Dimens.S1))
+                    StatusBanner(stringResource(R.string.input_missing, it.name), YukColors.Warning)
+                }
                 if (mixer.micError) {
                     Spacer(Modifier.height(6.dp))
                     StatusBanner(stringResource(R.string.mixer_mic_error), YukColors.Live)
@@ -1363,6 +1375,15 @@ private fun snapEq(v: Float): Float = if (abs(v) < 0.6f) 0f else (v * 2).roundTo
 
 private fun eqLabel(db: Float): String =
     if (db == 0f) "0 dB" else String.format(Locale.US, "%+.1f dB", db)
+
+/** Satu kelompok masukan suara. Tombolnya turun ke baris berikutnya, jadi tidak ada yang tersembunyi di samping. */
+@Composable
+private fun InputGroup(title: Int, options: List<Pair<Int, String>>, selected: Int, onSelect: (Int) -> Unit) {
+    Spacer(Modifier.height(Dimens.S1))
+    Text(stringResource(title), style = YukType.BodySmall, color = YukColors.TextSecondary)
+    Spacer(Modifier.height(4.dp))
+    SegmentedPills(options.map { it.second }, options.indexOfFirst { it.first == selected }, { onSelect(options[it].first) }, wrap = true)
+}
 
 /** Nama masukan suara: yang dari HP memakai nama yang mudah dipahami, yang dari USB memakai nama asli perangkatnya. */
 @Composable

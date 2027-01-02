@@ -16,7 +16,16 @@ import kotlinx.coroutines.flow.flowOn
 
 enum class UsbKind { Capture, Audio, Other }
 
-data class UsbGear(val id: Int, val name: String, val kind: UsbKind)
+/** @param mic perangkatnya mengirim suara ke HP (bukan hanya pengeras suara). */
+data class UsbGear(val id: Int, val name: String, val kind: UsbKind, val mic: Boolean = false)
+
+/**
+ * Jalur data USB ini membawa suara ke HP. Jalur isokron masuk yang hanya dipakai pengeras suara untuk
+ * menyamakan tempo (jenis "feedback", atau cuma beberapa byte) tidak dihitung.
+ */
+internal fun carriesSound(direction: Int, attributes: Int, maxPacket: Int): Boolean =
+    direction == UsbConstants.USB_DIR_IN && attributes and 0x03 == UsbConstants.USB_ENDPOINT_XFER_ISOC &&
+        attributes shr 4 and 0x03 != 1 && maxPacket > 4
 
 /** Jenis perangkat dari kelas USB-nya; null = hub, yang tidak perlu ditampilkan. Kartu yang punya gambar dan suara = capture card. */
 internal fun usbKind(deviceClass: Int, interfaces: Collection<Int>): UsbKind? = when {
@@ -36,14 +45,23 @@ class UsbGearMonitor @Inject constructor(@ApplicationContext context: Context) {
 
     val gear: Flow<List<UsbGear>> = flow {
         while (true) {
-            emit(runCatching { usb?.deviceList?.values.orEmpty().mapNotNull(::read).sortedWith(compareBy({ it.kind }, { it.id })) }.getOrDefault(emptyList()))
+            emit(now())
             delay(EVERY_MS)
         }
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
+    /** Yang tercolok saat ini. */
+    fun now(): List<UsbGear> =
+        runCatching { usb?.deviceList?.values.orEmpty().mapNotNull(::read).sortedWith(compareBy({ it.kind }, { it.id })) }.getOrDefault(emptyList())
+
     private fun read(d: UsbDevice): UsbGear? {
         val kind = usbKind(d.deviceClass, (0 until d.interfaceCount).map { d.getInterface(it).interfaceClass }) ?: return null
-        return UsbGear(d.deviceId, runCatching { d.productName }.getOrNull()?.trim()?.ifEmpty { null } ?: "USB ${d.vendorId}:${d.productId}", kind)
+        return UsbGear(d.deviceId, runCatching { d.productName }.getOrNull()?.trim()?.ifEmpty { null } ?: "USB ${d.vendorId}:${d.productId}", kind, hasMic(d))
+    }
+
+    private fun hasMic(d: UsbDevice): Boolean = (0 until d.interfaceCount).map(d::getInterface).any { i ->
+        i.interfaceClass == UsbConstants.USB_CLASS_AUDIO && (0 until i.endpointCount).map(i::getEndpoint)
+            .any { carriesSound(it.direction, it.attributes, it.maxPacketSize) }
     }
 
     private companion object {

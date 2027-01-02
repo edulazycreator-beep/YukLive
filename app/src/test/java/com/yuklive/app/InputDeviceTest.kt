@@ -1,5 +1,9 @@
 package com.yuklive.app
 
+import com.yuklive.app.audio.missingSound
+import com.yuklive.app.audio.usbSoundKind
+import com.yuklive.app.core.device.carriesSound
+import com.yuklive.app.core.device.UsbGear
 import com.yuklive.app.overlay.timeOfCopy
 import com.yuklive.app.core.device.usbKind
 import com.yuklive.app.core.device.UsbKind
@@ -42,6 +46,41 @@ class InputDeviceTest {
         val picked = auto.copy(micDeviceId = 9)
         assertEquals(card, picked.micInUse())
         assertEquals(null, picked.usbInUse())
+    }
+
+    @Test fun `capture card dan soundcard dibedakan`() {
+        val lcore = UsbGear(1, "LCORE 2.0", UsbKind.Capture, mic = true)
+        val scarlett = UsbGear(2, "Scarlett Solo USB", UsbKind.Audio, mic = true)
+        val both = listOf(lcore, scarlett)
+        assertEquals(InputKind.Capture, usbSoundKind("LCORE 2.0", both))
+        assertEquals(InputKind.Usb, usbSoundKind("Scarlett Solo USB", both))
+        assertEquals(InputKind.Usb, usbSoundKind("Scarlett Solo", both))
+        // Nama lain: dilihat dari kata dan dari sisa yang tercolok.
+        assertEquals(InputKind.Capture, usbSoundKind("USB3 HDMI", both))
+        assertEquals(InputKind.Capture, usbSoundKind("Mic", listOf(lcore)))
+        assertEquals(InputKind.Usb, usbSoundKind("Mic", both))
+
+        val card = InputDevice(8, "USB-Audio - LCORE 2.0", InputKind.Capture)
+        val sound = InputDevice(9, "USB-Audio - Scarlett Solo USB", InputKind.Usb)
+        assertEquals(listOf(scarlett), missingSound(both, listOf(card)))
+        assertEquals(emptyList<UsbGear>(), missingSound(both, listOf(card, sound)))
+        assertEquals(emptyList<UsbGear>(), missingSound(listOf(scarlett.copy(mic = false)), emptyList()))
+
+        // Keduanya tercolok: soundcard jadi mikrofon, capture card di kanal USB.
+        val phone = InputDevice(3, "ALI-NX1", InputKind.Phone)
+        val auto = state(listOf(phone, card, sound))
+        assertEquals(listOf(sound, card), listOf(auto.micInUse(), auto.usbInUse()))
+        val onCard = auto.copy(micDeviceId = 8)
+        assertEquals(listOf(card, sound), listOf(onCard.micInUse(), onCard.usbInUse()))
+        val onPhone = auto.copy(micDeviceId = 3)
+        assertEquals(listOf(phone, card), listOf(onPhone.micInUse(), onPhone.usbInUse()))
+    }
+
+    @Test fun `jalur suara USB masuk`() {
+        assertEquals(true, carriesSound(0x80, 0x05, 294))
+        assertEquals(false, carriesSound(0x80, 0x11, 4))
+        assertEquals(false, carriesSound(0x00, 0x05, 294))
+        assertEquals(false, carriesSound(0x80, 0x03, 64))
     }
 
     @Test fun `jenis perangkat USB`() {

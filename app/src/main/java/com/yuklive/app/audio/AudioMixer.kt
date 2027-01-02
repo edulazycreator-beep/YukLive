@@ -1,11 +1,12 @@
 package com.yuklive.app.audio
 
+import com.yuklive.app.core.device.UsbKind
+import com.yuklive.app.core.device.UsbGearMonitor
+import com.yuklive.app.core.device.UsbGear
 import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
-import android.hardware.usb.UsbConstants
-import android.hardware.usb.UsbManager
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -70,13 +71,60 @@ val InputDevice.isUsb: Boolean get() = kind == InputKind.Usb || kind == InputKin
 /** Nama asli perangkat USB. Android menambahkan "USB-Audio - " di depannya. */
 val InputDevice.original: String get() = name.removePrefix("USB-Audio - ").trim().ifEmpty { name }
 
-/** Masukan yang dibaca kanal Mikrofon. Dengan pilihan otomatis, soundcard punya kanal sendiri, jadi mikrofonnya tetap milik HP. */
-internal fun MixerState.micInUse(): InputDevice? = inputDevices.firstOrNull { it.id == micDeviceId }
+/** Huruf dan angkanya saja, supaya beda spasi atau tanda baca tidak membuat nama yang sama terlihat berbeda. */
+private fun String.plain() = lowercase().filter(Char::isLetterOrDigit)
+
+/** Nama suara dari Android dan nama perangkat USB-nya sama. Salah satunya bisa terpotong. */
+private fun sameGear(audio: String, usb: String): Boolean {
+    val a = audio.plain()
+    val b = usb.plain()
+    return minOf(a.length, b.length) >= 3 && (a in b || b in a)
+}
+
+private val CaptureWords = listOf("hdmi", "capture", "video", "camlink", "uvc")
+
+/**
+ * Suara USB ini dari capture card atau dari soundcard/mikrofon. Android tidak memberi tahu, jadi dicocokkan dengan
+ * daftar perangkat USB: yang juga mengirim gambar = capture card. Kalau namanya tidak cocok dengan satu pun,
+ * dilihat dari sisa perangkat yang tercolok.
+ */
+internal fun usbSoundKind(name: String, gear: List<UsbGear>): InputKind {
+    val sound = gear.filter { it.kind == UsbKind.Capture || it.kind == UsbKind.Audio }
+    val match = sound.filter { sameGear(name, it.name) }.maxByOrNull { it.name.plain().length }
+    return when {
+        match != null -> if (match.kind == UsbKind.Capture) InputKind.Capture else InputKind.Usb
+        CaptureWords.any { it in name.plain() } -> InputKind.Capture
+        sound.isNotEmpty() && sound.all { it.kind == UsbKind.Capture } -> InputKind.Capture
+        else -> InputKind.Usb
+    }
+}
+
+/** Perangkat USB bersuara yang sudah tercolok tetapi belum dijadikan masukan suara oleh Android. */
+internal fun missingSound(gear: List<UsbGear>, inputs: List<InputDevice>): List<UsbGear> {
+    val usb = inputs.filter { it.isUsb }
+    val sound = gear.filter { it.mic }
+    // Nama yang tidak cocok bisa saja hanya disebut lain, jadi jumlahnya ikut dihitung.
+    return sound.filter { g -> usb.none { sameGear(it.original, g.name) } }.take((sound.size - usb.size).coerceAtLeast(0))
+}
+
+/** Otomatis dengan soundcard dan capture card sekaligus: soundcard menjadi mikrofonnya, kanal USB untuk capture card. */
+private fun MixerState.autoCard(): InputDevice? =
+    if (usbAudioEnabled && inputDevices.none { it.id == micDeviceId } && inputDevices.any { it.kind == InputKind.Capture }) {
+        inputDevices.firstOrNull { it.kind == InputKind.Usb }
+    } else null
+
+/** Masukan yang dibaca kanal Mikrofon. Otomatis dengan soundcard saja: soundcard punya kanal sendiri, mikrofonnya tetap milik HP. */
+internal fun MixerState.micInUse(): InputDevice? = inputDevices.firstOrNull { it.id == micDeviceId } ?: autoCard()
     ?: (if (usbInUse() == null) inputDevices.firstOrNull { it.kind == InputKind.Headset } else null)
     ?: inputDevices.firstOrNull { it.kind == InputKind.Phone } ?: inputDevices.firstOrNull()
 
-/** Perangkat USB yang dibaca kanal USB. */
-internal fun MixerState.usbInUse(): InputDevice? = if (!usbAudioEnabled) null else inputDevices.firstOrNull { it.isUsb && it.id != micDeviceId }
+/** Perangkat USB yang dibaca kanal USB; capture card didahulukan. */
+internal fun MixerState.usbInUse(): InputDevice? {
+    if (!usbAudioEnabled) return null
+    val mic = autoCard()?.id ?: micDeviceId
+    val free = inputDevices.filter { it.isUsb && it.id != mic }
+    return free.firstOrNull { it.kind == InputKind.Capture } ?: free.firstOrNull()
+}
 
 /** Nomor urut untuk yang namanya sama, mis. dua soundcard kembar; 0 = tidak perlu nomor. */
 internal fun List<InputDevice>.numberOf(d: InputDevice): Int {
@@ -90,6 +138,8 @@ data class MixerState(
     val micDeviceId: Int = 0,
     val usbAudioEnabled: Boolean = true,
     val inputDevices: List<InputDevice> = emptyList(),
+    /** Tercolok dan bisa mengirim suara, tetapi belum dibuka oleh Android. */
+    val missingUsb: List<UsbGear> = emptyList(),
     val micError: Boolean = false,
     /** Peredam noise bawaan HP pada mic (kalau didukung). */
     val noiseSuppression: Boolean = false,
@@ -131,6 +181,7 @@ fun interface PcmListener {
 @Singleton
 class AudioMixer @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val usbGear: UsbGearMonitor,
 ) : AudioSource() {
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -178,12 +229,52 @@ class AudioMixer @Inject constructor(
     @Volatile private var micChanged = false
 
     private fun devicesChanged() {
-        val before = _state.value.micDeviceId
+        val before = _state.value.micInUse()?.id
         refreshDevices()
         val back = micName?.let { name -> _state.value.inputDevices.firstOrNull { it.name == name } }
         if (_state.value.micDeviceId == 0 && back != null) _state.update { it.copy(micDeviceId = back.id) }
-        if (_state.value.micDeviceId != before || (before == 0 && (usbInputDevice()?.id ?: 0) != usbReading)) micChanged = true
+        if (resting) return
+        val s = _state.value
+        if (s.micInUse()?.id != before || (s.micDeviceId == 0 && (usbInputDevice()?.id ?: 0) != usbReading)) micChanged = true
         syncUsbReader()
+    }
+
+    // Kabar colokan dari Android bisa datang sebelum daftar USB-nya siap, atau tidak datang sama sekali.
+    // Selama mixer menyala, daftarnya diperiksa sendiri.
+    private val watch = object : Runnable {
+        override fun run() {
+            if (!loopRunning) return
+            devicesChanged()
+            lookForMissing()
+            main.postDelayed(this, WATCH_MS)
+        }
+    }
+
+    /** Berapa kali pemeriksaan perangkat USB ini (id) belum muncul sebagai masukan suara. */
+    private val waited = HashMap<Int, Int>()
+
+    /** Mikrofon dan audio USB sedang dilepas sebentar. */
+    @Volatile private var resting = false
+
+    /**
+     * Sebagian HP gagal membuka soundcard baru selama aplikasi masih merekam dari perangkat lain, sehingga baru muncul
+     * setelah aplikasi ditutup. Karena itu semua masukan dilepas sebentar, satu kali per colokan, tidak saat siaran atau rekaman.
+     */
+    private fun lookForMissing() {
+        val missing = missingSound(usbGear.now(), _state.value.inputDevices)
+        waited.keys.retainAll(missing.map { it.id }.toSet())
+        missing.forEach { waited.merge(it.id, 1, Int::plus) }
+        val shown = missing.filter { waited.getValue(it.id) > MISSING_AFTER }
+        _state.update { it.copy(missingUsb = shown) }
+        if (!resting && encoderCallback == null && extraOutputs.isEmpty() && missing.any { waited[it.id] == REST_AT }) {
+            resting = true
+            usbReading = 0
+            main.postDelayed({
+                resting = false
+                micChanged = true
+                devicesChanged()
+            }, REST_MS)
+        }
     }
 
     // ---------------------------------------------------------------- AudioSource
@@ -325,6 +416,7 @@ class AudioMixer @Inject constructor(
     }
 
     fun refreshDevices() {
+        val gear = usbGear.now()
         val devices = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
             .filter {
                 it.type in setOf(
@@ -337,7 +429,7 @@ class AudioMixer @Inject constructor(
             }
             .distinctBy { it.id }
             .map {
-                val kind = kindOf(it)
+                val kind = kindOf(it, gear)
                 InputDevice(it.id, it.productName?.toString().orEmpty().ifBlank { kind.name }, kind)
             }
             .onePhoneMic()
@@ -481,6 +573,8 @@ class AudioMixer @Inject constructor(
 
     private fun startLoop() {
         loopRunning = true
+        main.removeCallbacks(watch)
+        main.post(watch)
         usbRing.clear()
         musicRing.clear()
         sfxRing.clear()
@@ -499,13 +593,8 @@ class AudioMixer @Inject constructor(
         AudioChannel.entries.forEach { markActive(it, false) }
     }
 
-    private fun usbInputDevice(): AudioDeviceInfo? {
-        val s = _state.value
-        if (!s.usbAudioEnabled) return null
-        return audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS).firstOrNull {
-            (it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET) &&
-                it.id != s.micDeviceId
-        }
+    private fun usbInputDevice(): AudioDeviceInfo? = _state.value.usbInUse()?.let { d ->
+        audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS).firstOrNull { it.id == d.id }
     }
 
     @SuppressLint("MissingPermission")
@@ -555,7 +644,7 @@ class AudioMixer @Inject constructor(
     /** Suara USB mengikuti yang tercolok sekarang, tanpa menghentikan mixer. */
     @Synchronized
     private fun syncUsbReader() {
-        if (!loopRunning) return
+        if (!loopRunning || resting) return
         val id = usbInputDevice()?.id ?: 0
         if (id == usbReading && (id == 0 || usbThread?.isAlive == true)) return
         usbReading = 0
@@ -564,6 +653,7 @@ class AudioMixer @Inject constructor(
 
     private fun startUsbReader() {
         usbReading = 0
+        if (resting) return
         val device = usbInputDevice() ?: return
         usbReading = device.id
         usbThread = Thread({
@@ -624,8 +714,12 @@ class AudioMixer @Inject constructor(
             val inputs = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
             // Android memindahkan mikrofon otomatis ke soundcard yang dicolok. Suaranya sudah punya kanal USB sendiri,
             // jadi kanal Mikrofon tetap memakai mikrofon HP supaya tidak terdengar dobel.
-            val device = if (st.micDeviceId != 0) inputs.firstOrNull { it.id == st.micDeviceId }
-            else if (usbInputDevice() != null) inputs.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC } else null
+            val use = st.micInUse()
+            val device = when {
+                st.micDeviceId != 0 || use?.isUsb == true -> inputs.firstOrNull { it.id == use?.id }
+                usbInputDevice() != null -> inputs.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
+                else -> null
+            }
             val record = createRecord(device)
             if (record != null) {
                 if (st.noiseSuppression && !st.noiseAi && NoiseSuppressor.isAvailable()) {
@@ -680,7 +774,10 @@ class AudioMixer @Inject constructor(
                 micBuf.fill(0)
             }
             // Mic yang mati di tengah jalan (dicabut, direbut aplikasi lain, layanan suara HP mulai ulang) dibuka lagi.
-            if (micChanged || ++micMisses > MIC_RETRY) {
+            if (resting) {
+                if (mic != null) closeMic()
+                micMisses = 0
+            } else if (micChanged || ++micMisses > MIC_RETRY) {
                 micChanged = false
                 openMic()
             }
@@ -910,22 +1007,19 @@ class AudioMixer @Inject constructor(
 
         /** Potongan 20 ms tanpa mic sebelum mic dibuka lagi (3 detik). */
         const val MIC_RETRY = 150
+
+        const val WATCH_MS = 1_500L
+
+        /** Pemeriksaan ke berapa semua masukan dilepas sebentar, dan setelah berapa kali penjelasannya ditampilkan. */
+        const val REST_AT = 2
+        const val MISSING_AFTER = 4
+        const val REST_MS = 1_200L
     }
 
-    private fun kindOf(d: AudioDeviceInfo): InputKind = when (d.type) {
+    private fun kindOf(d: AudioDeviceInfo, gear: List<UsbGear>): InputKind = when (d.type) {
         AudioDeviceInfo.TYPE_BUILTIN_MIC -> InputKind.Phone
         AudioDeviceInfo.TYPE_WIRED_HEADSET -> InputKind.Headset
         AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> InputKind.Bluetooth
-        else -> if (isCapture(d.productName?.toString().orEmpty())) InputKind.Capture else InputKind.Usb
+        else -> usbSoundKind(d.productName?.toString().orEmpty().removePrefix("USB-Audio - "), gear)
     }
-
-    /** Perangkat USB yang juga mengirim gambar. Android menamai suaranya "USB-Audio - " ditambah nama perangkatnya. */
-    private fun isCapture(audioName: String): Boolean = runCatching {
-        val usb = context.getSystemService(Context.USB_SERVICE) as UsbManager
-        usb.deviceList.values.any { d ->
-            val name = d.productName?.trim().orEmpty()
-            name.isNotEmpty() && audioName.contains(name, ignoreCase = true) &&
-                (0 until d.interfaceCount).any { d.getInterface(it).interfaceClass == UsbConstants.USB_CLASS_VIDEO }
-        }
-    }.getOrDefault(false)
 }

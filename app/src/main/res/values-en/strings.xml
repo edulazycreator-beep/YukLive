@@ -131,6 +131,8 @@
     <string name="mixer_mic">Microphone</string>
     <string name="mixer_mic_device">Audio Input</string>
     <string name="input_phone">Phone microphone</string>
+    <string name="input_group_mic">Microphones and sound cards</string>
+    <string name="input_missing">%1$s is plugged in, but the phone hasn\'t opened its audio yet. Unplug it and plug it in again. If it still doesn\'t show, unplug the capture card first: some phones accept audio from only one USB device.</string>
     <string name="input_headset">Headset mic</string>
     <string name="input_bluetooth">Bluetooth</string>
     <string name="mixer_mic_error">The microphone can\'t be opened. Make sure microphone permission is on and no other app is using it.</string>

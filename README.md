@@ -4,11 +4,19 @@ Sebelumnya bernama YukLive. Package `com.yuklive.app` sengaja dipertahankan supa
 
 Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukuran HP: scene, overlay, mixer audio, dan subtitle live.
 
-**Versi 0.2.0 (build 114, 1 Januari 2027)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
+**Versi 0.2.0 (build 115, 2 Januari 2027)** · Pengembang: wartamimi · [Halaman unduh](https://ai.wartamimi.web.id/unduh)
 
 - Package: `com.yuklive.app` (build debug: `com.yuklive.app.debug`, supaya bisa terpasang berdampingan)
 - minSdk 26 · targetSdk/compileSdk 37 · ABI: arm64-v8a, armeabi-v7a
 - Kotlin 2.4 · AGP 9.5 (Kotlin bawaan) · Gradle 9.6 · Compose BOM 2026.09 · Hilt 2.60.1 · KSP 2.3.10
+
+## Yang baru di build 115
+
+- **Audio Input dipisah**: mikrofon dan soundcard di satu kelompok, capture card di kelompok lain. Jenisnya dicocokkan dengan daftar perangkat USB, dan tombolnya turun ke baris berikutnya supaya tidak ada yang tersembunyi.
+- **Soundcard yang baru dicolok** dicari sendiri tiap 1,5 detik selama mixer menyala. Kalau HP belum membuka suaranya, masukan lain dilepas sebentar (tidak saat live atau merekam), lalu ada penjelasannya.
+- **Otomatis** dengan soundcard dan capture card sekaligus: soundcard menjadi mikrofon, capture card di kanalnya sendiri.
+
+Build ini belum diuji di emulator maupun HP; yang sudah diperiksa kompilasi dan tes unit.
 
 ## Yang baru di build 114
 
@@ -17,8 +25,6 @@ Aplikasi Android native untuk live streaming dan rekaman, seperti OBS dalam ukur
 - **Mixer audio**: Audio Input di atas kanal Mikrofon. Nama kanal mengikuti masukan yang dipakai, dan perangkat USB memakai nama aslinya. Pilihannya diingat.
 - **Preview di properti overlay**: contoh hasilnya selalu terlihat selagi diatur.
 - **Konfirmasi sebelum mengakhiri rekaman.**
-
-Build ini belum diuji di emulator maupun HP; yang sudah diperiksa kompilasi dan tes unit.
 
 ## Yang baru di build 113
 

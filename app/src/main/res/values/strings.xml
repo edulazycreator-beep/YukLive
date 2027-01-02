@@ -137,6 +137,8 @@
     <string name="mixer_mic">Mikrofon</string>
     <string name="mixer_mic_device">Audio Input</string>
     <string name="input_phone">Microphone HP</string>
+    <string name="input_group_mic">Mikrofon dan soundcard</string>
+    <string name="input_missing">%1$s tercolok, tetapi suaranya belum dibuka oleh HP. Cabut lalu colok lagi. Kalau tetap tidak muncul, lepas capture card dulu: sebagian HP hanya menerima suara dari satu perangkat USB.</string>
     <string name="input_headset">Mic headset</string>
     <string name="input_bluetooth">Bluetooth</string>
     <string name="mixer_mic_error">Mikrofon tidak bisa dibuka. Pastikan izin mikrofon aktif dan tidak dipakai aplikasi lain.</string>
